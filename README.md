@@ -1,6 +1,8 @@
 # Genealogy Research Skill
+Family ancestry discovery. Going deep to discover and _validate_ your true roots.
 
-<img width="448" height="177" alt="CleanShot 2026-12-01 at 16 47 51" src="https://github.com/user-attachments/assets/7c26b084-7b6f-4681-aea0-fd9c92337d88" />
+<img width="448" height="177" alt="CleanShot 2026-12-01 at 16 47 51" src="https://github.com/user-attachments/assets/7c26b084-7b6f-4681-aea0-fd9c92337d88" /><img width="416" height="113" alt="CleanShot 2026-12-01 at 16 48 16" src="https://github.com/user-attachments/assets/c45cea9a-0f65-4de3-9d09-ef0916723604" />
+_https://x.com/dom_sipowicz_
 
 A comprehensive, **global**, evidence-first genealogy skill for AI coding agents (Claude Code, Codex, Copilot CLI, Gemini CLI, Cursor, and any runtime supporting [agentskills.io](https://agentskills.io/specification)), built on the [Genealogical Proof Standard](https://www.bcgcertification.org/ethics-standards/) (GPS).
 
