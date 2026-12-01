@@ -24,6 +24,17 @@ records.
 7. Assume **manual** access unless the service documents an API, bulk export, OAI-PMH,
    IIIF, SRU, or other machine interface.
 
+### European name indexes and register scans
+
+For a Geneteka-style search, start with the country tables below. A **name index**
+searches transcribed entries. A **register browser** finds books by place,
+denomination, record type, and year; an **archive catalog** finds described units.
+Some portals offer both an index and scans, but the index may cover only a fraction
+of the digitized books. For a missed name, check coverage for the specific parish,
+denomination, event type, and year, then browse the appropriate register or its
+contemporary alphabetical tables. Record what you actually checked. A transcription
+and its source image are not independent evidence.
+
 ## Native-language query construction
 
 Build queries from five components:
@@ -110,13 +121,11 @@ civil`, `registres paroissiaux`, `naissances`, `baptêmes`, `mariages`, `décès
 
 | Service | Local scope and records | Access and evidence use |
 |---|---|---|
-| **Archives de l'État en Belgique / Rijksarchief** — https://search.arch.be/ | Belgian civil/parish registers, population, notarial and archival descriptions/images | Official/manual account for some images. Search French, Dutch and German locality forms. |
-| **AGATHA — Belgian State Archives** — https://agatha.arch.be/ | Newer search environment for archival descriptions, digitized records and persons | Official/manual. Treat person hits as finding aids and retain the archival reference. |
+| **AGATHA (Belgian State Archives)** | [Analyses of records](https://agatha.arch.be/en/search/analyses/) searches indexed persons across selected collections; [Genealogical sources](https://agatha.arch.be/en/search/genealogie/) browses digitized parish and civil registers by historical municipality | Official/manual; name search does not require an account, but scans require free registration. Search French, Dutch and German locality forms. |
 | **FelixArchief Antwerpen / Archives de la Ville de Bruxelles** — https://felixarchief.antwerpen.be/ ; https://archives.brussels.be/ | Municipal population, civil, police, migration, building, cemetery and city records | Official local catalogs/manual; city-specific collections can fill national-index gaps. |
-| **Genealogical sources / Rechercher des personnes** — https://search.arch.be/fr/rechercher-des-personnes | Belgian person indexes across participating record sets | Index-level discovery; inspect the register image. |
 | **Bibliothèque royale de Belgique / KBR BelgicaPress** — https://www.belgicapress.be/ | Digitized Belgian newspapers and periodicals | OCR/manual; cite title/date/page and verify image. |
 | **Archives nationales de Luxembourg — online reading room** — https://archives.services-publics.lu/ | National archival catalog and digitized holdings | Official/manual; language may be French, German or Luxembourgish. |
-| **Luxembourg civil records** — https://data.matricula-online.eu/ | Participating parish/civil church books | Free/manual images; cite archive/parish/book/page. |
+| **[Matricula Online (Luxembourg)](https://data.matricula-online.eu/en/LU/)** | Digitized church registers from participating archives | Free/manual register browsing; cite archive, parish, book and page. Do not treat this as the civil registry. |
 | **Open Archieven** — https://www.openarchieven.nl/ | Dutch and Belgian participating archives; civil, population, church, notarial and other records | API/OAI/bulk/manual. Follow the source archive and scan. |
 | **WieWasWie** — https://www.wiewaswie.nl/ | Dutch civil and population records from participating archives | Manual/free/subscription features; cite source archive and act. |
 | **AlleFriezen** — https://allefriezen.nl/ | Friesland civil, church, population and notarial records | Manual; many scan links. Search patronymics and municipality variants. |
@@ -139,8 +148,9 @@ successie`, `militieregister`, `woningkaart`, `overlijdensadvertentie`.
 | Service | Local scope and records | Access and evidence use |
 |---|---|---|
 | **Archion** — https://www.archion.de/ | Protestant church books from participating Landeskirchen | Subscription/manual images. Cite Landeskirche, archive, parish, book and page. |
-| **Matricula Online** — https://data.matricula-online.eu/ | Catholic and other church books from participating German/Austrian/Swiss dioceses | Free/manual images. Coverage is archive-specific. |
-| **CompGen Meta-Suche** — https://meta.genealogy.net/ | Federated search across CompGen databases | Discovery; open the specific database/source. |
+| **[Matricula Online](https://data.matricula-online.eu/)** | Church-register images from participating archives in Austria, Germany, Italy, Luxembourg, Poland, Serbia and Slovenia | Free/manual register browser by place and book, not a portal-wide person index. Check current coverage by archive and parish. |
+| **[GenTeam (Austria)](https://www.genteam.eu/)** | Collaborative name indexes, especially for Vienna (selected Catholic, Protestant, Jewish and civil records); separate historical place gazetteer | Free registration/manual. Check the relevant database's parish/year coverage, and use Matricula or the holding archive for images. A gazetteer hit identifies a place, not a person. |
+| **[CompGen Meta-Suche](https://meta.genealogy.net/)** | Federated name search across CompGen projects, not a nationwide vital-record index | Discovery; identify the source database. An OFB entry or a submitted tree is not equivalent to a register transcription. |
 | **GOV — Geschichtliches Ortsverzeichnis** — https://gov.genealogy.net/ | Historical places, jurisdictions, parishes and coordinates | Authority/context, especially border and Kreis changes. |
 | **GOV documented web service** — https://wiki.genealogy.net/GOV/Webservice | Machine lookup for GOV place/jurisdiction identifiers | Documented service. Cache responses and cite GOV IDs; this is context, not event evidence. |
 | **GEDBAS** — https://gedbas.genealogy.net/ | User-submitted GEDCOM trees | Leads only; verify source citations independently. |
@@ -164,7 +174,7 @@ successie`, `militieregister`, `woningkaart`, `overlijdensadvertentie`.
 
 | Service | Local scope and records | Access and evidence use |
 |---|---|---|
-| **Portale Antenati** — https://antenati.cultura.gov.it/ | Italian state-archive civil registration: Napoleonic, Restoration and unified Italy periods | Free/manual indexes/images. Cite State Archive, series, comune, register, act and image. |
+| **[Portale Antenati](https://antenati.cultura.gov.it/)** | Italian state-archive civil registration: Napoleonic, Restoration and unified Italy periods | Free/manual. **Search by Name** only finds indexed entries. If missing, use **Search in registers** by comune, year and series ([archive instructions](https://antenati.cultura.gov.it/the-site/instructions?lang=en)). Cite state archive, register, act and image. |
 | **Sistema Archivistico Nazionale** — https://san.beniculturali.it/ | Italian archive descriptions and institution routing | Catalog/context; resolve to the holding archive. |
 | **Archivio di Stato directory** — https://archivi.cultura.gov.it/archivi-di-stato | Routes to provincial State Archives | Civil duplicates, military, notarial, census and local-government records. |
 | **Italian diocesan and parish archives** | Pre-civil baptism, marriage, burial, `stato delle anime`, dispensations | Manual/contact; search the historical diocese and parish, not only modern comune. |
@@ -174,8 +184,10 @@ successie`, `militieregister`, `woningkaart`, `overlijdensadvertentie`.
 | **Hemeroteca Digital BNE** — https://hemerotecadigital.bne.es/ | Spanish historical newspapers and periodicals | OCR/manual; verify page. |
 | **Portal de Archivos de Andalucía** — https://www.juntadeandalucia.es/cultura/archivos/ | Andalusian regional archive network and digitized collections | Official/local routing and catalog. |
 | **Arxius en Línia (Catalonia) / Badator (Basque Country)** — https://arxiusenlinia.cultura.gencat.cat/ ; https://www.artxibo.euskadi.eus/ | Regional civil, notarial, judicial, institutional and historical archive catalogs/images | Official regional portals/manual; search Catalan/Basque and Spanish place forms. |
+| **[Dokuklik: Registros Sacramentales (Basque Country)](https://www.artxibo.euskadi.eus/webartxi00-container/es/ad53aArchivoHistoricoWar/sacramentales/maintSimple?locale=es)** | Name index of Catholic baptisms, marriages and burials through 1900 from the Bilbao, San Sebastián and Vitoria diocesan archives | Official regional index/manual, separate from the Badator catalog. Search both surname fields as applicable and follow the diocesan record reference for the image. |
 | **Digitarq — Arquivos Nacionais/TT** — https://digitarq.arquivos.pt/ | Portuguese national and district archive descriptions/images | Official/manual; many district archives run Digitarq instances. Cite archive, fonds/book and image. |
 | **Tombo.pt** — https://tombo.pt/ | Routing index to Portuguese parish books by district/concelho/parish | Discovery layer; cite the district archive image. |
+| **[Repositório Genealógico Nacional (Portugal)](https://porgener.csarmento.uminho.pt/c1602)** | University of Minho/Casa de Sarmento parish transcriptions of baptisms, marriages and deaths; search by name and parish, municipality or district | Manual/name index. Check the map for local coverage; use Digitarq, the district archive or the parish for the underlying entry. |
 | **Portal Português de Arquivos** — https://portal.arquivos.pt/ | Aggregated Portuguese archival descriptions and participating repositories | Official network/manual; follow the result to its holding archive and Digitarq record. |
 | **Hemeroteca Digital de Lisboa** — https://hemerotecadigital.cm-lisboa.pt/ | Portuguese newspapers, directories and periodicals | OCR/manual; cite publication/page. |
 | **Arquivo Nacional do Brasil — SIAN** — https://sian.an.gov.br/ | Brazilian national archival catalog, immigration, government and audiovisual records | Official/manual; record fonds/item. |
@@ -206,20 +218,21 @@ morte`, `allegati`, `processetti`, `indice decennale`, `registro parrocchiale`,
 
 | Service | Local scope and records | Access and evidence use |
 |---|---|---|
-| **Riksarkivet Digitala forskarsalen (Sweden)** — https://sok.riksarkivet.se/ | Church books, household examinations, censuses, estate, military and archive catalog | Free/manual plus documented APIs/IIIF/datasets for selected material. |
+| **[Riksarkivet Digitala forskarsalen (Sweden)](https://sok.riksarkivet.se/)** | Church books, household examinations, censuses, estate, military and archive catalog; [selected church record indexes](https://riksarkivet.se/genealogy) | Free/manual plus documented APIs/IIIF/datasets for selected material. Check the specific index's county and date coverage or browse by parish. |
 | **Riksarkivet data APIs** — https://sok.riksarkivet.se/en/data-api | Documented APIs and downloadable datasets for eligible Swedish archival data | Use published endpoints and age/rights limits; preserve dataset/API version and verify indexed data against scans. |
 | **SvenskaGravar / Gravar.se** — https://www.svenskagravar.se/ ; https://gravar.se/ | Participating Swedish cemetery and burial databases | Manual/derivative. Verify with cemetery register or visible monument. |
 | **ArkivDigital (Sweden)** — https://www.arkivdigital.se/ | Color images and indexes for Swedish church, population, estate and military records | Subscription/manual; cite archive series/volume/image. |
 | **Sveriges dödbok / Släktdata projects** — https://www.slaktdata.org/ | Society indexes and downloadable local transcriptions | Derivative index; verify in Riksarkivet/ArkivDigital. |
-| **Digitalarkivet (Norway)** — https://www.digitalarkivet.no/ | Church books, censuses, emigration, probate, property, court and military records | Free/manual; scans are primary surrogates, transcriptions are indexes. |
+| **[Digitalarkivet (Norway)](https://www.digitalarkivet.no/)** | [Person search](https://www.digitalarkivet.no/en/search/persons) across transcribed records, including selected church books, censuses and emigration records | Free/manual. Many church books are not transcribed; use the [church-book browser](https://media.digitalarkivet.no/en/kb/browse) for scans by parish. |
 | **Historisk befolkningsregister / National Library newspapers** — https://histreg.no/ ; https://www.nb.no/search?mediatype=aviser | Norwegian historical population links and digitized newspapers | Population links are derivative hypotheses; newspaper OCR is discovery evidence. Verify records/pages. |
 | **Gravminner i Norge** — https://www.slektogdata.no/gravminner | Norwegian cemetery/gravestone database | Derivative plus images; verify visible inscription/burial register. |
 | **Arkivalieronline / Rigsarkivet (Denmark)** — https://www.rigsarkivet.dk/ | Church books, censuses, probate, military and archival scans | Free/manual; cite archive, parish, book/page. |
+| **[Danish Family Search](https://www.danishfamilysearch.dk/)** | Volunteer name indexes and transcriptions for church books, censuses and selected other records | Manual. Check the [church-book transcription project](https://www.danishfamilysearch.dk/projects/kb/) for coverage and follow links to the original page where provided; use Rigsarkivet for unindexed books. |
 | **Copenhagen Police Register Sheets** — https://kbharkiv.dk/brug-samlingerne/kilder-paa-nettet/politiets-registerblade/ | Copenhagen residence, movement, occupation and household registration | Official city archive images/index; cite sheet and image. |
 | **Dansk Demografisk Database** — https://www.ddd.dda.dk/ | Danish census, emigration and selected transcriptions | Free/manual index; verify scan. |
 | **Kansallisarkisto Astia (Finland)** — https://astia.narc.fi/uusiastia/ | Finnish national archive catalog and digital records | Free/manual; Swedish and Russian-era terminology may apply. |
 | **National Library of Finland digital collections** — https://digi.kansalliskirjasto.fi/ | Newspapers, journals, ephemera and digitized publications | OCR/manual; verify page image and publication metadata. |
-| **HisKi — Genealogical Society of Finland** — https://hiski.genealogia.fi/ | Finnish parish-event transcriptions | Free/manual derivative index; inspect parish book image. |
+| **[HisKi (Genealogical Society of Finland)](https://hiski.genealogia.fi/hiski?en)** | Name index of parish baptisms, marriages and burials; coverage varies by parish, event and year | Free/manual. Some entries derive from historical copies of registers. Verify against original church books through Astia or the holding archive. |
 | **Katiha (Finnish National Archives)** — https://katiha.kansallisarkisto.fi/ | Karelia parish-register transcriptions and searches | Official derivative index/manual; verify against the associated church-book image. |
 | **Finland's Family History Association** — https://www.sukuhistoria.fi/ | Church-book and other scans | Free/member/manual; cite original archive/book. |
 | **Tímarit.is (Iceland)** — https://timarit.is/ | Icelandic newspapers and periodicals | OCR/manual; verify page. |
@@ -227,6 +240,7 @@ morte`, `allegati`, `processetti`, `indice decennale`, `registro parrocchiale`,
 | **Rahvusarhiiv AIS / Saaga (Estonia)** — https://ais.ra.ee/ ; https://www.ra.ee/dgs/explorer.php | Estonian archival catalog and digitized church, census, estate and personal records | Free/manual images; search German and Russian historical forms too. |
 | **DIGAR newspapers and open data (Estonia)** — https://dea.digar.ee/ ; https://data.digar.ee/ | Historical newspapers plus documented open datasets | OCR/data discovery; cite publication/page and verify scan. |
 | **Raduraksti (Latvia)** — https://raduraksti.arhivi.lv/ | Latvian church books, revision lists, censuses and related scans | Registration/manual; search Latvian, German and Russian names/places. |
+| **[Ciltskoki un Raduraksti (Latvia)](https://ciltskoki.top/)** | Volunteer transcriptions of births/baptisms, marriages and deaths from selected Latvian church books, 1790–1909 | Free/manual name index, not the official Raduraksti scan portal. Confirm the parish and year are covered and check the State Historical Archives image. |
 | **Latvian National Archives databases** — https://eresursi.arhivi.gov.lv/ | Archival catalog and digital resources | Official/manual; dataset coverage varies. |
 | **Periodika.lv / Cemety.lv** — https://periodika.lv/ ; https://cemety.lv/ | Latvian digitized press and participating cemetery records | OCR/cemetery indexes are derivative; inspect page or burial/marker evidence. |
 | **ePaveldas (Lithuania)** — https://www.epaveldas.lt/ | Lithuanian digitized cultural heritage, newspapers and some church records | Free/manual; cite contributing archive/item. |
@@ -249,15 +263,17 @@ morte`, `allegati`, `processetti`, `indice decennale`, `registro parrocchiale`,
 | Service | Local scope and records | Access and evidence use |
 |---|---|---|
 | **Porta fontium** — https://www.portafontium.eu/ | Czech-Bavarian border archives and church books | Free/manual scans. |
-| **Acta Publica / Moravian Provincial Archive** — https://www.mza.cz/actapublica/ | Moravian parish-register images | Free/manual; cite archive, parish, book and image. |
+| **[Acta Publica (Moravian Provincial Archive)](https://mza.cz/actapublica/matrika/hledani?lang=en)** | Moravian parish-register images searchable by municipality, record creator or book number | Free/manual register browser, not an all-name index. Look for an alphabetical index within or alongside the book. Cite archive, parish, book and image. |
 | **Czech regional archives** — https://www.mv.gov.cz/archivy-3 | Directory/routing for state regional archives | Official routing; portals differ by region. |
 | **Slovak State Archives** — https://www.minv.sk/?statne-archivy-na-slovensku | Archive directory, church/civil, census, notarial and local records | Official/manual/request; many images also via FamilySearch. |
 | **Slovakiana — 1930 census sheets** — https://slovakiana.sk/scitacie-harky | Digitized 1930 Slovak census sheets where released | Official cultural portal/manual. Cite sheet, municipality and household. |
 | **Hungarian National Archives** — https://mnl.gov.hu/ | National/county archives, civil, church, census, nobility, military and maps | Official catalog/manual; route to county archive and historical county. |
+| **[MACSE (Hungarian Society for Family History Research)](https://cms.macse.hu/anyakonyv)** | Volunteer name indexes for civil registration (began October 1895) and selected church books of the historical Kingdom of Hungary | Manual; civil and church index access requires membership or a qualifying indexing contribution. Check coverage maps/statistics, then locate the underlying register. |
 | **MNL AdatbázisokOnline** — https://adatbazisokonline.mnl.gov.hu/ | Hungarian National Archives searchable databases, including migration, census, military, maps and thematic projects | Official/manual. Database-specific coverage and evidence quality vary; follow the record reference. |
 | **Hungaricana** — https://hungaricana.hu/ | Hungarian maps, censuses, urbarium, archival documents, newspapers and local histories | Free/manual/API possibilities vary; cite contributing archive/item. |
 | **Romanian National Archives** — https://arhivelenationale.ro/ | National/county archive guidance, civil/church, census, military and property holdings | Official/manual; online name-level coverage is limited and county-dependent. |
 | **Arhivele Naționale portal** — https://descopera.arhivelenationale.ro/ | Romanian archival descriptions and digitized material where available | Official catalog/manual. |
+| **[Genealogica (Romania)](https://genealogica.ro/en/search)** | Collaborative name index of parish and civil records, fiscal censuses and other historical documents, with source references and [recent additions](https://genealogica.ro/recente) | Manual; locality, record-type and year coverage varies. Try literal name variants, then follow the cited source to the register or archive. |
 | **Croatian State Archives** — https://www.arhiv.hr/ | National and regional archive network, registers and archival catalogs | Official/manual; Matricula/FamilySearch coverage varies. |
 | **Croatian register search** — https://www.arhiv.hr/hr-hr/Pretraga-mati%C4%8Dnih-knjiga | State Archives routing/search for surviving digitized or described parish/civil registers | Official/manual; record archive, parish, denomination, volume and dates. |
 | **Slovenian archival portal SIRAnet** — https://vac.sjas.gov.si/ | Slovenian public archive descriptions and selected digital material | Official/manual catalog. |

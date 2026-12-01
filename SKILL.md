@@ -112,7 +112,7 @@ family-history/
 
 For each locality:
 1. Resolve the historical country, province/gubernia/department, district/uyezd, municipality, parish/denomination, and successor archive **as of the event year**.
-2. Search the national portal, then regional/state archive, diocesan/consistorial archive, municipal archive, and local genealogical society index.
+2. Search the national portal, then regional/state archive, diocesan/consistorial archive, municipal archive, and local genealogical society index. Check whether each tool is a [name index, register browser, or archive catalog](references/local-databases-by-country.md#european-name-indexes-and-register-scans); a surname miss does not rule out an unindexed register.
 3. Run native-script queries for event, register type, place, surname/patronymic variants, and archival unit.
 4. Search successor and predecessor jurisdictions after border, parish, or language changes, and decode distorted place names via converging spellings from peer records ([references/search-validation-and-continuity.md](references/search-validation-and-continuity.md)).
 5. Preserve native title, archive reference, literal transcription, transliteration, translation, and normalized value separately.

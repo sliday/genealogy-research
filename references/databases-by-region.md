@@ -4,7 +4,9 @@ Reviewed: 2026-12-01. URLs and coverage change; re-check before use.
 
 This is the quick regional index. For deeper country, department/province, diocese,
 municipality, and genealogical-society coverage with native-language query terms, use
-[local-databases-by-country.md](local-databases-by-country.md).
+[local-databases-by-country.md](local-databases-by-country.md). For Geneteka-style
+searches in Europe, see [name indexes vs. register scans](local-databases-by-country.md#european-name-indexes-and-register-scans)
+and the relevant country table.
 
 ## Table of Contents
 - [Universal](#universal)
@@ -190,7 +192,7 @@ See [ex-ussr-sources-and-regions.md](ex-ussr-sources-and-regions.md) for detaile
 | Archives Departementales | varies by department | Digitized parish and civil records | Free |
 | Filae | filae.com | French vital records index | Subscription |
 | Geneanet | geneanet.org | Strong French coverage | Free/subscription |
-| Archives de l'Etat (Belgium) | search.arch.be | Belgian state archives | Free |
+| AGATHA (Belgian State Archives) | agatha.arch.be/en/ | Selected person indexes plus parish and civil register scans | Free; register to view scans |
 
 **Tips for France:**
 - Civil registration from 1792 (Revolution). Church records before that
@@ -235,7 +237,7 @@ See [ex-ussr-sources-and-regions.md](ex-ussr-sources-and-regions.md) for detaile
 
 | Service | URL | What it contains | Access |
 |---------|-----|-----------------|--------|
-| Matricula | data.matricula-online.eu | Church books from Austrian Empire territories | Free |
+| Matricula | data.matricula-online.eu | Church-register images from participating archives; check listed countries and dioceses | Free |
 | Hungaricana / MNL databases | hungaricana.hu / adatbazisokonline.mnl.gov.hu | Hungarian censuses, maps, archival documents, thematic databases | Free |
 | MNL (Hungary) | mnl.gov.hu | Hungarian National Archives | Visit/mail |
 | Porta Fontium | portafontium.eu | Czech-Bavarian border region records | Free |

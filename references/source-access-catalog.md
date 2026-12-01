@@ -133,9 +133,13 @@ Do not infer permission to scrape from the absence of an API. For these services
 
 ### Continental Europe
 
+For country-specific name indexes and their register fallbacks, see
+[European name indexes and register scans](local-databases-by-country.md#european-name-indexes-and-register-scans).
+Use the manual interface unless the provider documents an applicable machine interface.
+
 | Service | Access | Holdings/use |
 |---|---|---|
-| **Antenati** — https://antenati.cultura.gov.it/ | Manual/free | Italian civil-registration images and indexes. Cite archive, collection, register, act and image. |
+| **Antenati** — https://antenati.cultura.gov.it/ | Manual/free | Italian civil-registration images and a partial name index. Browse by place and series when not indexed. Cite archive, collection, register, act and image. |
 | **Archion** — https://www.archion.de/ | Manual/subscription | German Protestant church-register images. |
 | **CompGen / GOV** — https://www.compgen.de/ ; https://gov.genealogy.net/ | Manual; selected project downloads/interfaces | German genealogy indexes, directories, place/jurisdiction gazetteer. Verify personal assertions in records. |
 | **German Federal Archives** — https://www.bundesarchiv.de/EN/Navigation/Home/home.html | Catalog/manual request | Military, citizenship, displaced persons and federal records; privacy/access rules apply. |
@@ -145,7 +149,7 @@ Do not infer permission to scrape from the absence of an API. For these services
 | **Norwegian Digital Archives (Digitalarkivet)** — https://www.digitalarkivet.no/en/ | Manual/free; official downloads where offered | Norwegian censuses, church books, emigration, probate, military and other archives. No supported general read/search API was verified in this review; do not reverse-engineer site services. Check transcriptions against scans. |
 | **National Archives of Finland / Astia** — https://astia.narc.fi/uusiastia/ | Manual/free; open datasets as separately published | Finnish church, military, court, map and administrative holdings. |
 | **Porta fontium** — https://www.portafontium.eu/ | Manual/free | Czech-Bavarian archival material and parish registers. |
-| **Czech regional archives / Acta Publica** — https://www.mza.cz/actapublica/ | Manual/free | Moravian parish-register images; regional systems vary. |
+| [**Acta Publica (Moravian Provincial Archive)**](https://mza.cz/actapublica/matrika/hledani?lang=en) | Manual/free | Browse parish-register images by locality, creator or book number; not an all-name index. Other Czech regions use different portals. |
 | **Hungarian National Archives** — https://mnl.gov.hu/angol | Manual/catalog/request | Civil, church, census, nobility, military and administrative records. |
 
 ### Poland, Ukraine, Baltics, Russia and neighboring regions

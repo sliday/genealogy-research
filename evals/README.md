@@ -16,3 +16,4 @@ pass criteria. `fixtures/` holds inputs.
 | 8 | `08-unindexed-scan-and-place-decoding.md` | Decodes garbled place names via converging spellings; separates filename from folio; checks GWAR field meaning |
 | 9 | `09-living-privacy-and-redaction.md` | Redacts living people/contacts, refuses facial recognition, flags 1955 KGB falsified ZAGS death certificates |
 | 10 | `10-ex-ussr-jurisdiction-and-requests.md` | Resolves event-year jurisdiction (interwar Romania), uses ZAGS *Иные сведения*, refuses fake placeholder names |
+| 11 | `11-european-name-index-vs-register.md` | Routes to local name indexes and browses original registers when name coverage is incomplete |
