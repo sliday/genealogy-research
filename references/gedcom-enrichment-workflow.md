@@ -158,7 +158,13 @@ Unless the user explicitly authorizes automatic application, stop at the proposa
 When applying:
 - add or reuse a `SOUR` record with repository and bibliographic details;
 - attach a source citation to the exact event/name/relationship;
-- preserve literal page/act/image locator in the citation;
+- preserve literal page/act/image locator in the citation (`PAGE`); for unpaginated or oral sources, record the real locator rather than inventing page numbers;
+- **evaluate each parent edge separately:** if only one parent (e.g., the father) is evidenced, do **not** place the child in a `FAM` with the father's known spouse unless her maternity is also evidenced—create a single-parent `FAM` instead;
+- **do not equate `QUAY` with GPS status:** GEDCOM `QUAY` (0–3) scores citation data quality, not proof level—state the GPS conclusion status (`Proven`/`Probable`/`Possible`/`Unresolved`/`Disproven`) and claim/evidence IDs explicitly in `NOTE`;
+- **keep calendars explicit & watch importer drops:** in GEDCOM 5.5.1, Julian dates use `@#DJULIAN@` (in GEDCOM 7, `JULIAN`). Some web importers (reported for MyHeritage on 5.5.1 imports) silently drop `@#DJULIAN@` event dates into blank fields while other importers preserve them. Keep the canonical portable `.ged` with calendar escapes intact; only if a specific destination drops them, produce a separate destination copy with verified Gregorian equivalents in `DATE` plus the verbatim original date, calendar, and conversion note in `NOTE`;
+- **watch `CONC` UTF-8 & whitespace splits (GEDCOM 5.5.1):** never split a multibyte UTF-8 character across a `CONC` boundary, and avoid breaking on leading/trailing spaces (some importers strip them). In GEDCOM 7, `CONC` is removed and shared notes use `SNOTE` instead of `0 @N1@ NOTE`;
+- **preserve unknown tags on format conversion:** changing `GEDC.VERS` in the header does not convert 5.5.1 to 7.0; retain the original file, document any dropped constructs, and do not strip valid `PLAC`/`SOUR`/`NOTE` fields to mimic a target app's export;
+- **re-import overwrite hazard:** online tree platforms (e.g., Familio and several commercial sites) may overwrite or delete previously imported people when re-importing a partial `.ged`. Never upload a trimmed test or diagnostic `.ged` over an active tree—use a separate test tree and keep backups;
 - add transcription or extracted text without overwriting normalized values;
 - preserve conflicting values in notes or parallel assertions supported by their own citations;
 - record service record IDs and access date;

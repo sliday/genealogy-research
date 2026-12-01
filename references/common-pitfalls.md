@@ -30,6 +30,14 @@ Reviewed: 2026-09-01.
 - Later additions (marriage notes on birth records, death dates) may be in different handwriting
 - Cross-references ("see act #X") are extremely valuable — always follow them
 - Corrections may indicate errors in the original entry
+- **Administrative marginalia ("issued" / "re-issued" / *выслано* / *повторно*):** Record as a separate administrative claim—do **not** assume the subject was alive on that date, who requested the extract, or how the requester was related
+
+### Visual Reading, Gutter Loss, and Folio vs. Frame Confusion
+- Never confuse archive folio (`л.`), printed page, PDF page, viewer frame, and image filename (`2515.jpg` ≠ folio 2515)
+- Always map columns and rows before reading handwriting; distinguish blank cells, illegible ink, and ditto marks (`то же`, `idem`) strictly within their own column
+- Check high-resolution crops from originals rather than downscaled full-page thumbnails; never use AI generative upscaling as evidence of strokes
+- Reconstructing a gutter-obscured surname from another record must be explicitly separated from visible text in the transcription
+- Full protocol: [unindexed-scans-and-paleography.md](unindexed-scans-and-paleography.md)
 
 ### Missing Pages
 - Pages torn, cut, or missing from bound volumes
@@ -71,6 +79,12 @@ Reviewed: 2026-09-01.
 - Many databases don't support fuzzy/wildcard search
 - Diacritical marks: searching "Łukasiuk" won't find "Lukasiuk" in some systems
 - **Tip:** Search with and without diacritics, try multiple spelling variants
+- **False-empty technical traps:** Unloaded JS/SPA tables (headers with 0 rows or temporary `0` counters), URL filters not applied by the form, `windows-1251`/legacy HTML decoded as UTF-8 (producing `` and false zero hits), pagination landing on the last page, and blurred/paywalled placeholder stubs in the DOM—never log these as negative evidence (see [search-validation-and-continuity.md](search-validation-and-continuity.md))
+
+### Source Dependence & Copy-Chain Inflation
+- Two URLs or two databases do **not** equal two independent confirmations: indexes, mirrors (e.g., *Open List* / *Memo.ru* / *Bessmertny Barak*), newspaper reprints, user trees copying an index, and multiple readings of the same scan share **one `independence_group`**
+- A marriage act that copies a birth date from an attached birth certificate is independent for the marriage, not for the birth date
+- Full independence rules: [evidence-and-identity-protocol.md](evidence-and-identity-protocol.md)
 
 ---
 
@@ -132,6 +146,15 @@ Reviewed: 2026-09-01.
 - Ages in documents are often approximate (± 2–5 years common)
 - "Age 60" in a death record from 1909 means born ~1847–1851, not exactly 1849
 - Cross-reference multiple documents to narrow birth year range
+- **Birth vs. Baptism vs. Name Day vs. Registration Date:** A later document's "birth date" may actually reflect baptism, saint's name day (*именины*), or delayed civil registration. Keep event date, baptism date, and registration date separate; verify `DD/MM` vs. `MM/DD` on international/wartime forms before normalizing
+- **Falsified Soviet death certificates (1955 KGB directive):** Soviet ZAGS death certificates issued for relatives arrested and executed extrajudicially often carry fabricated death dates (within 10 years of arrest) and invented causes of death—verify against investigative/rehabilitation files (see [ex-ussr-sources-and-regions.md](ex-ussr-sources-and-regions.md))
+- **Messaging-export photo dates:** Dates on files exported from Telegram/WhatsApp reflect forwarding or export time, not when the historical photograph was taken
+
+### Military & Repression Record Pitfalls
+- **OBD Memorial default filters:** Basic search often omits *Books of Memory* and draft/transit/personnel lists—use Advanced Search even for relatives remembered as civilians or *Trudarmiya* workers
+- **Reverse side of WWII award sheets (*наградные листы*):** Final approvals, downgrades, and order numbers appear on the back; check both sides
+- **Long-service awards (1944–1957):** Medals like *For Battle Merit*, *Red Star*, *Red Banner*, and *Lenin* were also awarded for 10/15/20/25 years of service—verify the decree title before treating them as combat awards
+- **Church dedication ≠ village name:** *"Metric book of St. Dmitriy Church"* may name the saint's dedication in a different village, not a village named Dmitriyevka
 
 ---
 
@@ -214,4 +237,5 @@ For each time period, check:
 ### Overreliance on Family Oral History
 - Family stories preserve core truths but garble details
 - "Grandma came from Germany" might mean Prussian Poland, Volga German colony in Russia, or Austrian Galicia
-- Use oral history as a **starting hypothesis**, then verify with documents
+- **Preserve exact counts & kinship perspective:** *"five children total"* ≠ *"fifth child"*; *"I remember three"* ≠ *"only three existed"*; clarify whose perspective *"Mom"* or *"Uncle"* refers to
+- Use oral history as a **starting hypothesis**, then verify with documents (see [archive-requests-interviews-photos.md](archive-requests-interviews-photos.md))

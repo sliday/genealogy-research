@@ -1,0 +1,327 @@
+"""Unit tests for genealogy-research helper scripts."""
+from __future__ import annotations
+
+import csv
+import io
+import json
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+
+import build_pdf  # noqa: E402
+import evidence_audit  # noqa: E402
+import gedcom_check  # noqa: E402
+import hash_artifact  # noqa: E402
+import htr_search  # noqa: E402
+import register_search  # noqa: E402
+import scan_montage  # noqa: E402
+
+
+class TestGedcomCheck(unittest.TestCase):
+    def test_sample_fixture_dangling_and_reciprocity(self) -> None:
+        sample = REPO_ROOT / "evals" / "fixtures" / "sample.ged"
+        rep = gedcom_check.analyze(sample, privacy_years=100)
+        self.assertEqual(rep["gedcom_version"], "5.5.1")
+        self.assertEqual(len(rep["dangling_references"]), 1)
+        self.assertIn("@S9@", rep["dangling_references"][0])
+        self.assertEqual(rep["duplicate_xrefs"], [])
+        self.assertEqual(rep["reciprocity_issues"], [])
+        self.assertEqual(rep["pointer_type_mismatches"], [])
+        self.assertEqual(len(rep["possibly_living"]), 1)
+
+    def test_reciprocity_duplicate_xref_and_format_warnings(self) -> None:
+        content = (
+            "0 HEAD\n"
+            "1 GEDC\n"
+            "2 VERS 5.5.1\n"
+            "1 CHAR UTF-8\n"
+            "0 @I1@ INDI\n"
+            "1 NAME Jan /Kowalski/\n"
+            "1 BIRT\n"
+            "2 DATE @#DJULIAN@ 15 MAR 1879\n"
+            "1 FAMS @F1@\n"
+            "0 @I1@ INDI\n"
+            "1 NAME Duplicate /Id/\n"
+            "0 @F1@ FAM\n"
+            "1 HUSB @S1@\n"
+            "0 @S1@ SOUR\n"
+            "1 TITL Parish Book\n"
+            "1 SNOTE invalid in 5.5.1\n"
+            "0 TRLR\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            ged = Path(td) / "bad.ged"
+            ged.write_text(content, encoding="utf-8")
+            rep = gedcom_check.analyze(ged, privacy_years=100)
+            self.assertEqual(len(rep["duplicate_xrefs"]), 1)
+            self.assertEqual(len(rep["pointer_type_mismatches"]), 1)
+            self.assertEqual(len(rep["reciprocity_issues"]), 1)
+            self.assertTrue(any("SNOTE" in w for w in rep["format_warnings"]))
+            self.assertTrue(any("@#DJULIAN@" in w for w in rep["format_warnings"]))
+
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = gedcom_check.main([str(ged), "--json"])
+            self.assertEqual(rc, 1)
+            parsed = json.loads(buf.getvalue())
+            self.assertEqual(len(parsed["reciprocity_issues"]), 1)
+
+    def test_conc_utf8_split_detection(self) -> None:
+        # Split 2-byte UTF-8 'Ł' (0xC5 0x81) across a CONC boundary
+        raw = (
+            b"0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8\n"
+            b"0 @I1@ INDI\n1 NOTE Start \xc5\n2 CONC \x81ukasiuk\n0 TRLR\n"
+        )
+        self.assertEqual(gedcom_check.detect_conc_utf8_splits(raw), [7])
+
+
+class TestEvidenceAudit(unittest.TestCase):
+    def test_init_refuses_inside_skill_repo(self) -> None:
+        err = io.StringIO()
+        with redirect_stderr(err):
+            rc = evidence_audit.init_case(REPO_ROOT / "unsafe-case")
+        self.assertEqual(rc, 2)
+        self.assertIn("refusing", err.getvalue().lower())
+
+    def test_audit_valid_and_copy_chain_warnings(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            case_dir = Path(td) / "case1"
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(evidence_audit.init_case(case_dir), 0)
+
+            # Write persons
+            with (case_dir / "person-register.csv").open("a", encoding="utf-8", newline="") as f:
+                w = csv.writer(f)
+                w.writerow(["P-0001", "Ivan Petrov", "deceased"] + [""] * 13)
+                w.writerow(["P-0002", "Petr Petrov", "deceased"] + [""] * 13)
+
+            # Write two artifacts sharing ONE independence_group (mirrors!)
+            with (case_dir / "artifact-register.csv").open("a", encoding="utf-8", newline="") as f:
+                w = csv.writer(f)
+                w.writerow([
+                    "A-0001", "2026-11-26", "Open List", "https://ru.openlist.wiki/1",
+                    "index", "MVD", "case 1", "1993", "", "ru", "P-0001", "Иван Петров",
+                    "card", "published", "direct", "index", "MVD-1993-CARD1", "clear",
+                    "", "", "C-0001", "", "reviewed",
+                ])
+                w.writerow([
+                    "A-0002", "2026-11-26", "Memorial Mirror", "https://example.org/mirror",
+                    "index", "MVD", "case 1", "1993", "", "ru", "P-0001", "Иван Петров",
+                    "mirror", "published", "direct", "index", "MVD-1993-CARD1", "clear",
+                    "", "", "C-0001", "", "reviewed",
+                ])
+
+            # Claim over-promoted to Proven with only 1 group and an unbacked fake group
+            with (case_dir / "claims-register.csv").open("a", encoding="utf-8", newline="") as f:
+                w = csv.writer(f)
+                w.writerow([
+                    "C-0001", "Born 1898", "P-0001", "birth", "A-0001;A-0002",
+                    "MVD-1993-CARD1;FAKE-GROUP", "", "Proven", "high", "mirrors", "",
+                ])
+
+            # Relationship with dangling claim
+            with (case_dir / "relationship-register.csv").open("a", encoding="utf-8", newline="") as f:
+                w = csv.writer(f)
+                w.writerow([
+                    "R-0001", "P-0002", "parent-of", "P-0001", "biological",
+                    "C-9999", "A-0001", "", "MVD-1993-CARD1", "Probable", "moderate", "single",
+                ])
+
+            # Search log with found but no artifact_ids
+            with (case_dir / "search-log.csv").open("a", encoding="utf-8", newline="") as f:
+                w = csv.writer(f)
+                w.writerow([
+                    "S-0001", "2026-11-26", "P-0001", "check", "Petrov", "ru",
+                    "openlist", "", "found", "", "", "",
+                ])
+
+            res = evidence_audit.audit_case(case_dir)
+            self.assertTrue(any("FAKE-GROUP" in e for e in res["errors"]))
+            self.assertTrue(any("C-9999" in e for e in res["errors"]))
+            self.assertTrue(any("fewer than 2 independent chains" in w for w in res["warnings"]))
+            self.assertTrue(any("no direct original" in w for w in res["warnings"]))
+            self.assertTrue(any("empty artifact_ids" in w for w in res["warnings"]))
+
+
+class TestHtrSearch(unittest.TestCase):
+    def test_cyrillic_prereform_latin_diacritics_and_hyphen_join(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            # Pre-reform Cyrillic + hyphenated wrap + Latin homoglyph 'c'/'o'
+            (root / "page_001.txt").write_text(
+                "Крестьянинъ Ѳеодоръ Куле-\nшoвъ изъ деревни\n",
+                encoding="utf-8",
+            )
+            # Polish diacritics in PAGE XML
+            (root / "page_002.xml").write_text(
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                "<PcGts><Page><TextRegion><TextLine>"
+                "<TextEquiv><Unicode>Jan Łukasiuk i Marianna Dąbrowska</Unicode></TextEquiv>"
+                "</TextLine></TextRegion></Page></PcGts>",
+                encoding="utf-8",
+            )
+            # JSON page
+            (root / "page_003.json").write_text(
+                json.dumps({"lines": [{"text": "Nothing relevant here"}]}),
+                encoding="utf-8",
+            )
+
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = htr_search.main([
+                    str(root), "--term", "Кулешов|Kulesza", "--term", "Федор", "--min-terms", "2", "--json",
+                ])
+            self.assertEqual(rc, 0)
+            out = json.loads(buf.getvalue())
+            self.assertEqual(out["pages_matched"], 1)
+            self.assertEqual(out["matches"][0]["page"], "page_001")
+
+            buf2 = io.StringIO()
+            with redirect_stdout(buf2):
+                rc2 = htr_search.main([str(root), "--term", "Lukasiuk", "--term", "Dabrowski", "--min-terms", "2", "--json"])
+            self.assertEqual(rc2, 0)
+            out2 = json.loads(buf2.getvalue())
+            self.assertEqual(out2["pages_matched"], 1)
+            self.assertEqual(out2["matches"][0]["page"], "page_002")
+
+
+class TestHashArtifact(unittest.TestCase):
+    def test_detects_html_disguised_as_jpg(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            fake_jpg = Path(td) / "scan_001.jpg"
+            fake_jpg.write_bytes(b"<!DOCTYPE html><html><body>403 Forbidden</body></html>")
+            rec = hash_artifact.inspect_file(fake_jpg)
+            self.assertEqual(rec["detected_type"], "html/xml")
+            self.assertIsNotNone(rec["warning"])
+
+            real_jpg = Path(td) / "scan_002.jpg"
+            real_jpg.write_bytes(b"\xff\xd8\xff\xe0\x00\x10JFIF")
+            rec2 = hash_artifact.inspect_file(real_jpg)
+            self.assertEqual(rec2["detected_type"], "jpeg")
+            self.assertIsNone(rec2["warning"])
+
+
+class TestScanMontageHelpers(unittest.TestCase):
+    def test_frame_selection_and_box_validation(self) -> None:
+        self.assertEqual(scan_montage.parse_box("0.1,0.2,0.9,0.8"), (0.1, 0.2, 0.9, 0.8))
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            for name in ("img_002.jpg", "img_010.jpg", "img_001.jpg", "cover.jpg"):
+                (d / name).write_bytes(b"\xff\xd8\xff")
+            skipped: list[Path] = []
+            frames = scan_montage.select_frames(d, first=2, last=10, skipped=skipped)
+            self.assertEqual([p.name for p in frames], ["img_002.jpg", "img_010.jpg"])
+            self.assertEqual([p.name for p in skipped], ["cover.jpg"])
+
+
+class TestBuildPdfValidation(unittest.TestCase):
+    def test_rejects_script_placeholder_and_remote_image(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            html_path = Path(td) / "report.html"
+            html_path.write_text(
+                '<!doctype html><html lang="en"><body>'
+                '<h1><Subject Name></h1>'
+                '<script>alert(1)</script>'
+                '<img src="https://example.com/photo.jpg" alt="">'
+                '<img src="missing.jpg" alt="">'
+                '</body></html>',
+                encoding="utf-8",
+            )
+            problems, missing = build_pdf.check_html(html_path)
+            self.assertTrue(any("script" in p for p in problems))
+            self.assertTrue(any("placeholder" in p for p in problems))
+            self.assertTrue(any("local file" in p for p in problems))
+            self.assertIn("missing.jpg", missing)
+
+    def test_accepts_clean_static_html(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "photo.jpg").write_bytes(b"\xff\xd8\xff")
+            html_path = root / "report.html"
+            html_path.write_text(
+                '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Report</title></head>'
+                '<body><h1>Jan Kulesza</h1><p>Born 1879.</p><img src="photo.jpg" alt="Portrait"></body></html>',
+                encoding="utf-8",
+            )
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = build_pdf.main(["--html", str(html_path), "--check-only"])
+            self.assertEqual(rc, 0)
+            self.assertIn("passed", buf.getvalue().lower())
+
+
+class TestRegisterSearchAndReportAudit(unittest.TestCase):
+    def test_register_manual_idempotent_and_gedcom_case_crosscheck(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            case_dir = root / "case2"
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(evidence_audit.init_case(case_dir), 0)
+            self.assertTrue((case_dir / "case-intake.yaml").is_file())
+
+            manual_json = root / "search.json"
+            manual_json.write_text(json.dumps({
+                "source": "manual",
+                "source_or_domain": "szukajwarchiwach.gov.pl",
+                "query": "Dołubowo 1879 births",
+                "coverage": {"complete": True},
+                "items": [{
+                    "id": "act-28",
+                    "source_title": "Dołubowo Births 1879, Act 28",
+                    "names_as_written": "Jan Kulesza",
+                    "snapshot": {"act": 28},
+                }],
+            }), encoding="utf-8")
+
+            out1 = register_search.register(case_dir, manual_json, "Find birth of Jan Kulesza")
+            self.assertEqual(out1["added_artifacts"], 1)
+            self.assertTrue(out1["added_search_log"])
+            self.assertEqual(out1["claims_created"], 0)
+            # Re-running is idempotent
+            out2 = register_search.register(case_dir, manual_json, "Find birth of Jan Kulesza")
+            self.assertEqual(out2["added_artifacts"], 0)
+            self.assertFalse(out2["added_search_log"])
+
+            # Add persons, relationships, and a report with a status mismatch + unknown ID
+            with (case_dir / "person-register.csv").open("a", encoding="utf-8", newline="") as f:
+                w = csv.writer(f)
+                w.writerow(["P-0001", "Father", "deceased"] + [""] * 13)
+                w.writerow(["P-0002", "Child", "deceased"] + [""] * 13)
+            with (case_dir / "relationship-register.csv").open("a", encoding="utf-8", newline="") as f:
+                w = csv.writer(f)
+                w.writerow(["R-0001", "P-0001", "parent-of", "P-0002", "biological", "", "A-0001", "", "", "Possible", "low", "lead"])
+            (case_dir / "final-report.md").write_text(
+                "### R-0001: P-0001 -> P-0002\n**Status:** `Proven`\nSee [A-9999] [illegible].\n",
+                encoding="utf-8",
+            )
+
+            audit = evidence_audit.audit_case(case_dir)
+            self.assertTrue(any("A-9999" in e for e in audit["errors"]))
+            self.assertTrue(any("R-0001" in e and "Proven" in e for e in audit["errors"]))
+            self.assertEqual(audit["summary"]["report_markers"].get("illegible"), 1)
+
+            # GEDCOM cross-check catches exporting a Possible relationship
+            ged = root / "tree.ged"
+            ged.write_text(
+                "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8\n"
+                "0 @I1@ INDI\n1 NAME Father //\n1 REFN P-0001\n1 FAMS @F1@\n"
+                "0 @I2@ INDI\n1 NAME Child //\n1 REFN P-0002\n1 FAMC @F1@\n"
+                "0 @F1@ FAM\n1 HUSB @I1@\n1 CHIL @I2@\n0 TRLR\n",
+                encoding="utf-8",
+            )
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = gedcom_check.main([str(ged), "--case-dir", str(case_dir), "--json"])
+            self.assertEqual(rc, 1)
+            rep = json.loads(buf.getvalue())
+            self.assertTrue(any("unestablished status" in e for e in rep["register_errors"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

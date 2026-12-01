@@ -1,0 +1,349 @@
+<!doctype html>
+<!--
+  Standalone Family History Report (editorial layout + click-to-evidence family tree).
+  Copy to <case-dir>/report.html and fill in the user's language; set lang="..." accordingly.
+  Remove unused sections, empty rows, unused links, and placeholder tags before delivery.
+  Never fabricate people or facts for symmetry: a single known person or partial tree is valid.
+  Every link in the tree carries its own reliability label and jumps to its evidence row below.
+  Do not infer marriage from a shared child, or assign a spouse as second parent without proof.
+  System font fallbacks support Latin, Cyrillic, Hebrew, Arabic, Armenian, and Georgian offline.
+  Preserve original spellings and diacritics; use <bdi dir="auto"> for mixed-direction scripts.
+  HTML is the default deliverable. Export PDF only on explicit user request:
+    python3 scripts/build_pdf.py --html <case-dir>/report.html --out <case-dir>/report.pdf
+  Tag classes:
+    ok    — Proven or documented Probable (single strong record)
+    fam   — Family oral testimony (recorded informant/provenance)
+    maybe — Possible (working hypothesis needing verification)
+    no    — Unresolved or Disproven / material conflict
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><Full Name> — <Short Research Summary></title>
+<style>
+@page { size:A4; margin:16mm 17mm; }
+:root {
+ --paper:#ffffff; --canvas:#eeeae6; --ink:#242323; --muted:#625d5a; --line:#d5cfca;
+ --accent:#812f34; --accent-soft:#f8efed; --soft:#f6f3f0;
+ --ok:#285d39; --ok-bg:#eaf2e9; --maybe:#725011; --maybe-bg:#faf0d9;
+ --no:#842f34; --no-bg:#f8e9e7; --family:#344f70; --family-bg:#eaf0f7;
+ --sans:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans","Noto Sans Armenian","Noto Sans Georgian","Noto Sans Hebrew","DejaVu Sans",Arial,sans-serif;
+ --serif:Georgia,"Times New Roman","Noto Serif","Noto Serif Armenian","Noto Serif Georgian","Noto Serif Hebrew","DejaVu Serif","Sylfaen",serif;
+ --tree-gap:40px;
+ color-scheme:light;
+}
+* { box-sizing:border-box; }
+html { scroll-padding-top:24px; }
+body { margin:0; background:var(--canvas); color:var(--ink); font:1.0625rem/1.75 var(--serif); }
+a { color:var(--accent); text-underline-offset:3px; text-decoration-thickness:1px; }
+a:hover { text-decoration-thickness:2px; }
+a:focus-visible,summary:focus-visible,.table-wrap:focus-visible { outline:3px solid var(--accent); outline-offset:5px; }
+.report-shell { max-width:1180px; margin:32px auto; background:var(--paper); border-top:7px solid var(--ink); }
+.report-topline { display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px 20px; padding:17px 52px; border-bottom:1px solid var(--ink); color:var(--muted); font:600 .75rem/1.5 var(--sans); letter-spacing:.12em; }
+.report-header { padding:40px 52px 32px; border-bottom:1px solid var(--ink); }
+.report-intro { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); gap:0 48px; align-items:start; }
+.eyebrow { margin:0 0 10px; grid-column:1; font:600 .75rem/1.5 var(--sans); letter-spacing:.16em; color:var(--accent); }
+h1 { overflow-wrap:anywhere; grid-column:1; font:400 clamp(2.5rem,6vw,4.75rem)/1.05 var(--serif); margin:0 0 16px; text-wrap:balance; }
+.subtitle { grid-column:1; font:1.125rem/1.55 var(--serif); max-width:44ch; color:var(--muted); margin:0 0 24px; }
+.report-meta { grid-column:2; grid-row:2/4; margin:6px 0 0; display:grid; gap:16px; padding-left:24px; border-left:1px solid var(--line); font:.8125rem/1.7 var(--sans); }
+.report-meta dt { font:600 .75rem/1.5 var(--sans); letter-spacing:.06em; color:var(--muted); margin:0 0 3px; }
+.report-meta dd { margin:0; }
+.report-note { grid-column:1/-1; color:var(--muted); font:.8125rem/1.65 var(--sans); }
+.family-tree { margin:30px auto 0; width:100%; max-width:780px; min-width:0; }
+.tree-heading { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:8px 20px; margin-bottom:16px; }
+.tree-heading h2 { font:400 1.75rem/1.3 var(--serif); color:var(--ink); letter-spacing:-.025em; border:0; padding:0; margin:0; }
+.tree-heading>span { color:var(--muted); font:.75rem/1.5 var(--sans); }
+.tree-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--tree-gap); }
+.person-card { min-width:0; overflow-wrap:anywhere; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 12px; padding:10px 14px 12px; border:0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); background:var(--paper); text-decoration:none; transition:background-color 160ms ease; }
+a.person-card:hover { background:var(--accent-soft); }
+.person-role { grid-column:1/-1; color:var(--muted); font:600 .75rem/1.4 var(--sans); letter-spacing:.07em; }
+.person-name { grid-column:1/-1; color:var(--ink); font:400 1.375rem/1.3 var(--serif); overflow-wrap:anywhere; }
+.person-years { color:var(--muted); font:.75rem/1.6 var(--sans); font-variant-numeric:tabular-nums; }
+.person-status { color:var(--accent); font:600 .75rem/1.6 var(--sans); }
+.person-card.subject { background:var(--accent-soft); border-top:3px solid var(--accent); border-bottom:1px solid var(--accent); padding-top:8px; }
+.person-card.subject .person-role { color:var(--accent); }
+.spouse-group { position:relative; }
+.spouse-group::before { content:""; position:absolute; top:50%; left:calc(50% - var(--tree-gap)/2); width:var(--tree-gap); height:4px; border-top:1px solid var(--accent); border-bottom:1px solid var(--accent); }
+.spouse-group.uncertain::before { border-top-style:dashed; border-bottom-style:dashed; }
+.tree-connectors { position:relative; width:100%; height:24px; color:var(--accent); }
+.tree-connectors::before { content:""; position:absolute; top:0; bottom:0; left:calc(25% - var(--tree-gap)/4); border-left:1px solid currentColor; }
+.tree-connectors.uncertain::before { border-left-style:dashed; }
+.mother-branch { position:absolute; top:0; left:calc(25% - var(--tree-gap)/4); width:calc(50% + var(--tree-gap)/2); height:10px; border-right:1px solid currentColor; border-bottom:1px solid currentColor; }
+.mother-branch.uncertain { border-right-style:dashed; border-bottom-style:dashed; }
+.child-row .person-card { grid-column:1; }
+.tree-caption { font:.75rem/1.65 var(--sans); color:var(--muted); margin-top:14px; }
+.tree-caption span { display:block; margin-top:4px; }
+.report-nav { display:flex; flex-wrap:wrap; gap:4px 32px; margin:0 52px; padding:6px 0; border-bottom:1px solid var(--ink); font:600 .75rem/1.5 var(--sans); letter-spacing:.06em; }
+.report-nav a { min-height:44px; display:inline-flex; align-items:center; text-decoration:none; }
+.report-nav a:hover { text-decoration:underline; }
+main { max-width:900px; padding:36px 52px 44px; margin:0 auto; }
+h2 { margin:44px 0 18px; padding:14px 0 0; border-top:1px solid var(--ink); color:var(--ink); font:400 clamp(1.625rem,3vw,2rem)/1.3 var(--serif); letter-spacing:-.025em; break-after:avoid; text-wrap:balance; }
+h3 { margin:28px 0 14px; color:var(--accent); font:600 .875rem/1.5 var(--sans); letter-spacing:.04em; }
+p { margin:0 0 18px; }
+p,li,td { overflow-wrap:break-word; }
+main>p { max-width:72ch; }
+.lead { padding:22px 24px 24px; background:var(--soft); border-top:3px solid var(--accent); border-bottom:1px solid var(--line); margin-bottom:24px; }
+.lead h2 { margin:0 0 14px; padding:0; border:0; color:var(--accent); font:600 .75rem/1.5 var(--sans); letter-spacing:.12em; }
+.lead ul { margin:0; padding-left:18px; }
+.lead li { margin-bottom:12px; }
+.lead li:last-child { margin-bottom:0; }
+.tag { display:inline-block; max-width:100%; padding:2px 7px; margin:2px 0; border-radius:2px; font:600 .75rem/1.5 var(--sans); white-space:nowrap; }
+.ok { color:var(--ok); background:var(--ok-bg); }
+.maybe { color:var(--maybe); background:var(--maybe-bg); }
+.no { color:var(--no); background:var(--no-bg); }
+.fam { color:var(--family); background:var(--family-bg); }
+.evidence-guide { border-bottom:1px solid var(--line); color:var(--muted); margin:0 0 30px; font:.8125rem/1.7 var(--sans); }
+.evidence-guide h3 { padding:12px 0 0; margin:0; font:600 .8125rem/1.7 var(--sans); color:var(--ink); letter-spacing:normal; }
+.legend { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 24px; padding:8px 0 18px; }
+.legend .tag { display:table; margin-bottom:4px; }
+.table-wrap { max-width:100%; overflow-x:auto; margin:16px 0 20px; }
+table { width:100%; border-collapse:collapse; font:.875rem/1.65 var(--sans); }
+th,td { text-align:start; vertical-align:top; border-bottom:1px solid var(--line); padding:12px 16px 12px 0; }
+th { color:var(--muted); font:600 .75rem/1.5 var(--sans); letter-spacing:.04em; border-bottom:1px solid var(--ink); }
+th:last-child,td:last-child { padding-right:0; }
+td.d { width:18%; min-width:90px; }
+td.t { width:17%; }
+tr { break-inside:avoid; }
+tr:target { background:var(--accent-soft); }
+blockquote { margin:28px 0; padding:2px 0 2px 20px; border-left:2px solid var(--accent); color:var(--accent); font:italic 1.375rem/1.5 var(--serif); }
+ol,ul { margin:0 0 22px; padding-left:22px; }
+li { margin-bottom:10px; }
+.small { color:var(--muted); font:.8125rem/1.65 var(--sans); }
+.src li { color:var(--muted); font:.8125rem/1.75 var(--sans); margin-bottom:18px; padding-left:4px; }
+.src li b { color:var(--ink); }
+:target { scroll-margin-top:24px; }
+.report-footer { display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px; padding:20px 52px; border-top:1px solid var(--ink); color:var(--muted); font:.75rem/1.5 var(--sans); }
+.skip-link { position:absolute; top:8px; left:8px; padding:12px 16px; z-index:10; background:var(--paper); transform:translateY(-200%); font:1rem/1.5 var(--sans); }
+.skip-link:focus { transform:translateY(0); }
+bdi { unicode-bidi:isolate; }
+html :lang(ar), html :lang(he), html :lang(yi), html :lang(ka), html :lang(hy) { letter-spacing:normal; }
+.photos { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-start; }
+.photos figure { margin:0; }
+figure img { display:block; max-width:100%; height:auto; }
+figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px; }
+.docfig { margin:24px 0; break-inside:avoid; }
+.docfig img { width:100%; max-height:225mm; object-fit:contain; border:1px solid var(--line); }
+@media screen { .pb { break-before:auto; } .docfig img { max-height:none; } }
+@media(max-width:959px) {
+ .report-shell { margin:16px; }
+ .report-header { padding:32px; }
+ .report-topline,.report-footer { padding-left:32px; padding-right:32px; }
+ .report-nav { margin-left:32px; margin-right:32px; }
+ .report-intro { gap:0 24px; }
+ .person-card { display:flex; flex-direction:column; gap:4px; }
+ main { padding:32px; }
+}
+@media(max-width:600px) {
+ :root { --tree-gap:20px; }
+ body { font-size:1rem; }
+ .report-shell { margin:0; border-top-width:5px; }
+ .report-topline,.report-header,.report-footer { padding:20px; }
+ .report-intro { display:block; }
+ h1 { font-size:2.5rem; }
+ .report-meta { display:flex; flex-wrap:wrap; gap:10px 24px; padding:0; margin:0 0 18px; border:0; }
+ .report-nav { margin:0 20px; gap:4px 20px; }
+ main { padding:24px 20px; }
+ .legend { grid-template-columns:1fr; }
+ table { min-width:560px; }
+}
+@media(prefers-reduced-motion:reduce) { *,*::before,*::after { transition:none !important; scroll-behavior:auto !important; } }
+@media print {
+ body { background:white; font-size:10.5pt; }
+ .report-shell { max-width:none; margin:0; border:0; }
+ .report-topline,.report-footer { padding:8pt 0; font-size:8pt; }
+ .report-header { padding:16pt 0; }
+ h1 { font-size:32pt; }
+ .family-tree { max-width:145mm; margin-top:18pt; break-inside:avoid; }
+ .report-nav,.skip-link { display:none; }
+ main { padding:0; }
+ .table-wrap { overflow:visible; }
+ table { min-width:0; font-size:8.5pt; }
+ .evidence-guide { break-inside:avoid; font-size:8.5pt; }
+ .legend { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ a { color:inherit; }
+ .person-card.subject { background:white; }
+ .pb { break-before:page; }
+ .tag { white-space:normal; }
+}
+</style>
+</head>
+<body>
+
+<a class="skip-link" href="#report-content">Skip to report text</a>
+<div class="report-shell">
+<div class="report-topline"><span>Family History · Evidence-Based Research</span><span>Prepared <YYYY-MM-DD></span></div>
+<header class="report-header" id="top">
+  <div class="report-intro">
+    <p class="eyebrow">Documentary Family History</p>
+    <h1><bdi dir="auto"><Subject Full Name></bdi></h1>
+    <p class="subtitle"><Research question or concise summary of the family branch></p>
+    <dl class="report-meta">
+      <div><dt>Period covered</dt><dd><Documented date span; leave unknown if unverified></dd></div>
+      <div><dt>Primary sources</dt><dd><Key archives, registers, or family records in plain language></dd></div>
+    </dl>
+    <p class="report-note"><Primary caveat or privacy redaction notice; remove if not needed></p>
+  </div>
+
+  <!-- FAMILY TREE: adapt to known edges only. Remove unused nodes, connectors, and rows.
+       For a single known parent, place in column 1 and remove .mother-branch.
+       Add class "uncertain" to connectors for hypotheses. -->
+  <figure class="family-tree" aria-labelledby="tree-title" aria-describedby="tree-description">
+    <div class="tree-heading"><h2 id="tree-title">Family Tree</h2><span><Scope of displayed branch></span></div>
+    <div class="tree-row">
+      <a class="person-card" href="#relationship-parent-1">
+        <span class="person-role">Father</span>
+        <bdi class="person-name" dir="auto"><Parent 1 Name></bdi>
+        <span class="person-years"><Known years></span>
+        <span class="person-status"><Proven / Probable / Possible></span>
+      </a>
+      <a class="person-card" href="#relationship-parent-2">
+        <span class="person-role">Mother</span>
+        <bdi class="person-name" dir="auto"><Parent 2 Name></bdi>
+        <span class="person-years"><Known years></span>
+        <span class="person-status"><Proven / Probable / Possible></span>
+      </a>
+    </div>
+    <div class="tree-connectors" aria-hidden="true"><span class="mother-branch"></span></div>
+    <div class="tree-row spouse-group">
+      <div class="person-card subject">
+        <span class="person-role">Subject</span>
+        <bdi class="person-name" dir="auto"><Subject Name></bdi>
+        <span class="person-years"><Known years></span>
+      </div>
+      <a class="person-card" href="#relationship-spouse">
+        <span class="person-role">Spouse</span>
+        <bdi class="person-name" dir="auto"><Spouse Name></bdi>
+        <span class="person-years"><Known years></span>
+        <span class="person-status"><Proven / Probable / Possible></span>
+      </a>
+    </div>
+    <div class="tree-connectors" aria-hidden="true"></div>
+    <div class="tree-row child-row">
+      <a class="person-card" href="#relationship-child">
+        <span class="person-role">Child</span>
+        <bdi class="person-name" dir="auto"><Child Name></bdi>
+        <span class="person-years"><Known years></span>
+        <span class="person-status"><Proven / Probable / Possible></span>
+      </a>
+    </div>
+    <figcaption class="tree-caption" id="tree-description">Parents above, subject and descendants below. Double line indicates marriage; click any relative to inspect the evidence.<span><Key caveat, e.g., unverified maternal edge or living-person redaction></span></figcaption>
+  </figure>
+</header>
+
+<nav class="report-nav" aria-label="Report sections">
+  <a href="#findings">Key Findings</a>
+  <a href="#family-connections">Kinship Evidence</a>
+  <a href="#chronology">Chronology</a>
+  <a href="#sources">Sources</a>
+</nav>
+
+<main id="report-content">
+<div class="lead" id="findings">
+  <h2>Key Findings</h2>
+  <ul>
+    <li><b><Core proven conclusion.></b> <1–2 sentence explanation.> <span class="tag ok">Proven</span></li>
+    <li><b><Working hypothesis.></b> <Explanation and missing discriminator.> <span class="tag maybe">Possible</span></li>
+    <li><b><Open question.></b> <What remains unresolved.> <span class="tag no">Unresolved</span></li>
+  </ul>
+</div>
+
+<aside class="evidence-guide" aria-labelledby="evidence-guide-title">
+  <h3 id="evidence-guide-title">How to Read Evidence Labels (GPS)</h3>
+  <div class="legend">
+    <div><span class="tag ok">Proven</span> — correlated independent chains, conflicts resolved</div>
+    <div><span class="tag ok">Probable</span> — best current explanation; single strong record or minor gaps</div>
+    <div><span class="tag fam">Family testimony</span> — oral or family record with logged informant</div>
+    <div><span class="tag maybe">Possible</span> — plausible hypothesis requiring targeted verification</div>
+    <div><span class="tag no">Unresolved</span> — competing identities or unsettled conflict</div>
+    <div><span class="tag no">Disproven</span> — contradicted by stronger evidence or chronology</div>
+  </div>
+</aside>
+
+<h2>Biography &amp; Identity</h2>
+<p><Summary of birth, jurisdiction at event date, status/occupation, marriage, death, and identity reasoning.> <span class="tag ok">Proven</span></p>
+
+<h3>Family Members</h3>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Family members table"><table>
+  <thead><tr><th scope="col">Relation</th><th scope="col">Name (as recorded / normalized)</th><th scope="col">Dates</th><th scope="col">Basis</th></tr></thead>
+  <tbody>
+    <tr><td><Father / Mother / Spouse / Child / Godparent></td><td><Name></td><td><Years></td><td><Plain-language source> <span class="tag ok">Probable</span></td></tr>
+  </tbody>
+</table></div>
+<p class="small"><Notes on calendar style, spelling variants, maiden/married names, and living-person redaction.></p>
+
+<h2 id="family-connections">Kinship Chain &amp; Identity Resolution</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Kinship evidence table"><table>
+  <thead><tr><th scope="col">Relationship Edge</th><th scope="col">Supporting Evidence &amp; Independence</th><th scope="col">Status</th></tr></thead>
+  <tbody>
+    <tr id="relationship-parent-1"><td><Parent 1 → Subject></td><td><Sources and independence groups> <a href="#source-1">[1]</a></td><td class="t"><span class="tag ok">Proven</span></td></tr>
+    <tr id="relationship-parent-2"><td><Parent 2 → Subject></td><td><Sources and caveats></td><td class="t"><span class="tag ok">Probable</span></td></tr>
+    <tr id="relationship-spouse"><td><Subject ↔ Spouse></td><td><Marriage act and corroboration></td><td class="t"><span class="tag ok">Proven</span></td></tr>
+    <tr id="relationship-child"><td><Subject → Child></td><td><Sources and caveats></td><td class="t"><span class="tag ok">Proven</span></td></tr>
+  </tbody>
+</table></div>
+<p><Why scattered records refer to the same individual, and which namesakes were ruled out on what discriminating evidence.></p>
+
+<h2 id="chronology">Chronology</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Chronology table"><table>
+  <thead><tr><th scope="col">Date (Calendar)</th><th scope="col">Event &amp; Historical Place</th><th scope="col">Status</th></tr></thead>
+  <tbody>
+    <tr><td class="d"><Date></td><td><Event, place, and source reference></td><td class="t"><span class="tag ok">Probable</span></td></tr>
+  </tbody>
+</table></div>
+
+<h2>Historical Places &amp; Jurisdictions</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Places table"><table>
+  <thead><tr><th scope="col">As Written in Record</th><th scope="col">Jurisdiction at Event Date</th><th scope="col">Modern Location</th></tr></thead>
+  <tbody>
+    <tr><td><Place as written></td><td><State, province/gubernia, district, parish></td><td><Modern country &amp; locality></td></tr>
+  </tbody>
+</table></div>
+
+<h2>Key Documents</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Documents table"><table>
+  <thead><tr><th scope="col">Document</th><th scope="col">Date &amp; Creator</th><th scope="col">Key Information</th><th scope="col">Archive / Call Number</th></tr></thead>
+  <tbody>
+    <tr><td><Record type></td><td><Date / office></td><td><Extracted facts></td><td><Repository, fonds/series/unit/folio></td></tr>
+  </tbody>
+</table></div>
+
+<!-- OPTIONAL SECTIONS: Keep only those relevant to the case (Military, Migration, Repression, Photos). -->
+<h2>Photographs &amp; Scans</h2>
+<div class="photos">
+  <figure style="width:45%">
+    <img src="<photos/local-copy.jpg>" alt="<Description>">
+    <figcaption><Caption provenance, dating hypothesis, and any conflict with documents.></figcaption>
+  </figure>
+</div>
+
+<h2>Conflicts &amp; Discrepancies</h2>
+<ul>
+  <li><b><Conflict topic.></b> <Version 1 (source) vs. Version 2 (source). Discriminating record needed.></li>
+</ul>
+
+<h2>Negative &amp; Incomplete Searches</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Negative searches table"><table>
+  <thead><tr><th scope="col">Source / Collection</th><th scope="col">Query &amp; Scope</th><th scope="col">Coverage / Why Not Proof of Absence</th></tr></thead>
+  <tbody>
+    <tr><td><Archive or database></td><td><Names, years, filters></td><td><Indexing gap, unverified coverage, or access restriction></td></tr>
+  </tbody>
+</table></div>
+
+<h2>Next Steps</h2>
+<h3>Family &amp; Interviews</h3>
+<ul><li><Targeted non-leading question or document check.></li></ul>
+<h3>Archive &amp; Civil-Registry Requests</h3>
+<ul><li><b><Custodian>:</b> <Specific record, justified year range, call number, and delivery channel.></li></ul>
+
+<h2 id="sources">Sources</h2>
+<ol class="src">
+  <li id="source-1"><b><Record title, date.></b> <Archive, fonds, series, unit, folio/act, access date.> <a href="<URL>"><domain></a></li>
+</ol>
+<p class="small"><What new findings could change these conclusions; summary of living-person data omitted for privacy.></p>
+</main>
+
+<footer class="report-footer"><span><Case Title></span><a href="#top">Back to top ↑</a></footer>
+</div>
+</body>
+</html>

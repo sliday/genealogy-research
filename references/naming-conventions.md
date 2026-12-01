@@ -5,12 +5,14 @@ Reviewed: 2026-09-01.
 ## Table of Contents
 - [General Principles](#general-principles)
 - [Slavic Languages](#slavic-languages)
+- [Pre-Reform Cyrillic, Patronymic Traps & Exact-Match Queries](#pre-reform-cyrillic-patronymic-traps--exact-match-queries)
 - [Germanic Languages](#germanic-languages)
-- [Romance Languages](#romance-languages)
+- [Romance Languages & Romanian (Bessarabia / Bukovina)](#romance-languages--romanian-bessarabia--bukovina)
 - [Scandinavian Patronymics](#scandinavian-patronymics)
 - [Jewish Naming](#jewish-naming)
+- [Armenian, Turkic, and North Caucasian Naming](#armenian-turkic-and-north-caucasian-naming)
 - [Latin in Church Records](#latin-in-church-records)
-- [Transliteration and Russification](#transliteration-and-russification)
+- [Transliteration, Russification, and Technical Encoding](#transliteration-russification-and-technical-encoding)
 - [Common Traps](#common-traps)
 
 ---
@@ -62,8 +64,39 @@ Reviewed: 2026-09-01.
 
 Similar to Russian but with distinct suffixes:
 - -енко: patronymic (Петренко = "son of Peter")
-- -ук/-юк: patronymic (Кулешук)
-- -ич: patronymic (Кулешевич)
+- -ук/-юк/-чук: patronymic (Кулешук; in Polish/Galician Latin forms: *-czuk*, *Wasyl*, *Hryc*, *Iwan*)
+- -ич/-евич: patronymic (Кулешевич)
+- **Possessive father-name trap (Ukrainian / Galician):** Forms like «Іван Петрів» or «Марія Іванова» may mark the father's given name OR be a settled surname—determine role from column header, grammar, and adjacent entries rather than assuming paternity from the suffix alone.
+
+---
+
+## Pre-Reform Cyrillic, Patronymic Traps & Exact-Match Queries
+
+### Pre-reform Russian orthography (pre-1918)
+HTR/OCR engines (e.g., Yandex Archive Search) often preserve pre-reform letters; modern-spelling queries can miss records:
+- **ѣ** → е (`Бѣловъ` / `Белов`)
+- **і** → и (`Николай` / `Ніколай`, `Даніилъ`)
+- **ѳ** → ф (`Ѳома`/`Фома`, `Ѳеодоръ`/`Фёдор`, `Тимоѳей`/`Тимофей`, `Марѳа`/`Марфа`)
+- Final **ъ** (`Ивановъ` / `Иванов`)
+- **е/ё** and `-ев`/`-ов`/`-ёв` alternation (`Фёдоров`/`Федоров`, `Ковалёв`/`Ковалев`)
+- **Church vs. vernacular given names:** `Иоанн`/`Иван`, `Евдокия`/`Авдотья`, `Агриппина`/`Аграфена`, `Ксения`/`Аксинья`, `Пелагея`/`Полина`, `Мордух`/`Мордко`/`Марк`.
+
+### High-frequency Slavic name & index traps
+- **Non-equivalent lookalike names:** **Georgiy (Георгий)** and **Grigoriy (Григорий)** are *different* names (Romanian *Gheorghe* ≠ *Grigorie*). Historically **Yuriy (Юрий)** and **Yegor (Егор)** are variants of *Georgiy* (and *Grits* of *Grigoriy*), yet in 19th–20th c. records they can also function as distinct official names—treat cross-forms as search hypotheses, never automatic identity matches!
+- **Genitive-plural `-ских` trap:** Phrases like *"вотчина графинь Ивановских"* (genitive plural of `-ский`) look like a surname ending in `-ских`; check grammar before treating `-ских` vs `-ский/-ская` as the base surname.
+- **Patronymic in the surname column:** Some census and metric indexes place the patronymic in the surname field (e.g., `Иван | Петров Сидоренко` or without a surname at all). If exact surname searches fail, search by given name + patronymic + locality and filter locally.
+- **Patronymic vs. ancestral byname (*родовое прозвание*):** When a recorded patronymic contradicts the known father's name but every other household detail fits, check whether the form is an ancestral byname derived from a grandfather or earlier forebear—keep `as_written` and verify via household/marriage records.
+- **No fixed surname (pre-1850s peasants, Bashkir/Crimean Tatar/North Caucasian records):** Early revision lists and non-Russian records may record only `Given + Father's name` or `Given + Father-ogly`; the root of a later 20th-c. surname may appear as an ancestor's given name in 19th-c. lists.
+- **Compound names & dual-parent patronymics:** If a parent used two given-name forms (e.g., Yiddish/Russian or compound given name), children's patronymics may derive from *either* form.
+
+### Exact-match database query matrix (OBD Memorial, GWAR, FNP, Books of Memory)
+When a database requires exact matches on every filled field, changing one field at a time misses records with two variants. Build a focused, logged query matrix:
+1. Full `Surname + Given + Patronymic` (with/without `ё`, full vs. short patronymic `Данилович`/`Даниилович`)
+2. `Surname + Given` (blank patronymic — note some portals like FNP treat blank patronymic as "no patronymic recorded")
+3. `Given + Patronymic` **without surname** + year/locality (essential when a surname is heavily distorted or missing!)
+4. Maiden + every married surname + masculine/feminine ending (`-ов`/`-ова`, `-ский`/`-ская`, `-ин`/`-ина`)
+5. Pre-reform Cyrillic, local language, and justified Latin transliterations (`Evgeniy`/`Evgeny`, `Dmitriy`/`Dmitry`, German `-ow`/`-owa`/`sch`/`tsch`, Polish `sz`/`cz`/`rz`)
+6. `Name + relative / historical locality / military unit / occupation`.
 
 ---
 
@@ -86,7 +119,13 @@ Similar to Russian but with distinct suffixes:
 
 ---
 
-## Romance Languages
+## Romance Languages & Romanian (Bessarabia / Bukovina)
+
+### Romanian / Moldovan (Bessarabia, Bukovina, Transnistria)
+Records alternate between Russian Cyrillic (pre-1918, MSSR 1940–1989) and Romanian Latin (1918–1940, 1941–1944, MASSR 1932–1938, post-1989). Common search-hypothesis pairs (never automatic proof):
+- `Иван` ↔ *Ion, Ioan*; `Георгий` ↔ *Gheorghe* (≠ *Grigore/Grigorie*); `Василий` ↔ *Vasile*; `Дмитрий` ↔ *Dumitru, Mitru*; `Константин` ↔ *Constantin, Costache*; `Степан` ↔ *Ștefan*; `Яков` ↔ *Iacob*; `Фёдор` ↔ *Teodor, Toader, Tudor*; `Афанасий` ↔ *Atanasie, Tănase*; `Параскева` ↔ *Paraschiva*.
+- Kinship markers: *fiul lui X* (son of X), *fiica lui X* (daughter of X), *a lui X* (of X), *n.* / *născută* (née), *mort născut* (stillborn).
+- Phonetic cues: `ă` → э/а/е, `â/î` → ы/и, `ș` → ш, `ț` → ц, `ce/ci` → че/чи, `ge/gi` → дже/джи, `che/chi` → ке/ки. Watch for double surnames/aliases (*«X, он же Y»*).
 
 ### French
 
@@ -137,6 +176,21 @@ Until 1800s–1900s, surnames were patronymic:
 - More stable surnames (often place-based: Toledo, Navarro)
 - "ibn" patronymic in older records
 
+**Reference:** [JewishGen Given Names Data Bases](https://www.jewishgen.org/databases/givennames/) lists regional Hebrew/Yiddish/secular equivalents as search leads (dictionary correspondence alone does not prove identity).
+
+---
+
+## Armenian, Turkic, and North Caucasian Naming
+
+### Armenian (South Caucasus & diaspora)
+- Surname endings alternate between `-ян` (`-yan`) and `-янц` (`-yants`), and may appear hyphenated or split across Russian and Armenian-language documents.
+- Historical Russian↔Armenian search-hypothesis pairs include `Ованес`↔`Иван`, `Акоб`↔`Яков`, `Арутюн`↔`Артемий`, `Мкртыч`↔`Никита` (verify each family individually; never assume universal equivalence).
+
+### Turkic & North Caucasian (e.g., Tatar, Bashkir, Kazakh, Chechen, Ingush)
+- Surnames often stabilized late (late 19th–20th c.) from a father's or grandfather's given name—relatives with a shared recent ancestor can hold **different surnames**.
+- Domestic vs. Russified/pan-Islamic forms: e.g., Chechen *Мохьмад* recorded as `Магомед`, `Магомад`, `Мухаммад`; diacritics/digraphs (`хь`, `Ӏ`, `аь`, `оь`) dropped in Russian forms; compound names written hyphenated, merged, or split (`Абдул-Керим` / `Абдулкерим`); `-хаджи-` / `-хажи-` / `-ходжа-`.
+- Script shifts across the 20th century (Arabic → Latin → Cyrillic → Latin in several republics) create major spelling divergence.
+
 ---
 
 ## Latin in Church Records
@@ -166,7 +220,7 @@ Latin was used in Catholic records across Europe. Common patterns:
 
 ---
 
-## Transliteration and Russification
+## Transliteration, Russification, and Technical Encoding
 
 When Polish/Lithuanian territories came under Russian rule (post-1795 partitions), names were systematically transliterated:
 
@@ -180,6 +234,11 @@ When Polish/Lithuanian territories came under Russian rule (post-1795 partitions
 | Kondraciuk | Кондрацюк | c → ц |
 
 **Reverse transliteration is not always unambiguous** — multiple Polish spellings can produce the same Russian form.
+
+**Technical matching & encoding traps (when searching local files or databases):**
+- **SQLite `lower()` / `LIKE` is ASCII-only:** Built-in SQLite `lower()` does **not** fold Cyrillic or accented Latin letters! Use Unicode-aware comparison such as Python `str.casefold()` on search keys while preserving `as_written` verbatim.
+- **Mixed-script homoglyphs:** OCR and manual edits often mix Latin `a, e, o, p, c, x` with Cyrillic `а, е, о, р, с, х`; inspect raw characters if exact searches miss an apparently matching string.
+- **Word order:** Test both `Last First` and `First Last` (especially in wartime German/Arolsen and passenger indexes where clerks frequently inverted columns).
 
 ---
 

@@ -11,8 +11,9 @@ municipality, and genealogical-society coverage with native-language query terms
 - [Poland / former Russian Empire](#poland--former-russian-empire)
 - [Germany / Austria](#germany--austria)
 - [Russia / USSR](#russia--ussr)
-- [Belarus / Lithuania / Latvia](#belarus--lithuania--latvia)
-- [Ukraine](#ukraine)
+- [Belarus / Lithuania / Latvia / Estonia](#belarus--lithuania--latvia--estonia)
+- [Ukraine / Moldova (Bessarabia)](#ukraine--moldova-bessarabia)
+- [Caucasus & Central Asia](#caucasus--central-asia)
 - [United Kingdom / Ireland](#united-kingdom--ireland)
 - [France / Belgium](#france--belgium)
 - [Italy](#italy)
@@ -93,43 +94,72 @@ manual-only services, rate/rights notes, and evidence use, see
 
 ## Russia / USSR
 
+For deep Russian, Soviet, Habsburg Galicia/Bukovina, Bessarabia, South Caucasus, Central Asia, WWI, WWII, repression, and Ostarbeiter routes, see [ex-ussr-sources-and-regions.md](ex-ussr-sources-and-regions.md).
+
 | Service | URL | What it contains | Access |
 |---------|-----|-----------------|--------|
-| OBD Memorial | obd-memorial.ru | WWII military losses | Free |
-| Pamyat Naroda | pamyat-naroda.ru | WWII awards, combat path | Free |
-| GARF | statearchive.ru | State Archive of Russian Federation | Visit/mail |
-| RGIA | fgurgia.ru | Russian Historical Archive (pre-1917) | Visit/mail |
-| VGD | vgd.ru | Forum + volunteer lookup database | Free |
-| Rodovid | rodovid.org | Collaborative family tree wiki | Free |
-| Podvignaroda | podvignaroda.ru | WWII feats and awards | Free |
+| Guides to Russian Archives | guides.rusarchives.ru/guides-list | Federal & regional archive directory and fonds guides | Free |
+| GIS UIAD (Federal Remote Access) | online.archives.ru | Digitized files of RGADA, RGIA, GARF (catalog free; viewing timed/paid) | Free catalog / Paid viewing |
+| Yandex Archive Search | ya.ru/archive/search | HTR-searchable metric books & census scans across Russian archives | Free (verify on scan) |
+| CGAMOS (Moscow Main Archive) | cgamos.ru/metric-books/ | Digitized Moscow metric books & confessional lists (*Moya Semya*) | Free |
+| RGIA / RGADA / GARF | fgurgia.ru / rgada.info / statearchive.ru | Central Imperial & Soviet archives (also rgada.sovadev.pro for RGADA PDF inventories) | Catalog / Visit / Mail |
+| GWAR (WWI 1914–1918) | gwar.mil.ru | WWI casualty, hospital, award, and POW cards | Free |
+| OBD Memorial | obd-memorial.ru | WWII military losses, draft/personnel lists, Books of Memory | Free |
+| Pamyat Naroda / Podvig Naroda | pamyat-naroda.ru / podvignaroda.ru | WWII awards (check reverse side!), service cards, combat path | Free |
+| Open List / Memsearch | ru.openlist.wiki / memsearch.org/ru | Soviet political repression indexes (trace back to archival case) | Free |
+| FNP Probate Registry | notariat.ru/ru-ru/help/probate-cases/ | Official Russian inheritance case index (exact name match) | Free |
+| RSL / RNB / Presidential Library | search.rsl.ru / nlr.ru/elibrarypro/memo/ / prlib.ru | *Pamyatnye knizhki*, directories, gazettes, historical press | Free / Copy order |
+| VGD / Velikiye Opisi | forum.vgd.ru / inv.velikie.org | Research community + volunteer-transcribed archive inventories | Free |
 
-**Tips for Russia:**
-- Parish registers (metricheskie knigi): births, marriages, deaths — held in regional archives (GARO, GASO, etc.)
-- Revision lists (revizskie skazki): censuses from 1719–1858 — in regional or federal archives
-- Julian calendar until February 1918 — add 11 days (18th c.), 12 days (19th c.), 13 days (20th c.) for Gregorian equivalent
-- Confessional lists (ispovednye vedomosti): annual parish census — excellent for family reconstruction
+**Tips for Russia / USSR:**
+- Parish registers (*metricheskie knigi*), confessional lists (*ispovednye vedomosti*), and pre-marital inquiries (*brachnye obyski*) are in regional archives — check both parish and consistory copies
+- Revision lists (*revizskie skazki*, 1719–1858) and rural household books (*pokhozyaystvennye knigi*, 1930s+) reconstruct whole households
+- Julian calendar until 14 February 1918 (= 1 Feb Julian): add 11 days (18th c.), 12 days (19th c.), 13 days (20th c.)
+- Russian ZAGS extracts can include verbatim extra register columns via the *«Иные сведения»* box when requested explicitly
 
 ---
 
-## Belarus / Lithuania / Latvia
+## Belarus / Lithuania / Latvia / Estonia
 
 | Service | URL | What it contains | Access |
 |---------|-----|-----------------|--------|
-| NIAB | niab.by | National Archive of Belarus | Visit/mail |
-| LVIA | lvia.archyvai.lrv.lt | Lithuanian Historical Archive | Visit/mail |
-| Latvian National Archives / Raduraksti | arhivi.gov.lv / raduraksti.arhivi.lv | Latvian State Historical Archive; church books, revision lists, censuses | Free (registration for scans) |
+| SODD NAF (Belarus) | sodd.by | Official Belarusian State Archive System catalog | Free |
+| Zhnivo / hryc.by | db.zhnivo.com / hryc.by | Indexes & OCR search for historical Belarusian lands | Free / Tiered |
+| NIAB (Belarus) | niab.by | National Historical Archive of Belarus (Minsk & Grodno) | Visit/mail |
+| Represii.net (Belarus) | represii.net/repressed | Soviet repression database (search Belarusian AND Russian spellings) | Free |
+| LVIA / EAIS / ePaveldas (Lithuania) | lvia.archyvai.lrv.lt / eais.archyvai.lt / epaveldas.lt | Lithuanian Historical Archive, reading room, digitized heritage | Free / Account |
+| Raduraksti (Latvia) | raduraksti.arhivi.lv | Latvian State Historical Archive: church books, revision lists, censuses | Free (registration) |
+| Saaga / AIS (Estonia) | ra.ee/dgs/explorer.php / ais.ra.ee | Estonian digitized church books, censuses, estates, archive catalog | Free |
 | LitGenSoc | lithuaniangenealogy.org | Lithuanian genealogy resources | Free |
 
 ---
 
-## Ukraine
+## Ukraine / Moldova (Bessarabia)
 
 | Service | URL | What it contains | Access |
 |---------|-----|-----------------|--------|
-| TsDIAK (Central State Historical Archives, Kyiv) | tsdiak.archives.gov.ua | Central State Historical Archives | Visit/mail |
-| FamilySearch Ukraine | familysearch.org | Microfilms of Ukrainian parish books | Free (FS Center) |
+| State Archival Service of Ukraine / Archium | archives.gov.ua / searcharchives.net.ua | National/oblast archive directory & inter-archive digitized search | Free |
+| Duck Inspector | inspector.duckarchive.com | Maps Ukrainian archive call numbers (*f./op./d.*) to FamilySearch DGS films | Free |
+| TsDIAK (Kyiv) & TsDIAL (Lviv) | cdiak.archives.gov.ua / tsdial.archives.gov.ua | Right-Bank Ukraine & Habsburg Galicia metric books, cadastres, revisions | Free catalog/scans / Mail |
 | Metric-book union catalog | genealogia.com.ua | Coverage guide to surviving Ukrainian metric books by place and archive | Free |
-| AGAD | agad.gov.pl | Records of Right-Bank Ukraine (pre-1795) in Warsaw | Visit/mail |
+| Reabilitovani Istoriieiu / Holodomor Martyrology | reabit.org.ua/nbr/ / victimsholodomor.org.ua | Political repression & 1932–1933 Holodomor indexes | Free |
+| AGAD (Warsaw) | agad.gov.pl | Pre-1795 & former eastern-borderland (Galicia/Right-Bank) records | Catalog / Scans / Mail |
+| ANA (Moldova) | arhiva.gov.md | Bessarabia parish books (Fond 211), revisions (Fond 134), notarial fonds | Free inventories / Mail |
+| Deportari.org / Arcanum | deportari.org / adt.arcanum.com | 1949 Moldovan deportation lists; digitized Bessarabian/Moldovan press | Free / Subscription |
+
+---
+
+## Caucasus & Central Asia
+
+See [ex-ussr-sources-and-regions.md](ex-ussr-sources-and-regions.md) for detailed routes.
+
+| Service | URL | What it contains | Access |
+|---------|-----|-----------------|--------|
+| Presidential Archive of Kazakhstan | archive.president.kz/ru/archive/spravka/ | Archival & political-repression / special-settlement inquiries | Mail / Official portal |
+| e-memory.kz / Karlag Museum | e-memory.kz / karlagmuseum.kz/repressed | Kazakhstan political repression & Stalinist deportation databases | Free |
+| KazNEB | kazneb.kz/ru | Digitized historical books & Imperial resettlement directories | Free |
+| FamilySearch Armenia Tax Lists | familysearch.org | Armenia Tax Lists (1817–1917) & regional church books | Free (registration) |
+| Kavkazskiy Kalendar (PRLib / RSL) | prlib.ru / search.rsl.ru | 19th–early 20th c. Caucasus village tables, officials, institutions | Free |
 
 ---
 

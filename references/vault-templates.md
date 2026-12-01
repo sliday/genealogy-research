@@ -101,10 +101,18 @@ tags:
   - birth-record
 document_type: birth_record
 date: 1879-03-15
+calendar: Julian   # Julian | Gregorian | Hebrew | French_R | unknown
 parish: Dołubowo
 archive: "Archiwum Państwowe w Białymstoku"
+archive_reference: "f. ..., op. ..., d. ..., l. ..., act #28"
+originality: image-of-original   # original | image-of-original | official-extract | index | transcription | derivative | unknown
+provenance_level: archive-scan   # archive-scan | official-extract | family-archive | published | unknown
+independence_group: "AP-BIALYSTOK-DOLUBOWO-1879-ACT28"
+legibility: clear   # clear | partial | poor | unreadable
 source_url: "https://..."
 scan_file: "sources/filename.jpg"
+sha256: ""
+accessed: 2026-11-26
 ---
 
 # Document Description
@@ -289,3 +297,88 @@ Maintain this file at the project root:
 - **Places:** Use modern name: `Dziadkowice.md`, with historical names as aliases
 - **Documents:** Descriptive: `Birth Record - Jan Kowalski 1879.md` or by archive reference: `Act 28 Dołubowo 1879.md`
 - **Keep consistent** within a project — pick one convention and stick with it
+
+---
+
+## Optional Structured Registers & Continuity Templates (Large / Multi-Branch Cases)
+
+For complex, multi-branch, or auditable investigations, maintain lightweight CSV registers alongside (or instead of) Obsidian notes, and validate them with `python3 scripts/evidence_audit.py --case-dir CASE_DIR`. Keep private case files outside the skill repository.
+
+### `research-state.md` (Compact Session Continuity Sheet)
+
+```markdown
+# Research State: [Family / Case]
+
+## Verification Queue
+<!-- one line per step: question/edge -> source -> exact check -> dependency -->
+- [ ]
+
+## Blocked Routes
+<!-- source, blocker (login / CAPTCHA / paywall / offline), date, user action needed -->
+-
+
+## Excluded Candidates
+<!-- person_id or label, discriminating reason, supporting artifact IDs -->
+-
+
+## Open Questions for User
+-
+
+## Resume Point
+<!-- YYYY-MM-DD (TZ): last completed batch/frame, actual read coverage, exact next step -->
+```
+
+### `photos/README.md` (Historical Photograph Inventory)
+
+```markdown
+# Photographs: [Full Name] ([Life Years])
+
+Collected: YYYY-MM-DD. Sources: [user albums / archive / family pages].
+
+| File | Subject & Group Position | Date / Hypothesis Basis | Source (URL / Archive / Album) | SHA-256 (prefix) |
+|------|--------------------------|-------------------------|--------------------------------|------------------|
+| 01_portrait_c1938.jpg | [subject; caption provenance] | c. 1938 (studio stamp / uniform) | [source] | [sha256] |
+
+## Notes
+- **Captions & identification:** [what rests on family caption vs. documentary proof]
+- **Conflicts with records:** [caption date/place discrepancies]
+- **Unchecked photo leads / negative searches:** [sources checked with 0 photos found]
+```
+
+### `case-intake.yaml` (Scope, Privacy & Authorization)
+
+```yaml
+case_id: ""
+created_at: ""
+research_question: ""
+subject_label: ""
+requested_output_language: "auto"
+scope:
+  target_relationship: ""
+  time_range: ""
+  geographic_scope: []
+  prohibited_sources: []
+  paid_sources_allowed: false
+  third_party_upload_allowed: false
+  contact_with_people_or_archives_allowed: false
+privacy:
+  redact_living_people_in_shared_report: true
+  exclude_current_contacts_and_addresses: true
+  sensitive_topics: []
+known_constraints: []
+```
+
+### CSV Register Headers (Audited by `scripts/evidence_audit.py`)
+
+Keep CSV column names and IDs (`P-0001`, `A-0001`, `C-0001`, `R-0001`, `S-0001`) untranslated; separate multiple IDs inside a cell with `;`.
+
+- **`person-register.csv`**:
+  `person_id,preferred_label,living_status,names_as_written,normalized_name_variants,birth_estimate,death_estimate,places,historical_jurisdictions,relatives_as_reported,occupation_or_status,confession_or_community_as_recorded,source_artifact_ids,candidate_status,merge_or_split_rationale,notes`
+- **`artifact-register.csv`**:
+  `artifact_id,captured_at,source_title,source_url_or_path,source_type,repository_or_archive,archival_reference,record_date,place_as_written,language_script,person_ids,names_as_written,summary,provenance_level,directness,originality,independence_group,legibility,access_notes,sha256,related_claim_ids,reliability_notes,status`
+- **`claims-register.csv`**:
+  `claim_id,claim_text,subject_person_ids,claim_type,artifact_ids,supporting_independence_groups,contradicting_artifact_ids,status,confidence,rationale,next_action`
+- **`relationship-register.csv`**:
+  `relationship_id,person_a_id,relationship_type,person_b_id,biological_legal_household,claim_ids,supporting_artifact_ids,contradicting_artifact_ids,independence_groups,status,confidence,rationale`
+- **`search-log.csv`**:
+  `search_id,timestamp,target_person_ids,research_goal,query,language_locale,source_or_domain,filters,result_status,artifact_ids,blocker,next_step`

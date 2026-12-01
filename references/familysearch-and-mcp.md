@@ -1,0 +1,45 @@
+# FamilySearch: Targeted Search, Unindexed Films, and Connected MCP Workflows
+
+Reviewed: 2026-11-26. Applies globally across all FamilySearch collections, catalogs, unindexed image groups, and connected FamilySearch MCP servers.
+
+## 1. Using a Connected FamilySearch MCP Server
+
+If a FamilySearch MCP server is already configured in the environment, use it within the user's stated task and permissions; if none is connected, proceed normally with the user's browser, exports, and local files. Installing external apps, configuring MCP servers, or automatically syncing external trees is outside the skill's scope unless the user asks.
+
+### Discover actual capabilities first
+- Inspect the server's actual tool schemas before calling them—do not assume every FamilySearch MCP supports DGS lookup, date ranges, parent filters, or image viewing.
+- Check account, environment (**Beta vs. Production**), and target tree scope when diagnostic tools are available. A write in Beta does not update Production; an ambiguous account or target tree blocks only that write, not the rest of the research.
+- **Presence of an MCP does not change the deliverable:** If the user asked for a local GEDCOM or Obsidian vault update, do not push changes to FamilySearch Tree without explicit instruction.
+- **Never extract browser cookies/tokens or spoof clients** to configure or work around an MCP or API rejection.
+
+### Reading vs. writing & read-back verification
+- **Tree profiles, hints, and attached sources are leads (`Possible`):** Always evaluate underlying record images, source independence, and identity correlation under [evidence-and-identity-protocol.md](evidence-and-identity-protocol.md). A Memory or source title is not a substitute for reading the document.
+- **Before any authorized tree edit:** Read the current target profile first; preserve citations and reasoning; never silently overwrite another researcher's sourced facts; never add a spouse as a child's second parent solely because of marriage.
+- **Scope fidelity:** If the tool cannot express a hypothesis or target a private/Family Group Tree properly, keep the finding in local registers instead of writing into the wrong scope. Never fabricate a living status just to satisfy a required field.
+- **Read-back after every write or merge:** Re-read the modified profile/relationship, save the remote FamilySearch PID/ARK alongside your local ID, and on timeout or ambiguous error **read before retrying** to avoid duplicate non-idempotent writes.
+- **Merges & Family Group Trees:** Preview both profiles, relationships, and surviving fields before any authorized merge; save both old IDs and rationales locally. Postpone a merge if the interface forces dropping conflicting evidence. Note that Family Group Trees allow group members to view living profiles and merge duplicates within that group—verify visibility and rules before acting. Undo availability depends on subsequent edits.
+- **Memories detach/reattach noise:** If Memories appear missing, check change history to distinguish a full list refresh (detach + immediate reattach of the same object) from actual deletion.
+- **Privacy & uploads:** Permission to edit facts/links does **not** automatically authorize uploading private family files or photos to public FamilySearch Memories. Treat public tree profiles and Memories as public by default.
+
+## 2. Searching Indexed vs. Unindexed Collections
+
+FamilySearch has four distinct discovery surfaces—each has different coverage and search engines:
+1. **Historical Records Search** (name-indexed entries)
+2. **Full-Text Search** (HTR/OCR on selected collections—coverage is partial and varies heavily on handwritten books)
+3. **Catalog** (microfilms/DGS groups organized by locality, author, film/DGS number)
+4. **Explore Historical Images** (browseable image groups, often including newly digitized files not yet indexed or not linked to a parish catalog card!)
+
+### High-leverage tactics & traps
+- **Explore Images vs. Catalog gaps:** Parish books and Soviet-era village-council/district files frequently appear in **Explore Images** under the historical province, uyezd, or Soviet *raion* (distinct from the Imperial uyezd!) even when missing from the parish's Catalog card. Narrow large image-group lists by Date.
+- **DGS numbers with leading zeros:** When an archive concordance (e.g., Duck Inspector or a Wikisource inventory) gives a DGS / Image Group Number, enter the **full number including leading zeros** in the Catalog's Film/Fiche/Image Group Number field or Explore Images. Having a DGS number does not guarantee viewing permission (`Image Restricted` may still apply).
+- **Per-frame index status:** Inside an indexed collection, individual frames may display *"Image Index: No indexes are available"*—record the exact scope (frame vs. film vs. collection) rather than assuming the whole collection is unindexed or indexed. Similarly, *"Full-Text Search unavailable"* does not mean an Image Index is absent.
+- **Parent-pair search for children:** Search by both parents' names + locality + year range to reconstruct sibling clusters. Watch out for index quirks where a **father's patronymic** was indexed in the surname field (observed in several Russian Imperial metric collections)—test that as a variant when standard surname searches fail.
+- **Manual vs. automated discrepancy:** If manual Cyrillic/native-script search finds hits that an automated/tool query misses, compare the exact search tab (`Records` vs. `Full-Text`), exact-match checkboxes, collection scope, and run a positive control query on a known record ([search-validation-and-continuity.md](search-validation-and-continuity.md)).
+- **Ambiguous/empty states:** Empty JSON `{}`, a blank viewer panel, or a temporary `0` result counter before rows load is **`unresolved`** (never `not-indexed` or negative evidence). Use `not-indexed` only when the interface explicitly states no index exists; use `blocked` on login/restriction screens.
+
+## 3. Lawful Local Fragments & Registering Leads
+
+Respect [FamilySearch Terms of Use](https://www.familysearch.org/en/legal/terms)—never bulk-download or scrape entire collections or films. For small, user-permitted record fragments captured during a lawful session:
+- Preserve the record URL/ARK (or image ARK `/ark:/61903/3:1:...` plus a local observation label like `<DGS>:<frame>:<row>` when no record ARK exists), capture timestamp, exact query/scope, `index_state`, verbatim names, and observed text for all mentioned relatives and witnesses.
+- Register leads into case CSV registers via `python3 scripts/register_search.py --case-dir CASE_DIR --input fragment.json --research-goal "..."` (records stay `lead-only` with blank `independence_group` until verified against the original scan).
+- Always download images only via the viewer's lawful Download button when enabled (never screenshot around contractual download restrictions), verify the downloaded file with `scripts/hash_artifact.py`, and read unindexed films using [unindexed-scans-and-paleography.md](unindexed-scans-and-paleography.md).

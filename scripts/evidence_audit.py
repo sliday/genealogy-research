@@ -1,0 +1,572 @@
+#!/usr/bin/env python3
+"""Audit genealogy case CSV registers for integrity and corroboration discipline.
+
+Stdlib only. Validates referential integrity, malformed CSV rows, duplicate IDs,
+independence_group backing, GPS conclusion status discipline, and search-log
+linkage without declaring historical truth.
+
+Also supports scaffolding a new case folder with --init (refuses to write inside
+this skill repository to keep private family data out of git checkouts).
+
+Usage:
+  python3 scripts/evidence_audit.py --case-dir ~/family-cases/my-case
+  python3 scripts/evidence_audit.py --case-dir ~/family-cases/my-case --json --strict
+  python3 scripts/evidence_audit.py --init --case-dir ~/family-cases/my-case
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+from typing import Iterable
+
+REGISTER_SCHEMAS: dict[str, list[str]] = {
+    "person-register.csv": [
+        "person_id", "preferred_label", "living_status", "names_as_written",
+        "normalized_name_variants", "birth_estimate", "death_estimate", "places",
+        "historical_jurisdictions", "relatives_as_reported", "occupation_or_status",
+        "confession_or_community_as_recorded", "source_artifact_ids",
+        "candidate_status", "merge_or_split_rationale", "notes",
+    ],
+    "artifact-register.csv": [
+        "artifact_id", "captured_at", "source_title", "source_url_or_path",
+        "source_type", "repository_or_archive", "archival_reference", "record_date",
+        "place_as_written", "language_script", "person_ids", "names_as_written",
+        "summary", "provenance_level", "directness", "originality",
+        "independence_group", "legibility", "access_notes", "sha256",
+        "related_claim_ids", "reliability_notes", "status",
+    ],
+    "claims-register.csv": [
+        "claim_id", "claim_text", "subject_person_ids", "claim_type",
+        "artifact_ids", "supporting_independence_groups",
+        "contradicting_artifact_ids", "status", "confidence", "rationale",
+        "next_action",
+    ],
+    "relationship-register.csv": [
+        "relationship_id", "person_a_id", "relationship_type", "person_b_id",
+        "biological_legal_household", "claim_ids", "supporting_artifact_ids",
+        "contradicting_artifact_ids", "independence_groups", "status",
+        "confidence", "rationale",
+    ],
+    "search-log.csv": [
+        "search_id", "timestamp", "target_person_ids", "research_goal", "query",
+        "language_locale", "source_or_domain", "filters", "result_status",
+        "artifact_ids", "blocker", "next_step",
+    ],
+}
+
+REQUIRED_COLUMNS: dict[str, set[str]] = {
+    "person-register.csv": {"person_id"},
+    "artifact-register.csv": {
+        "artifact_id", "independence_group", "directness", "originality",
+        "related_claim_ids", "status",
+    },
+    "claims-register.csv": {
+        "claim_id", "artifact_ids", "supporting_independence_groups",
+        "contradicting_artifact_ids", "status", "rationale",
+    },
+    "relationship-register.csv": {
+        "relationship_id", "person_a_id", "person_b_id", "claim_ids",
+        "supporting_artifact_ids", "contradicting_artifact_ids",
+        "independence_groups", "status", "rationale",
+    },
+}
+
+# Supports both the canonical 5 GPS statuses and ex-USSR corroboration aliases.
+GPS_STATUSES = {"proven", "probable", "possible", "unresolved", "disproven"}
+COMPAT_STATUSES = {
+    "hypothesis", "single-source", "corroborated", "strongly-corroborated",
+    "contradicted",
+}
+VALID_STATUSES = {""} | GPS_STATUSES | COMPAT_STATUSES
+CORROBORATED_STATUSES = {"proven", "corroborated", "strongly-corroborated"}
+DIRECT_REQUIRED_STATUSES = {"proven", "strongly-corroborated"}
+SINGLE_CHAIN_STATUSES = {"probable", "single-source"}
+VALID_CONFIDENCE = {"", "low", "moderate", "high"}
+DIRECT_ORIGINALS = {"original", "image-of-original", "official-extract"}
+UNKNOWN_PROVENANCE = {"", "unknown", "unverified"}
+
+
+def split_ids(value: str) -> list[str]:
+    if not value:
+        return []
+    return [part.strip() for part in value.replace(",", ";").split(";") if part.strip()]
+
+
+def read_csv(path: Path, required: set[str]) -> tuple[list[dict[str, str]], list[str]]:
+    errors: list[str] = []
+    try:
+        with path.open("r", encoding="utf-8-sig", newline="") as handle:
+            reader = csv.DictReader(handle)
+            if reader.fieldnames is None:
+                return [], [f"{path.name}: missing header row"]
+            missing = sorted(required - set(reader.fieldnames))
+            if missing:
+                errors.append(f"{path.name}: missing required columns: {', '.join(missing)}")
+            rows: list[dict[str, str]] = []
+            for row in reader:
+                if None in row:
+                    errors.append(
+                        f"{path.name}: line {reader.line_num} has more fields than header (unquoted comma?)"
+                    )
+                    row.pop(None)
+                if any(value is None for value in row.values()):
+                    present = sum(value is not None for value in row.values())
+                    errors.append(
+                        f"{path.name}: line {reader.line_num} has fewer fields than header "
+                        f"({present} of {len(reader.fieldnames)}); columns may be shifted"
+                    )
+                rows.append({k: (v or "").strip() for k, v in row.items()})
+            return rows, errors
+    except (OSError, UnicodeError, csv.Error) as exc:
+        return [], [f"{path.name}: read error: {exc}"]
+
+
+def duplicate_ids(rows: Iterable[dict[str, str]], field: str) -> list[str]:
+    ids = [row.get(field, "") for row in rows if row.get(field, "")]
+    return sorted(key for key, count in Counter(ids).items() if count > 1)
+
+
+def artifact_groups(
+    artifact_ids: Iterable[str], artifact_by_id: dict[str, dict[str, str]]
+) -> set[str]:
+    groups: set[str] = set()
+    for artifact_id in artifact_ids:
+        group = artifact_by_id.get(artifact_id, {}).get("independence_group", "").strip()
+        if group and ";" not in group and "," not in group:
+            groups.add(group.casefold())
+    return groups
+
+
+def unbacked_declared_groups(
+    declared: str,
+    valid_groups: set[str],
+    artifact_ids: Iterable[str],
+    malformed: dict[str, set[str]],
+) -> list[str]:
+    already_reported = {
+        g for aid in artifact_ids for g in malformed.get(aid, ())
+    }
+    return sorted(
+        g for g in set(split_ids(declared))
+        if g.casefold() not in valid_groups and g.casefold() not in already_reported
+    )
+
+
+def has_direct_provenanced_record(
+    artifact_ids: Iterable[str], artifact_by_id: dict[str, dict[str, str]]
+) -> bool:
+    for artifact_id in artifact_ids:
+        row = artifact_by_id.get(artifact_id, {})
+        provenance = row.get("provenance_level", "").strip().casefold()
+        has_locator = bool(
+            row.get("source_url_or_path", "").strip()
+            or row.get("archival_reference", "").strip()
+        )
+        if (
+            row.get("directness", "").casefold() == "direct"
+            and row.get("originality", "").casefold() in DIRECT_ORIGINALS
+            and provenance not in UNKNOWN_PROVENANCE
+            and has_locator
+        ):
+            return True
+    return False
+
+
+def init_case(case_dir: Path) -> int:
+    skill_root = Path(__file__).resolve().parent.parent
+    resolved = case_dir.expanduser().resolve()
+    try:
+        resolved.relative_to(skill_root)
+        print(
+            f"Error: refusing to create a private case inside the skill repository ({skill_root}). "
+            "Choose a folder outside the skill checkout.",
+            file=sys.stderr,
+        )
+        return 2
+    except ValueError:
+        pass
+
+    resolved.mkdir(parents=True, exist_ok=True)
+    created: list[str] = []
+    for filename, headers in REGISTER_SCHEMAS.items():
+        target = resolved / filename
+        if not target.exists():
+            with target.open("w", encoding="utf-8", newline="") as handle:
+                csv.writer(handle).writerow(headers)
+            created.append(filename)
+    for subdir in ("sources", "photos", "requests"):
+        (resolved / subdir).mkdir(exist_ok=True)
+    state_file = resolved / "research-state.md"
+    if not state_file.exists():
+        state_file.write_text(
+            "# Research State\n\n"
+            "## Verification Queue\n- [ ]\n\n"
+            "## Blocked Routes\n-\n\n"
+            "## Excluded Candidates\n-\n\n"
+            "## Open Questions\n-\n\n"
+            "## Resume Point\n-\n",
+            encoding="utf-8",
+        )
+        created.append("research-state.md")
+    intake_file = resolved / "case-intake.yaml"
+    if not intake_file.exists():
+        intake_file.write_text(
+            'case_id: ""\n'
+            'created_at: ""\n'
+            'research_question: ""\n'
+            'subject_label: ""\n'
+            'requested_output_language: "auto"\n'
+            "scope:\n"
+            '  target_relationship: ""\n'
+            '  time_range: ""\n'
+            "  geographic_scope: []\n"
+            "  prohibited_sources: []\n"
+            "  paid_sources_allowed: false\n"
+            "  third_party_upload_allowed: false\n"
+            "  contact_with_people_or_archives_allowed: false\n"
+            "privacy:\n"
+            "  redact_living_people_in_shared_report: true\n"
+            "  exclude_current_contacts_and_addresses: true\n"
+            "  sensitive_topics: []\n"
+            "known_constraints: []\n",
+            encoding="utf-8",
+        )
+        created.append("case-intake.yaml")
+    print(f"Initialized case directory: {resolved}")
+    if created:
+        print("Created: " + ", ".join(created))
+    else:
+        print("All register files already existed; nothing overwritten.")
+    return 0
+
+
+REPORT_MARKERS = ("[illegible]", "[tentative", "[неразборчиво]", "[предположительно")
+HEADING_RE = re.compile(r"^#{2,6}\s")
+
+
+def _id_prefix(value: str) -> str:
+    return value.rstrip("0123456789")
+
+
+def audit_markdown_report(
+    text: str,
+    known_ids: dict[str, set[str]],
+    statuses: dict[str, str],
+) -> tuple[list[str], dict[str, int]]:
+    """Verify IDs and statuses cited in final-report.md match the CSV registers."""
+    report_errors: list[str] = []
+    for prefix, ids in sorted(known_ids.items()):
+        pat = re.compile(rf"(?<![\w-]){re.escape(prefix)}\d+(?!\w)")
+        for cited in sorted(set(pat.findall(text)) - ids):
+            report_errors.append(f"final-report.md: cites {cited}, which does not exist in registers")
+
+    valid_lower = VALID_STATUSES - {""}
+    section_id = ""
+    section_checked = False
+    for line_no, line in enumerate(text.splitlines(), start=1):
+        stripped = line.strip()
+        if HEADING_RE.match(stripped):
+            words = re.findall(r"[\w-]+", stripped)
+            section_id = next((w for w in words if w in statuses), "")
+            section_checked = False
+            continue
+        if stripped.startswith("|"):
+            cells = [c.strip().strip("`") for c in stripped.strip("|").split("|")]
+            if cells:
+                row_id = cells[0]
+                row_statuses = [c for c in cells[1:] if c.casefold() in valid_lower]
+                if row_id in statuses and row_statuses:
+                    expected = statuses[row_id]
+                    if expected.casefold() not in {s.casefold() for s in row_statuses}:
+                        report_errors.append(
+                            f"final-report.md:{line_no}: {row_id} is {row_statuses[0]!r} in report, "
+                            f"but {expected or '(blank)'!r} in register"
+                        )
+            continue
+        m = re.match(r"^\*\*[^*]+:\*\*\s*`?([\w-]+)`?", stripped)
+        if section_id and not section_checked and m and m.group(1).casefold() in valid_lower:
+            section_checked = True
+            expected = statuses[section_id]
+            if m.group(1).casefold() != expected.casefold():
+                report_errors.append(
+                    f"final-report.md:{line_no}: {section_id} is {m.group(1)!r} in report, "
+                    f"but {expected or '(blank)'!r} in register"
+                )
+
+    markers = {m.strip("[]"): text.count(m) for m in REPORT_MARKERS if text.count(m)}
+    return report_errors, markers
+
+
+def audit_case(case_dir: Path) -> dict:
+    errors: list[str] = []
+    warnings: list[str] = []
+    data: dict[str, list[dict[str, str]]] = {}
+
+    for filename, required in REQUIRED_COLUMNS.items():
+        path = case_dir / filename
+        if not path.is_file():
+            errors.append(f"Missing required register: {filename}")
+            data[filename] = []
+            continue
+        rows, file_errors = read_csv(path, required)
+        errors.extend(file_errors)
+        data[filename] = rows
+
+    persons = data["person-register.csv"]
+    artifacts = data["artifact-register.csv"]
+    claims = data["claims-register.csv"]
+    relationships = data["relationship-register.csv"]
+
+    for rows, field, label in [
+        (persons, "person_id", "person"),
+        (artifacts, "artifact_id", "artifact"),
+        (claims, "claim_id", "claim"),
+        (relationships, "relationship_id", "relationship"),
+    ]:
+        dups = duplicate_ids(rows, field)
+        if dups:
+            errors.append(f"Duplicate {label} IDs: {', '.join(dups)}")
+        for idx, row in enumerate(rows, start=2):
+            if not row.get(field, ""):
+                warnings.append(f"{field}: blank ID at CSV line {idx}")
+
+    person_ids = {r["person_id"] for r in persons if r.get("person_id")}
+    artifact_by_id = {r["artifact_id"]: r for r in artifacts if r.get("artifact_id")}
+    claim_by_id = {r["claim_id"]: r for r in claims if r.get("claim_id")}
+
+    malformed_groups: dict[str, set[str]] = {}
+    for aid, row in artifact_by_id.items():
+        group = row.get("independence_group", "")
+        if not group:
+            warnings.append(f"{aid}: missing independence_group")
+        elif ";" in group or "," in group:
+            malformed_groups[aid] = {p.casefold() for p in split_ids(group)}
+            errors.append(
+                f"{aid}: independence_group must hold a single token; split composite sources into separate artifacts"
+            )
+        for pid in split_ids(row.get("person_ids", "")):
+            if pid not in person_ids:
+                errors.append(f"{aid}: unknown person_id {pid}")
+        for cid in split_ids(row.get("related_claim_ids", "")):
+            if cid not in claim_by_id:
+                errors.append(f"{aid}: unknown related_claim_id {cid}")
+
+    for cid, row in claim_by_id.items():
+        status_raw = row.get("status", "")
+        status = status_raw.casefold()
+        if status not in VALID_STATUSES:
+            warnings.append(f"{cid}: unrecognized status {status_raw!r}")
+        conf = row.get("confidence", "").casefold()
+        if conf not in VALID_CONFIDENCE:
+            warnings.append(f"{cid}: confidence {row.get('confidence')!r} outside low/moderate/high")
+        for pid in split_ids(row.get("subject_person_ids", "")):
+            if pid not in person_ids:
+                errors.append(f"{cid}: unknown subject_person_id {pid}")
+        referenced = split_ids(row.get("artifact_ids", ""))
+        contradictory = split_ids(row.get("contradicting_artifact_ids", ""))
+        for aid in referenced + contradictory:
+            if aid not in artifact_by_id:
+                errors.append(f"{cid}: unknown artifact_id {aid}")
+
+        groups = artifact_groups(referenced, artifact_by_id)
+        for g in unbacked_declared_groups(
+            row.get("supporting_independence_groups", ""), groups, referenced, malformed_groups
+        ):
+            errors.append(
+                f"{cid}: declared independence_group {g!r} is not backed by any cited artifact_ids"
+            )
+
+        if status in CORROBORATED_STATUSES:
+            if len(groups) < 2:
+                warnings.append(
+                    f"{cid}: status {status_raw!r} has fewer than 2 independent chains (found {len(groups)})"
+                )
+            if not row.get("rationale"):
+                warnings.append(f"{cid}: status {status_raw!r} missing rationale")
+            if contradictory:
+                warnings.append(
+                    f"{cid}: status {status_raw!r} lists contradicting_artifact_ids; verify conflict resolution in rationale"
+                )
+        if status in SINGLE_CHAIN_STATUSES and len(groups) > 1 and not row.get("rationale"):
+            warnings.append(
+                f"{cid}: multiple independence_groups present under {status_raw!r}; explain why in rationale"
+            )
+        if status in DIRECT_REQUIRED_STATUSES and not has_direct_provenanced_record(referenced, artifact_by_id):
+            warnings.append(
+                f"{cid}: status {status_raw!r} has no direct original/image/official-extract record with provenance & locator"
+            )
+
+    for row in relationships:
+        rid = row.get("relationship_id") or "<no ID>"
+        status_raw = row.get("status", "")
+        status = status_raw.casefold()
+        if status not in VALID_STATUSES:
+            warnings.append(f"{rid}: unrecognized status {status_raw!r}")
+        conf = row.get("confidence", "").casefold()
+        if conf not in VALID_CONFIDENCE:
+            warnings.append(f"{rid}: confidence {row.get('confidence')!r} outside low/moderate/high")
+        for pfield in ("person_a_id", "person_b_id"):
+            pid = row.get(pfield, "")
+            if pid and pid not in person_ids:
+                errors.append(f"{rid}: unknown {pfield} {pid}")
+        for cid in split_ids(row.get("claim_ids", "")):
+            if cid not in claim_by_id:
+                errors.append(f"{rid}: unknown claim_id {cid}")
+        direct_support = split_ids(row.get("supporting_artifact_ids", ""))
+        direct_contra = split_ids(row.get("contradicting_artifact_ids", ""))
+        for aid in direct_support + direct_contra:
+            if aid not in artifact_by_id:
+                errors.append(f"{rid}: unknown artifact_id {aid}")
+
+        backing_ids = list(direct_support)
+        contra_ids = set(direct_contra)
+        for cid in split_ids(row.get("claim_ids", "")):
+            if cid in claim_by_id:
+                backing_ids.extend(split_ids(claim_by_id[cid].get("artifact_ids", "")))
+                contra_ids.update(split_ids(claim_by_id[cid].get("contradicting_artifact_ids", "")))
+        groups = artifact_groups(backing_ids, artifact_by_id)
+        for g in unbacked_declared_groups(
+            row.get("independence_groups", ""), groups, backing_ids, malformed_groups
+        ):
+            errors.append(
+                f"{rid}: declared independence_group {g!r} is not backed by any supporting artifact"
+            )
+        if status in CORROBORATED_STATUSES:
+            if len(groups) < 2:
+                warnings.append(
+                    f"{rid}: status {status_raw!r} has fewer than 2 independent chains (found {len(groups)})"
+                )
+            if not row.get("rationale"):
+                warnings.append(f"{rid}: status {status_raw!r} missing rationale")
+            if contra_ids:
+                warnings.append(
+                    f"{rid}: status {status_raw!r} lists contradicting artifacts; verify conflict resolution"
+                )
+        if status in DIRECT_REQUIRED_STATUSES and not has_direct_provenanced_record(backing_ids, artifact_by_id):
+            warnings.append(
+                f"{rid}: status {status_raw!r} has no direct original/image/official-extract record with provenance & locator"
+            )
+
+    # Cross-check final-report.md against registers if present
+    report_markers: dict[str, int] = {}
+    report_path = case_dir / "final-report.md"
+    if report_path.is_file():
+        known_ids: dict[str, set[str]] = {p: set() for p in ("P-", "A-", "C-", "R-")}
+        for rows_list, field in [
+            (persons, "person_id"),
+            (artifacts, "artifact_id"),
+            (claims, "claim_id"),
+            (relationships, "relationship_id"),
+        ]:
+            for r in rows_list:
+                val = r.get(field, "")
+                if val and _id_prefix(val) != val:
+                    known_ids.setdefault(_id_prefix(val), set()).add(val)
+        status_map = {cid: r.get("status", "") for cid, r in claim_by_id.items()}
+        for r in relationships:
+            if r.get("relationship_id"):
+                status_map[r["relationship_id"]] = r.get("status", "")
+        rep_errors, report_markers = audit_markdown_report(
+            report_path.read_text(encoding="utf-8-sig"), known_ids, status_map
+        )
+        errors.extend(rep_errors)
+
+    search_rows: list[dict[str, str]] = []
+    unlinked_artifacts: list[str] | None = None
+    search_log = case_dir / "search-log.csv"
+    if search_log.is_file():
+        search_rows, search_errors = read_csv(search_log, {"search_id", "result_status", "artifact_ids"})
+        warnings.extend(search_errors)
+        searched_aids: set[str] = set()
+        for row in search_rows:
+            aids = split_ids(row.get("artifact_ids", ""))
+            searched_aids.update(aids)
+            for aid in aids:
+                if aid not in artifact_by_id:
+                    warnings.append(
+                        f"{row.get('search_id') or '<no ID>'}: unknown artifact_id {aid} in search-log.csv"
+                    )
+            if row.get("result_status", "").casefold() == "found" and not aids:
+                warnings.append(
+                    f"{row.get('search_id') or '<no ID>'}: result_status=found with empty artifact_ids"
+                )
+        if not search_errors:
+            unlinked_artifacts = sorted(artifact_by_id.keys() - searched_aids)
+
+    summary: dict = {
+        "claims_by_status": dict(Counter(r.get("status", "") or "(blank)" for r in claims)),
+        "relationships_by_status": dict(Counter(r.get("status", "") or "(blank)" for r in relationships)),
+        "report_markers": report_markers,
+    }
+    if unlinked_artifacts is not None:
+        summary["artifacts_without_search_rows"] = unlinked_artifacts
+
+    return {
+        "case_dir": str(case_dir),
+        "counts": {
+            "persons": len(persons),
+            "artifacts": len(artifacts),
+            "claims": len(claims),
+            "relationships": len(relationships),
+            "searches": len(search_rows),
+        },
+        "summary": summary,
+        "errors": errors,
+        "warnings": warnings,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--case-dir", required=True, type=Path, help="Path to the case directory")
+    ap.add_argument("--init", action="store_true", help="Scaffold empty CSV registers and research-state.md")
+    ap.add_argument("--json", action="store_true", help="Emit JSON output")
+    ap.add_argument("--strict", action="store_true", help="Exit 1 on warnings as well as errors")
+    args = ap.parse_args(argv)
+
+    if args.init:
+        return init_case(args.case_dir)
+
+    case_dir = args.case_dir.expanduser().resolve()
+    if not case_dir.is_dir():
+        print(f"Error: case directory not found: {case_dir}", file=sys.stderr)
+        return 2
+
+    result = audit_case(case_dir)
+    if args.json:
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+    else:
+        c = result["counts"]
+        print(f"Case: {result['case_dir']}")
+        print(
+            f"Counts: persons={c['persons']}, artifacts={c['artifacts']}, "
+            f"claims={c['claims']}, relationships={c['relationships']}, searches={c['searches']}"
+        )
+        print("Claims by status: " + (", ".join(f"{k}={v}" for k, v in sorted(result["summary"]["claims_by_status"].items())) or "none"))
+        print("Relationships by status: " + (", ".join(f"{k}={v}" for k, v in sorted(result["summary"]["relationships_by_status"].items())) or "none"))
+        unlinked = result["summary"].get("artifacts_without_search_rows")
+        if unlinked:
+            print("Artifacts without search-log link (may include user-supplied items): " + ", ".join(unlinked))
+        if result["errors"]:
+            print(f"\nErrors ({len(result['errors'])}):")
+            for item in result["errors"]:
+                print(f"  - {item}")
+        if result["warnings"]:
+            print(f"\nWarnings ({len(result['warnings'])}):")
+            for item in result["warnings"]:
+                print(f"  - {item}")
+        if not result["errors"] and not result["warnings"]:
+            print("No errors or warnings found.")
+
+    if result["errors"] or (args.strict and result["warnings"]):
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

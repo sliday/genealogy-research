@@ -3,5 +3,5 @@
 set -eu
 cd "$(dirname "$0")/.."
 rm -f genealogy-research.skill
-zip -qr genealogy-research.skill SKILL.md references scripts/gedcom_check.py
+zip -qr genealogy-research.skill SKILL.md references assets scripts/*.py
 unzip -l genealogy-research.skill | tail -1
