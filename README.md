@@ -1,5 +1,7 @@
 # Genealogy Research Skill
 
+<img width="448" height="177" alt="CleanShot 2026-12-01 at 16 47 51" src="https://github.com/user-attachments/assets/7c26b084-7b6f-4681-aea0-fd9c92337d88" />
+
 A comprehensive, **global**, evidence-first genealogy skill for AI coding agents (Claude Code, Codex, Copilot CLI, Gemini CLI, Cursor, and any runtime supporting [agentskills.io](https://agentskills.io/specification)), built on the [Genealogical Proof Standard](https://www.bcgcertification.org/ethics-standards/) (GPS).
 
 Covers family history worldwide—Europe, UK & Ireland, the Americas, Oceania, **and full archival/regional depth across all 15 former Soviet republics, the USSR, and the Russian Empire**—from unindexed handwritten parish registers and revision lists to civil registries, military/repression/migration archives, Obsidian vaults, auditable CSV registers, GEDCOM enrichment, and standalone editorial HTML/PDF family reports.
