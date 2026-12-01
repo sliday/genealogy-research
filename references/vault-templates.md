@@ -1,6 +1,6 @@
 # Obsidian Vault Templates for Genealogy Research
 
-Reviewed: 2026-09-01. Status values are the five from SKILL.md: Proven, Probable, Possible, Unresolved, Disproven.
+Reviewed: 2026-12-01. Status values are the five from SKILL.md: Proven, Probable, Possible, Unresolved, Disproven.
 
 ## Person File Template
 

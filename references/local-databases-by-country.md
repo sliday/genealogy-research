@@ -1,6 +1,6 @@
 # Local Genealogy Databases by Country
 
-Reviewed: 2026-09-01. This is the local-first companion to
+Reviewed: 2026-12-01. This is the local-first companion to
 [databases-by-region.md](databases-by-region.md) and
 [source-access-catalog.md](source-access-catalog.md). Re-check the official site,
 coverage, access rules, and privacy cutoffs before each project.

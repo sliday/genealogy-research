@@ -21,6 +21,7 @@ import json
 import re
 import sys
 from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable
 
@@ -177,7 +178,15 @@ def has_direct_provenanced_record(
     return False
 
 
-def init_case(case_dir: Path) -> int:
+def _yaml_quote(value: str) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+def init_case(
+    case_dir: Path,
+    research_question: str = "",
+    subject_label: str = "",
+) -> int:
     skill_root = Path(__file__).resolve().parent.parent
     resolved = case_dir.expanduser().resolve()
     try:
@@ -215,11 +224,12 @@ def init_case(case_dir: Path) -> int:
         created.append("research-state.md")
     intake_file = resolved / "case-intake.yaml"
     if not intake_file.exists():
+        created_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         intake_file.write_text(
-            'case_id: ""\n'
-            'created_at: ""\n'
-            'research_question: ""\n'
-            'subject_label: ""\n'
+            f"case_id: {_yaml_quote(resolved.name)}\n"
+            f"created_at: {_yaml_quote(created_at)}\n"
+            f"research_question: {_yaml_quote(research_question)}\n"
+            f"subject_label: {_yaml_quote(subject_label)}\n"
             'requested_output_language: "auto"\n'
             "scope:\n"
             '  target_relationship: ""\n'
@@ -276,7 +286,7 @@ def audit_markdown_report(
             section_checked = False
             continue
         if stripped.startswith("|"):
-            cells = [c.strip().strip("`") for c in stripped.strip("|").split("|")]
+            cells = [c.strip().strip("`*_ ") for c in stripped.strip("|").split("|")]
             if cells:
                 row_id = cells[0]
                 row_statuses = [c for c in cells[1:] if c.casefold() in valid_lower]
@@ -288,7 +298,7 @@ def audit_markdown_report(
                             f"but {expected or '(blank)'!r} in register"
                         )
             continue
-        m = re.match(r"^\*\*[^*]+:\*\*\s*`?([\w-]+)`?", stripped)
+        m = re.match(r"^\*\*[^*]+:\*\*\s*[`*_]*([\w-]+)[`*_]*", stripped)
         if section_id and not section_checked and m and m.group(1).casefold() in valid_lower:
             section_checked = True
             expected = statuses[section_id]
@@ -392,6 +402,8 @@ def audit_case(case_dir: Path) -> dict:
                 warnings.append(
                     f"{cid}: status {status_raw!r} lists contradicting_artifact_ids; verify conflict resolution in rationale"
                 )
+        if status in SINGLE_CHAIN_STATUSES and not referenced:
+            warnings.append(f"{cid}: status {status_raw!r} has no supporting artifact_ids")
         if status in SINGLE_CHAIN_STATUSES and len(groups) > 1 and not row.get("rationale"):
             warnings.append(
                 f"{cid}: multiple independence_groups present under {status_raw!r}; explain why in rationale"
@@ -412,7 +424,9 @@ def audit_case(case_dir: Path) -> dict:
             warnings.append(f"{rid}: confidence {row.get('confidence')!r} outside low/moderate/high")
         for pfield in ("person_a_id", "person_b_id"):
             pid = row.get(pfield, "")
-            if pid and pid not in person_ids:
+            if not pid:
+                warnings.append(f"{rid}: missing {pfield}")
+            elif pid not in person_ids:
                 errors.append(f"{rid}: unknown {pfield} {pid}")
         for cid in split_ids(row.get("claim_ids", "")):
             if cid not in claim_by_id:
@@ -524,13 +538,15 @@ def audit_case(case_dir: Path) -> dict:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--case-dir", required=True, type=Path, help="Path to the case directory")
-    ap.add_argument("--init", action="store_true", help="Scaffold empty CSV registers and research-state.md")
+    ap.add_argument("--init", action="store_true", help="Scaffold empty CSV registers, case-intake.yaml, and research-state.md")
+    ap.add_argument("--research-question", default="", help="Initial research question (used with --init)")
+    ap.add_argument("--subject-label", default="", help="Primary subject label (used with --init)")
     ap.add_argument("--json", action="store_true", help="Emit JSON output")
     ap.add_argument("--strict", action="store_true", help="Exit 1 on warnings as well as errors")
     args = ap.parse_args(argv)
 
     if args.init:
-        return init_case(args.case_dir)
+        return init_case(args.case_dir, args.research_question, args.subject_label)
 
     case_dir = args.case_dir.expanduser().resolve()
     if not case_dir.is_dir():
@@ -549,6 +565,9 @@ def main(argv: list[str] | None = None) -> int:
         )
         print("Claims by status: " + (", ".join(f"{k}={v}" for k, v in sorted(result["summary"]["claims_by_status"].items())) or "none"))
         print("Relationships by status: " + (", ".join(f"{k}={v}" for k, v in sorted(result["summary"]["relationships_by_status"].items())) or "none"))
+        markers = result["summary"].get("report_markers")
+        if markers:
+            print("Report uncertainty markers: " + ", ".join(f"[{k}]={v}" for k, v in sorted(markers.items())))
         unlinked = result["summary"].get("artifacts_without_search_rows")
         if unlinked:
             print("Artifacts without search-log link (may include user-supplied items): " + ", ".join(unlinked))

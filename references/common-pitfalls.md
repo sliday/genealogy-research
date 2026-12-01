@@ -1,6 +1,6 @@
 # Common Pitfalls in Genealogy Research
 
-Reviewed: 2026-09-01.
+Reviewed: 2026-12-01.
 
 ## Table of Contents
 - [Document and Record Issues](#document-and-record-issues)

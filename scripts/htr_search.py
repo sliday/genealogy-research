@@ -39,7 +39,10 @@ CYRILLIC_FOLD = (
     ("ѣ", "е"), ("і", "и"), ("ї", "и"), ("є", "е"), ("ѳ", "ф"), ("ё", "е"),
     ("й", "и"), ("ґ", "г"), ("ы", "и"), ("ъ", ""), ("ь", ""),
 )
-LATIN_EXTRA = (("ł", "l"), ("ß", "ss"), ("ø", "o"), ("đ", "d"), ("æ", "ae"), ("œ", "oe"))
+LATIN_EXTRA = (
+    ("ł", "l"), ("ß", "ss"), ("ø", "o"), ("đ", "d"), ("æ", "ae"),
+    ("œ", "oe"), ("ı", "i"), ("þ", "th"), ("ð", "d"),
+)
 CYRILLIC_RE = re.compile(r"[а-яѣієїѳґё]")
 CYRILLIC_ADJ = re.compile(r"(ск|цк)(ии|ая|ого|аго|ои|ою|ую|ие|их|ими|ому|ее|еи|а|и|е|о)$")
 LATIN_ADJ = re.compile(r"(sk|ck)(iego|iej|ich|imi|im|ie|i|a|e|o)$")
@@ -107,10 +110,10 @@ class NoDoctypeTreeBuilder(ET.TreeBuilder):
         raise ET.ParseError("XML DOCTYPE/ENTITY declarations are not permitted")
 
 
-def read_lines(path: Path, json_fields: list[str]) -> list[list[str]]:
+def read_lines(path: Path, json_fields: list[str], text_encoding: str = "utf-8-sig") -> list[list[str]]:
     suffix = path.suffix.lower()
     if suffix == ".txt":
-        return [[line] for line in path.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
+        return [[line] for line in path.read_text(encoding=text_encoding).splitlines() if line.strip()]
     if suffix == ".json":
         data = json.loads(path.read_text(encoding="utf-8-sig"))
         if isinstance(data, dict):
@@ -257,14 +260,15 @@ def search_page(
     return result
 
 
-def collect_files(paths: list[Path]) -> tuple[list[Path], list[str]]:
+def collect_files(paths: list[Path], recursive: bool = False) -> tuple[list[Path], list[str]]:
     files: list[Path] = []
     errors: list[str] = []
     seen: set[Path] = set()
     for path in paths:
         try:
             if path.is_dir():
-                cands = [p for p in sorted(path.iterdir()) if p.is_file() and p.suffix.lower() in SUFFIXES]
+                iterator = path.rglob("*") if recursive else path.iterdir()
+                cands = [p for p in sorted(iterator) if p.is_file() and p.suffix.lower() in SUFFIXES]
             elif path.is_file() and path.suffix.lower() in SUFFIXES:
                 cands = [path]
             else:
@@ -289,6 +293,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-edits", type=int, help="Override edit tolerance (default: 0 for <=4 chars, else len//4)")
     ap.add_argument("--json-field", action="append", dest="json_fields",
                     help="JSON line text field(s) to read (default: text)")
+    ap.add_argument("-r", "--recursive", action="store_true", help="Recursively scan subdirectories")
+    ap.add_argument("--encoding", default="utf-8-sig", help="Encoding for .txt files (default: utf-8-sig; e.g., cp1251)")
     ap.add_argument("--top", type=int, default=50, help="Maximum ranked pages to return (default: 50)")
     ap.add_argument("--json", action="store_true", help="Emit JSON output")
     args = ap.parse_args(argv)
@@ -304,7 +310,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.top < 0:
         ap.error("--top must be non-negative")
 
-    files, input_errors = collect_files(args.paths)
+    files, input_errors = collect_files(args.paths, recursive=args.recursive)
     if not files and not input_errors:
         ap.error("No supported transcription files (.xml, .json, .txt) found")
 
@@ -313,8 +319,8 @@ def main(argv: list[str] | None = None) -> int:
     failed: list[str] = []
     for path in files:
         try:
-            lines = read_lines(path, args.json_fields or ["text"])
-        except (ET.ParseError, ValueError, OSError) as exc:
+            lines = read_lines(path, args.json_fields or ["text"], text_encoding=args.encoding)
+        except (ET.ParseError, ValueError, UnicodeError, OSError) as exc:
             failed.append(f"{path}: {exc}")
             continue
         if not lines:

@@ -49,7 +49,7 @@ Apply this whenever a handwritten reading affects a genealogical conclusion:
 When scanning hundreds of uniform pages (e.g., the parents' column in a metric book, head-of-household line in census cards, or title headers in an unindexed revision volume), crop the same fractional box from each frame into labeled contact strips:
 
 ```bash
-python3 scripts/scan_montage.py scans_dir/ --out strips/ --box 0.05,0.10,0.95,0.28 --half auto --contrast 1.3
+python3 scripts/scan_montage.py scans_dir/ --out strips/ --box 0.05,0.10,0.95,0.28 --half auto --contrast 1.3 [--step 2]
 ```
 
 - Requires `Pillow` (`pip install pillow`); never overwrites originals or existing strips.

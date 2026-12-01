@@ -33,7 +33,10 @@ def select_frames(
     first: int | None,
     last: int | None,
     skipped: list[Path] | None = None,
+    step: int = 1,
 ) -> list[Path]:
+    if step < 1:
+        raise ValueError("--step must be >= 1")
     frames: list[Path] = []
     for path in sorted(directory.iterdir()):
         if not path.is_file() or path.suffix.lower() not in IMAGE_SUFFIXES:
@@ -48,7 +51,8 @@ def select_frames(
         if last is not None and num > last:
             continue
         frames.append(path)
-    return sorted(frames, key=lambda p: (frame_number(p), p.name))
+    ordered = sorted(frames, key=lambda p: (frame_number(p), p.name))
+    return ordered[::step]
 
 
 def parse_box(value: str) -> tuple[float, float, float, float]:
@@ -169,6 +173,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--box", required=True, type=parse_box, help="Fractional crop box after rotation: x0,y0,x1,y1")
     ap.add_argument("--first", type=int, help="First frame number to include")
     ap.add_argument("--last", type=int, help="Last frame number to include")
+    ap.add_argument("--step", type=int, default=1, help="Sample every Nth frame (default: 1; e.g., 2 for title sweeps)")
     ap.add_argument("--half", choices=["none", "left", "right", "auto"], default="none",
                     help="Half of spread to crop; 'auto' takes right half on landscape images")
     ap.add_argument("--rotate", type=int, choices=[0, 90, -90, 180], default=0, help="Rotation in degrees before crop")
@@ -188,14 +193,14 @@ def main(argv: list[str] | None = None) -> int:
     if not directory.is_dir():
         print(f"Error: directory not found: {directory}", file=sys.stderr)
         return 2
-    if args.per_sheet < 1 or args.width < 50:
-        print("Error: --per-sheet must be >= 1 and --width must be >= 50", file=sys.stderr)
+    if args.per_sheet < 1 or args.width < 50 or args.step < 1:
+        print("Error: --per-sheet >= 1, --width >= 50, and --step >= 1 required", file=sys.stderr)
         return 2
 
     out_dir = args.out.expanduser()
     try:
         skipped: list[Path] = []
-        frames = select_frames(directory, args.first, args.last, skipped)
+        frames = select_frames(directory, args.first, args.last, skipped, step=args.step)
         for p in skipped:
             print(f"Skipped image without frame number: {p}", file=sys.stderr)
         if not frames:

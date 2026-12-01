@@ -1,6 +1,6 @@
 # Genealogy Databases by Region
 
-Reviewed: 2026-09-01. URLs and coverage change; re-check before use.
+Reviewed: 2026-12-01. URLs and coverage change; re-check before use.
 
 This is the quick regional index. For deeper country, department/province, diocese,
 municipality, and genealogical-society coverage with native-language query terms, use

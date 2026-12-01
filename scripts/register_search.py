@@ -26,6 +26,7 @@ import re
 import sys
 import tempfile
 import urllib.parse
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -61,6 +62,23 @@ def canonical_json(obj) -> str:
 
 def fingerprint(obj) -> str:
     return hashlib.sha256(canonical_json(obj).encode("utf-8")).hexdigest()[:16]
+
+
+@contextmanager
+def case_lock(lock_path: Path):
+    """Exclusive lockfile guard preventing concurrent read-modify-write races."""
+    try:
+        fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError as exc:
+        raise RegisterError(
+            f"Case register is currently locked ({lock_path}). Wait for the other process or remove a stale lock."
+        ) from exc
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(f"pid={os.getpid()} started={utc_now()}\n")
+        yield
+    finally:
+        lock_path.unlink(missing_ok=True)
 
 
 def atomic_write_bytes(target: Path, data: bytes) -> None:
@@ -264,105 +282,112 @@ def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
                 f"Missing {req_file} in {case}. Run `python3 scripts/evidence_audit.py --init --case-dir {case}` first."
             )
 
-    artifact_path, log_path = case / "artifact-register.csv", case / "search-log.csv"
-    artifact_fields, artifacts = read_register(artifact_path, "artifact_id")
-    log_fields, logs = read_register(log_path, "search_id")
+    with case_lock(case / ".register-search.lock"):
+        artifact_path, log_path = case / "artifact-register.csv", case / "search-log.csv"
+        artifact_fields, artifacts = read_register(artifact_path, "artifact_id")
+        log_fields, logs = read_register(log_path, "search_id")
 
-    seen_keys: dict[str, dict[str, str]] = {}
-    artifact_ids: list[str] = []
-    added = 0
+        seen_keys: dict[str, dict[str, str]] = {}
+        artifact_ids: list[str] = []
+        added = 0
 
-    for item in items:
-        key = snapshot_key(source, item["id"], item["snapshot"])
-        marker = f"source_key={key}"
-        prev = seen_keys.get(key) or next((r for r in artifacts if marker in r.get("access_notes", "")), None)
-        if prev:
-            artifact_ids.append(prev["artifact_id"])
-            continue
+        for item in items:
+            key = snapshot_key(source, item["id"], item["snapshot"])
+            marker = f"source_key={key}"
+            prev = seen_keys.get(key) or next((r for r in artifacts if marker in r.get("access_notes", "")), None)
+            if prev:
+                artifact_ids.append(prev["artifact_id"])
+                continue
 
-        snap_path = ensure_outside_skill(case / "sources" / source / f"{key}.json")
-        payload = {
-            "source": source,
-            "source_record_id": item["id"],
-            "record": item["snapshot"],
-            "locations": item.get("locations", []),
-            "registered_at": utc_now(),
-        }
-        snap_bytes = (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
-        if snap_path.exists():
-            snap_bytes = snap_path.read_bytes()
+            snap_path = ensure_outside_skill(case / "sources" / source / f"{key}.json")
+            payload = {
+                "source": source,
+                "source_record_id": item["id"],
+                "record": item["snapshot"],
+                "locations": item.get("locations", []),
+                "registered_at": utc_now(),
+            }
+            snap_bytes = (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+            if snap_path.exists():
+                snap_bytes = snap_path.read_bytes()
+                existing_snap = json.loads(snap_bytes.decode("utf-8"))
+                if (
+                    existing_snap.get("source_record_id") != item["id"]
+                    or strip_capture_ts(existing_snap.get("record")) != strip_capture_ts(item["snapshot"])
+                ):
+                    raise RegisterError(f"Existing snapshot {snap_path.name} does not match incoming record {item['id']}")
+            else:
+                atomic_write_bytes(snap_path, snap_bytes)
+
+            aid = next_id(artifacts, "artifact_id", "A-")
+            row = {f: "" for f in artifact_fields}
+            row.update({k: v for k, v in item.items() if k in row})
+            row.update({
+                "artifact_id": aid,
+                "captured_at": item["captured_at"] or utc_now(),
+                "source_url_or_path": item["source_url_or_path"] or str(snap_path),
+                "source_type": "unknown" if source == "manual" else "index",
+                "originality": "unknown" if source == "manual" else "index",
+                "directness": "lead-only",
+                "status": "lead-only",
+                "provenance_level": (
+                    "manual-lead; original unverified" if source == "manual" else "index-located; original unverified"
+                ),
+                "access_notes": f"{marker}; snapshot={snap_path.relative_to(case)}",
+                "sha256": hashlib.sha256(snap_bytes).hexdigest(),
+                "reliability_notes": "Unverified lead; inspect original record and assign independence_group.",
+            })
+            artifacts.append(row)
+            seen_keys[key] = row
+            artifact_ids.append(aid)
+            added += 1
+
+        artifact_ids = list(dict.fromkeys(artifact_ids))
+        complete = coverage["complete"] and not data.get("blocked")
+        if complete:
+            result_status = "found" if artifact_ids else "not-found"
         else:
-            atomic_write_bytes(snap_path, snap_bytes)
+            result_status = "blocked" if data.get("blocked") else "partial"
 
-        aid = next_id(artifacts, "artifact_id", "A-")
-        row = {f: "" for f in artifact_fields}
-        row.update({k: v for k, v in item.items() if k in row})
-        row.update({
-            "artifact_id": aid,
-            "captured_at": item["captured_at"] or utc_now(),
-            "source_url_or_path": item["source_url_or_path"] or str(snap_path),
-            "source_type": "unknown" if source == "manual" else "index",
-            "originality": "unknown" if source == "manual" else "index",
-            "directness": "lead-only",
-            "status": "lead-only",
-            "provenance_level": (
-                "manual-lead; original unverified" if source == "manual" else "index-located; original unverified"
-            ),
-            "access_notes": f"{marker}; snapshot={snap_path.relative_to(case)}",
-            "sha256": hashlib.sha256(snap_bytes).hexdigest(),
-            "reliability_notes": "Unverified lead; inspect original record and assign independence_group.",
+        log_key = fingerprint({
+            "source": source, "query": data.get("query"), "coverage": coverage,
+            "artifacts": artifact_ids, "goal": research_goal, "input": fingerprint(data),
         })
-        artifacts.append(row)
-        seen_keys[key] = row
-        artifact_ids.append(aid)
-        added += 1
+        log_marker = f"search_key={log_key}"
+        new_log = not any(log_marker in r.get("filters", "") for r in logs)
+        if new_log:
+            lrow = {f: "" for f in log_fields}
+            lrow.update({
+                "search_id": next_id(logs, "search_id", "S-"),
+                "timestamp": utc_now(),
+                "research_goal": research_goal,
+                "query": json.dumps(data.get("query"), ensure_ascii=False, sort_keys=True),
+                "source_or_domain": {"familysearch": "familysearch.org", "gwar": "gwar.mil.ru"}.get(source)
+                or data["source_or_domain"],
+                "filters": json.dumps({
+                    "key": log_marker,
+                    "coverage": coverage,
+                    "input": str(input_path.expanduser().resolve()),
+                    "sha256": hashlib.sha256(raw_bytes).hexdigest(),
+                }, ensure_ascii=False, sort_keys=True),
+                "result_status": result_status,
+                "artifact_ids": ";".join(artifact_ids),
+                "blocker": json.dumps(data["blocked"], ensure_ascii=False) if data.get("blocked") else "",
+                "next_step": "Verify originals, disambiguate candidates, and assign independence_group.",
+            })
+            logs.append(lrow)
 
-    artifact_ids = list(dict.fromkeys(artifact_ids))
-    complete = coverage["complete"] and not data.get("blocked")
-    if complete:
-        result_status = "found" if artifact_ids else "not-found"
-    else:
-        result_status = "blocked" if data.get("blocked") else "partial"
-
-    log_key = fingerprint({
-        "source": source, "query": data.get("query"), "coverage": coverage,
-        "artifacts": artifact_ids, "goal": research_goal, "input": fingerprint(data),
-    })
-    log_marker = f"search_key={log_key}"
-    new_log = not any(log_marker in r.get("filters", "") for r in logs)
-    if new_log:
-        lrow = {f: "" for f in log_fields}
-        lrow.update({
-            "search_id": next_id(logs, "search_id", "S-"),
-            "timestamp": utc_now(),
-            "research_goal": research_goal,
-            "query": json.dumps(data.get("query"), ensure_ascii=False, sort_keys=True),
-            "source_or_domain": {"familysearch": "familysearch.org", "gwar": "gwar.mil.ru"}.get(source)
-            or data["source_or_domain"],
-            "filters": json.dumps({
-                "key": log_marker,
-                "coverage": coverage,
-                "input": str(input_path.expanduser().resolve()),
-                "sha256": hashlib.sha256(raw_bytes).hexdigest(),
-            }, ensure_ascii=False, sort_keys=True),
+        save_register(artifact_path, artifact_fields, artifacts)
+        save_register(log_path, log_fields, logs)
+        return {
+            "added_artifacts": added,
+            "artifact_ids": artifact_ids,
+            "added_search_log": new_log,
             "result_status": result_status,
-            "artifact_ids": ";".join(artifact_ids),
-            "blocker": json.dumps(data["blocked"], ensure_ascii=False) if data.get("blocked") else "",
-            "next_step": "Verify originals, disambiguate candidates, and assign independence_group.",
-        })
-        logs.append(lrow)
-
-    save_register(artifact_path, artifact_fields, artifacts)
-    save_register(log_path, log_fields, logs)
-    return {
-        "added_artifacts": added,
-        "artifact_ids": artifact_ids,
-        "added_search_log": new_log,
-        "result_status": result_status,
-        "claims_created": 0,
-        "persons_created": 0,
-        "relationships_created": 0,
-    }
+            "claims_created": 0,
+            "persons_created": 0,
+            "relationships_created": 0,
+        }
 
 
 def main(argv: list[str] | None = None) -> int:

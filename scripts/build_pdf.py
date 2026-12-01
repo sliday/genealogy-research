@@ -64,12 +64,18 @@ PRINT_CSP = (
 )
 
 
+CSS_REMOTE_RE = re.compile(
+    r"@import\b|url\(\s*['\"]?\s*(?:https?:|//|ftp:)", re.IGNORECASE
+)
+
+
 class ReportInspector(html.parser.HTMLParser):
     """Collect visible text and images while rejecting active HTML and unknown tags."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.skip = 0
+        self.in_style = False
         self.chunks: list[str] = []
         self.images: list[str] = []
         self.problems: list[str] = []
@@ -80,6 +86,8 @@ class ReportInspector(html.parser.HTMLParser):
         elif tag not in STATIC_TAGS:
             raw = self.get_starttag_text() or f"<{tag}>"
             self.problems.append(f"unfilled placeholder or unsupported tag: {raw}")
+            # Avoid spurious attribute errors on English words inside <placeholder text>
+            return
         attr_map = dict(attrs)
         if tag == "meta" and (attr_map.get("http-equiv") or "").strip().lower() == "refresh":
             self.problems.append("meta refresh redirect is forbidden")
@@ -98,16 +106,22 @@ class ReportInspector(html.parser.HTMLParser):
                     self.problems.append(f"unsafe link scheme: {value}")
                 elif (not target.scheme or target.scheme == "file") and target.netloc not in {"", "localhost"}:
                     self.problems.append(f"network file link is forbidden: {value}")
+        if tag == "style":
+            self.in_style = True
         if tag in ("style", "script", "title"):
             self.skip += 1
         if tag == "img":
             self.images.append(attr_map.get("src") or "")
 
     def handle_endtag(self, tag: str) -> None:
+        if tag == "style":
+            self.in_style = False
         if tag in ("style", "script", "title") and self.skip:
             self.skip -= 1
 
     def handle_data(self, data: str) -> None:
+        if self.in_style and CSS_REMOTE_RE.search(data):
+            self.problems.append("remote CSS @import or remote url(...) inside <style> is forbidden")
         if not self.skip:
             self.chunks.append(data)
 
@@ -215,7 +229,7 @@ def print_pdf(chrome: str, html_path: Path, out_path: Path) -> int:
             diagnostics = res.stderr.decode("utf-8", "replace")[-2000:]
             if res.returncode == 0 and staged_pdf.is_file():
                 data = staged_pdf.read_bytes()
-                if data.startswith(b"%PDF-") and data.rstrip().endswith(b"%%EOF") and count_pages(staged_pdf):
+                if data.startswith(b"%PDF-") and b"%%EOF" in data[-1024:]:
                     staged_pdf.replace(out_path)
                     return 0
         sys.stderr.write(diagnostics)
@@ -274,7 +288,9 @@ def main(argv: list[str] | None = None) -> int:
         print("Error: headless browser failed to render PDF.", file=sys.stderr)
         return rc
 
-    print(f"Built PDF: {out_path} ({count_pages(out_path)} pages, {out_path.stat().st_size // 1024} KB)")
+    pages = count_pages(out_path)
+    page_label = f"{pages} pages" if pages else "pages compressed"
+    print(f"Built PDF: {out_path} ({page_label}, {out_path.stat().st_size // 1024} KB)")
     if args.png_dir:
         render_png(out_path, args.png_dir.expanduser().resolve())
     return 0

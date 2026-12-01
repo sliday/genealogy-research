@@ -26,6 +26,10 @@ Copy or clone this directory into your runtime's skills folder:
 | Cursor | `.cursor/skills/genealogy-research/` inside the project |
 
 ```bash
+# Skills CLI (Claude Code, Codex, Gemini CLI, Cursor, etc.)
+npx skills add https://github.com/sliday/genealogy-research
+
+# Or clone directly
 git clone https://github.com/sliday/genealogy-research ~/.claude/skills/genealogy-research
 ```
 

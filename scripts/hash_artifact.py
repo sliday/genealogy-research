@@ -25,20 +25,29 @@ SIGNATURES: list[tuple[bytes, str]] = [
     (b"MM\x00*", "tiff"),
     (b"GIF87a", "gif"),
     (b"GIF89a", "gif"),
-    (b"RIFF", "riff/webp"),
     (b"PK\x03\x04", "zip/docx"),
+    (b"\x1f\x8b", "gzip"),
 ]
 EXT_GROUPS = {
     ".jpg": "jpeg", ".jpeg": "jpeg", ".png": "png", ".pdf": "pdf",
-    ".tif": "tiff", ".tiff": "tiff", ".gif": "gif", ".webp": "riff/webp",
+    ".tif": "tiff", ".tiff": "tiff", ".gif": "gif", ".webp": "webp",
+    ".heic": "heif", ".heif": "heif", ".avif": "heif", ".svg": "svg",
 }
 
 
 def detect_kind(header: bytes) -> str:
+    if len(header) >= 12 and header[:4] == b"RIFF" and header[8:12] == b"WEBP":
+        return "webp"
+    if len(header) >= 12 and header[4:8] == b"ftyp" and header[8:12] in {
+        b"heic", b"heix", b"hevc", b"mif1", b"msf1", b"avif", b"avis",
+    }:
+        return "heif"
     for sig, label in SIGNATURES:
         if header.startswith(sig):
             return label
     lead = header.lstrip().lower()
+    if lead.startswith(b"<svg") or (lead.startswith(b"<?xml") and b"<svg" in lead[:256]):
+        return "svg"
     if lead.startswith((b"<!doctype html", b"<html", b"<head", b"<body", b"<?xml")):
         return "html/xml"
     return "other"
@@ -51,7 +60,7 @@ def inspect_file(path: Path) -> dict:
     with path.open("rb") as handle:
         while chunk := handle.read(65536):
             if not header:
-                header = chunk[:64]
+                header = chunk[:512]
             h.update(chunk)
             size += len(chunk)
     detected = detect_kind(header)

@@ -109,11 +109,11 @@ def _completes_utf8(tail: bytes, head: bytes) -> bool:
     return False
 
 
-def detect_conc_utf8_splits(raw: bytes) -> list[int]:
-    """Detect GEDCOM 5.5.1 CONC lines that split a multibyte UTF-8 character."""
-    if raw.startswith(codecs.BOM_UTF8):
-        raw = raw[3:]
-    lines = re.findall(rb"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$", raw)
+def recover_conc_utf8_splits(raw: bytes) -> tuple[bytes, list[int]]:
+    """Recover GEDCOM 5.5.1 CONC lines that split a multibyte UTF-8 character in memory."""
+    bom = codecs.BOM_UTF8 if raw.startswith(codecs.BOM_UTF8) else b""
+    body_bytes = raw[len(bom):]
+    lines = re.findall(rb"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$", body_bytes)
     split_lines: list[int] = []
     for idx in range(len(lines) - 1):
         m = CONC_PREFIX_RE.match(lines[idx + 1])
@@ -121,31 +121,55 @@ def detect_conc_utf8_splits(raw: bytes) -> list[int]:
             continue
         body = lines[idx].rstrip(b"\r\n")
         cut = _cut_utf8_tail(body)
-        if cut and _completes_utf8(body[-cut:], lines[idx + 1][m.end():]):
+        tail_val = lines[idx + 1][m.end():]
+        if cut and _completes_utf8(body[-cut:], tail_val):
+            lines[idx] = body[:-cut] + lines[idx][len(body):]
+            lines[idx + 1] = m.group() + body[-cut:] + tail_val
             split_lines.append(idx + 2)
+    return bom + b"".join(lines), split_lines
+
+
+def detect_conc_utf8_splits(raw: bytes) -> list[int]:
+    """Detect GEDCOM 5.5.1 CONC lines that split a multibyte UTF-8 character."""
+    _, split_lines = recover_conc_utf8_splits(raw)
     return split_lines
 
 
-def read_text(path: Path) -> tuple[str, str, bytes]:
+def read_text(path: Path) -> tuple[str, str, bytes, list[int]]:
     raw = path.read_bytes()
     if raw.startswith(b"\xef\xbb\xbf"):
-        return raw[3:].decode("utf-8", errors="replace"), "utf-8-bom", raw
+        recovered, splits = recover_conc_utf8_splits(raw)
+        try:
+            return recovered[3:].decode("utf-8"), "utf-8-bom", raw, splits
+        except UnicodeDecodeError:
+            return raw[3:].decode("utf-8", errors="replace"), "utf-8-bom (invalid bytes)", raw, splits
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
-        return raw.decode("utf-16"), "utf-16", raw
+        return raw.decode("utf-16"), "utf-16", raw, []
     try:
-        return raw.decode("utf-8"), "utf-8", raw
+        return raw.decode("utf-8"), "utf-8", raw, []
     except UnicodeDecodeError:
-        return raw.decode("latin-1"), "latin-1 (fallback; check HEAD.CHAR)", raw
+        recovered, splits = recover_conc_utf8_splits(raw)
+        if splits:
+            try:
+                return recovered.decode("utf-8"), "utf-8 (CONC-split recovered in memory)", raw, splits
+            except UnicodeDecodeError:
+                pass
+        return raw.decode("latin-1"), "latin-1 (fallback; check HEAD.CHAR)", raw, splits
 
 
-def parse(text: str) -> tuple[list[Node], list[str]]:
+def parse(text: str) -> tuple[list[Node], list[str], list[str]]:
     roots: list[Node] = []
     stack: list[Node] = []
     problems: list[str] = []
-    for i, line in enumerate(text.splitlines(), 1):
+    indent_warnings: list[str] = []
+    for i, raw_line in enumerate(text.splitlines(), 1):
+        line = raw_line.rstrip("\r")
         if not line.strip():
             continue
-        m = LINE_RE.match(line.rstrip("\r"))
+        if line != line.lstrip(" \t"):
+            indent_warnings.append(f"line {i}: leading whitespace before level number")
+            line = line.lstrip(" \t")
+        m = LINE_RE.match(line)
         if not m:
             problems.append(f"line {i}: unparseable: {line[:80]!r}")
             continue
@@ -164,7 +188,7 @@ def parse(text: str) -> tuple[list[Node], list[str]]:
             problems.append(f"line {i}: level jumps from {stack[-1].level} to {level}")
         stack[-1].children.append(node)
         stack.append(node)
-    return roots, problems
+    return roots, problems, indent_warnings
 
 
 def flatten_conc(node: Node) -> str:
@@ -202,8 +226,8 @@ def _is_gedcom7(version: str | None) -> bool:
 
 
 def analyze(path: Path, privacy_years: int) -> dict:
-    text, encoding, raw = read_text(path)
-    roots, problems = parse(text)
+    text, encoding, raw, conc_utf8_splits = read_text(path)
+    roots, problems, indent_warnings = parse(text)
     counts = Counter(r.tag for r in roots)
 
     # Duplicate XREFs
@@ -280,13 +304,23 @@ def analyze(path: Path, privacy_years: int) -> dict:
                             )
 
     # GEDCOM 5.5.1 / 7.0 structural format warnings (non-fatal)
-    format_warnings: list[str] = []
+    format_warnings: list[str] = list(indent_warnings)
     if roots:
         if roots[0].tag != "HEAD":
             format_warnings.append(f"line {roots[0].line_no}: first record should be HEAD")
         if roots[-1].tag != "TRLR":
             format_warnings.append(f"line {roots[-1].line_no}: last record should be TRLR")
-    for split_line in detect_conc_utf8_splits(raw):
+        for req_tag in ("HEAD", "TRLR"):
+            if counts[req_tag] != 1:
+                format_warnings.append(f"expected exactly 1 {req_tag} record, found {counts[req_tag]}")
+        for r in roots:
+            if r.tag in ("HEAD", "TRLR") and (r.xref or r.value.strip()):
+                format_warnings.append(f"line {r.line_no}: {r.tag} must not have an XREF or value")
+            if r.tag == "TRLR" and r.children:
+                format_warnings.append(f"line {r.line_no}: TRLR must not have child records")
+    if text and not text.endswith(("\n", "\r")):
+        format_warnings.append("file is missing a trailing newline after 0 TRLR")
+    for split_line in conc_utf8_splits:
         format_warnings.append(
             f"line {split_line}: CONC splits a multibyte UTF-8 character across lines"
         )
@@ -378,7 +412,7 @@ def check_case_registers(roots: list[Node], case_dir: Path) -> tuple[list[str], 
     errors: list[str] = []
     warnings: list[str] = []
 
-    def _load(name: str, req: set[str]) -> list[dict[str, str]]:
+    def _load(name: str, req: set[str], id_key: str) -> list[dict[str, str]]:
         p = case_dir / name
         if not p.is_file():
             errors.append(f"Missing {name} in {case_dir}")
@@ -389,16 +423,25 @@ def check_case_registers(roots: list[Node], case_dir: Path) -> tuple[list[str], 
                 if not reader.fieldnames or not req.issubset(set(reader.fieldnames)):
                     errors.append(f"{name}: missing required columns {sorted(req - set(reader.fieldnames or []))}")
                     return []
-                rows = [{k: (v or "").strip() for k, v in r.items() if k is not None} for r in reader]
+                rows: list[dict[str, str]] = []
+                for r in reader:
+                    if None in r or any(v is None for v in r.values()):
+                        errors.append(f"{name}: line {reader.line_num} has mismatched column count")
+                        continue
+                    rows.append({k: (v or "").strip() for k, v in r.items()})
+                dups = sorted(k for k, c in Counter(r.get(id_key, "") for r in rows if r.get(id_key, "")).items() if c > 1)
+                if dups:
+                    errors.append(f"{name}: duplicate {id_key}: {', '.join(dups)}")
                 return rows
         except (OSError, UnicodeError, csv.Error) as exc:
             errors.append(f"{name}: read error: {exc}")
             return []
 
-    person_rows = _load("person-register.csv", {"person_id"})
+    person_rows = _load("person-register.csv", {"person_id"}, "person_id")
     rel_rows = _load(
         "relationship-register.csv",
         {"relationship_id", "person_a_id", "relationship_type", "person_b_id", "status"},
+        "relationship_id",
     )
     if errors:
         return errors, warnings
@@ -506,6 +549,8 @@ def diff(old: dict, new: dict) -> dict:
         "changed": [f"{x} {n[x].tag} {name_of(n[x]) if n[x].tag == 'INDI' else ''}".strip() for x in changed],
         "new_uncited": sorted(set(new["uncited_assertions"]) - set(old["uncited_assertions"])),
         "new_dangling": sorted(set(new["dangling_references"]) - set(old["dangling_references"])),
+        "new_duplicate_xrefs": sorted(set(new["duplicate_xrefs"]) - set(old["duplicate_xrefs"])),
+        "new_pointer_type_mismatches": sorted(set(new["pointer_type_mismatches"]) - set(old["pointer_type_mismatches"])),
         "new_reciprocity_issues": sorted(set(new["reciprocity_issues"]) - set(old["reciprocity_issues"])),
     }
 
@@ -544,6 +589,8 @@ def print_report(rep: dict, d: dict | None) -> None:
         section("Changed records", d["changed"])
         section("New uncited assertions", d["new_uncited"])
         section("New dangling references", d["new_dangling"])
+        section("New duplicate XREFs", d["new_duplicate_xrefs"])
+        section("New pointer target-type mismatches", d["new_pointer_type_mismatches"])
         section("New reciprocity issues", d["new_reciprocity_issues"])
 
 

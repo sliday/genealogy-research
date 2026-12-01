@@ -71,13 +71,31 @@ class TestGedcomCheck(unittest.TestCase):
             parsed = json.loads(buf.getvalue())
             self.assertEqual(len(parsed["reciprocity_issues"]), 1)
 
-    def test_conc_utf8_split_detection(self) -> None:
+    def test_conc_utf8_split_detection_and_recovery(self) -> None:
         # Split 2-byte UTF-8 'Ł' (0xC5 0x81) across a CONC boundary
         raw = (
             b"0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8\n"
-            b"0 @I1@ INDI\n1 NOTE Start \xc5\n2 CONC \x81ukasiuk\n0 TRLR\n"
+            b"0 @I1@ INDI\n1 NAME Jan /\xc5\x81ukasiuk/\n"
+            b"1 NOTE Start \xc5\n2 CONC \x81ukasiuk\n0 TRLR\n"
         )
-        self.assertEqual(gedcom_check.detect_conc_utf8_splits(raw), [7])
+        self.assertEqual(gedcom_check.detect_conc_utf8_splits(raw), [8])
+        with tempfile.TemporaryDirectory() as td:
+            ged = Path(td) / "split.ged"
+            ged.write_bytes(raw)
+            rep = gedcom_check.analyze(ged, privacy_years=100)
+            self.assertIn("CONC-split recovered", rep["encoding_detected"])
+            self.assertTrue(any("CONC splits a multibyte UTF-8" in w for w in rep["format_warnings"]))
+            # Non-ASCII surname survived recovery instead of latin-1 mojibake
+            self.assertTrue(any("Jan Łukasiuk" in u for u in rep["uncited_assertions"]))
+
+    def test_leading_whitespace_and_trailer_checks(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            ged = Path(td) / "indent.ged"
+            ged.write_text("0 HEAD\n  1 GEDC\n  2 VERS 5.5.1\n0 @I1@ INDI\n1 NAME A //\n0 TRLR", encoding="utf-8")
+            rep = gedcom_check.analyze(ged, privacy_years=100)
+            self.assertEqual(rep["parse_problems"], [])
+            self.assertTrue(any("leading whitespace" in w for w in rep["format_warnings"]))
+            self.assertTrue(any("trailing newline" in w for w in rep["format_warnings"]))
 
 
 class TestEvidenceAudit(unittest.TestCase):
@@ -190,9 +208,21 @@ class TestHtrSearch(unittest.TestCase):
             self.assertEqual(out2["pages_matched"], 1)
             self.assertEqual(out2["matches"][0]["page"], "page_002")
 
+            # Recursive directory + legacy windows-1251 encoding
+            sub = root / "vol2"
+            sub.mkdir()
+            (sub / "page_cp1251.txt").write_bytes("Иван Петрович Сидоренко\n".encode("cp1251"))
+            buf3 = io.StringIO()
+            with redirect_stdout(buf3):
+                rc3 = htr_search.main([
+                    str(sub), "-r", "--encoding", "cp1251", "--term", "Сидоренко", "--json",
+                ])
+            self.assertEqual(rc3, 0)
+            self.assertEqual(json.loads(buf3.getvalue())["pages_matched"], 1)
+
 
 class TestHashArtifact(unittest.TestCase):
-    def test_detects_html_disguised_as_jpg(self) -> None:
+    def test_detects_html_disguised_as_jpg_and_formats(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             fake_jpg = Path(td) / "scan_001.jpg"
             fake_jpg.write_bytes(b"<!DOCTYPE html><html><body>403 Forbidden</body></html>")
@@ -206,27 +236,40 @@ class TestHashArtifact(unittest.TestCase):
             self.assertEqual(rec2["detected_type"], "jpeg")
             self.assertIsNone(rec2["warning"])
 
+            fake_webp = Path(td) / "audio.webp"
+            fake_webp.write_bytes(b"RIFF\x00\x00\x00\x00WAVEfmt ")
+            rec3 = hash_artifact.inspect_file(fake_webp)
+            self.assertNotEqual(rec3["detected_type"], "webp")
+            self.assertIsNotNone(rec3["warning"])
+
+            svg = Path(td) / "tree.svg"
+            svg.write_bytes(b'<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"></svg>')
+            rec4 = hash_artifact.inspect_file(svg)
+            self.assertEqual(rec4["detected_type"], "svg")
+            self.assertIsNone(rec4["warning"])
+
 
 class TestScanMontageHelpers(unittest.TestCase):
-    def test_frame_selection_and_box_validation(self) -> None:
+    def test_frame_selection_step_and_box_validation(self) -> None:
         self.assertEqual(scan_montage.parse_box("0.1,0.2,0.9,0.8"), (0.1, 0.2, 0.9, 0.8))
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
-            for name in ("img_002.jpg", "img_010.jpg", "img_001.jpg", "cover.jpg"):
+            for name in ("img_002.jpg", "img_004.jpg", "img_010.jpg", "img_001.jpg", "cover.jpg"):
                 (d / name).write_bytes(b"\xff\xd8\xff")
             skipped: list[Path] = []
-            frames = scan_montage.select_frames(d, first=2, last=10, skipped=skipped)
+            frames = scan_montage.select_frames(d, first=2, last=10, skipped=skipped, step=2)
             self.assertEqual([p.name for p in frames], ["img_002.jpg", "img_010.jpg"])
             self.assertEqual([p.name for p in skipped], ["cover.jpg"])
 
 
 class TestBuildPdfValidation(unittest.TestCase):
-    def test_rejects_script_placeholder_and_remote_image(self) -> None:
+    def test_rejects_script_placeholder_remote_css_and_remote_image(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             html_path = Path(td) / "report.html"
             html_path.write_text(
-                '<!doctype html><html lang="en"><body>'
-                '<h1><Subject Name></h1>'
+                '<!doctype html><html lang="en"><head>'
+                '<style>@import url("https://evil.example/a.css");</style></head><body>'
+                '<h1><Notes on calendar style></h1>'
                 '<script>alert(1)</script>'
                 '<img src="https://example.com/photo.jpg" alt="">'
                 '<img src="missing.jpg" alt="">'
@@ -236,7 +279,10 @@ class TestBuildPdfValidation(unittest.TestCase):
             problems, missing = build_pdf.check_html(html_path)
             self.assertTrue(any("script" in p for p in problems))
             self.assertTrue(any("placeholder" in p for p in problems))
+            self.assertTrue(any("@import" in p for p in problems))
             self.assertTrue(any("local file" in p for p in problems))
+            # Placeholder English words like 'on' must NOT trigger false event-handler errors
+            self.assertFalse(any("forbidden: on" in p for p in problems))
             self.assertIn("missing.jpg", missing)
 
     def test_accepts_clean_static_html(self) -> None:
@@ -297,14 +343,22 @@ class TestRegisterSearchAndReportAudit(unittest.TestCase):
                 w = csv.writer(f)
                 w.writerow(["R-0001", "P-0001", "parent-of", "P-0002", "biological", "", "A-0001", "", "", "Possible", "low", "lead"])
             (case_dir / "final-report.md").write_text(
-                "### R-0001: P-0001 -> P-0002\n**Status:** `Proven`\nSee [A-9999] [illegible].\n",
+                "### R-0001: P-0001 -> P-0002\n**Status:** **Proven**\n"
+                "| R-0001 | link | **Proven** |\n"
+                "See [A-9999] [illegible].\n",
                 encoding="utf-8",
             )
 
             audit = evidence_audit.audit_case(case_dir)
             self.assertTrue(any("A-9999" in e for e in audit["errors"]))
-            self.assertTrue(any("R-0001" in e and "Proven" in e for e in audit["errors"]))
+            # Both section status and bolded table status drift caught
+            r1_errors = [e for e in audit["errors"] if "R-0001" in e and "Proven" in e]
+            self.assertEqual(len(r1_errors), 2)
             self.assertEqual(audit["summary"]["report_markers"].get("illegible"), 1)
+            out_buf = io.StringIO()
+            with redirect_stdout(out_buf):
+                evidence_audit.main(["--case-dir", str(case_dir)])
+            self.assertIn("[illegible]=1", out_buf.getvalue())
 
             # GEDCOM cross-check catches exporting a Possible relationship
             ged = root / "tree.ged"
