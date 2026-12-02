@@ -6,6 +6,11 @@ Family ancestry discovery. Going deep to discover and _validate_ your true roots
 
 _https://x.com/dom_sipowicz FDE at Vercel, London/Kraków_
 
+<img width="591" height="196" alt="CleanShot 2026-12-02 at 15 46 48" src="https://github.com/user-attachments/assets/3728cfbf-1c09-49e7-b24b-f1ae66c2755c" />
+
+_https://x.com/sklyarov_
+
+
 A comprehensive, **global**, evidence-first genealogy skill for AI coding agents (Claude Code, Codex, Copilot CLI, Gemini CLI, Cursor, and any runtime supporting [agentskills.io](https://agentskills.io/specification)), built on the [Genealogical Proof Standard](https://www.bcgcertification.org/ethics-standards/) (GPS).
 
 Covers family history worldwide—Europe, UK & Ireland, the Americas, Oceania, **and full archival/regional depth across all 15 former Soviet republics, the USSR, and the Russian Empire**—from unindexed handwritten parish registers and revision lists to civil registries, military/repression/migration archives, Obsidian vaults, auditable CSV registers, GEDCOM enrichment, and standalone editorial HTML/PDF family reports.
