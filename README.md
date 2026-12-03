@@ -10,6 +10,8 @@ _https://x.com/dom_sipowicz FDE at Vercel, London/Kraków_
 
 _https://x.com/sklyarov_
 
+<img width="420" height="136" alt="CleanShot 2026-12-03 at 19 48 32" src="https://github.com/user-attachments/assets/31576e0b-472c-4934-9ca5-3819a4875c4f" />
+_https://x.com/claudeyslav
 
 A comprehensive, **global**, evidence-first genealogy skill for AI coding agents (Claude Code, Codex, Copilot CLI, Gemini CLI, Cursor, and any runtime supporting [agentskills.io](https://agentskills.io/specification)), built on the [Genealogical Proof Standard](https://www.bcgcertification.org/ethics-standards/) (GPS).
 
