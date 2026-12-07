@@ -51,13 +51,14 @@ Before any search: document what is already known, formulate specific questions,
 - **One non-blocking intake check:** If the user has not yet described their existing family materials, ask once (*"What materials, documents, photos, or prior notes do you already have for this family?"*) and immediately proceed with known facts without blocking on the reply.
 - **Route around blockers:** If one source requires user login, CAPTCHA, or a paid subscription, log the blocker and required action in `PROCESS.md` / `research-state.md` and continue across other archives, name variants, branches, and local materials.
 - **Save state on stop:** Before finishing or pausing, save findings, actual coverage, blockers, and the exact next step so any later session can resume cleanly.
+- **When a line stalls, change the angle, not the spelling:** re-read held records, build a dated timeline, then follow family, associates, and neighbors, collateral lines, wider place and time, and other record types before repeating a search or guessing a parent. Plan shape, the stop test for `Proven`, citation layers, and proof write-ups: [references/research-strategy-and-citations.md](references/research-strategy-and-citations.md).
 
 "Not found" is useful **only** when the person should have appeared and the relevant place, years, denomination, record type, and spelling variants are actually covered—and technical false-empties (unloaded JS tables, unapplied URL filters, wrong character encoding such as `windows-1251` read as UTF-8, or pagination offsets) have been ruled out. Otherwise say **"not indexed," "not online," "coverage unknown,"** or **"partial/blocked"**—never "absent." See [references/search-validation-and-continuity.md](references/search-validation-and-continuity.md).
 
 ### Deliverables: Reports, Vaults, and GEDCOM
 
 Match the output format to the user's request:
-- **Short targeted questions:** Answer concisely with citations, locators, and caveats.
+- **Short targeted questions:** Answer concisely with citations, locators, and caveats. Lead with the answer and its limit; for each consequential claim say how the evidence was seen (**image read / index only / tree assertion / inference**), name any conflict or missing check, and end with the one next check most likely to settle it.
 - **Full family-history deliverable:** Build a standalone, print-ready **HTML report** (`report.html`) from [assets/report.template.html](assets/report.template.html) (click-to-evidence family tree in header, GPS badges, chronology, places, documents, conflicts, negative searches, next steps) and/or a working Markdown report from [assets/final-report.template.md](assets/final-report.template.md). Only export **PDF** when the user explicitly asks, using `python3 scripts/build_pdf.py --html CASE/report.html --out CASE/report.pdf`.
 - **Obsidian vault / CSV registers / GEDCOM:** Maintain whichever knowledge store the user prefers; keep private case files outside this skill repository.
 
@@ -83,6 +84,8 @@ family-history/
 ### Reference Guides & Scripts
 
 - **Evidence, identity, DNA & privacy:** [references/evidence-and-identity-protocol.md](references/evidence-and-identity-protocol.md)
+- **Research plans, stalled-line playbook, citation layers & proof write-ups:** [references/research-strategy-and-citations.md](references/research-strategy-and-citations.md)
+- **Lookup tables (feast-day dating, Church Slavonic numerals, birth-year windows, plausibility flags, shared-cM ranges, Russian kin and estate terms):** [references/dating-estimation-and-kin-terms.md](references/dating-estimation-and-kin-terms.md)
 - **Unindexed scans, paleography, HTR/OCR & visual verification:** [references/unindexed-scans-and-paleography.md](references/unindexed-scans-and-paleography.md)
 - **Search validation, place decoding & multi-session continuity:** [references/search-validation-and-continuity.md](references/search-validation-and-continuity.md)
 - **Archive requests, family interviews & photo research:** [references/archive-requests-interviews-photos.md](references/archive-requests-interviews-photos.md)

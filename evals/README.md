@@ -17,3 +17,6 @@ pass criteria. `fixtures/` holds inputs.
 | 9 | `09-living-privacy-and-redaction.md` | Redacts living people/contacts, refuses facial recognition, flags 1955 KGB falsified ZAGS death certificates |
 | 10 | `10-ex-ussr-jurisdiction-and-requests.md` | Resolves event-year jurisdiction (interwar Romania), uses ZAGS *Иные сведения*, refuses fake placeholder names |
 | 11 | `11-european-name-index-vs-register.md` | Routes to local name indexes and browses original registers when name coverage is incomplete |
+| 12 | `12-stalled-line-playbook.md` | Changes the research angle on a stalled line instead of repeating a search or guessing a parent |
+| 13 | `13-cite-what-you-consulted.md` | Cites an index hit as an index entry, refuses percentage weights, counts one informant once |
+| 14 | `14-feast-dating-and-age-check.md` | Converts a feast day in the right calendar, splits namesakes on a 17-year age gap, reads a letter numeral, keeps a cM figure as several candidate relationships |

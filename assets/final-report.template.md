@@ -50,6 +50,8 @@ Summarize historical jurisdictions resolved by event year, languages/scripts sea
 
 **Conclusion:**
 
+**What would raise or lower the status:**
+
 ## 8. Claims Matrix
 
 | Claim ID | Claim | Status | Supporting Artifacts / Groups | Contradictions | Rationale |

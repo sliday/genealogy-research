@@ -44,7 +44,7 @@ manual-only services, rate/rights notes, and evidence use, see
 | FamilySearch | familysearch.org | Largest free base: vitals, censuses, immigration, military | Free (registration) |
 | Ancestry | ancestry.com | Censuses, immigration, military, newspapers | Subscription |
 | MyHeritage | myheritage.com | Records, DNA tests, Smart Matches | Subscription |
-| YourRoots | yourroots.com | GEDCOM map, FamilySearch-connected genealogy hints, AI research, DNA matching | Free/premium; manual account |
+| YourRoots | yourroots.com | US census record index with page images, public tree profiles, GEDCOM map, FamilySearch-connected genealogy hints, AI research, DNA matching | Free/premium; manual account |
 | Geneanet | geneanet.org | European genealogy, user-submitted trees | Free/subscription |
 | FindAGrave | findagrave.com | Cemetery records worldwide | Free |
 | BillionGraves | billiongraves.com | GPS-tagged headstone photos | Free/subscription |

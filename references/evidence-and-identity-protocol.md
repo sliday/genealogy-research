@@ -78,6 +78,8 @@ Never merge two records on name, approximate age, or village alone. Compare cand
 - **Keep competing candidates split** (`P-0001`, `P-0002`, ...) and investigate distinguishing records in parallel rather than prematurely guessing.
 - **Early infant death checks (necronyms):** When two same-name infants appear in the same parish or family, check death registers for the birth year and the following 1–2 years first. A confirmed death before a later event eliminates that candidate (while still requiring positive verification for the surviving candidate). Remember families frequently reused a deceased child's name (*necronym*).
 - **Separate identity from kinship:** Confirming that a record belongs to Person X does not automatically make every relationship mentioned in it Proven; conversely, a direct parent-child statement in a record does not prove the named person is *your* Person X rather than a namesake.
+- **Count matching facts once each:** a patronymic and the father's given name are one fact, and so are a birthplace and a residence that name the same village. Name, approximate year, and village agreeing is the starting condition for a candidate, never the proof.
+- **Check ages across records:** birth years implied by two records more than about 10 years apart usually mean two people ([windows and thresholds](dating-estimation-and-kin-terms.md#3-estimating-a-birth-year)).
 - **Record every merge and split rationale** explicitly, including which candidate was ruled out and on which exact distinguishing attribute.
 
 ## 6. Edge-by-Edge Kinship Verification
@@ -99,7 +101,7 @@ Construct family graphs one edge at a time:
 Use DNA only when explicitly provided and authorized by the user.
 
 - **Consent & upload prohibition:** Never upload raw DNA files, segment tables, or match lists to third-party platforms without explicit user approval. Respect platform terms of service (e.g., automated scraping of match cabinets like GEDmatch is prohibited by ToS and risks account termination).
-- **Separate observation from inference:** Record the platform, kit/match internal ID, analysis date/version (if shown), total shared cM, longest segment, segment count, and coordinates where available. The observation *"Platform X reports Match M shares Y cM with Kit K"* is distinct from any inferred genealogical path.
+- **Separate observation from inference:** Record the platform, kit/match internal ID, analysis date/version (if shown), total shared cM, longest segment, segment count, and coordinates where available. The observation *"Platform X reports Match M shares Y cM with Kit K"* is distinct from any inferred genealogical path. A shared-cM figure fits several relationships at once; use the [range table](dating-estimation-and-kin-terms.md#5-shared-cm-and-relationship-ranges) to list them all before choosing.
 - **DNA independence groups:**
   - Re-uploading the same raw DNA kit to another site or viewing the same match on two platforms is **one** `independence_group`, not two.
   - Matches with a relative and that relative's descendants sharing the same inherited segment are **dependent** through that segment.
@@ -118,7 +120,7 @@ When sources disagree:
 1. Log the conflict explicitly as a separate claim or note—never average dates or silently pick the "cleaner" value.
 2. Test whether the records actually describe **two different people**.
 3. Compare creation time, informant knowledge, originality, and directness.
-4. Check calendar shifts, age rounding, indexing/OCR errors, and place renamings.
+4. Check calendar shifts, age rounding, indexing/OCR errors, and place renamings. Test whether both values hold at different levels (born in one village and baptized or raised in another; hamlet vs. parish seat; the same place under an earlier and a later jurisdiction). Weigh informant motive: an age shifted for conscription, marriage, or a pension; estate, religion, or ethnicity restated under political pressure or stigma.
 5. Search for an independent third record containing a discriminating attribute.
 6. **When correcting a prior reading:** Preserve both the old and new readings, the exact line/frame locator, and the basis for correction. Re-evaluate every dependent person, relationship, event, and export—ensure the corrected spelling does not re-enter from an old report as a duplicate person, and re-check searches whose queries relied on the misread name or place.
 

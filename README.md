@@ -54,6 +54,8 @@ genealogy-research/
 ├── SKILL.md
 ├── references/
 │   ├── evidence-and-identity-protocol.md
+│   ├── research-strategy-and-citations.md
+│   ├── dating-estimation-and-kin-terms.md
 │   ├── unindexed-scans-and-paleography.md
 │   ├── search-validation-and-continuity.md
 │   ├── archive-requests-interviews-photos.md
@@ -112,6 +114,8 @@ Start by analyzing the documents and building a research plan.
 |------|---------|
 | `SKILL.md` | Core GPS methodology, language policy, workflow, helper index, and guardrails |
 | `references/evidence-and-identity-protocol.md` | Source independence (`independence_group`), namesake matrices, edge-by-edge kinship, DNA protocol, privacy & redaction checklist |
+| `references/research-strategy-and-citations.md` | Research plan shape, stop test for reasonably exhaustive research, stalled-line playbook (FAN, collateral lines, timeline), hypothesis test, layered citations, proof write-ups |
+| `references/dating-estimation-and-kin-terms.md` | Lookup tables: Orthodox feast and fast dates, marriage seasons, Church Slavonic numerals, birth-year estimation windows, tree plausibility flags, Shared cM Project 4.0 ranges, Russian kinship, estate, and place terms |
 | `references/unindexed-scans-and-paleography.md` | Navigating unindexed films, book numbering/totals, anti-hallucination visual reading protocol, record-type tactics (revisions, confessional lists, *brachnye obyski*, early ZAGS) |
 | `references/search-validation-and-continuity.md` | Ruling out false-empty searches (JS shells, encoding, URL filters), catalog-vs-book reconciliation, 7-step distorted place-name decoding, multi-session & parallel coordination |
 | `references/archive-requests-interviews-photos.md` | Institutional & civil-registry request drafting (`online`/`hybrid`/`offline`), non-leading family interviews, photo discovery, provenance-based identification & dating |
@@ -152,7 +156,7 @@ Based on the Genealogical Proof Standard (GPS):
 
 ## Origin & Acknowledgments
 
-Born from a real family history project that reconstructed 8 generations (1760s–2013) across Poland, Russia, New Zealand, and the USA in two days of systematic research. Enriched with evidence-protocol, paleography/scan-triage, search-validation, correspondence, and former-USSR/Russian Empire field methodology inspired by [DenisSergeevitch/ex-ussr-kinship-research](https://github.com/DenisSergeevitch/ex-ussr-kinship-research) (MIT License).
+Born from a real family history project that reconstructed 8 generations (1760s–2013) across Poland, Russia, New Zealand, and the USA in two days of systematic research. Enriched with evidence-protocol, paleography/scan-triage, search-validation, correspondence, and former-USSR/Russian Empire field methodology inspired by [DenisSergeevitch/ex-ussr-kinship-research](https://github.com/DenisSergeevitch/ex-ussr-kinship-research) (MIT License). Research planning, stalled-line, and citation guidance draws on [emaynard/claude-family-history-research-skill](https://github.com/emaynard/claude-family-history-research-skill) (MIT License). Feast-date, numeral, estimation, and glossary tables draw on [igormel81/genealogy-mcp](https://github.com/igormel81/genealogy-mcp) (MIT License); shared-cM figures come from the Shared cM Project 4.0 (CC BY 4.0).
 
 ## License
 

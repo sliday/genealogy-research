@@ -156,6 +156,12 @@ Produce a human-reviewable proposal first:
 Unless the user explicitly authorizes automatic application, stop at the proposal for relationship changes, merges, and deletions.
 
 When applying:
+- **find before create:** search the tree for an existing `REPO`, `SOUR`, place form, and person before adding one; show possible person matches to the user instead of creating a second record;
+- **enter in dependency order:** repository, then source, then citation, then event, then the people in it with their roles, then the family link the event evidences;
+- **keep the link type:** mark adoptive, foster, and step ties on the child's family link (`PEDI` under `FAMC`) so an importer does not read them as birth ties;
+- **keep witnesses, godparents, and sureties as data** (`ASSO` with `RELA` in 5.5.1, `ASSO` with `ROLE` in 7.0) when the target program preserves them, with the same names in `NOTE` as a fallback; these associates feed later identity work;
+- **keep date qualifiers honest:** `ABT` for a date the record gives loosely, `EST` for your own estimate, `CAL` for a date computed from another value such as an age, `BEF`/`AFT`/`BET … AND …` for bounds; never write a computed year as an exact date;
+- **a tree in a live system** (FamilySearch, Gramps Web, or another program reached through a connected tool) follows the same gates: back up or export first, find before create, read back after each write;
 - add or reuse a `SOUR` record with repository and bibliographic details;
 - attach a source citation to the exact event/name/relationship;
 - preserve literal page/act/image locator in the citation (`PAGE`); for unpaginated or oral sources, record the real locator rather than inventing page numbers;

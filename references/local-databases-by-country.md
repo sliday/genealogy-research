@@ -88,6 +88,20 @@ normalization_status: hypothesis
 `akta parafii`, `zespół`, `sygnatura`, `parafia rzymskokatolicka`, `prawosławna`,
 `greckokatolicka`, `gmina żydowska`, `cmentarz`, `nekrolog`.
 
+### Geneteka `Uwagi` Icons (`i`, `Z`, `A`, `S`, `P`) & Direct Skanoteka Scan URLs
+
+Never stop at a Geneteka index table when digitized scans exist! Every row in a Geneteka result table (`Urodzenia`, `Małżeństwa`, `Zgony`) has an **`Uwagi` (Remarks)** column with small icons whose exact functions are:
+
+- **`i` (`images/i.png` — Informacje / Uwagi):** Hover tooltip (`img[title]`) holding vital indexed details omitted from the main table columns—exact day/month date, hamlet/village (`Miejscowość`), widow/maiden notes, ages, occupations, and marginal remarks. Always read this tooltip!
+- **`Z` (`images/z.png` — Zasób / Archiwum):** Holding archive where the original physical book is kept (`Miejsce przechowywania ksiąg`).
+- **`A` (`images/a.png` — Autor indeksu):** Volunteer indexer profile on `genealodzy.pl` (attribution only—not an archive source).
+- **`S` (`images/s.png`, `<a class="gt" target="doc">` — SKAN / Direct Digitized Scan):** **THE ACTUAL SCAN LINK!** Points straight to the digitized image set on **Skanoteka** (`skanoteka.genealodzy.pl/id...-sy...-kt...`), **Metryki** (`metryki.genealodzy.pl/id...-sy...-kt...`), **Szukaj w Archiwach** (`szukajwarchiwach.gov.pl/jednostka/-/jednostka/...`), or **FamilySearch**.
+- **`P` (`images/fix.png` — Poprawka):** Link to report a transcription typo (`Zgłoś poprawkę`—ignore during research).
+
+**Direct Skanoteka & Metryki Scan Viewer URL:** A Skanoteka folder URL like `https://skanoteka.genealodzy.pl/id3207-sy1818-kt1` only lists numbered files (`Pliki: 001, 002, ...` with `target="doc"`). To jump **directly** to the actual handwritten register page image (for both automated browsers and user links), construct the direct viewer URL:
+`https://skanoteka.genealodzy.pl/index.php?op=pg&id=<SET>&sy=<SY>&kt=<KT>&plik=<FILE>.jpg`
+(e.g. `https://skanoteka.genealodzy.pl/index.php?op=pg&id=3207&sy=1818&kt=1&plik=002.jpg`). Always cite and link the exact `plik` / image number (`File 002`, `Image 73`).
+
 ## France
 
 France is commune- and department-driven. Do not stop at Filae or Geneanet: the

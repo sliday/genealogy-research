@@ -58,6 +58,10 @@ Reviewed: 2026-12-01.
 - Search hints, user trees, indexes, OCR, and AI transcriptions identify candidates; they do not by themselves prove identity or relationship
 - Preserve the provider's record ID and collection metadata, then inspect the underlying image or archival record when available
 - Attach the citation to the exact GEDCOM assertion it supports, not merely to the person
+- A site's match grade, reliability letter, or researcher count is the site's suggestion, not evidence
+- One public tree profile often states the same claim several times (summary, biography, FAQ, timeline, embedded page metadata); these are one tree, one `independence_group`
+- Check what a profile's "source" link opens: a collection title, a located entry in that collection, or a record image. Only a located entry or an image you read supports a claim, and only the claim it names
+- When a profile summary and its full family list disagree (one spouse vs. two), report both as tree claims and check whether the relative's own profile lists the reciprocal link
 
 ### Undocumented Endpoint Mistaken for Permission
 - A JSON request visible in browser developer tools is not automatically a supported public API
@@ -79,6 +83,8 @@ Reviewed: 2026-12-01.
 - Many databases don't support fuzzy/wildcard search
 - Diacritical marks: searching "Łukasiuk" won't find "Lukasiuk" in some systems
 - **Tip:** Search with and without diacritics, try multiple spelling variants
+- A capped results page (*"50 shown, more available"*) is not a total count; narrow the query or page through before stating coverage
+- Relax one filter at a time (exact match, year range, place) and log the filter set that produced the hit, so the search can be repeated
 - **False-empty technical traps:** Unloaded JS/SPA tables (headers with 0 rows or temporary `0` counters), URL filters not applied by the form, `windows-1251`/legacy HTML decoded as UTF-8 (producing `` and false zero hits), pagination landing on the last page, and blurred/paywalled placeholder stubs in the DOM—never log these as negative evidence (see [search-validation-and-continuity.md](search-validation-and-continuity.md))
 
 ### Source Dependence & Copy-Chain Inflation
@@ -145,7 +151,7 @@ Reviewed: 2026-12-01.
 ### Estimated Dates
 - Ages in documents are often approximate (± 2–5 years common)
 - "Age 60" in a death record from 1909 means born ~1847–1851, not exactly 1849
-- Cross-reference multiple documents to narrow birth year range
+- Cross-reference multiple documents to narrow birth year range (estimation windows, feast-day dating, and letter numerals: [dating-estimation-and-kin-terms.md](dating-estimation-and-kin-terms.md))
 - **Birth vs. Baptism vs. Name Day vs. Registration Date:** A later document's "birth date" may actually reflect baptism, saint's name day (*именины*), or delayed civil registration. Keep event date, baptism date, and registration date separate; verify `DD/MM` vs. `MM/DD` on international/wartime forms before normalizing
 - **Falsified Soviet death certificates (1955 KGB directive):** Soviet ZAGS death certificates issued for relatives arrested and executed extrajudicially often carry fabricated death dates (within 10 years of arrest) and invented causes of death—verify against investigative/rehabilitation files (see [ex-ussr-sources-and-regions.md](ex-ussr-sources-and-regions.md))
 - **Messaging-export photo dates:** Dates on files exported from Telegram/WhatsApp reflect forwarding or export time, not when the historical photograph was taken
@@ -210,6 +216,7 @@ Reviewed: 2026-12-01.
 ### Weak or Non-Durable Citations
 - A homepage, search-results URL, or screenshot without context is not enough
 - Capture repository, collection/fonds/series, unit or volume, page/act/certificate/image, stable record ID, URL, and access date
+- Cite what you consulted: an index hit is an index entry `citing` the register, never the register itself (layers and templates in [research-strategy-and-citations.md](research-strategy-and-citations.md#5-citations))
 - Save raw API responses and full images before cropping or normalizing; preserve rights/access notes
 - Put literal transcription, translation, normalized values, and interpretation in separate fields or notes
 
