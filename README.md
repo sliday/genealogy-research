@@ -162,6 +162,7 @@ Start by analyzing the documents and building a research plan.
 | `scripts/hash_artifact.py` | Stdlib SHA-256 checksum & magic-byte sanity checker for saved downloads/scans |
 | `tests/` | Automated `unittest` suite covering all helper scripts (`python3 -m unittest discover -s tests`) |
 | `evals/` | Scenario prompts with pass/fail criteria for testing agent behavior |
+| [Browser tests](evals/e2e/README.md) | Check the report on desktop and phone layouts. Compare how agents judge a disputed family link. |
 
 ## Evidence checks
 
