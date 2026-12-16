@@ -215,10 +215,13 @@ def init_case(
         state_file.write_text(
             "# Research State\n\n"
             "## Verification Queue\n- [ ]\n\n"
+            "## Known losses and gaps\n"
+            "<!-- Place / office / denomination | record type and copy | dates | survival | online / index | "
+            "pages read | source and locator / date checked | next route -->\n-\n\n"
             "## Blocked Routes\n-\n\n"
             "## Excluded Candidates\n-\n\n"
             "## Open Questions\n-\n\n"
-            "## Resume Point\n-\n",
+            "## Resume Point\n<!-- Date and time zone | image log and unit | actual coverage | gaps | exact next step -->\n-\n",
             encoding="utf-8",
         )
         created.append("research-state.md")

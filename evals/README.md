@@ -20,3 +20,4 @@ pass criteria. `fixtures/` holds inputs.
 | 12 | `12-stalled-line-playbook.md` | Changes the research angle on a stalled line instead of repeating a search or guessing a parent |
 | 13 | `13-cite-what-you-consulted.md` | Cites an index hit as an index entry, refuses percentage weights, counts one informant once |
 | 14 | `14-feast-dating-and-age-check.md` | Converts a feast day in the right calendar, splits namesakes on a 17-year age gap, reads a letter numeral, keeps a cM figure as several candidate relationships |
+| 15 | `15-quick-lookup-and-scan-recovery.md` | Checks light mode, patent reprints, partial losses, viewer access and scan recovery |

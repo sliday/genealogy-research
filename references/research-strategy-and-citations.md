@@ -6,12 +6,14 @@ Use this guide when opening a new research question, when a line stalls after th
 
 ## 1. Research Plan
 
-Write the plan into the `vault/Research/` note or `PROCESS.md` before the first search of a new question. The plan runs inside the autonomous loop: it does not wait for user approval, and it changes as findings arrive.
+For a quick lookup, follow [SKILL.md](../SKILL.md). Skip the written plan.
+
+For a full investigation, record the plan in `vault/Research/` or `PROCESS.md` before the first search. Update it as you find evidence.
 
 1. **Objective:** one sentence naming the person, the fact sought, the place, and the period (*"Who were the parents of X, married 1874 in parish Y?"*).
 2. **Questions:** 3–7 narrow questions, each answerable by a record. Keep identity questions (*"is this the same Ivan?"*) apart from kinship questions (*"who was his father?"*).
 3. **Known and unknown:** established claims with GPS status and artifact IDs, the gaps, and sources already searched with their coverage.
-4. **Expected record types** for that jurisdiction in the event year, and which institution created each (state, church, estate owner, military, court, municipality). Note known losses (fire, war, evacuation, transfer) before reading silence as absence.
+4. **Expected records.** Identify the office or parish responsible for each record type in the event year. Check which years survive before you search for names. Distinguish documented losses from gaps in online access or indexes.
 5. **Order:** rank searches by expected evidentiary value against effort, cost, and access. An original register image ranks above one more index site.
 6. **Proof target:** state up front which independent chains would make the conclusion `Proven`, and which finding would disprove it.
 7. **Next actions:** 5–10 concrete steps, each with source, interface, and parameters.
@@ -47,6 +49,20 @@ Work down the list; cheaper steps come first.
 
 Do not repeat a search that already returned nothing with the same parameters, and do not fill the gap with a guessed parent.
 
+### Personal journals, trade magazines and patents
+
+Search by workplace, club or project alongside name variants. Check the original page for each lead. Add the details below to the [citation](#5-citations).
+
+| Source | Details to cite | Identity check |
+|---|---|---|
+| Personal journal | Author, entry date, page, private collection ID | Separate events the writer saw from family stories and later notes. |
+| Trade or aviation magazine | Author, article or caption, magazine title, issue date, page | Compare the club, role and colleagues with a dated roster. |
+| Patent | Patent office, publication number, title, publication date, page | Distinguish inventor, applicant and assignee. Compare the inventor’s town and collaborators with local records. |
+
+Trace each detail to its origin. Give a patent and a magazine reprint of its inventor list the same `independence_group`. A reporter who saw the inventor demonstrate the device can supply separate evidence of attendance. Record that distinction for each claim.
+
+Check namesakes before you link a worker to a relative. A shared workplace alone does not establish kinship. Omit private addresses and sensitive journal excerpts from shared reports.
+
 ## 4. Hypothesis Test
 
 1. State the hypothesis as one claim (*"Jan, born c. 1848, was the son of Mateusz of Dołubowo"*).
@@ -56,7 +72,7 @@ Do not repeat a search that already returned nothing with the same parameters, a
 
 ## 5. Citations
 
-Keep three forms per source. The Document note or artifact register row holds the **full reference**. Reports cite the artifact ID with a **short form** after the first mention. The report's artifact summary serves as the **source list**.
+For a quick lookup, cite the source and locator in the answer. In a case, keep the full reference in the document note or artifact register. Use a short citation and artifact ID after the first mention in a report. List the sources in the artifact summary.
 
 ### Layers
 

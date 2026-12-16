@@ -4,6 +4,8 @@ Reviewed: 2026-11-26. Use this guide when reading unindexed archival films, pari
 
 ## 1. Selective Saving & File Verification
 
+For a volume search, [check for record gaps](search-validation-and-continuity.md#check-for-record-gaps) before you start. [Save each image result](search-validation-and-continuity.md#save-each-image-result) before you move on. Keep image files only when needed and permitted.
+
 - **Save before leaving the page:** Preserve images/files for every material hit, contested candidate, and key exclusion. Clearly irrelevant pages usually only need a coverage-log entry—do not bulk-download entire collections for one record.
 - **Prefer official downloads** offered by the archive/viewer over screenshots. Only capture a readable screen/crop within the provider's terms; a screenshot must never substitute for prohibited copying when a viewer states contractual download restrictions.
 - **Verify every saved copy:**
@@ -56,7 +58,7 @@ python3 scripts/scan_montage.py scans_dir/ --out strips/ --box 0.05,0.10,0.95,0.
 - Test `--box` on 2–3 sample frames first to ensure wrapped surnames are not clipped.
 - **Contact strips are for triage only, never final reading:** Open every candidate frame at full resolution to verify the complete entry and surrounding context.
 - Record frames obscured by inserts/damage, duplicate shots, and any skipped frames in your coverage notes.
-- For long scan runs, process in small batches (e.g., 12–24 frames per strip) and log your resume position in `PROCESS.md` / `research-state.md` rather than flooding the context window.
+- Use small batches for display (e.g., 12–24 frames per strip). Save the result for each frame as you inspect it.
 
 ### Fuzzy search in local HTR/OCR outputs (`scripts/htr_search.py`)
 When a volume has local machine-recognized text (PAGE XML, ALTO XML, JSON, or UTF-8 TXT—one file per page, e.g., from Transkribus or an HTR model like `achimrabus/crnn-ctc-russian` for historical Russian scripts), rank candidate pages with:

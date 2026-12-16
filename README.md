@@ -64,6 +64,7 @@ genealogy-research/
 │   ├── local-databases-by-country.md
 │   ├── uk-ireland-local-sources.md
 │   ├── source-access-catalog.md
+│   ├── iiif-views.md
 │   ├── naming-conventions.md
 │   ├── common-pitfalls.md
 │   ├── gedcom-enrichment-workflow.md
@@ -79,6 +80,7 @@ genealogy-research/
 │   ├── register_search.py
 │   ├── build_pdf.py
 │   ├── htr_search.py
+│   ├── scan_log.py
 │   ├── scan_montage.py
 │   ├── hash_artifact.py
 │   └── package.sh
@@ -94,6 +96,20 @@ Start a conversation with your agent in your family history project directory (k
 - Ask about ancestors, historical jurisdictions, or family history
 - Work with an Obsidian vault, CSV research registers, or GEDCOM files
 - Read unindexed parish/civil/census films or draft archive requests and relative interviews
+
+### Choose the scope
+
+**Light mode** is the default for one lookup, transcription, translation or citation. You get a short answer in chat with the source, locator, uncertainty and next check. The agent skips case setup unless you request it.
+
+> Does this trade magazine give independent evidence for the inventor on this patent?
+
+**Case mode** covers longer searches, proof arguments, updates and reports. The agent checks the relevant years for [record gaps](references/search-validation-and-continuity.md#check-for-record-gaps) before a collection search. During scan runs, the agent [saves each image result](references/search-validation-and-continuity.md#save-each-image-result) in your case folder. You can resume without CSV registers.
+
+> Check the town marriage books for 1888. Look for court copies if the originals are missing. Save the findings in my case folder.
+
+Both modes use the same evidence rules. A blocked viewer or an unreadable page leaves a gap. Family reports start with the answer in plain language and cite the source behind it.
+
+In either mode, the agent [asks you to complete browser verification](references/iiif-views.md#ask-for-browser-verification) when a site requires it. You get the tab or item link and the exact page to check when known.
 
 ### Example Starter Prompt
 
@@ -125,6 +141,7 @@ Start by analyzing the documents and building a research plan.
 | `references/uk-ireland-local-sources.md` | Deeper UK and Ireland county/archive/society catalog |
 | `references/familysearch-and-mcp.md` | FamilySearch indexed/unindexed collections (`Explore Images`, DGS, Full-Text) and scoped FamilySearch MCP read/write/merge workflows |
 | `references/source-access-catalog.md` | Official APIs, open-data protocols (IIIF, OAI-PMH, SRU), exports, manual-only services, and access rules |
+| `references/iiif-views.md` | Browser checks for EAIS, ePaveldas, JBC and Szukaj w Archiwach, plus IIIF URLs and crop presets |
 | `references/naming-conventions.md` | Surname, patronymic, pre-reform Cyrillic, Slavic, Germanic, Romance/Romanian, Scandinavian, Jewish, Armenian, Turkic/Caucasian patterns, and exact-match query matrices |
 | `references/common-pitfalls.md` | Indexing gaps, copy-chain inflation, visual reading & encoding traps, calendar/date traps, military/repression caveats, oral-history drift |
 | `references/gedcom-enrichment-workflow.md` | Conservative `.ged` enrichment: backups, evidence packets, single-parent FAM separation, calendar portability, patch gates, citations, privacy, and validation |
@@ -137,6 +154,7 @@ Start by analyzing the documents and building a research plan.
 | `scripts/register_search.py` | Stdlib idempotent importer registering `manual`, `familysearch`, or `gwar` search leads with SHA-256 raw snapshots as `lead-only` artifacts |
 | `scripts/build_pdf.py` | Stdlib static-HTML validator & headless Chrome/Chromium/Edge PDF exporter (strict CSP, rejects scripts/remote images/unfilled placeholders, atomic write) |
 | `scripts/htr_search.py` | Stdlib fuzzy multi-term search across PAGE XML, ALTO XML, JSON, and UTF-8 TXT page transcriptions |
+| `scripts/scan_log.py` | Append one observation per image to a private log. Use `--resume` to check the next step and incomplete images. |
 | `scripts/scan_montage.py` | Column-strip contact-sheet builder for fast visual triage of uniform archival scans (optional `Pillow`) |
 | `scripts/hash_artifact.py` | Stdlib SHA-256 checksum & magic-byte sanity checker for saved downloads/scans |
 | `tests/` | Automated `unittest` suite covering all helper scripts (`python3 -m unittest discover -s tests`) |

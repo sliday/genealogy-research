@@ -159,11 +159,12 @@ Use the manual interface unless the provider documents an applicable machine int
 | **Geneteka** — https://geneteka.genealodzy.pl/ | Manual/free | Polish parish/civil indexes. Use coverage tables and nearby-parish search; verify against scans. |
 | **Skanoteka** — https://skanoteka.genealodzy.pl/ | Manual/free | Parish-register scans connected to Polish Genealogical Society projects. |
 | **Metryki** — https://metryki.genealodzy.pl/ | Manual/free | Polish metric-book scans/index links. |
-| **PRADZIAD / Polish archival holdings search** — https://www.szukajwarchiwach.gov.pl/ | Manual/catalog | Determines which vital/parish books survive and where; critical for coverage analysis. |
+| **PRADZIAD / Szukaj w Archiwach** — https://www.szukajwarchiwach.gov.pl/ | Manual/browser | Check holdings for the place, denomination and year. Distinguish the catalog description from the scans. See [browser checks](iiif-views.md). |
+| **Jagiellońska Biblioteka Cyfrowa (JBC)** — https://jbc.bj.uj.edu.pl/ | Manual/browser | Check the issue, page and column for newspaper leads. The library may require browser verification. |
 | **Poznań Project** — https://poznan-project.psnc.pl/ | Manual/free | 19th-century Greater Poland marriage indexes. |
 | **AGAD** — https://agad.gov.pl/ | Manual/catalog/scans | Central Archives of Historical Records in Warsaw; former eastern territories and historic state records. |
 | **Ukrainian archival portal** — https://archives.gov.ua/en/ | Manual/catalog/archive request | National and regional archive directories, guides and digitization links. War and access conditions change. |
-| **Lithuanian State Historical Archives / ePaveldas** — https://lvia.archyvai.lrv.lt/en/ ; https://www.epaveldas.lt/ | Manual | Church, estate, nobility and civil records; catalog and digital-library coverage varies. |
+| **Lithuanian State Historical Archives (LVIA)** — [EAIS](https://eais.archyvai.lt/repo-ext) and [ePaveldas](https://www.epaveldas.lt/) | Manual/browser | Church, estate, nobility and civil records. See [parish inventories, cover-only previews and IIIF crops](iiif-views.md). |
 | **Latvian Raduraksti** — https://raduraksti.arhivi.lv/ | Manual/registration | Church books, censuses and revision lists. |
 | **Estonian Saaga / AIS** — https://www.ra.ee/dgs/explorer.php ; https://ais.ra.ee/ | Manual/free | Digitized church, census, estate and archival catalog records. |
 | **OBD Memorial** — https://obd-memorial.ru/ | Manual/free | Soviet WWII losses, burials, missing personnel and document images. |
@@ -211,7 +212,7 @@ Many archives expose standards even when they do not advertise a bespoke API.
 
 | Protocol | What it provides | Discovery/usage rule |
 |---|---|---|
-| **IIIF Presentation/Image API** — https://iiif.io/api/ | Manifests, canvases/pages, image tiles and stable image services | Look for a manifest link in item metadata. Preserve manifest URL, canvas ID, rights, and image region; do not assume download rights. |
+| **IIIF Presentation/Image API** — https://iiif.io/api/ | Manifests, canvases/pages, image tiles and stable image services | Check item rights before downloads. Keep the manifest URL, canvas ID, rights and region. See [URL patterns and crop presets](iiif-views.md#iiif-crops). |
 | **OAI-PMH** — https://www.openarchives.org/pmh/ | Harvestable metadata records and sets | Use `Identify` first, record metadata prefix/set/datestamp, and obey resumption tokens. Metadata usually points to—not replaces—the source image. |
 | **SRU/SRW** — https://www.loc.gov/standards/sru/ | Standard search/retrieve for library catalogs | Query published endpoints only; retain record schema and stable identifier. |
 | **EAD / EAC-CPF** | Archival finding aids and authority records | Useful for fonds/series/person/organization discovery, not automatically event-level evidence. |

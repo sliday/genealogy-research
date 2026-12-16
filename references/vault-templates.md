@@ -313,6 +313,10 @@ For complex, multi-branch, or auditable investigations, maintain lightweight CSV
 <!-- one line per step: question/edge -> source -> exact check -> dependency -->
 - [ ]
 
+## Known losses and gaps
+<!-- Place / office / denomination | record type and copy | dates | survival | online / index | pages read | source and locator / date checked | next route -->
+-
+
 ## Blocked Routes
 <!-- source, blocker (login / CAPTCHA / paywall / offline), date, user action needed -->
 -
@@ -325,7 +329,7 @@ For complex, multi-branch, or auditable investigations, maintain lightweight CSV
 -
 
 ## Resume Point
-<!-- YYYY-MM-DD (TZ): last completed batch/frame, actual read coverage, exact next step -->
+<!-- Date and time zone | image log and unit | actual coverage | gaps | exact next step -->
 ```
 
 ### `photos/README.md` (Historical Photograph Inventory)

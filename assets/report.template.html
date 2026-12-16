@@ -177,7 +177,12 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
   <div class="report-intro">
     <p class="eyebrow">Documentary Family History</p>
     <h1><bdi dir="auto"><Subject Full Name></bdi></h1>
-    <p class="subtitle"><Research question or concise summary of the family branch></p>
+    <!-- Match the status and tag class to the conclusion. Omit the link if you lack a source. -->
+    <p class="subtitle">
+      <strong><Answer the family’s question in one plain sentence.></strong> <span class="tag"><Status></span><br>
+      <Say what you could verify in the source you checked.> <a href="#source-1">[1]</a><br>
+      <Explain any doubts.> <Name the next record to check, if needed.>
+    </p>
     <dl class="report-meta">
       <div><dt>Period covered</dt><dd><Documented date span; leave unknown if unverified></dd></div>
       <div><dt>Primary sources</dt><dd><Key archives, registers, or family records in plain language></dd></div>

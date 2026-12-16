@@ -2,6 +2,33 @@
 
 Reviewed: 2026-11-26. Use this guide when validating zero-result or unexpected searches, reconciling catalog vs. book contradictions, decoding garbled/vanished place names, or resuming long-running and multi-agent genealogy projects.
 
+## Check for record gaps
+
+Before a collection search, check the exact place, responsible office or parish, denomination, record type and years. Reuse an existing check if the scope and sources still match. Skip this check for a transcription of a supplied page.
+
+1. Check the archive inventory, series notes and local loss notices in the record language. Check the years within each section of a mixed volume.
+2. Compare the inventory with digitization lists, index coverage and the first and last relevant entries if accessible. Check for missing leaves inside the range.
+3. Split the date range wherever coverage changes. Apply a loss to the specific copy and record type the source identifies.
+4. Choose the next route for each interval.
+
+| What you can establish | Next check |
+|---|---|
+| An archive documents a loss | Cite the exact notice. Skip that copy for those years. Check consistory or court returns, civil copies, extracts and substitute series. |
+| A local history mentions a fire or one catalog omits a year | Keep survival unknown. Check an inventory, transfer list or archivist's reply before you rule out a book. |
+| The book survives but the index omits the years | Browse the relevant pages or yearly indexes. |
+| The book lacks online scans or you cannot open the viewer | Distinguish offline holdings from blocked access. Check another authorized copy or prepare a request. |
+| Some pages are missing, illegible or out of sequence | Mark the exact gap. Check duplicates and adjacent sections. Limit conclusions to what you read. |
+
+For a quick lookup, state the relevant limit in the answer. For a case, keep one cited line per interval in the current tracker. Update the line when new evidence changes the scope.
+
+```text
+Place / parish or office / denomination | record type and copy | dates | survival | online / index | pages read | source and locator / date checked | next route
+```
+
+If you use `search-log.csv` as the tracker, put the scope and coverage in `filters`. Use `source_or_domain` for the inventory citation and `timestamp` for the check date. Record the limit in `blocker` and the alternative in `next_step`. Keep the CSV headers intact.
+
+In a fictional case, a town archivist reports the loss of the 1862 birth register. The archive holds the court return for January through June. Search the return for a March birth. Leave July through December open. Count a copy and its original as one chain for the copied facts.
+
 ## 1. Search Result Validation (Preventing False Negatives & False Hits)
 
 Never accept a zero-hit or noisy search output at face value. Check these nine failure modes before logging a result:
@@ -52,6 +79,28 @@ Also remember **geo-gazetteer caution**: Crowd-edited databases like GeoNames ar
 
 Genealogy projects span days or weeks and may involve subagents or parallel search tracks.
 
+### Save each image result
+
+For a scan run, save one short observation **before you advance to the next image**. Include images with no match. Use an existing per-image log or the helper below. Keep one writer per log. Respect a request for read-only work. If you cannot save, state the limit and give the last locator in chat.
+
+Set `CASE` to a private directory outside the skill. Run the commands from the skill folder.
+
+```sh
+python3 scripts/scan_log.py --case-dir "$CASE" --unit "Archive B, vol. 4, births 1872" \
+  --image 031 --status partial --note "Folio 16v, act 42. Surname illegible at fold." --next 032
+python3 scripts/scan_log.py --case-dir "$CASE" --unit "Archive B, vol. 4, births 1872" --resume
+```
+
+Use the same unit label for the same source, volume and search question. Preserve the exact image ID, including any leading zeros. Put the folio, act, observation and any saved file reference in the note. Use a short description of the blocker for inaccessible images.
+
+- Use `read` for full inspection of the relevant entry or page. State the finding or “no match on this page” in the note.
+- Use `partial`, `unreadable`, `blocked`, `triaged` or `skipped` for incomplete work. Log thumbnail or OCR checks as `triaged`. None establishes absence.
+- Set `--next` to the next frame or action, including a return to a skipped image. Stop the run if a save fails.
+
+The helper appends one timestamped line to `scan-log.jsonl` without CSV setup. Use `--resume` after a break. Read `last.next`. Check `pending` for earlier gaps. A later `read` clears the image from `pending` and keeps the earlier note. Compare with the planned range to catch frames you never logged.
+
+Review the notes since the last handoff for findings that still need citations in the tracker. If the last line ends mid-entry, preserve the original log. Recover complete lines in a separate private folder. Check the last image again before you resume.
+
 ### Resuming cleanly after a break
 - **Read current files, not stale summaries:** Always reconcile the live tracker (`PROCESS.md` / `research-state.md`), Vault/CSV registers, recent corrections, and the user's latest decisions before repeating any search or question.
 - **Record real timestamps and actual coverage:** Use system time (with timezone/UTC offset) for log updates; never fabricate timestamps or overwrite an earlier date without preserving history. Clearly distinguish four coverage tiers for every archival unit:
@@ -59,12 +108,12 @@ Genealogy projects span days or weeks and may involve subagents or parallel sear
   2. *downloaded / accessible*
   3. *skimmed / triaged* (contact strips, thumbnails, or OCR)
   4. *read in full* (specific folios, recto/verso, sections, and unreadable gaps)
-- **Batch large scan reviews:** Break multi-hundred-page scan runs into small batches (by year, section, or frame range). After each batch, record compact findings + exact resume frame + coverage gaps in `PROCESS.md` / `research-state.md`.
+- **Summaries.** At a handoff or change of direction, link the image log from the tracker. Summarize findings, coverage gaps and the next step once.
 - **Safe register updates:** When editing shared CSV registers or GEDCOM files, write atomically or keep backups, preserve unknown columns, and check IDs/counts before replacing the file.
 
 ### Multi-agent / parallel research hygiene
 - **Single-writer discipline for shared files:** Assign clear ownership of branches/files, or designate one writer for shared registers and GEDCOM files. Allocate disjoint ID ranges or prefixes if parallel workers create records, and never overwrite another branch's newer decisions from a stale snapshot.
-- **Shared rate-limit discipline:** Coordinate request rates across parallel workers targeting the same archive or account. If any worker hits HTTP `429`, a block, or a CAPTCHA/login wall, immediately pause automated requests to that domain across all workers, record the blocker and resume point, and pivot to already-saved local files or other sources.
+- **Shared access limits.** Pause all workers on that domain after HTTP `429`, a block or a login screen. Record the blocker and resume point. For a verification page, have one worker [ask the user for help](iiif-views.md#ask-for-browser-verification) right away. Respect rate limits. Continue with local files or other sources.
 - **No duplicate external requests:** Assign external archive/institution inquiries to one owner and verify sent records immediately before any submission.
 - **Verify applied outputs:** A prepared patch, generated local HTML, or queued task is not a verified update—inspect the resulting file or target state before declaring a step complete.
 - **Proportional tooling:** Before building custom indexes or bulk parsers, confirm what specific research question they answer; reuse proven tools (`scripts/gedcom_check.py`, `scripts/evidence_audit.py`, `scripts/htr_search.py`, `scripts/scan_montage.py`) instead of reinventing infrastructure.

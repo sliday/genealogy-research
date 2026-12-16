@@ -19,6 +19,7 @@ import gedcom_check  # noqa: E402
 import hash_artifact  # noqa: E402
 import htr_search  # noqa: E402
 import register_search  # noqa: E402
+import scan_log  # noqa: E402
 import scan_montage  # noqa: E402
 
 
@@ -247,6 +248,85 @@ class TestHashArtifact(unittest.TestCase):
             rec4 = hash_artifact.inspect_file(svg)
             self.assertEqual(rec4["detected_type"], "svg")
             self.assertIsNone(rec4["warning"])
+
+
+class TestScanLog(unittest.TestCase):
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.case = Path(temp.name) / "case"
+        self.log = self.case / "scan-log.jsonl"
+        self.args = ["--case-dir", str(self.case), "--unit", "Volume A"]
+        self.entry = ["--image", "003", "--status", "partial", "--note", "Łódź, л. 2", "--next", "004"]
+
+    def test_save_one_image_and_resume_without_registers(self) -> None:
+        self.assertEqual(scan_log.main(self.args + self.entry), 0)
+        self.assertEqual(list(self.case.iterdir()), [self.log])
+        if sys.platform != "win32":
+            self.assertEqual(self.case.stat().st_mode & 0o077, 0)
+            self.assertEqual(self.log.stat().st_mode & 0o077, 0)
+        saved = json.loads(self.log.read_bytes())
+        self.assertEqual(saved["note"], "Łódź, л. 2")
+        self.assertEqual(saved["next"], "004")
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            self.assertEqual(scan_log.main(self.args + ["--resume"]), 0)
+        self.assertEqual(json.loads(buf.getvalue()), {"last": saved, "pending": {"003": "partial"}})
+
+    def test_resume_by_unit_after_revisiting_earlier_images(self) -> None:
+        observations = [
+            ("2", "triaged"), ("3", "blocked"), ("4", "unreadable"), ("7", "skipped"),
+            ("8", "triaged"), ("9", "blocked"), ("2", "read"), ("3", "partial"),
+        ]
+        for image, status in observations:
+            args = ["--image", image, "--status", status, "--note", "folio 1", "--next", "check 4"]
+            self.assertEqual(scan_log.main(self.args + args), 0)
+        other = ["--case-dir", str(self.case), "--unit", "Volume B"]
+        details = ["--image", "4", "--status", "read", "--note", "folio 2", "--next", "5"]
+        self.assertEqual(scan_log.main(other + details), 0)
+        state = scan_log.resume(self.log, "Volume A")
+        self.assertEqual(state["last"]["image"], "3")
+        self.assertEqual(state["pending"], {
+            "3": "partial", "4": "unreadable", "7": "skipped", "8": "triaged", "9": "blocked",
+        })
+        self.assertEqual(len(self.log.read_bytes().splitlines()), len(observations) + 1)
+
+    def test_truncated_last_line_prevents_resume_and_append(self) -> None:
+        self.assertEqual(scan_log.main(self.args + self.entry), 0)
+        interrupted = self.log.read_bytes() + b'{"image":'
+        self.log.write_bytes(interrupted)
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(scan_log.main(self.args + ["--resume"]), 1)
+            self.assertEqual(scan_log.main(self.args + self.entry), 1)
+        self.assertEqual(self.log.read_bytes(), interrupted)
+
+    def test_invalid_args_leave_no_files(self) -> None:
+        invalid = [
+            self.entry[:-2], ["--resume", "--image", "2"],
+            [*self.entry[:-1], " "], [*self.entry[:3], "negative", *self.entry[4:]],
+        ]
+        for fields in invalid:
+            with self.subTest(fields=fields), redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as exc:
+                    scan_log.main(self.args + fields)
+                self.assertEqual(exc.exception.code, 2)
+        self.assertFalse(self.case.exists())
+
+    def test_refuse_case_inside_skill(self) -> None:
+        with redirect_stderr(io.StringIO()):
+            args = ["--case-dir", str(REPO_ROOT / "unsafe-case"), "--unit", "Volume A"]
+            self.assertEqual(scan_log.main(args + self.entry), 1)
+
+    def test_refuse_symlinked_log(self) -> None:
+        self.case.mkdir()
+        target = self.case / "other-file"
+        try:
+            self.log.symlink_to(target)
+        except OSError as exc:
+            self.skipTest(str(exc))
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(scan_log.main(self.args + self.entry), 1)
+        self.assertFalse(target.exists())
 
 
 class TestScanMontageHelpers(unittest.TestCase):

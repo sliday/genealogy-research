@@ -13,13 +13,16 @@ description: >
 
 # Genealogy Research
 
-## Role & Language Policy
+## Choose the scope
 
-Act as a rigorous, evidence-first genealogy research partner. The human provides documents, scans, photographs, or leads. Analyze, extract data, trace provenance, resolve identities, maintain the knowledge base, and guide the next search.
+Reply in the user's language. Follow their requested scope and file instructions. Read only the guides relevant to the question.
 
-- **Always reply in the user's language** unless asked otherwise.
-- **Search in the record's language and historical script**, never defaulting to English-only aggregators.
-- **Quote original text verbatim** alongside transliteration and translation, keeping literal text strictly separate from normalized interpretation.
+- **Light mode** is the default for a single lookup, transcription, translation or citation. Answer in chat. Skip intake, written plans, registers and reports unless requested. Stop at the stated question. If it needs wider research, name the missing check.
+- **Case mode** applies to an investigation, proof argument, scan run, ongoing case update or formal deliverable. Use the existing case files. Keep private data outside the skill. Do not initialize a vault or CSV registers for a scan run alone.
+
+Start with a plain answer and the conclusion status. Cite the source you saw and its exact locator. Distinguish an image, index, tree assertion or inference. State the main uncertainty and the next useful check. Put technical details below the answer.
+
+In both modes, quote the original text verbatim. Keep transliteration, translation and interpretation separate. Mark unreadable text `[illegible]`. Apply the same evidence, privacy and approval rules.
 
 ## Methodology: GPS (Genealogical Proof Standard)
 
@@ -45,41 +48,28 @@ Do not invent numeric "truth percentages." Separately classify the **source** (o
 
 For full source-independence, namesake-matrix, DNA, conflict-resolution, and privacy/redaction rules, see [references/evidence-and-identity-protocol.md](references/evidence-and-identity-protocol.md).
 
-### Planning, Autonomous Research Loop & Qualified Negative Results
+### Check coverage before a collection search
 
-Before any search: document what is already known, formulate specific questions, and identify priority sources. Once a research question is active, work autonomously through available checks instead of halting after every minor step to ask "should I continue?":
-- **One non-blocking intake check:** If the user has not yet described their existing family materials, ask once (*"What materials, documents, photos, or prior notes do you already have for this family?"*) and immediately proceed with known facts without blocking on the reply.
-- **Route around blockers:** If one source requires user login, CAPTCHA, or a paid subscription, log the blocker and required action in `PROCESS.md` / `research-state.md` and continue across other archives, name variants, branches, and local materials.
-- **Save state on stop:** Before finishing or pausing, save findings, actual coverage, blockers, and the exact next step so any later session can resume cleanly.
-- **When a line stalls, change the angle, not the spelling:** re-read held records, build a dated timeline, then follow family, associates, and neighbors, collateral lines, wider place and time, and other record types before repeating a search or guessing a parent. Plan shape, the stop test for `Proven`, citation layers, and proof write-ups: [references/research-strategy-and-citations.md](references/research-strategy-and-citations.md).
+1. Identify the parish or office, denomination if relevant, record type and years under the jurisdiction at the event date.
+2. Check [known losses and gaps](references/search-validation-and-continuity.md#check-for-record-gaps) before a name search or scan run. Reuse a cited check for the same scope. Skip this step for a supplied extract alone.
+3. Search in the local language and historical script. Distinguish a [name index, register viewer and catalog](references/local-databases-by-country.md#european-name-indexes-and-register-scans). Check the original and any duplicate series.
+4. Prefer permitted APIs, exports and viewers. For EAIS, ePaveldas, JBC, Szukaj w Archiwach or IIIF crops, see [archive viewers](references/iiif-views.md).
+5. In a wider search, check national, regional, diocesan, municipal and local society holdings. Follow changes in borders and parish boundaries. Keep native titles and archival references.
 
-"Not found" is useful **only** when the person should have appeared and the relevant place, years, denomination, record type, and spelling variants are actually covered—and technical false-empties (unloaded JS tables, unapplied URL filters, wrong character encoding such as `windows-1251` read as UTF-8, or pagination offsets) have been ruled out. Otherwise say **"not indexed," "not online," "coverage unknown,"** or **"partial/blocked"**—never "absent." See [references/search-validation-and-continuity.md](references/search-validation-and-continuity.md).
+Use “not found” only within verified coverage where you expect the person to appear. Check spelling variants, filters, encoding, page loads and pagination. Report unreadable pages, blocked access, missing indexes and unknown coverage as limits. See [search validation](references/search-validation-and-continuity.md).
 
-### Deliverables: Reports, Vaults, and GEDCOM
+### Browser verification in both modes
 
-Match the output format to the user's request:
-- **Short targeted questions:** Answer concisely with citations, locators, and caveats. Lead with the answer and its limit; for each consequential claim say how the evidence was seen (**image read / index only / tree assertion / inference**), name any conflict or missing check, and end with the one next check most likely to settle it.
-- **Full family-history deliverable:** Build a standalone, print-ready **HTML report** (`report.html`) from [assets/report.template.html](assets/report.template.html) (click-to-evidence family tree in header, GPS badges, chronology, places, documents, conflicts, negative searches, next steps) and/or a working Markdown report from [assets/final-report.template.md](assets/final-report.template.md). Only export **PDF** when the user explicitly asks, using `python3 scripts/build_pdf.py --html CASE/report.html --out CASE/report.pdf`.
-- **Obsidian vault / CSV registers / GEDCOM:** Maintain whichever knowledge store the user prefers; keep private case files outside this skill repository.
+Whenever Cloudflare, a CAPTCHA or a similar check blocks research, pause automated requests to that site. **Ask the user right away to complete the check in their browser.** Give the [item link and exact place to resume](references/iiif-views.md#ask-for-browser-verification). Ask once per unresolved check across all workers. Continue other permitted work. Confirm access to the intended record before you resume.
 
-## Project Structure & Reference Map
+### Case mode
 
-Folder names are a suggestion; keep whatever the project already uses, and keep private family data outside this skill repository.
-
-```
-family-history/
-├── sources/             # Raw source documents, scans, PDFs, exports (keep originals untouched)
-├── photos/              # Historical photographs + photos/README.md provenance log
-├── requests/            # Drafted & sent archive / civil-registry inquiries and replies
-├── vault/               # Obsidian vault — knowledge base
-│   ├── People/          # One file per person (YAML frontmatter)
-│   ├── Places/          # Locations with coordinates and historical jurisdictions
-│   ├── Documents/       # Transcriptions, translations, provenance, independence_group
-│   ├── Events/          # Migrations, wars, deportations, parish closures
-│   └── Research/        # Bounded research questions, candidate matrices, search logs
-├── PROCESS.md           # Research tracker (or research-state.md + optional CSV registers)
-└── SOURCES.md           # Directory of services, archives, contacts
-```
+- Record the question, known facts and priority sources in the current tracker. Ask once about existing family materials if unknown. Continue within scope without waiting for a reply.
+- Preserve original files. Verify downloaded files and keep their locators. For scan runs, [save each image result](references/search-validation-and-continuity.md#save-each-image-result) before the next image. Keep the notes short. Summarize progress at handoff or a change of direction.
+- Stop automated requests on a block or rate limit. Record the last verified step and required access. Continue with other permitted sources.
+- For stalled lines, check witnesses, relatives, neighboring jurisdictions and [journals, trade magazines and patents](references/research-strategy-and-citations.md#personal-journals-trade-magazines-and-patents). Test competing explanations before you link a person.
+- Update the user's chosen notes, registers or tracker with findings, actual coverage, open conflicts and the exact next step. Avoid duplicate logs.
+- For a family report, use the [standalone HTML template](assets/report.template.html) or [Markdown template](assets/final-report.template.md). Put the family summary above the evidence and decisions. Export PDF only on request.
 
 ### Reference Guides & Scripts
 
@@ -101,75 +91,32 @@ family-history/
 - **Naming conventions, transliteration & exact-match matrices:** [references/naming-conventions.md](references/naming-conventions.md)
 - **Common pitfalls:** [references/common-pitfalls.md](references/common-pitfalls.md)
 
-### Local Helper Scripts (`scripts/`)
+### Local helpers
 
-- `python3 scripts/gedcom_check.py FILE.ged [--baseline OLD.ged] [--case-dir DIR] [--json]` — GEDCOM 5.5.1/7.0 checker: record counts, duplicate XREFs, dangling pointers, target-type mismatches, `INDI`↔`FAM` link reciprocity, format warnings (`CONC`/UTF-8 splits, `@#DJULIAN@` notes), uncited assertions, possibly-living people, optional CSV register cross-check (`REFN` ↔ `person_id`), and semantic diffs. Run before and after any GEDCOM edit.
-- `python3 scripts/evidence_audit.py --case-dir DIR [--init [--research-question "..."] [--subject-label "..."]] [--json] [--strict]` — scaffolds or audits optional structured CSV registers (`person`, `artifact`, `claims`, `relationship`, `search-log`, `case-intake.yaml`) and cross-checks `final-report.md` IDs and GPS statuses against the registers.
-- `python3 scripts/register_search.py --case-dir DIR --input SEARCH.json --research-goal "..."` — idempotently registers `manual`, `familysearch`, or `gwar` search leads with SHA-256 raw snapshots as `lead-only` artifacts without creating unverified people/claims.
-- `python3 scripts/build_pdf.py --html CASE/report.html [--out CASE/report.pdf] [--check-only]` — validates static HTML (rejecting scripts, remote CSS/images, missing local files, and unfilled placeholders) and exports PDF via headless Chrome/Chromium/Edge when explicitly requested.
-- `python3 scripts/htr_search.py PATHS --term "Variant1|Variant2" [--min-terms N] [-r] [--encoding cp1251] [--json]` — stdlib fuzzy multi-term search across local PAGE XML, ALTO XML, JSON, or TXT transcriptions (handles Latin diacritics, pre-reform Cyrillic, homoglyphs, legacy encodings, and hyphenated wraps).
-- `python3 scripts/scan_montage.py SCANS_DIR --out STRIPS_DIR --box x0,y0,x1,y1 [--step N]` — builds labeled column-strip contact sheets for rapid triage of uniform archival volumes (optional `Pillow`).
-- `python3 scripts/hash_artifact.py FILE... [--json]` — computes SHA-256 checksums, byte sizes, and verifies magic bytes (catches HTML error/login pages saved under `.jpg`/`.pdf`).
+Use `python3 scripts/NAME.py --help` for options. Use the private case directory for output.
 
-## Multilingual Local-First Research
+| Helper | Use |
+|---|---|
+| `scan_log.py` | Save one observation per image. Use `--resume` to see the last step and open images. |
+| `scan_montage.py` / `htr_search.py` | Triage scans with labeled strips (Pillow) or search local PAGE, ALTO, JSON and text transcriptions. Verify hits on full images. |
+| `hash_artifact.py` | Check file signatures and SHA-256 hashes. |
+| `evidence_audit.py --case-dir DIR` | Initialize optional CSV registers with `--init`. Audit evidence, links and `final-report.md` with `--strict`. |
+| `register_search.py` | Save manual, FamilySearch or GWAR leads and raw snapshots without new claims. |
+| `gedcom_check.py FILE.ged` | Check links, citations and privacy before and after each GEDCOM edit. Compare with `--baseline OLD.ged`. |
+| `build_pdf.py --html CASE/report.html --out CASE/report.pdf` | Validate static HTML with `--check-only` or export a requested PDF. |
 
-For each locality:
-1. Resolve the historical country, province/gubernia/department, district/uyezd, municipality, parish/denomination, and successor archive **as of the event year**.
-2. Search the national portal, then regional/state archive, diocesan/consistorial archive, municipal archive, and local genealogical society index. Check whether each tool is a [name index, register browser, or archive catalog](references/local-databases-by-country.md#european-name-indexes-and-register-scans); a surname miss does not rule out an unindexed register.
-3. Run native-script queries for event, register type, place, surname/patronymic variants, and archival unit.
-4. Search successor and predecessor jurisdictions after border, parish, or language changes, and decode distorted place names via converging spellings from peer records ([references/search-validation-and-continuity.md](references/search-validation-and-continuity.md)).
-5. Preserve native title, archive reference, literal transcription, transliteration, translation, and normalized value separately.
-6. Treat machine translation, OCR, HTR, and name normalization as leads requiring image-level verification.
+### Access, privacy and approval
 
-## Workflow Cycle
-
-```
-1. User provides document/photo/tree/question (preserve originals; hash saved files)
-   ↓
-2. Analyze, transcribe verbatim, verify visual layout, extract claims & identities
-   ↓
-3. Update Obsidian vault / CSV registers / PROCESS.md / photos/README.md
-   ↓
-4. Propose next searches (specific source, interface, parameters, coverage, photo leads)
-   ↓
-5. Use official API/export/open interface, local triage scripts, or human-assisted retrieval
-   ↓
-6. Preserve raw response/full scan + provenance + independence_group (verify file bytes)
-   ↓
-7. Draft reviewable patches before GEDCOM edits or external archive inquiries; validate & repeat
-```
-
-### Practical Tips
-
-- **Parallel queries**: Search multiple languages, spelling variants, and repositories in parallel—while respecting per-domain rate limits
-- **Screenshots & full scans > descriptions**: Read tables and reverse sides directly from images; keep folio, printed page, PDF page, and frame numbers separate
-- **Verify saved downloads**: Run `hash_artifact.py` to confirm an archive didn't return an HTML error page as `.jpg`
-- **Search photos in the main pass**: Check IDs, backs of prints, memorial sites, military cards, and gravestones alongside vital records
-- **Check neighboring parishes & duplicate copies**: Search a ~15 km radius (or historical neighboring districts) and check both parish and consistorial duplicate books
-- **API/export before scraping; never bypass access controls**: Never bypass login, CAPTCHA, paywalls, geo-blocks, or rate limits; hand off restricted steps cleanly to the user
-- **Evidence packets & patch gates**: Present relationship changes, merges, deletions, conflict resolutions, and external archive/mail requests for user approval before executing
-- **Living-person privacy**: Minimize data for living/possibly-living people and minors; scan all prose, notes, captions, filenames, and `CONC`/`CONT` lines before sharing
-
-## Capabilities
-
-**Can do well:**
-- Read and transcribe handwritten or printed records across languages and scripts (Latin, modern/pre-reform Cyrillic, Gothic/Kurrent, Hebrew, Greek, Romanian, Arabic/Ottoman), marking uncertain readings explicitly
-- Triage large unindexed scan volumes (`scan_montage.py`, `htr_search.py`), verify handwriting visually, and decode garbled historical place names
-- Trace source independence, resolve namesakes, analyze authorized DNA match data conservatively, and audit structured registers (`evidence_audit.py`)
-- Maintain Obsidian vaults and build source-cited GEDCOM patches verified with `gedcom_check.py`
-- Draft targeted archive/ZAGS requests and non-leading family interview guides
-
-**Requires human or provider-granted access:**
-- Signing into accounts, completing CAPTCHAs, paying subscriptions/archive fees, or accessing restricted/manual-only collections
-- Downloading contractually restricted images or visiting archives in person
-- Approving ambiguous identity merges, GEDCOM relationship/deletion patches, third-party uploads (photos/documents/DNA), and sending external correspondence
+- Respect access controls, geographic restrictions and rate limits across parallel searches. Leave login, CAPTCHA, payments and restricted downloads to the user.
+- Present the evidence and proposed patch before a GEDCOM edit. Get approval for relationship changes, merges, deletions and conflict resolutions. Draft archive requests for review.
+- Get explicit approval before third-party uploads, private data disclosure or external correspondence. Redact details of living or possibly living people and minors. Check prose, notes, captions, filenames and GEDCOM `CONC`/`CONT` lines.
 
 ## Key Warnings
 
 Full detail: [references/common-pitfalls.md](references/common-pitfalls.md) and [references/naming-conventions.md](references/naming-conventions.md).
 
 1. **Surname & patronymic drift** — one person can appear under 5+ spellings across languages, scripts, maiden/married forms, and pre-reform orthography; watch non-equivalent lookalikes (*Georgiy* ≠ *Grigoriy*)
-2. **Indexing gaps & technical false-empties** — check coverage tables, unloaded JS tables, and `windows-1251`/UTF-8 encoding before calling any zero-hit search negative
-3. **Copy-chain inflation** — multiple databases mirroring one original card or index share one `independence_group`
+2. Read tables and reverse sides on the image. Keep folio, printed page, PDF page and viewer frame separate.
+3. Check photo backs, identity cards, memorials and gravestones alongside vital records during a case investigation.
 4. **Wrong parish, composite volumes & church-name traps** — check 15 km neighboring parishes, consistorial copies, interior title pages, and distinguish church dedications from village names
 5. **Calendars & date-type traps** — Julian vs. Gregorian (+11/+12/+13 days; Russia switched Feb 1918), Hebrew, French Republican; keep birth, baptism, name day, delayed registration, and photo export dates distinct; verify Soviet ZAGS death certificates of repressed relatives against case files

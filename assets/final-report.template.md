@@ -1,16 +1,21 @@
 # Genealogical Research Report: [Subject / Research Question]
 
-Remove irrelevant sections; keep unknowns explicit. Keep IDs (`P-0001`, `A-0001`, `C-0001`, `R-0001`) and GPS statuses (`Proven`, `Probable`, `Possible`, `Unresolved`, `Disproven`) synchronized with the CSV registers (verified by `python3 scripts/evidence_audit.py --case-dir CASE_DIR`).
+<!-- Remove unused sections. Mark unknowns. Give each conclusion its status (Proven, Probable, Possible, Unresolved, Disproven).
+Match IDs and statuses to the registers if present. Run python3 scripts/evidence_audit.py --case-dir CASE_DIR to check them. -->
 
-## 1. Research Question & Scope
+## 1. Family summary
+
+**[Answer the family’s question in one plain sentence.]** [Status]
+
+[Say what you could verify in the source you checked.] [Artifact ID or short citation, if available]
+
+[Explain any doubts.] [Name the next record to check, if needed.]
+
+## 2. Research Question & Scope
 
 - **Question:**
 - **Period & Geography:**
 - **Constraints & Privacy Scope:**
-
-## 2. Executive Summary
-
-Answer the research question directly. Tag every conclusion with its GPS status (`Proven`, `Probable`, `Possible`, `Unresolved`, `Disproven`) and cite artifact IDs `[A-0001]`.
 
 ## 3. Input Materials
 
