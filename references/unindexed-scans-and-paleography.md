@@ -14,6 +14,10 @@ For a volume search, [check for record gaps](search-validation-and-continuity.md
   3. Compute SHA-256 checksums (`python3 scripts/hash_artifact.py FILE`) for saved artifacts and keep original files untouched.
 - **Keep numbering schemes separate:** Record archive folio/leaf + recto/verso (`f. 12v` / `л. 12 об.`), printed page, PDF page, viewer frame, and filename separately. A file named `2515.jpg` does not prove folio 2515.
 
+### Mixed PDFs
+
+Check each relevant page for searchable text, scanned areas and handwritten additions. Compare the extracted text with the page image for column order and row boundaries. Keep the PDF page and row with each extracted entry. For example, on a two-column passenger list, check which name sits beside each age. A text search can miss an entire column or an image-only insert. Report which pages you inspected and which you searched as text alone.
+
 ## 2. Navigating Unindexed Volumes and Films
 
 1. **Multi-unit microfilms / DGS groups:** One FamilySearch DGS or archival film often contains multiple distinct files (*дела*) separated by target/title frames. Always check the nearest preceding target frame and title page—do not assume the first target frame's call number applies to the middle of the film. If target-frame numbers reflect old numbering, cross-check against the archive's current inventory and retain both identifiers.
@@ -43,7 +47,23 @@ Apply this whenever a handwritten reading affects a genealogical conclusion:
    - Guard against **expectation bias**: knowing a family's surname can trick you into "seeing" it in ambiguous ink. Read the strokes independently and explicitly flag where prior knowledge influenced an uncertain reading.
 5. **High-risk short kinship words:** Misreading one abbreviated word flips an entire tree edge—double-check cursive kinship markers in full household context (e.g., `снъ` [son], `з синами` [with sons] vs. `зять` [son-in-law], `братъ`, `вдова`, `fiul/fiica lui`, `wdowa po`, `filius/filia`, `uxor`).
 6. **Faded pages:** Keep the original untouched. Test gentle contrast adjustment or individual color channels on a working copy and compare back against the raw scan; aggressive sharpening or binarization can erase thin strokes or create phantom letters.
-7. **Confident repetition ≠ confirmation:** Re-asking the same model in the same conversation or getting a matching SHA-256 does not validate a transcription. For contested critical readings, do a blind re-read (supplying only the crop, locator, and a neutral prompt without the prior guess) or ask the user to inspect an annotated copy showing the full line + handwriting samples. Remember: a second reading of the same scan still belongs to the **same `independence_group`**.
+7. **Disputed words.** For a word that could change the conclusion, consider a blind check by a fresh reader. Provide the scan, exact locator and field to read. Withhold the index, earlier transcription and expected answer. Ask the reader to confirm the volume, image and entry against the source before comparison.
+   - If the reader saw an index or prior guess, record that exposure and describe the review as nonblind. State any limits, such as a missing header or lack of a second reader.
+   - Keep both readings if they differ. Count all readings of one scan under one `independence_group`. Neither repeated guesses nor a matching file hash can validate the text.
+
+### Exact transcription and optional reading copy
+
+For a diplomatic transcription, keep the line breaks, spelling, punctuation and abbreviations. Use line numbers or table cells to locate changes. Mark deletions, insertions and changes of hand where visible. Keep stamps and later notes distinct from the original text. Explain editorial brackets if the source also uses brackets.
+
+In this fictional letter, brackets mark line numbers and editorial notes.
+
+```text
+[1] I left St. Mary’s on
+[2] [crossed out: 12] [above: 13] Apr. with [tentative: Ada]
+[3] for [illegible]
+```
+
+If the user requests a reading copy, give it separately. Link each change to its line. For line 2, explain the choice of 13 over 12 and the expansion of “Apr.” to “April”. Keep the uncertainty about Ada and the destination in both versions.
 
 ## 4. Fast Scanning of Uniform Series
 
@@ -75,6 +95,7 @@ python3 scripts/htr_search.py recognized_pages/ --term "Kulesza|Кулеша|К�
 
 | Historical record type | Key structural traps & reading tactics |
 |---|---|
+| **Two-sided cards and forms** | Compare identifiers on both sides before pairing adjacent images. Keep front A17 and back B17 separate if those are card numbers. If you cannot verify a match, cite each side separately. On a draft card, distinguish registration from military service. Record a named contact as a contact unless the source states a relationship. |
 | **Revision lists** (*revizskie skazki*, 1719–1858) | Early revisions (I–III) often omit peasant surnames—chain backward from a later revision where the family is identified using "age at previous revision", household composition, movement notes, and estate/owner/department (*ведомство*). Yard numbers are NOT permanent across revisions. Villages split across multiple landlords appear in separate books. Check alias village names marked *"тож"* (*"Village A, also B"*). In alphabetical indexes, verify whether numbers refer to folio, entry (*сказка*), or soul count. |
 | **Confessional lists** (*ispovednye vedomosti*) | Check whether crossed-out household members moved to the separate **military & military-families section** (crossing out alone does not prove death!). Read household wording strictly: *"widow of X"* names her husband, *"her children"* links them to her—verify paternity separately. Compare consecutive years for copied text vs. fresh counts and check how young children are included before making negative inferences. |
 | **Pre-marital examinations** (*brachnye obyski*, *examen sponsorum*) | Filed as separate series alongside metric books and often survive when marriage registers are lost. Rich in parents' names, ages, residences, social status, and whether parents were living—but they record **intent/inquiry**, not the wedding itself; verify marriage completion via marriage register or later records, and check whether ages/dates were copied from attached birth certificates. |

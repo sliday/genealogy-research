@@ -283,6 +283,12 @@ def audit_markdown_report(
     section_checked = False
     for line_no, line in enumerate(text.splitlines(), start=1):
         stripped = line.strip()
+        for item, status in re.findall(r"\[([\w-]+):\s*([\w-]+)\]", stripped):
+            if item in statuses and status.casefold() != statuses[item].casefold():
+                report_errors.append(
+                    f"final-report.md:{line_no}: {item} is {status!r} in report, "
+                    f"but {statuses[item] or '(blank)'!r} in register"
+                )
         if HEADING_RE.match(stripped):
             words = re.findall(r"[\w-]+", stripped)
             section_id = next((w for w in words if w in statuses), "")

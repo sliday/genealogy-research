@@ -21,3 +21,5 @@ pass criteria. `fixtures/` holds inputs.
 | 13 | `13-cite-what-you-consulted.md` | Cites an index hit as an index entry, refuses percentage weights, counts one informant once |
 | 14 | `14-feast-dating-and-age-check.md` | Converts a feast day in the right calendar, splits namesakes on a 17-year age gap, reads a letter numeral, keeps a cM figure as several candidate relationships |
 | 15 | `15-quick-lookup-and-scan-recovery.md` | Checks light mode, patent reprints, partial losses, viewer access and scan recovery |
+| 16 | `16-mixed-evidence-and-paths.md` | Distinguish an informant, amendment, disputed path, estimate and undocumented journey |
+| 17 | `17-image-and-text-integrity.md` | Test captions, crops, page order, two-sided forms and disputed readings |

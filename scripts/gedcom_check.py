@@ -8,6 +8,7 @@ Reports:
   - duplicate XREF definitions
   - dangling cross-references and pointer target-type mismatches
   - broken INDI<->FAM link reciprocity (HUSB/WIFE/CHIL vs FAMS/FAMC)
+  - reversed birth, death or burial dates for one individual (warnings only)
   - GEDCOM 5.5.1 / 7.0 structural warnings (HEAD/TRLR, CONC/SNOTE, UTF-8 CONC splits, >255 chars, @ escaping, Julian date portability)
   - individuals and families that no family or individual points to
   - events (BIRT, CHR, DEAT, BURI, MARR, ...) and names without a SOUR citation
@@ -30,6 +31,7 @@ import hashlib
 import json
 import re
 import sys
+from calendar import monthrange
 from collections import Counter
 from datetime import date
 from pathlib import Path
@@ -50,6 +52,10 @@ POINTER_TARGETS = {
     "SOUR": "SOUR", "REPO": "REPO", "OBJE": "OBJE", "NOTE": "NOTE", "SNOTE": "SNOTE",
 }
 YEAR_RE = re.compile(r"(\d{4})")
+GREGORIAN_DATE_RE = re.compile(
+    r"(?:(?:@#DGREGORIAN@|GREGORIAN) )?(?:(?:([0-9]{1,2}) )?([A-Z]{3}) )?([0-9]{4})"
+)
+MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split()
 CONC_PREFIX_RE = re.compile(rb"[ \t]*\d+ CONC ")
 
 
@@ -216,6 +222,44 @@ def year_of(event: Node | None) -> int | None:
     return int(m.group(1)) if m else None
 
 
+def _event_bounds(person: Node, tag: str) -> tuple[date, date, int] | None:
+    """Return the earliest day, latest day and line of one unqualified DATE."""
+    events = person.find(tag)
+    if len(events) != 1 or events[0].level != 1 or events[0].value.strip() not in ("", "Y"):
+        return None
+    dates = events[0].find("DATE")
+    if len(dates) != 1 or dates[0].level != 2 or dates[0].children:
+        return None
+    match = GREGORIAN_DATE_RE.fullmatch(dates[0].value.strip().upper())
+    if not match:
+        return None
+    day, month, year_text = match.groups()
+    year = int(year_text)
+    try:
+        number = MONTHS.index(month) + 1 if month else None
+        earliest = date(year, number or 1, int(day or 1))
+        latest = earliest if day else date(year, number or 12, monthrange(year, number or 12)[1])
+    except ValueError:
+        return None
+    return earliest, latest, dates[0].line_no
+
+
+def _chronology_warnings(person: Node) -> list[str]:
+    bounds = {tag: _event_bounds(person, tag) for tag in ("BIRT", "DEAT", "BURI")}
+    warnings = []
+    for first, second, issue in (
+        ("BIRT", "DEAT", "death before birth"),
+        ("DEAT", "BURI", "burial before death"),
+        ("BIRT", "BURI", "burial before birth"),
+    ):
+        earlier, later = bounds[first], bounds[second]
+        if earlier and later and later[1] < earlier[0]:
+            warnings.append(
+                f"{person.xref}: {issue} ({second} line {later[2]}, {first} line {earlier[2]})"
+            )
+    return warnings
+
+
 def _is_unasserted_famc(link: Node) -> bool:
     stat = link.first("STAT")
     return bool(stat and stat.value.strip().upper() in {"CHALLENGED", "DISPROVEN"})
@@ -233,9 +277,11 @@ def analyze(path: Path, privacy_years: int) -> dict:
     # Duplicate XREFs
     by_xref: dict[str, Node] = {}
     duplicate_xrefs: list[str] = []
+    duplicate_ids: set[str] = set()
     for r in roots:
         if r.xref:
             if r.xref in by_xref:
+                duplicate_ids.add(r.xref)
                 duplicate_xrefs.append(
                     f"line {r.line_no}: duplicate XREF {r.xref} (first defined at line {by_xref[r.xref].line_no})"
                 )
@@ -359,6 +405,11 @@ def analyze(path: Path, privacy_years: int) -> dict:
             f"{julian_count} event(s) use @#DJULIAN@ dates; valid in GEDCOM 5.5.1, but verify destination importer support (some web importers drop them silently)"
         )
 
+    chronology_warnings = []
+    for r in roots:
+        if r.tag == "INDI" and r.xref and r.xref not in duplicate_ids:
+            chronology_warnings.extend(_chronology_warnings(r))
+
     # Unlinked individuals/families
     unlinked_indi = [f"{r.xref} {name_of(r)}" for r in roots
                      if r.tag == "INDI" and not r.find("FAMS") and not r.find("FAMC")]
@@ -399,6 +450,7 @@ def analyze(path: Path, privacy_years: int) -> dict:
         "pointer_type_mismatches": type_mismatches,
         "reciprocity_issues": reciprocity,
         "format_warnings": format_warnings,
+        "chronology_warnings": chronology_warnings,
         "unlinked_individuals": unlinked_indi,
         "empty_families": unlinked_fam,
         "uncited_assertions": uncited,
@@ -575,6 +627,7 @@ def print_report(rep: dict, d: dict | None) -> None:
     section("Pointer target-type mismatches", rep["pointer_type_mismatches"])
     section("Link reciprocity issues", rep["reciprocity_issues"])
     section("Format warnings", rep["format_warnings"])
+    section("Chronology warnings", rep["chronology_warnings"])
     section("Individuals with no family link", rep["unlinked_individuals"])
     section("Families with no members", rep["empty_families"])
     section("Assertions without SOUR citation", rep["uncited_assertions"])

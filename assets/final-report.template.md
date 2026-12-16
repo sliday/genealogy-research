@@ -1,7 +1,8 @@
 # Genealogical Research Report: [Subject / Research Question]
 
 <!-- Remove unused sections. Mark unknowns. Give each conclusion its status (Proven, Probable, Possible, Unresolved, Disproven).
-Match IDs and statuses to the registers if present. Run python3 scripts/evidence_audit.py --case-dir CASE_DIR to check them. -->
+Keep each status with its claim in prose, the summary and tables. Use inline tags such as [C-0001: Possible] or [R-0001: Unresolved] with registers.
+Remove this comment and all examples. Run python3 scripts/evidence_audit.py --case-dir CASE_DIR --strict to check the tags against the registers. -->
 
 ## 1. Family summary
 
@@ -35,7 +36,7 @@ Summarize historical jurisdictions resolved by event year, languages/scripts sea
 
 ## 6. Chronology
 
-| Date (as written + calendar) | Normalized Date | Event | Historical Place & Jurisdiction | Person ID | Artifacts |
+| Date (as written + calendar) | Normalized Date | Event and status | Historical Place & Jurisdiction | Person ID | Artifacts |
 |---|---|---|---|---|---|
 | | | | | | |
 
@@ -43,7 +44,7 @@ Summarize historical jurisdictions resolved by event year, languages/scripts sea
 
 ### R-0001: P-0001 — [parent-of / spouse-of] — P-0002
 
-**Status:** `Probable`
+**Status:** `[Status]`
 
 **Supporting independent chains:** List each `independence_group` and its artifacts.
 
@@ -56,6 +57,8 @@ Summarize historical jurisdictions resolved by event year, languages/scripts sea
 **Conclusion:**
 
 **What would raise or lower the status:**
+
+**For a longer path:** [List the relationship IDs and types. State the path status and the weakest link.]
 
 ## 8. Claims Matrix
 

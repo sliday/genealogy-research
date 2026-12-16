@@ -85,6 +85,9 @@ genealogy-research/
 │   ├── hash_artifact.py
 │   └── package.sh
 ├── tests/
+├── maintenance/
+│   └── skill_watch.py
+├── reports/
 └── evals/
 ```
 
@@ -154,11 +157,22 @@ Start by analyzing the documents and building a research plan.
 | `scripts/register_search.py` | Stdlib idempotent importer registering `manual`, `familysearch`, or `gwar` search leads with SHA-256 raw snapshots as `lead-only` artifacts |
 | `scripts/build_pdf.py` | Stdlib static-HTML validator & headless Chrome/Chromium/Edge PDF exporter (strict CSP, rejects scripts/remote images/unfilled placeholders, atomic write) |
 | `scripts/htr_search.py` | Stdlib fuzzy multi-term search across PAGE XML, ALTO XML, JSON, and UTF-8 TXT page transcriptions |
-| `scripts/scan_log.py` | Append one observation per image to a private log. Use `--resume` to check the next step and incomplete images. |
+| `scripts/scan_log.py` | Append one observation per image to a private log. Add `--range 006 010` to `--resume` to find gaps in a plan. |
 | `scripts/scan_montage.py` | Column-strip contact-sheet builder for fast visual triage of uniform archival scans (optional `Pillow`) |
 | `scripts/hash_artifact.py` | Stdlib SHA-256 checksum & magic-byte sanity checker for saved downloads/scans |
 | `tests/` | Automated `unittest` suite covering all helper scripts (`python3 -m unittest discover -s tests`) |
 | `evals/` | Scenario prompts with pass/fail criteria for testing agent behavior |
+
+## Evidence checks
+
+- Check the informant for each fact. Grade a path through the family tree apart from facts about each person.
+- Compare conflicting statements and amendments with their exact locators. Keep age estimates apart from recorded dates.
+- For a Markdown report with registers, use tags such as `[C-0001: Possible]`. Run `python3 scripts/evidence_audit.py --case-dir DIR --strict`. Review untagged prose and HTML by hand.
+- Inspect `chronology_warnings` in the JSON output of `gedcom_check.py` for reversed birth, death or burial dates. Verify the record before any edit.
+
+## Maintenance
+
+See the [review of 78 listings](reports/skills-review.md) and [full RICE table](reports/skills-rice.csv) for the sources of the latest changes. Maintainers can [check for new ideas each week](maintenance/README.md). The optional check runs apart from family research. The distributed skill excludes maintenance tools and reports.
 
 ## Methodology
 

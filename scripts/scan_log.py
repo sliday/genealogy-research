@@ -32,9 +32,33 @@ def append_image(path: Path, entry: dict[str, str]) -> None:
         os.fsync(log.fileno())
 
 
-def resume(path: Path, unit: str) -> dict:
+def frame_bounds(first: str, last: str) -> tuple[int, int, int]:
+    if not all(s.isascii() and s.isdigit() for s in (first, last)):
+        raise ValueError("Use nonnegative frame numbers for --range.")
+    start, end = int(first), int(last)
+    if start > end:
+        raise ValueError("The first frame must precede or equal the last frame.")
+    width = len(first) if first != str(start) else 0
+    if str(end).zfill(width) != last:
+        raise ValueError("Use consistent zero padding for --range.")
+    return start, end, width
+
+
+def unlogged_ranges(bounds: tuple[int, int, int], seen: set[int]) -> list[list[str]]:
+    """Return inclusive gaps without enumerating a potentially large range."""
+    cursor, end, width = bounds
+    gaps = []
+    for frame in sorted(seen) + [end + 1]:
+        if cursor < frame:
+            gaps.append([str(cursor).zfill(width), str(frame - 1).zfill(width)])
+        cursor = frame + 1
+    return gaps
+
+
+def resume(path: Path, unit: str, bounds: tuple[int, int, int] | None = None) -> dict:
     last = None
     pending = {}
+    seen = set()
     with path.open("rb") as log:
         for number, line in enumerate(log, 1):
             try:
@@ -51,13 +75,22 @@ def resume(path: Path, unit: str) -> dict:
             if row["unit"] != unit:
                 continue
             last = row
+            image = row["image"]
+            if bounds and image.isascii() and image.isdigit():
+                start, end, width = bounds
+                frame = int(image)
+                if start <= frame <= end and str(frame).zfill(width) == image:
+                    seen.add(frame)
             if row["status"] == "read":
                 pending.pop(row["image"], None)
             else:
                 pending[row["image"]] = row["status"]
     if last is None:
         raise ValueError(f"No entries for {unit} in {path}.")
-    return {"last": last, "pending": pending}
+    result = {"last": last, "pending": pending}
+    if bounds:
+        result["unlogged"] = unlogged_ranges(bounds, seen)
+    return result
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -65,6 +98,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--case-dir", type=Path, required=True)
     parser.add_argument("--unit", type=nonblank, required=True, help="Stable source, volume and search scope")
     parser.add_argument("--resume", action="store_true", help="Show the last entry and images still open")
+    parser.add_argument("--range", nargs=2, metavar=("FIRST", "LAST"),
+                        help="With --resume, list inclusive gaps in a numeric frame plan. Match the log's zero padding.")
     parser.add_argument("--image", type=nonblank, help="Viewer frame or stable image ID")
     parser.add_argument("--status", choices=STATUSES)
     parser.add_argument("--note", type=nonblank, help="Locator, finding or reason for a gap")
@@ -73,6 +108,8 @@ def main(argv: list[str] | None = None) -> int:
     fields = (args.image, args.status, args.note, args.next)
     if args.resume and any(fields):
         parser.error("Use --resume without image details.")
+    if args.range and not args.resume:
+        parser.error("Use --range with --resume.")
     if not args.resume and not all(fields):
         parser.error("Supply --image, --status, --note and --next for each observation.")
 
@@ -82,7 +119,8 @@ def main(argv: list[str] | None = None) -> int:
         if SKILL_ROOT in path.parents or path.is_symlink():
             raise ValueError("Use a private case outside the skill and a log file without a symlink.")
         if args.resume:
-            print(json.dumps(resume(path, args.unit), ensure_ascii=False))
+            bounds = frame_bounds(*args.range) if args.range else None
+            print(json.dumps(resume(path, args.unit, bounds), ensure_ascii=False))
         else:
             append_image(path, {
                 "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),

@@ -63,6 +63,14 @@ Trace each detail to its origin. Give a patent and a magazine reprint of its inv
 
 Check namesakes before you link a worker to a relative. A shared workplace alone does not establish kinship. Omit private addresses and sensitive journal excerpts from shared reports.
 
+### Migration and place history
+
+Start with each dated record and its exact place wording. Check which event or address the record describes. Confirm the same identity at both ends. Test renaming and boundary changes before inferring a move.
+
+For historical context, search by place and period without personal details. Cite the context apart from the person’s records. Mark any proposed route, date of travel or motive as a separate hypothesis. Leave gaps on the map when the itinerary lacks support.
+
+For example, a birth in one port and a later marriage in another document two events. A railway timetable can establish an available route. It cannot show which train the person took or why they left.
+
 ## 4. Hypothesis Test
 
 1. State the hypothesis as one claim (*"Jan, born c. 1848, was the son of Mateusz of Dołubowo"*).

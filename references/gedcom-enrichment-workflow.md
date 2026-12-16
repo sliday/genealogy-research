@@ -33,6 +33,8 @@ Normative references:
    - living or possibly living people.
 5. Run a baseline validator appropriate to the declared GEDCOM version. Preserve pre-existing errors separately from new errors.
 
+Check `chronology_warnings` in the JSON output of `gedcom_check.py`. Review the cited lines for death before birth or burial before birth or death. The helper compares unambiguous Gregorian days, months and years for one person. It skips overlapping intervals, repeated events, qualified dates and other calendars. A warning calls for source review. It does not authorize an edit or change the exit code.
+
 ## Phase 2: Define a bounded research question
 
 Work one relationship or event at a time. Good questions look like:

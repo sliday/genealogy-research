@@ -97,7 +97,11 @@ Use the same unit label for the same source, volume and search question. Preserv
 - Use `partial`, `unreadable`, `blocked`, `triaged` or `skipped` for incomplete work. Log thumbnail or OCR checks as `triaged`. None establishes absence.
 - Set `--next` to the next frame or action, including a return to a skipped image. Stop the run if a save fails.
 
-The helper appends one timestamped line to `scan-log.jsonl` without CSV setup. Use `--resume` after a break. Read `last.next`. Check `pending` for earlier gaps. A later `read` clears the image from `pending` and keeps the earlier note. Compare with the planned range to catch frames you never logged.
+The helper appends one timestamped line to `scan-log.jsonl` without CSV setup. Use `--resume` after a break. Read `last.next`. Check `pending` for earlier gaps. A later `read` clears the image from `pending` and keeps the earlier note.
+
+For a consecutive numeric plan, add `--range 030 034` to the resume command. Match the exact zero padding. If you logged only 031 as partial, expect `"unlogged": [["030","030"],["032","034"]]`. Each pair includes both endpoints. The fields `last` and `pending` still cover the whole unit. Compare nonnumeric or irregular IDs with the original list by hand.
+
+At handoff, compare the planned places, periods and series with the actual review. Name each omission and the reason. A complete log proves neither page legibility nor full coverage of the historical series.
 
 Review the notes since the last handoff for findings that still need citations in the tracker. If the last line ends mid-entry, preserve the original log. Recover complete lines in a separate private folder. Check the last image again before you resume.
 

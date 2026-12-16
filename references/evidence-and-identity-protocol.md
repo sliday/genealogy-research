@@ -24,11 +24,25 @@ Record known provenance fields and explicitly mark unknowns rather than guessing
 2. **Originality classes:** `original`, `image-of-original`, `official-extract`, `index`, `transcription`, `derivative` (trees, articles, forums, retellings), `unknown`.
    - On family web pages or user trees, evaluate attached scans separately from the page prose: a scanned certificate from a family archive is `image-of-original`, while the contributor's narrative is `derivative` / oral testimony. If the prose only summarizes the scan, assign both the same `independence_group`.
 3. **Contemporaneity & informant:** Who supplied each fact, when, and how could they know?
+   - Distinguish the clerk, witness, signer and informant. Mark the informant as unknown if the record gives no attribution. Use `indeterminable` for information of unknown origin.
+   - A doctor can attest a death. The same form may give a birthplace without a named informant. Explain the difference in the claim rationale. Do not assign the birthplace to the doctor or a relative by assumption.
    - In family testimony, preserve exact wording on counts and order: *"five children total"* ≠ *"fifth child"*; *"I remember three"* does not establish how many existed or survived; not remembering a relative does not prove early death.
 4. **Directness (per claim):** `direct`, `indirect`, `negative` (only with verified expected appearance and coverage), `lead-only`.
 5. **Legibility:** `clear`, `partial`, `poor`, `unreadable`. Mark illegible passages `[illegible]` and tentative readings `[tentative: ...]` without silently regularizing.
 
+### Keep calculations traceable
+
+Keep the literal field, its locator and any estimate apart. In the existing note or rationale, label the estimate and give its inputs, rule and assumptions.
+
+For example, “Age 30” on 10 May 1900 gives a birth interval from 11 May 1869 through 10 May 1870. This assumes completed years, an accurate age and one calendar. A rounded age weakens both bounds. Use the interval for a search. Do not enter 1870 as an exact birth year in GEDCOM.
+
+Mark inferred map coordinates and relationship labels in the same way. Recalculate dependent estimates after a correction. A calculation adds no source chain.
+
 ## 3. Source Independence (`independence_group`)
+
+Before adding an artifact, check the existing case for its archive, series, volume, act or page and date. Compare stable IDs, URLs and filenames as clues. Check earlier exclusions and the reasons for them. A new URL or a name match alone cannot identify a document or a person.
+
+For the same entry, link the new view and its locator to the prior decision. Keep distinct versions and their provenance. For a rejected match, state which new detail warrants a second look. Otherwise preserve the exclusion. For weak OCR, inspect the original and adjacent entries before repeating the same query.
 
 Never treat copies, mirrors, indexes, transcriptions, reprints, or derivative trees of one underlying record as independent confirmations.
 
@@ -96,6 +110,16 @@ Construct family graphs one edge at a time:
 - **Computing kinship labels for readers:** Calculate cousin/collateral labels strictly by counting parent–child steps from each person to the Most Recent Common Ancestor (MRCA)—never by age or visual chart alignment. Example: 4 steps from each person to a shared great-great-grandparent = **third cousins** (Russian: *четвероюродные брат/сестра*). For unequal generations, state the explicit chain or removal count.
 - **Reader-facing connected trees:** When a user asks for a connected family tree, separate unlinked research candidates from proven/attributed family members. Documented internal links inside a candidate family do not prove a bridge to the user's family—never fabricate intermediate generations for connectivity.
 
+### Grade the full path
+
+List the required identities and relationship IDs in order. Preserve the type of each link. Name the least certain step and the record that could settle it.
+
+- Use the weakest supported status as a ceiling, from Proven through Probable to Possible. Assess the full argument before assigning a status.
+- Use Unresolved for a missing step, competing identities or a material conflict. Leave the gap visible.
+- A Disproven step rules out that path. Evaluate other paths separately.
+
+For example, Ana → Ben is Proven and Ben → Cara is Possible. Ana’s descent from Cara remains at most Possible. Cara’s documented birth can remain Proven. If two people could be Ben, mark the path Unresolved and seek a record that distinguishes them.
+
 ## 7. DNA Evidence Protocol
 
 Use DNA only when explicitly provided and authorized by the user.
@@ -123,6 +147,23 @@ When sources disagree:
 4. Check calendar shifts, age rounding, indexing/OCR errors, and place renamings. Test whether both values hold at different levels (born in one village and baptized or raised in another; hamlet vs. parish seat; the same place under an earlier and a later jurisdiction). Weigh informant motive: an age shifted for conscription, marriage, or a pension; estate, religion, or ethnicity restated under political pressure or stigma.
 5. Search for an independent third record containing a discriminating attribute.
 6. **When correcting a prior reading:** Preserve both the old and new readings, the exact line/frame locator, and the basis for correction. Re-evaluate every dependent person, relationship, event, and export—ensure the corrected spelling does not re-enter from an old report as a duplicate person, and re-check searches whose queries relied on the misread name or place.
+
+### Compare conflicting accounts in one note
+
+Check that both accounts concern the same person, event, date system and place. Preserve each version beside its source. Use existing notes or a short comparison like this fictional example.
+
+| Birth year as written | Source and locator | Informant and dependency |
+|---|---|---|
+| “1874” | Marriage file, act 6, line 8 | Groom, own account |
+| “1876” | Death register, act 22, line 4 | Son, basis unknown |
+
+Keep the year Unresolved. Seek the birth entry for each year with both parents and the same address. Explain which result would distinguish a namesake from a reporting error.
+
+### Distinguish a source amendment from a revised reading
+
+For a correction on the record, quote the old and new values with both locators. Give the author, date and authority if known. Identify the exact field and any ambiguity about the correction. Retain the original event date apart from the amendment date.
+
+If a clerk corrected the surname in 1912, revisit dependent searches, claims, estimates and proposed exports. Leave unrelated dates intact. The amendment alone supplies neither an independent chain nor grounds to merge two people.
 
 ## 9. Privacy, Living People, and Sensitive Findings
 
