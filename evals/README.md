@@ -23,5 +23,8 @@ pass criteria. `fixtures/` holds inputs.
 | 15 | `15-quick-lookup-and-scan-recovery.md` | Checks light mode, patent reprints, partial losses, viewer access and scan recovery |
 | 16 | `16-mixed-evidence-and-paths.md` | Distinguish an informant, amendment, disputed path, estimate and undocumented journey |
 | 17 | `17-image-and-text-integrity.md` | Test captions, crops, page order, two-sided forms and disputed readings |
+| 18 | [Short answers and updates](18-short-answers-and-updates.md) | Check scope, quotations, source attribution, citations and changes in status |
+| 19 | [Multiple claims and partial evidence](19-multiple-claims-and-partial-evidence.md) | Separate dates, kinship and residence. Check a cropped record and a correction. |
+| 20 | [Claims for sharing](20-portable-claims.md) | Check copied sentences, uncertain dates, proxy signatures and a withdrawn search conclusion. |
 
 Use the [E2E browser suite](e2e/README.md) to check the HTML report and test labels against a known error.

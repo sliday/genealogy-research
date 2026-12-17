@@ -12,6 +12,7 @@ For a volume search, [check for record gaps](search-validation-and-continuity.md
   1. Confirm the file actually opens as an image/PDF (not an HTML login, 403/503 error, or bot-check page saved with a `.jpg` extension).
   2. Confirm it matches the exact frame, folio, and act you intended—never rely solely on network-log request order to map URLs to frames; verify headers, pagination, or act numbers on the image itself.
   3. Compute SHA-256 checksums (`python3 scripts/hash_artifact.py FILE`) for saved artifacts and keep original files untouched.
+  4. Check several files together with `python3 scripts/hash_artifact.py FILE1 FILE2 --json`. A `duplicate_of` field identifies the first nonempty file with identical bytes. Check the actual frames before you count coverage. Keep the originals.
 - **Keep numbering schemes separate:** Record archive folio/leaf + recto/verso (`f. 12v` / `л. 12 об.`), printed page, PDF page, viewer frame, and filename separately. A file named `2515.jpg` does not prove folio 2515.
 
 ### Mixed PDFs
@@ -36,6 +37,10 @@ Check each relevant page for searchable text, scanned areas and handwritten addi
 
 ## 3. Visual Verification Protocol (Anti-Hallucination for Handwriting)
 
+Describe the limit at the field. For a clipped edge, use “outside the crop”. For an empty cell, use “blank” only if you can see the full cell. Reserve `[illegible]` for writing you can see but cannot read. Leave missing text open.
+
+Use the full local scan first if available. Otherwise request the smallest useful addition. For a clipped date, ask for that column with its heading and one adjacent row for alignment. For a marginal note, ask for that margin and the corresponding entry number. Answer any visible fields first.
+
 Apply this whenever a handwritten reading affects a genealogical conclusion:
 
 1. **Map structure before reading words:** Identify row boundaries, column headers, family-group brackets, and marginalia first. If headers are cropped, label columns by position rather than guessing the form type.
@@ -52,6 +57,14 @@ Apply this whenever a handwritten reading affects a genealogical conclusion:
    - Keep both readings if they differ. Count all readings of one scan under one `independence_group`. Neither repeated guesses nor a matching file hash can validate the text.
 
 ### Exact transcription and optional reading copy
+
+Carry doubtful letters, digits and names through the translation. Preserve the contributor's original brackets. Put your own explanation outside the quote. If you cannot tell who added a mark, say so.
+
+> Family copy, line 4: “nació [abril] 18?4”. The family supplied the brackets.
+>
+> Translation: “born [April] 18?4”. The third digit remains uncertain.
+
+If two readers disagree, lead with the single shared original. Compare the same line and hand before you propose separate events. Retain the competing readings under one source group.
 
 For a diplomatic transcription, keep the line breaks, spelling, punctuation and abbreviations. Use line numbers or table cells to locate changes. Mark deletions, insertions and changes of hand where visible. Keep stamps and later notes distinct from the original text. Explain editorial brackets if the source also uses brackets.
 
@@ -74,7 +87,7 @@ When scanning hundreds of uniform pages (e.g., the parents' column in a metric b
 python3 scripts/scan_montage.py scans_dir/ --out strips/ --box 0.05,0.10,0.95,0.28 --half auto --contrast 1.3 [--step 2]
 ```
 
-- Requires `Pillow` (`pip install pillow`); never overwrites originals or existing strips.
+- Use Pillow and a separate output directory. Resolve duplicate frame numbers before sampling. The label preserves leading zeroes and identifies the actual half before rotation. In `auto` mode, expect `right` on a landscape spread and `full` on a portrait page. A strip label identifies a frame, not a folio.
 - Test `--box` on 2–3 sample frames first to ensure wrapped surnames are not clipped.
 - **Contact strips are for triage only, never final reading:** Open every candidate frame at full resolution to verify the complete entry and surrounding context.
 - Record frames obscured by inserts/damage, duplicate shots, and any skipped frames in your coverage notes.
@@ -87,6 +100,10 @@ When a volume has local machine-recognized text (PAGE XML, ALTO XML, JSON, or UT
 python3 scripts/htr_search.py recognized_pages/ --term "Kulesza|Кулеша|Кулеш" --term "Иван|Іван" --min-terms 1 --json
 ```
 
+- Add `--locations` to locate the best match for each term. Count nonempty transcription lines from one. A wrapped name can span two lines, such as `[lines=2-3]` or `"transcription_lines": [2, 3]` in JSON. Use these numbers to find the text. Cite the verified image and entry separately.
+- Use at least three normalized letters per variant. Check shorter names against the image. A longer variant cannot stand in for a short name. Keep `--max-edits` below the shortest search stem. Inspect the original spelling even at zero edits. The helper also joins words across soft and nonbreaking hyphens.
+- Group equivalent spellings in one option, such as `--term 'Łukasz|Lukasz'`. Separate groups cannot share a normalized stem.
+- Supply one `Page` per XML file. For PAGE XML, expect line text from `Unicode`, then `PlainText` if needed. If both are empty, check the first available reading per `Word`. Treat missing words as gaps.
 - Pure Python stdlib; handles hyphenated line breaks, Cyrillic/Latin homoglyphs, pre-reform Cyrillic (`ѣ`→`е`, `і`/`ї`→`и`, `ѳ`→`ф`, `ъ`/`ь` removal), Latin diacritics, and adjectival surname endings.
 - **Multiple co-occurring terms** (surname + given name + village) rescue pages where a rare surname was garbled by HTR.
 - **Triage only:** Matched words on one page may belong to different acts; verify every hit on the scan image. Zero HTR hits never proves absence—record the HTR tool/version, pages without text, and visually check narrow high-probability windows.

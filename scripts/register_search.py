@@ -49,15 +49,20 @@ def utc_now() -> str:
 
 def ensure_outside_skill(path: Path) -> Path:
     resolved = path.expanduser().resolve()
-    try:
-        resolved.relative_to(SKILL_ROOT)
+    if resolved.is_relative_to(SKILL_ROOT):
         raise RegisterError(f"Refusing to write case data inside skill repository ({SKILL_ROOT}).")
-    except ValueError:
-        return resolved
+    return resolved
 
 
 def canonical_json(obj) -> str:
     return json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def unique_fields(pairs: list[tuple[str, object]]) -> dict:
+    record = dict(pairs)
+    if len(record) != len(pairs):
+        raise RegisterError("Duplicate JSON field. Check the original export before importing.")
+    return record
 
 
 def fingerprint(obj) -> str:
@@ -95,11 +100,17 @@ def atomic_write_bytes(target: Path, data: bytes) -> None:
 
 def read_register(path: Path, id_field: str) -> tuple[list[str], list[dict[str, str]]]:
     with path.open("r", encoding="utf-8-sig", newline="") as handle:
-        reader = csv.DictReader(handle)
-        fields = list(reader.fieldnames or [])
+        reader = csv.DictReader(handle, strict=True)
+        try:
+            fields = list(reader.fieldnames or [])
+            rows = list(reader)
+        except csv.Error as exc:
+            raise RegisterError(f"Malformed CSV in {path.name}: {exc}") from exc
         if not fields or id_field not in fields:
             raise RegisterError(f"Invalid CSV register: {path.name}")
-        rows = list(reader)
+        headers = [field.strip() for field in fields]
+        if "" in headers or len(headers) != len(set(headers)):
+            raise RegisterError(f"Blank or duplicate CSV column in {path.name}")
     if any(None in r or any(v is None for v in r.values()) for r in rows):
         raise RegisterError(f"Malformed CSV row in {path.name}")
     ids = [r[id_field] for r in rows]
@@ -116,13 +127,13 @@ def save_register(path: Path, fields: list[str], rows: list[dict[str, str]]) -> 
     atomic_write_bytes(path, buf.getvalue().encode("utf-8"))
 
 
+def next_number(rows: list[dict[str, str]], field: str, prefix: str) -> int:
+    pattern = re.compile(re.escape(prefix) + r"(\d+)")
+    return max((int(m[1]) for row in rows if (m := pattern.fullmatch(row[field]))), default=0) + 1
+
+
 def next_id(rows: list[dict[str, str]], field: str, prefix: str) -> str:
-    nums = [
-        int(m.group(1))
-        for r in rows
-        if (m := re.fullmatch(re.escape(prefix) + r"(\d+)", r[field]))
-    ]
-    return f"{prefix}{max(nums, default=0) + 1:04d}"
+    return f"{prefix}{next_number(rows, field, prefix):04d}"
 
 
 def strip_capture_ts(value):
@@ -183,10 +194,22 @@ def fs_items(data: dict) -> list[dict]:
         raise RegisterError("familysearch input requires a 'candidates' list")
     out: list[dict] = []
     for cand in candidates:
+        if not isinstance(cand, dict):
+            raise RegisterError("Expected a FamilySearch candidate object")
         record, rid = cand.get("record"), cand.get("rid")
         if not rid or not isinstance(record, dict) or not isinstance(record.get("persons"), dict) or not record["persons"]:
             raise RegisterError("malformed familysearch candidate")
         people = record["persons"]
+        names = []
+        for person in people.values():
+            if not isinstance(person, dict):
+                raise RegisterError("Expected a FamilySearch person object")
+            variants = person.get("names") or person.get("name") or []
+            if isinstance(variants, str):
+                variants = [variants]
+            if not isinstance(variants, list) or not all(isinstance(n, str) for n in variants):
+                raise RegisterError("Expected FamilySearch names as text or a list of strings")
+            names.extend(n for n in variants if n.strip())
         principal = next((pid for pid, p in people.items() if p.get("principal")), next(iter(people)))
         ark = people[principal].get("ark", "")
         if record.get("browser_url"):
@@ -203,9 +226,6 @@ def fs_items(data: dict) -> list[dict]:
             "local_observation_id": rid if record.get("identifier_kind") == "local-browser-observation" else "",
             "locations": locations,
         }
-        names = list(dict.fromkeys(
-            n for p in people.values() for n in (p.get("names") or [p.get("name", "")]) if n
-        ))
         out.append({
             "id": str(rid),
             "snapshot": record,
@@ -215,7 +235,7 @@ def fs_items(data: dict) -> list[dict]:
             "source_url_or_path": url,
             "repository_or_archive": "FamilySearch; verify holding archive",
             "archival_reference": json.dumps(ref, ensure_ascii=False, sort_keys=True),
-            "names_as_written": "; ".join(names),
+            "names_as_written": "; ".join(dict.fromkeys(names)),
             "summary": "FamilySearch index lead; verify scan image, identity, and kinship.",
         })
     return out
@@ -261,7 +281,7 @@ def gwar_items(data: dict) -> list[dict]:
 def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
     case = ensure_outside_skill(case_dir)
     raw_bytes = input_path.expanduser().read_bytes()
-    data = json.loads(raw_bytes.decode("utf-8-sig"))
+    data = json.loads(raw_bytes.decode("utf-8-sig"), object_pairs_hook=unique_fields)
     source = data.get("source") if isinstance(data, dict) else None
     if source not in ("manual", "familysearch", "gwar"):
         raise RegisterError("Input JSON must declare 'source' as 'manual', 'familysearch', or 'gwar'")
@@ -272,12 +292,12 @@ def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
         coverage = {"complete": False}
     if not isinstance(coverage, dict) or type(coverage.get("complete")) is not bool:
         raise RegisterError("Input JSON must include coverage object with boolean 'complete'")
-    if source == "familysearch" and any(coverage.get(k) for k in ("unresolved_pages", "blocked_pages")):
+    if coverage.get("unresolved_pages") or coverage.get("blocked_pages"):
         coverage = {**coverage, "complete": False}
 
     for req_file in ("person-register.csv", "artifact-register.csv", "claims-register.csv",
                      "relationship-register.csv", "search-log.csv"):
-        if not (case / req_file).is_file():
+        if not ensure_outside_skill(case / req_file).is_file():
             raise RegisterError(
                 f"Missing {req_file} in {case}. Run `python3 scripts/evidence_audit.py --init --case-dir {case}` first."
             )
@@ -286,20 +306,36 @@ def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
         artifact_path, log_path = case / "artifact-register.csv", case / "search-log.csv"
         artifact_fields, artifacts = read_register(artifact_path, "artifact_id")
         log_fields, logs = read_register(log_path, "search_id")
+        required_log = {"timestamp", "research_goal", "query", "source_or_domain", "filters",
+                        "result_status", "artifact_ids", "blocker", "next_step"}
+        required_artifact = {"captured_at", "source_title", "source_url_or_path", "source_type",
+                             "originality", "directness", "status", "provenance_level", "access_notes",
+                             "sha256", "reliability_notes", "independence_group"}
+        required_artifact.update(k for k in MANUAL_TEXT_FIELDS if any(item.get(k) for item in items))
+        for path, missing in ((log_path, required_log.difference(log_fields)),
+                              (artifact_path, required_artifact.difference(artifact_fields) if items else set())):
+            if missing:
+                raise RegisterError(f"{path.name}: missing columns: {', '.join(sorted(missing))}")
 
-        seen_keys: dict[str, dict[str, str]] = {}
+        seen_keys: dict[str, str] = {}
+        for artifact in artifacts:
+            for note in artifact.get("access_notes", "").split(";"):
+                if key_match := re.fullmatch(r"source_key=([0-9a-f]{16})", note.strip()):
+                    seen_keys.setdefault(key_match[1], artifact["artifact_id"])
+        first_number = next_number(artifacts, "artifact_id", "A-")
         artifact_ids: list[str] = []
         added = 0
 
         for item in items:
             key = snapshot_key(source, item["id"], item["snapshot"])
             marker = f"source_key={key}"
-            prev = seen_keys.get(key) or next((r for r in artifacts if marker in r.get("access_notes", "")), None)
-            if prev:
-                artifact_ids.append(prev["artifact_id"])
+            if key in seen_keys:
+                artifact_ids.append(seen_keys[key])
                 continue
 
             snap_path = ensure_outside_skill(case / "sources" / source / f"{key}.json")
+            if not snap_path.is_relative_to(case):
+                raise RegisterError("Keep the snapshot inside the private case directory.")
             payload = {
                 "source": source,
                 "source_record_id": item["id"],
@@ -310,7 +346,7 @@ def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
             snap_bytes = (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
             if snap_path.exists():
                 snap_bytes = snap_path.read_bytes()
-                existing_snap = json.loads(snap_bytes.decode("utf-8"))
+                existing_snap = json.loads(snap_bytes.decode("utf-8"), object_pairs_hook=unique_fields)
                 if (
                     existing_snap.get("source_record_id") != item["id"]
                     or strip_capture_ts(existing_snap.get("record")) != strip_capture_ts(item["snapshot"])
@@ -319,7 +355,7 @@ def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
             else:
                 atomic_write_bytes(snap_path, snap_bytes)
 
-            aid = next_id(artifacts, "artifact_id", "A-")
+            aid = f"A-{first_number + added:04d}"
             row = {f: "" for f in artifact_fields}
             row.update({k: v for k, v in item.items() if k in row})
             row.update({
@@ -338,7 +374,7 @@ def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
                 "reliability_notes": "Unverified lead; inspect original record and assign independence_group.",
             })
             artifacts.append(row)
-            seen_keys[key] = row
+            seen_keys[key] = aid
             artifact_ids.append(aid)
             added += 1
 
@@ -377,8 +413,10 @@ def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
             })
             logs.append(lrow)
 
-        save_register(artifact_path, artifact_fields, artifacts)
-        save_register(log_path, log_fields, logs)
+        if added:
+            save_register(artifact_path, artifact_fields, artifacts)
+        if new_log:
+            save_register(log_path, log_fields, logs)
         return {
             "added_artifacts": added,
             "artifact_ids": artifact_ids,

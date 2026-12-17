@@ -12,11 +12,10 @@ Reports:
   - GEDCOM 5.5.1 / 7.0 structural warnings (HEAD/TRLR, CONC/SNOTE, UTF-8 CONC splits, >255 chars, @ escaping, Julian date portability)
   - individuals and families that no family or individual points to
   - events (BIRT, CHR, DEAT, BURI, MARR, ...) and names without a SOUR citation
-  - possibly living people (born within the privacy window, no death event)
-  - with --baseline OLD.ged: records added, removed, and changed vs. the baseline
+  - possibly living people (recent birth, christening or baptism without affirmative death or burial)
+  - with --baseline OLD.ged: record changes or reasons to skip an unreliable comparison
 
-Exit code 1 when structural integrity errors (dangling references, duplicate XREFs,
-pointer target mismatches, or broken INDI<->FAM reciprocity) are found, 0 otherwise.
+Exit code 1 for parse, structural integrity or case register errors. Warnings alone return 0.
 
 Usage:
   python3 scripts/gedcom_check.py tree.ged
@@ -41,6 +40,7 @@ ESTABLISHED_REL_STATUSES = {
 }
 
 LINE_RE = re.compile(r"^(\d+)\s+(?:(@[^@]+@)\s+)?([A-Za-z0-9_]+)(?:\s(.*))?$")
+POINTER_RE = re.compile(r"@(?!#)[^@\s]+@")
 EVENT_TAGS = {"BIRT", "CHR", "BAPM", "DEAT", "BURI", "CREM", "MARR", "DIV", "ADOP",
               "IMMI", "EMIG", "NATU", "CENS", "RESI", "OCCU", "EVEN"}
 CITEABLE_TAGS = EVENT_TAGS | {"NAME"}
@@ -90,8 +90,6 @@ class Node:
     def fingerprint(self):
         parts = []
         for n in self.walk():
-            if n is self:
-                continue
             parts.append(f"{n.level} {n.tag} {n.value}")
         return "\n".join(parts)
 
@@ -177,7 +175,7 @@ def parse(text: str) -> tuple[list[Node], list[str], list[str]]:
             line = line.lstrip(" \t")
         m = LINE_RE.match(line)
         if not m:
-            problems.append(f"line {i}: unparseable: {line[:80]!r}")
+            problems.append(f"line {i}: unparseable GEDCOM line")
             continue
         level = int(m.group(1))
         node = Node(level, m.group(2), m.group(3).upper(), m.group(4), i)
@@ -194,6 +192,8 @@ def parse(text: str) -> tuple[list[Node], list[str], list[str]]:
             problems.append(f"line {i}: level jumps from {stack[-1].level} to {level}")
         stack[-1].children.append(node)
         stack.append(node)
+    if not roots and not problems:
+        problems.append("line 1: empty GEDCOM file")
     return roots, problems, indent_warnings
 
 
@@ -215,11 +215,32 @@ def name_of(indi: Node) -> str:
 def year_of(event: Node | None) -> int | None:
     if not event:
         return None
-    d = event.first("DATE")
+    d = event if event.tag == "DATE" else event.first("DATE")
     if not d:
         return None
     m = YEAR_RE.search(d.value)
     return int(m.group(1)) if m else None
+
+
+def _privacy_notice(person: Node, cutoff: int) -> str | None:
+    endings = person.find("DEAT") + person.find("BURI")
+    if any(event.value.strip().upper() != "N" for event in endings):
+        return None
+    for tag in ("BIRT", "CHR", "BAPM"):
+        events = person.find(tag)
+        for event in events:
+            dates = event.find("DATE")
+            for when in dates:
+                year = year_of(when)
+                if year is None or year <= cutoff:
+                    continue
+                label = person.xref or person.tag
+                if endings:
+                    return f"line {endings[0].line_no}: {label} {endings[0].tag} N. Review privacy."
+                if tag == "BIRT" and len(events) == len(dates) == 1:
+                    return f"{label} {name_of(person)} b. {year}"
+                return f"line {when.line_no}: {label} {tag} date within privacy window. Review privacy."
+    return None
 
 
 def _event_bounds(person: Node, tag: str) -> tuple[date, date, int] | None:
@@ -269,7 +290,19 @@ def _is_gedcom7(version: str | None) -> bool:
     return bool(version and re.fullmatch(r"7(?:\.\d+)*", version.strip()))
 
 
+def _has_source(source: Node, by_xref: dict[str, Node], is_v7: bool) -> bool:
+    value = flatten_conc(source).strip()
+    if not value or (is_v7 and value == "@VOID@"):
+        return any(flatten_conc(page).strip() for page in source.find("PAGE"))
+    if value.startswith("@") and value.endswith("@") and not value.startswith("@@"):
+        target = by_xref.get(value)
+        return target is not None and target.tag == "SOUR"
+    return True
+
+
 def analyze(path: Path, privacy_years: int) -> dict:
+    if privacy_years <= 0:
+        raise ValueError("The privacy window must be positive.")
     text, encoding, raw, conc_utf8_splits = read_text(path)
     roots, problems, indent_warnings = parse(text)
     counts = Counter(r.tag for r in roots)
@@ -298,17 +331,33 @@ def analyze(path: Path, privacy_years: int) -> dict:
             declared_char = head.first("CHAR").value.strip()
     is_v7 = _is_gedcom7(version)
     is_551 = bool(version and version.startswith("5.5"))
+    format_warnings: list[str] = list(indent_warnings)
 
     # Dangling pointers and target-type mismatches
     dangling: list[str] = []
     type_mismatches: list[str] = []
     pointed_to: Counter[str] = Counter()
     for r in roots:
+        if is_v7 and r.xref == "@VOID@":
+            problems.append(f"line {r.line_no}: GEDCOM 7 reserves @VOID@ for null pointers")
+        if r.tag in {"INDI", "FAM"} and not r.xref:
+            issue = f"line {r.line_no}: {r.tag} has no XREF"
+            if is_551:
+                problems.append(issue)
+            else:
+                format_warnings.append(f"{issue}. Link comparison unavailable.")
         for n in r.walk():
             if n.level == 0:
                 continue
             v = n.value.strip()
-            if v.startswith("@") and v.endswith("@") and len(v) > 2 and not v.startswith("@#"):
+            is_ptr = POINTER_RE.fullmatch(v)
+            if n.level == 1 and (
+                (r.tag == "INDI" and n.tag in {"FAMC", "FAMS"})
+                or (r.tag == "FAM" and n.tag in {"HUSB", "WIFE", "CHIL"})
+            ) and not is_ptr:
+                problems.append(f"line {n.line_no}: {r.tag} {n.tag} needs a pointer such as @ID@")
+                continue
+            if is_ptr:
                 if is_v7 and v == "@VOID@":
                     continue
                 pointed_to[v] += 1
@@ -327,15 +376,27 @@ def analyze(path: Path, privacy_years: int) -> dict:
     # INDI <-> FAM link reciprocity
     reciprocity: list[str] = []
     for r in roots:
-        if r.tag == "FAM" and r.xref:
-            for role in ("HUSB", "WIFE", "CHIL"):
+        if r.tag == "FAM":
+            roles_by_person: dict[str, Node] = {}
+            for link in r.children:
+                role = link.tag
+                if role not in {"HUSB", "WIFE", "CHIL"}:
+                    continue
+                person_xref = link.value.strip()
+                target = by_xref.get(person_xref)
+                if target is None or target.tag != "INDI" or (is_v7 and person_xref == "@VOID@"):
+                    continue
+                prior = roles_by_person.setdefault(person_xref, link)
+                if prior.tag != role:
+                    reciprocity.append(
+                        f"{r.xref or 'FAM'}: {person_xref} has conflicting roles "
+                        f"{prior.tag} (line {prior.line_no}) and {role} (line {link.line_no})"
+                    )
                 back = "FAMC" if role == "CHIL" else "FAMS"
-                for person_xref in r.values(role):
-                    target = by_xref.get(person_xref)
-                    if target is not None and target.tag == "INDI" and r.xref not in target.values(back):
-                        reciprocity.append(
-                            f"{r.xref} {role} {person_xref}: {person_xref} is missing {back} {r.xref}"
-                        )
+                if r.xref and r.xref not in target.values(back):
+                    reciprocity.append(
+                        f"{r.xref} {role} {person_xref}: {person_xref} is missing {back} {r.xref}"
+                    )
         elif r.tag == "INDI" and r.xref:
             for back, roles in (("FAMS", ("HUSB", "WIFE")), ("FAMC", ("CHIL",))):
                 for link in r.find(back):
@@ -350,7 +411,6 @@ def analyze(path: Path, privacy_years: int) -> dict:
                             )
 
     # GEDCOM 5.5.1 / 7.0 structural format warnings (non-fatal)
-    format_warnings: list[str] = list(indent_warnings)
     if roots:
         if roots[0].tag != "HEAD":
             format_warnings.append(f"line {roots[0].line_no}: first record should be HEAD")
@@ -375,9 +435,16 @@ def analyze(path: Path, privacy_years: int) -> dict:
     for r in roots:
         for n in r.walk():
             val = n.value
-            is_ptr = val.strip().startswith("@") and val.strip().endswith("@") and len(val.strip()) > 2
+            is_ptr = POINTER_RE.fullmatch(val.strip())
             if n.tag == "DATE" and "@#DJULIAN@" in val.upper():
                 julian_count += 1
+            if n.tag == "DATE" and not n.children:
+                match = GREGORIAN_DATE_RE.fullmatch(val.strip().upper())
+                if match and match[1] and match[2] in MONTHS:
+                    try:
+                        date(int(match[3]), MONTHS.index(match[2]) + 1, int(match[1]))
+                    except ValueError:
+                        format_warnings.append(f"line {n.line_no}: invalid Gregorian DATE")
             if is_v7:
                 if n.tag == "CONC":
                     format_warnings.append(f"line {n.line_no}: CONC is removed in GEDCOM 7")
@@ -422,20 +489,19 @@ def analyze(path: Path, privacy_years: int) -> dict:
         if r.tag not in {"INDI", "FAM"}:
             continue
         for n in r.children:
-            if n.tag in CITEABLE_TAGS and not n.find("SOUR"):
+            if n.tag not in CITEABLE_TAGS:
+                continue
+            sources = n.find("SOUR")
+            if not sources:
                 label = name_of(r) if r.tag == "INDI" else r.xref
                 detail = n.first("DATE").value if n.first("DATE") else n.value
                 uncited.append(f"{r.xref} {label}: {n.tag} {detail}".rstrip())
+            elif not any(_has_source(source, by_xref, is_v7) for source in sources):
+                uncited.append(f"line {n.line_no}: {r.xref or r.tag} {n.tag} without a usable SOUR")
 
     # Possibly living
     cutoff = date.today().year - privacy_years
-    living = []
-    for r in roots:
-        if r.tag != "INDI" or r.first("DEAT") or r.first("BURI"):
-            continue
-        by = year_of(r.first("BIRT")) or year_of(r.first("CHR"))
-        if by and by > cutoff:
-            living.append(f"{r.xref} {name_of(r)} b. {by}")
+    living = [notice for r in roots if r.tag == "INDI" and (notice := _privacy_notice(r, cutoff))]
 
     return {
         "file": str(path),
@@ -590,6 +656,14 @@ def check_case_registers(roots: list[Node], case_dir: Path) -> tuple[list[str], 
 
 
 def diff(old: dict, new: dict) -> dict:
+    reasons = []
+    for side, report in (("baseline", old), ("current", new)):
+        for key, issue in (("parse_problems", "parse errors"), ("duplicate_xrefs", "duplicate XREFs")):
+            if report[key]:
+                first_line = report[key][0].split(":", 1)[0]
+                reasons.append(f"{side} {first_line}: {issue}")
+    if reasons:
+        return {"skipped": reasons}
     o = {r.xref: r for r in old["_roots"] if r.xref}
     n = {r.xref: r for r in new["_roots"] if r.xref}
     added = sorted(set(n) - set(o))
@@ -631,11 +705,14 @@ def print_report(rep: dict, d: dict | None) -> None:
     section("Individuals with no family link", rep["unlinked_individuals"])
     section("Families with no members", rep["empty_families"])
     section("Assertions without SOUR citation", rep["uncited_assertions"])
-    section("Possibly living (no death, born inside privacy window)", rep["possibly_living"])
+    section("Possibly living (recent birth, christening or baptism)", rep["possibly_living"])
     if "register_errors" in rep:
         section("Case register cross-check errors", rep["register_errors"])
         section("Case register cross-check warnings", rep["register_warnings"])
     if d:
+        if "skipped" in d:
+            section("Comparison skipped", d["skipped"])
+            return
         print("\n== Diff vs baseline ==")
         section("Added records", d["added"])
         section("Removed records", d["removed"])
@@ -653,9 +730,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--baseline", type=Path, help="earlier version of the same file for a semantic diff")
     ap.add_argument("--case-dir", type=Path, help="optional case directory to cross-check REFN person_ids and relationship-register.csv")
     ap.add_argument("--privacy-years", type=int, default=100,
-                    help="flag people born within this many years and without a death event (default 100)")
+                    help="positive review window for births, christenings and baptisms (default 100 years)")
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     args = ap.parse_args(argv)
+    if args.privacy_years <= 0:
+        ap.error("--privacy-years must be positive")
 
     rep = analyze(args.gedcom, args.privacy_years)
     if args.case_dir:
@@ -672,11 +751,13 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print_report(rep, d)
     has_errors = bool(
-        rep["dangling_references"]
+        rep["parse_problems"]
+        or rep["dangling_references"]
         or rep["duplicate_xrefs"]
         or rep["pointer_type_mismatches"]
         or rep["reciprocity_issues"]
         or rep.get("register_errors")
+        or (d and "skipped" in d)
     )
     return 1 if has_errors else 0
 

@@ -80,7 +80,33 @@ For example, a birth in one port and a later marriage in another document two ev
 
 ## 5. Citations
 
-For a quick lookup, cite the source and locator in the answer. In a case, keep the full reference in the document note or artifact register. Use a short citation and artifact ID after the first mention in a report. List the sources in the artifact summary.
+### Short answers
+
+Use the smallest form that answers the question. These examples use fictional material.
+
+- **One field.** “The occupation reads ‘weavr.’ in your note for Mill parish, act 42, line 6. I did not see the image.” Keep a proposed expansion outside the quotation. In edits, keep punctuation, spelling and uncertainty marks. Separate excerpts with an omission mark outside the quotes.
+- **Record abstract.** “Baptism of Lina Roe, daughter of Ada Roe, Mill parish, 3 Apr. 1872 (your transcript, baptisms, act 42).” Preserve the event type. Omit missing fields. Grade any inference separately.
+- **Repeated source.** Give the full reference once, such as “Mill parish, baptisms, 1872, act 42, Lina Roe, family transcript, sheet 3 (Mill 1872).” Then cite “Mill 1872, sheet 3, line 6” beside the occupation. Use the actual artifact ID if one exists. Give each source a unique key. Count copies in the same chain.
+
+Restore the full citation for a standalone extract. In a case, keep it in the document note or artifact register.
+
+### Several questions about one entry
+
+Answer the exact proposition. “Does this prove it?” can warrant “No.” For “Did it happen?”, give “Unresolved” if the evidence cannot decide. State a contradiction only when the evidence conflicts with that specific claim.
+
+Keep the grade and locator inside any sentence a reader might forward. Cite each fact at the point of use. For example, “Mina lived in Vale (Probable, your census copy, household 3) and Jo witnessed her marriage (Probable, your transcript, act 14).” Split claims with different grades. The witness entry alone cannot establish residence.
+
+Preserve the precision of each date. Copy “May 1882” as “May 1882”, including in a sortable table. Leave the day unknown. Never fill a missing month or day with January or the first day.
+
+Quote the field once. Name the speaker or recorder when known. Answer the separate questions with their own evidence. Keep dates beside the corresponding verbs, even in one line.
+
+> Your transcript of River parish, act 18, says “Nia born 2 May, baptized 6 May. Sponsor: Eva, sister of the father.”
+>
+> Nia was born on 2 May and baptized on 6 May (Probable, your River parish transcript, act 18).
+>
+> Eva was Nia's paternal aunt (Probable, your River parish transcript, act 18, sponsor field). The clerk calls Eva the father's sister.
+
+If a relationship term refers to the head of a household, identify that person before you name the other relatives. Leave an unclear reference open.
 
 ### Layers
 
@@ -122,6 +148,8 @@ Short form: `[Parish] [register type] [year], act [no.], [name].`
 Source list entry: `[Jurisdiction]. [Creator]. [Record series], [years]. [Archive, reference]. Digital images, [site].`
 
 ## 6. Proof Write-Up
+
+Explain a technical term once where the family first needs it. For example, write “folio (a numbered leaf)” before “folio 16v”. Keep the archive's original code beside the explanation.
 
 Scale the write-up to the difficulty of the question:
 

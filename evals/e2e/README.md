@@ -13,7 +13,7 @@ npx @e2e-dev/web install chromium
 npm run test:e2e
 ```
 
-The eight tests use Chromium at 1280 × 900 and 390 × 844. They check the opening answer and the links from a parent to the evidence, citation and top of the report. They also check page width and the labels in three fictional examples. The narrow viewport simulates a phone layout.
+We run 14 Chromium checks at 1280 × 900 and 390 × 844. We follow the opening grade to its evidence and a parent to the source citation. We check the citation highlight, return links, long references and a partial tree. We distinguish the five grades from family testimony. On the simulated phone, we check that readers can see each relationship and grade without horizontal scrolling.
 
 The local server uses a temporary port on `127.0.0.1`. It fills the project template with fictional names and serves three fixed pages. It accepts no file paths or external URLs.
 
@@ -30,7 +30,7 @@ REPORT_AGENT=kimi npm run test:e2e -- --repeat-each 3 --max-failures 1 --output 
 
 The first two commands use E2E’s Claude Code and Codex adapters. The other commands require `agy acp` or `kimi acp` on your path. These integrations need a client that returns structured JSON. Check `report.json` in the output directory for the adapter, model label and results. Keep traces local.
 
-An agent run replaces the eight layout checks with three desktop cases. Each agent receives the same question about the opening answer and Ben Lee’s card. The test checks both exact labels and the agent’s verdict. Each attempt starts a new session. We disable test retries and E2E replay. A provider can still cache prompt tokens. E2E permits one repair call for malformed JSON.
+An agent run replaces the 14 layout checks with three desktop cases. Each agent receives the same question about the opening answer and Ben Lee’s card. The test checks both exact labels and the agent’s verdict. Each attempt starts a new session. We disable test retries and E2E replay. A provider can still cache prompt tokens. E2E permits one repair call for malformed JSON.
 
 | Case | Opening answer | Father’s card | Mother’s card | Expected agreement for the father |
 |---|---|---|---|---|

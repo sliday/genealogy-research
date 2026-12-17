@@ -5,6 +5,7 @@ Stdlib only (optional `pypdfium2` for --png-dir visual page inspection).
 Security & quality checks run before printing:
   - Rejects active HTML tags (<script>, <iframe>, <form>, <link>, etc.) and event handlers (on*)
   - Rejects unfilled <placeholder> tags in visible text or attributes
+  - Checks internal links, duplicate IDs and family card statuses against linked evidence rows
   - Rejects remote image URLs (only local files or data:image/ URIs allowed)
   - Verifies every local image file exists on disk
   - Enforces strict Content-Security-Policy and disables browser networking
@@ -25,6 +26,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 from urllib.request import url2pathname
@@ -79,6 +81,65 @@ class ReportInspector(html.parser.HTMLParser):
         self.chunks: list[str] = []
         self.images: list[str] = []
         self.problems: list[str] = []
+        self.ids: dict[str, int] = {}
+        self.named_anchors: set[str] = set()
+        self.fragments: dict[str, int] = {}
+        self.aria_refs: dict[tuple[str, str], int] = {}
+        self.grade_links: list[tuple[str, str, str]] = []
+        self.rows: dict[str, list[str]] = {}
+        self.card = self.summary = self.row = self.label_tag = ""
+        self.label_depth = self.label_start = 0
+
+    def collect_links(self, tag: str, attrs: dict[str, str | None]) -> None:
+        line = self.getpos()[0]
+        anchor = attrs.get("id") or ""
+        if anchor:
+            if anchor in self.ids:
+                self.problems.append(f"duplicate id #{anchor} on lines {self.ids[anchor]} and {line}")
+            else:
+                self.ids[anchor] = line
+        classes = (attrs.get("class") or "").split()
+        for attr in ("aria-labelledby", "aria-describedby"):
+            for target in (attrs.get(attr) or "").split():
+                self.aria_refs.setdefault((attr, target), line)
+        if tag in {"a", "area"}:
+            href = (attrs.get("href") or "").strip()
+            fragment = href[1:].partition(":~:")[0] if href.startswith("#") else ""
+            if fragment:
+                self.fragments.setdefault(fragment, line)
+            if tag == "a":
+                if name := attrs.get("name"):
+                    self.named_anchors.add(name)
+                self.card = fragment if "person-card" in classes else ""
+                self.summary = fragment if "tag" in classes and not self.row else ""
+        if tag == "tr":
+            self.row = anchor if anchor.startswith("relationship-") else ""
+        if self.label_tag == tag:
+            self.label_depth += 1
+        elif not self.label_tag and (
+            self.summary or (self.card and "person-status" in classes) or (self.row and "tag" in classes)
+        ):
+            self.label_tag = tag
+            self.label_depth = 1
+            self.label_start = len(self.chunks)
+
+    def check_links(self) -> None:
+        # Resolve forward references after parsing, with literal targets before decoded ones.
+        targets = self.ids.keys() | self.named_anchors
+        for (attr, target), line in self.aria_refs.items():
+            if target not in self.ids:
+                self.problems.append(f"missing {attr} target #{target} on line {line}")
+        resolved = {f: f if f in targets else unquote(f) for f in self.fragments}
+        for fragment, target in resolved.items():
+            if target not in targets and target.lower() != "top":
+                self.problems.append(f"broken internal link #{fragment} on line {self.fragments[fragment]}")
+        for fragment, grade, origin in self.grade_links:
+            labels = self.rows.get(resolved[fragment], [])
+            if len(labels) == 1 and grade.casefold() != labels[0].casefold():
+                self.problems.append(
+                    f"status mismatch for #{fragment}: {origin} says {grade!r}, "
+                    f"evidence row says {labels[0]!r}"
+                )
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in ACTIVE_TAGS:
@@ -89,6 +150,7 @@ class ReportInspector(html.parser.HTMLParser):
             # Avoid spurious attribute errors on English words inside <placeholder text>
             return
         attr_map = dict(attrs)
+        self.collect_links(tag, attr_map)
         if tag == "meta" and (attr_map.get("http-equiv") or "").strip().lower() == "refresh":
             self.problems.append("meta refresh redirect is forbidden")
         for key, value in attrs:
@@ -108,15 +170,31 @@ class ReportInspector(html.parser.HTMLParser):
                     self.problems.append(f"network file link is forbidden: {value}")
         if tag == "style":
             self.in_style = True
-        if tag in ("style", "script", "title"):
+        if tag in ("style", "script"):
             self.skip += 1
         if tag == "img":
             self.images.append(attr_map.get("src") or "")
 
     def handle_endtag(self, tag: str) -> None:
+        if tag == self.label_tag:
+            self.label_depth -= 1
+            if not self.label_depth:
+                text = "".join(self.chunks[self.label_start:])
+                label = unicodedata.normalize("NFC", " ".join(text.split()))
+                if self.summary and label:
+                    self.grade_links.append((self.summary, label, "summary"))
+                elif self.card and label:
+                    self.grade_links.append((self.card, label, "family card"))
+                elif self.row and label:
+                    self.rows.setdefault(self.row, []).append(label)
+                self.label_tag = ""
+        if tag == "a":
+            self.card = self.summary = ""
+        if tag == "tr":
+            self.row = ""
         if tag == "style":
             self.in_style = False
-        if tag in ("style", "script", "title") and self.skip:
+        if tag in ("style", "script") and self.skip:
             self.skip -= 1
 
     def handle_data(self, data: str) -> None:
@@ -130,6 +208,7 @@ def inspect_html(source: str, html_path: Path) -> tuple[list[str], list[str]]:
     parser = ReportInspector()
     parser.feed(source)
     parser.close()
+    parser.check_links()
     text = re.sub(r"\s+", " ", "".join(parser.chunks))
     problems = parser.problems[:]
     placeholders = sorted(set(PLACEHOLDER_RE.findall(text)))

@@ -31,6 +31,12 @@ In a fictional case, a town archivist reports the loss of the 1862 birth registe
 
 ## 1. Search Result Validation (Preventing False Negatives & False Hits)
 
+Name the index and searchable role. State whether anyone inspected the original pages. For example, “Your Vale index query returned no groom named Lin in 1880, and the marriage pages remain unchecked.”
+
+After a correction, keep the old query for history. Withdraw any inference that relied on its invalid filter. For example, a groom-only query cannot exclude Lin as a witness. Check whether the index covers witnesses before using it again. Otherwise inspect the witness column on the relevant pages.
+
+Give the result and its boundary in one sentence. For example, “I found no Lee in Mill births, 1872, frames 006–008, but damage obscures 009 and I have yet to check 010.” Attribute secondhand observations to the reader. Keep the case open for the missing scope.
+
 Never accept a zero-hit or noisy search output at face value. Check these nine failure modes before logging a result:
 
 1. **Query applicability:** Before making a negative inference from a previous search, verify its exact filters, roles, date range, geography, result cap, and pages actually viewed. A marriage query filtered by groom surname is *not* a list of all parish marriages. Whenever you correct a name, role, date, or place, re-check which prior searches relied on the wrong value and run targeted re-queries linked to the original search ID.
@@ -91,6 +97,16 @@ python3 scripts/scan_log.py --case-dir "$CASE" --unit "Archive B, vol. 4, births
 python3 scripts/scan_log.py --case-dir "$CASE" --unit "Archive B, vol. 4, births 1872" --resume
 ```
 
+To find an earlier unit, list exact labels with counts of read and pending images. To check a numeric plan without notes, use its exact label and range.
+
+```sh
+python3 scripts/scan_log.py --case-dir "$CASE" --list-units
+python3 scripts/scan_log.py --case-dir "$CASE" --unit "Archive B, vol. 4, births 1872" \
+  --resume --range 030 034 --summary
+```
+
+In this example, the plan contains five images. With 031 partial and no other entries, expect zero read, one pending and four unlogged. Start at `first_unlogged` (030) for new work or `first_incomplete` (031) for review. A null value means none in that range. Count the last status per exact image ID. Keep labels private too.
+
 Use the same unit label for the same source, volume and search question. Preserve the exact image ID, including any leading zeros. Put the folio, act, observation and any saved file reference in the note. Use a short description of the blocker for inaccessible images.
 
 - Use `read` for full inspection of the relevant entry or page. State the finding or “no match on this page” in the note.
@@ -106,6 +122,17 @@ At handoff, compare the planned places, periods and series with the actual revie
 Review the notes since the last handoff for findings that still need citations in the tracker. If the last line ends mid-entry, preserve the original log. Recover complete lines in a separate private folder. Check the last image again before you resume.
 
 ### Resuming cleanly after a break
+
+Start the update with the decision that changed. Use the actual earlier grade. If none exists, state the current grade without inventing a change.
+
+> Parentage changed from Possible to Unresolved. The second baptism names a different father (Mill register, acts 8 and 12). Keep the two households separate.
+
+For an unchanged decision, give the reason once. For example, “Parentage remains Possible because the new index repeats act 8.” Cite the new source too. Do not copy the full case history.
+
+For a correction, keep both readings in the tracker. Report the changed field, its locator and the effect on dependent conclusions. Reopen only searches that used the old value.
+
+> I corrected the birth date from 12 to 21 May in your transcription of act 9, line 3. The 10–15 May search missed the corrected date. Check 21 May before drawing a conclusion.
+
 - **Read current files, not stale summaries:** Always reconcile the live tracker (`PROCESS.md` / `research-state.md`), Vault/CSV registers, recent corrections, and the user's latest decisions before repeating any search or question.
 - **Record real timestamps and actual coverage:** Use system time (with timezone/UTC offset) for log updates; never fabricate timestamps or overwrite an earlier date without preserving history. Clearly distinguish four coverage tiers for every archival unit:
   1. *cataloged / located*

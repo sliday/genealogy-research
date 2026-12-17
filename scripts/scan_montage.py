@@ -23,9 +23,14 @@ from pathlib import Path
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".tif", ".tiff"}
 
 
-def frame_number(path: Path) -> int | None:
+def frame_token(path: Path) -> str | None:
     match = re.search(r"(\d+)(?!.*\d)", path.stem)
-    return int(match.group(1)) if match else None
+    return match[1] if match else None
+
+
+def frame_number(path: Path) -> int | None:
+    token = frame_token(path)
+    return int(token) if token is not None else None
 
 
 def select_frames(
@@ -37,7 +42,7 @@ def select_frames(
 ) -> list[Path]:
     if step < 1:
         raise ValueError("--step must be >= 1")
-    frames: list[Path] = []
+    frames: dict[int, Path] = {}
     for path in sorted(directory.iterdir()):
         if not path.is_file() or path.suffix.lower() not in IMAGE_SUFFIXES:
             continue
@@ -50,9 +55,10 @@ def select_frames(
             continue
         if last is not None and num > last:
             continue
-        frames.append(path)
-    ordered = sorted(frames, key=lambda p: (frame_number(p), p.name))
-    return ordered[::step]
+        if num in frames:
+            raise ValueError(f"duplicate frame {num}: {frames[num].name} and {path.name}")
+        frames[num] = path
+    return [frames[n] for n in sorted(frames)[::step]]
 
 
 def parse_box(value: str) -> tuple[float, float, float, float]:
@@ -81,7 +87,9 @@ def make_strip(
     with Image.open(path) as source:
         img = ImageOps.exif_transpose(source).convert("L")
     w, h = img.size
-    if half == "right" or (half == "auto" and w > h):
+    if half == "auto":
+        half = "right" if w > h else "none"
+    if half == "right":
         img = img.crop((w // 2, 0, w, h))
     elif half == "left":
         img = img.crop((0, 0, w // 2, h))
@@ -96,7 +104,9 @@ def make_strip(
     if contrast != 1.0:
         strip = ImageEnhance.Contrast(strip).enhance(contrast)
     height = max(1, round(width * strip.size[1] / strip.size[0]))
-    return strip.resize((width, height))
+    result = strip.resize((width, height))
+    result.info["frame_side"] = "full" if half == "none" else half
+    return result
 
 
 class MontageFailure(Exception):
@@ -118,7 +128,7 @@ def build_sheets(
     prefix: str,
     on_sheet=None,
 ) -> list[Path]:
-    from PIL import Image, ImageDraw
+    from PIL import Image, ImageDraw, ImageFont
 
     if "/" in prefix or "\\" in prefix:
         raise ValueError("--prefix must be a filename prefix, not a path")
@@ -134,7 +144,9 @@ def build_sheets(
         if target.exists() or target.is_symlink():
             raise FileExistsError(f"output already exists (overwrite refused): {target}")
 
-    label_width = 70
+    font = ImageFont.load_default()
+    tokens = {path: frame_token(path) for path in frames}
+    label_width = max(70, max((font.getbbox(t)[2] + 10 for t in tokens.values() if t), default=0))
     written: list[Path] = []
     for chunk, target in zip(chunks, targets):
         current: Path | None = None
@@ -142,9 +154,10 @@ def build_sheets(
             rows = []
             for current in chunk:
                 strip = make_strip(current, box, half, rotate, width, contrast)
-                row = Image.new("L", (label_width + width, strip.size[1] + 4), 255)
+                label = f"{tokens[current]}\n{strip.info['frame_side']}"
+                row = Image.new("L", (label_width + width, max(36, strip.height + 4)), 255)
                 row.paste(strip, (label_width, 0))
-                ImageDraw.Draw(row).text((4, 4), str(frame_number(current)), fill=0)
+                ImageDraw.Draw(row).multiline_text((4, 3), label, font=font, fill=0, spacing=2)
                 rows.append(row)
             current = None
             sheet = Image.new("L", (label_width + width, sum(r.size[1] for r in rows)), 255)
@@ -199,6 +212,8 @@ def main(argv: list[str] | None = None) -> int:
 
     out_dir = args.out.expanduser()
     try:
+        if directory.resolve() == out_dir.resolve():
+            raise ValueError("Choose an output folder separate from the source scans.")
         skipped: list[Path] = []
         frames = select_frames(directory, args.first, args.last, skipped, step=args.step)
         for p in skipped:

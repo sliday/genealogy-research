@@ -86,6 +86,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     records: list[dict] = []
+    first_path: dict[str, str] = {}
     exit_code = 0
     for raw_path in args.files:
         path = raw_path.expanduser()
@@ -94,6 +95,10 @@ def main(argv: list[str] | None = None) -> int:
             exit_code = 2
             continue
         rec = inspect_file(path)
+        if rec["size_bytes"]:
+            first = first_path.setdefault(rec["sha256"], rec["file"])
+            if first != rec["file"]:
+                rec["duplicate_of"] = first
         records.append(rec)
         if rec["warning"]:
             exit_code = max(exit_code, 1)
@@ -104,6 +109,8 @@ def main(argv: list[str] | None = None) -> int:
         for rec in records:
             line = f"{rec['sha256']}  {rec['size_bytes']}B  [{rec['detected_type']}]  {rec['file']}"
             print(line)
+            if "duplicate_of" in rec:
+                print(f"  Same bytes as {rec['duplicate_of']}")
             if rec["warning"]:
                 print(f"  WARNING: {rec['warning']}", file=sys.stderr)
     return exit_code

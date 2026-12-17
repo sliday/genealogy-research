@@ -35,6 +35,14 @@ Normative references:
 
 Check `chronology_warnings` in the JSON output of `gedcom_check.py`. Review the cited lines for death before birth or burial before birth or death. The helper compares unambiguous Gregorian days, months and years for one person. It skips overlapping intervals, repeated events, qualified dates and other calendars. A warning calls for source review. It does not authorize an edit or change the exit code.
 
+Check `parse_problems` before you use counts or compare relationships. Exit code 1 includes unreadable lines, skipped levels and malformed direct family pointers. Check the cited lines for a person in conflicting roles within one family.
+
+Check `diff.skipped` for parse errors or duplicate IDs in either file. Correct the input before you compare changes. Review `format_warnings` for impossible Gregorian dates. Check the source before you correct a date.
+
+Use the file's declared version. [GEDCOM 5.5.1](https://gedcom.io/specifications/ged551.pdf#page=24) requires IDs on individual and family records. [GEDCOM 7](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html) permits an unreferenced record without an ID. Review the line hint before you compare links. A bare `SOUR @VOID@` gives no citation. Inspect any accompanying `PAGE` description for source details.
+
+Set `--privacy-years` to a positive number (default 100). Check all competing birth dates, including records with `DEAT N`. Review christening (`CHR`) and baptism (`BAPM`) dates as separate events. Check open date ranges by hand. Check the evidence before you share any details about a person who might be alive.
+
 ## Phase 2: Define a bounded research question
 
 Work one relationship or event at a time. Good questions look like:

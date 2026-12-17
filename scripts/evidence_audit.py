@@ -20,6 +20,7 @@ import csv
 import json
 import re
 import sys
+import unicodedata
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -90,6 +91,7 @@ SINGLE_CHAIN_STATUSES = {"probable", "single-source"}
 VALID_CONFIDENCE = {"", "low", "moderate", "high"}
 DIRECT_ORIGINALS = {"original", "image-of-original", "official-extract"}
 UNKNOWN_PROVENANCE = {"", "unknown", "unverified"}
+UNKNOWN_GROUPS = {"", "?", "-", "unknown", "unverified", "n/a", "none", "null", "tbd"}
 
 
 def split_ids(value: str) -> list[str]:
@@ -102,9 +104,13 @@ def read_csv(path: Path, required: set[str]) -> tuple[list[dict[str, str]], list
     errors: list[str] = []
     try:
         with path.open("r", encoding="utf-8-sig", newline="") as handle:
-            reader = csv.DictReader(handle)
-            if reader.fieldnames is None:
+            reader = csv.DictReader(handle, strict=True)
+            if not reader.fieldnames:
                 return [], [f"{path.name}: missing header row"]
+            headers = [field.strip() for field in reader.fieldnames]
+            if "" in headers or len(headers) != len(set(headers)):
+                return [], [f"{path.name}: blank or duplicate CSV column"]
+            primary_key = REGISTER_SCHEMAS[path.name][0] if path.name in REGISTER_SCHEMAS else None
             missing = sorted(required - set(reader.fieldnames))
             if missing:
                 errors.append(f"{path.name}: missing required columns: {', '.join(missing)}")
@@ -121,6 +127,9 @@ def read_csv(path: Path, required: set[str]) -> tuple[list[dict[str, str]], list
                         f"{path.name}: line {reader.line_num} has fewer fields than header "
                         f"({present} of {len(reader.fieldnames)}); columns may be shifted"
                     )
+                if primary_key and re.search("[,;]", row.get(primary_key) or ""):
+                    errors.append(f"{path.name}: line {reader.line_num} has a list separator in {primary_key}")
+                    continue
                 rows.append({k: (v or "").strip() for k, v in row.items()})
             return rows, errors
     except (OSError, UnicodeError, csv.Error) as exc:
@@ -132,15 +141,51 @@ def duplicate_ids(rows: Iterable[dict[str, str]], field: str) -> list[str]:
     return sorted(key for key, count in Counter(ids).items() if count > 1)
 
 
+def group_key(label: str) -> str:
+    return unicodedata.normalize("NFC", label.strip()).casefold()
+
+
+def artifact_group(artifact: dict[str, str]) -> str:
+    key = group_key(artifact.get("independence_group", ""))
+    return "" if key in UNKNOWN_GROUPS or ";" in key or "," in key else key
+
+
 def artifact_groups(
     artifact_ids: Iterable[str], artifact_by_id: dict[str, dict[str, str]]
 ) -> set[str]:
     groups: set[str] = set()
     for artifact_id in artifact_ids:
-        group = artifact_by_id.get(artifact_id, {}).get("independence_group", "").strip()
-        if group and ";" not in group and "," not in group:
-            groups.add(group.casefold())
+        group = artifact_group(artifact_by_id.get(artifact_id, {}))
+        if group:
+            groups.add(group)
     return groups
+
+
+def support_warnings(
+    owner: str, status: str, supporting: list[str], contradicting: Iterable[str],
+    artifact_by_id: dict[str, dict[str, str]],
+) -> list[str]:
+    warnings = []
+    overlap = sorted(set(supporting).intersection(contradicting))
+    if overlap:
+        warnings.append(f"{owner}: review artifacts listed as both supporting and contradicting: {', '.join(overlap)}")
+    if status not in CORROBORATED_STATUSES:
+        return warnings
+
+    by_hash: dict[str, dict[str, str]] = {}
+    for aid in supporting:
+        artifact = artifact_by_id.get(aid, {})
+        digest = artifact.get("sha256", "").lower()
+        group = artifact_group(artifact)
+        if group and re.fullmatch("[0-9a-f]{64}", digest):
+            by_hash.setdefault(digest, {})[aid] = group
+    for matches in by_hash.values():
+        if len(set(matches.values())) > 1:
+            warnings.append(
+                f"{owner}: {', '.join(sorted(matches))} share a SHA-256 across independence groups. "
+                "Check for copies or distinct records in a composite scan."
+            )
+    return warnings
 
 
 def unbacked_declared_groups(
@@ -152,10 +197,8 @@ def unbacked_declared_groups(
     already_reported = {
         g for aid in artifact_ids for g in malformed.get(aid, ())
     }
-    return sorted(
-        g for g in set(split_ids(declared))
-        if g.casefold() not in valid_groups and g.casefold() not in already_reported
-    )
+    labels = {group_key(g): g for g in split_ids(declared)}
+    return sorted(g for key, g in labels.items() if key not in valid_groups and key not in already_reported)
 
 
 def has_direct_provenanced_record(
@@ -260,6 +303,15 @@ def init_case(
 
 REPORT_MARKERS = ("[illegible]", "[tentative", "[неразборчиво]", "[предположительно")
 HEADING_RE = re.compile(r"^#{2,6}\s")
+INLINE_STATUS_RE = re.compile(r"\[([\w-]+):\s*(\*{1,3}|_{1,3}|`?)([\w-]+)\2\]")
+REPORT_PROMPT_RE = re.compile(
+    r"\[(?:Subject / Research Question|parent-of / spouse-of|Artifact ID or short citation, if available|"
+    r"(?:Answer the family’s question|Say what you could verify|Explain any doubts|Name the next record|"
+    r"Describe jurisdictions by event year|List each `independence_group`|List the relationship IDs|"
+    r"Compare the accounts and plausible causes|Rank checks by value|Describe privacy cuts)"
+    r"[^\[\]]*\.)\](?![\[(])"
+)
+STATUS_PROMPT_RE = re.compile(r"(?:^\*\*Status:\*\*\s*`?|^\*\*.+\*\*\s+)\[Status\]`?$")
 
 
 def _id_prefix(value: str) -> str:
@@ -271,7 +323,7 @@ def audit_markdown_report(
     known_ids: dict[str, set[str]],
     statuses: dict[str, str],
 ) -> tuple[list[str], dict[str, int]]:
-    """Verify IDs and statuses cited in final-report.md match the CSV registers."""
+    """Find unfinished template prompts and verify IDs and statuses against registers."""
     report_errors: list[str] = []
     for prefix, ids in sorted(known_ids.items()):
         pat = re.compile(rf"(?<![\w-]){re.escape(prefix)}\d+(?!\w)")
@@ -281,10 +333,22 @@ def audit_markdown_report(
     valid_lower = VALID_STATUSES - {""}
     section_id = ""
     section_checked = False
+    table_columns = None
     for line_no, line in enumerate(text.splitlines(), start=1):
         stripped = line.strip()
-        for item, status in re.findall(r"\[([\w-]+):\s*([\w-]+)\]", stripped):
+        if "|" not in stripped or HEADING_RE.match(stripped):
+            table_columns = None
+        for prompt in REPORT_PROMPT_RE.findall(stripped):
+            report_errors.append(f"final-report.md:{line_no}: unfilled template prompt {prompt}")
+        if STATUS_PROMPT_RE.match(stripped):
+            report_errors.append(f"final-report.md:{line_no}: unfilled template prompt [Status]")
+        if stripped.startswith("<!-- Remove unused sections. Mark unknowns."):
+            report_errors.append(f"final-report.md:{line_no}: remove the template instructions")
+        for item, _, status in INLINE_STATUS_RE.findall(stripped):
             if item in statuses and status.casefold() != statuses[item].casefold():
+                if status.casefold() not in valid_lower:
+                    report_errors.append(f"final-report.md:{line_no}: {item} has an unrecognized inline status")
+                    continue
                 report_errors.append(
                     f"final-report.md:{line_no}: {item} is {status!r} in report, "
                     f"but {statuses[item] or '(blank)'!r} in register"
@@ -294,9 +358,23 @@ def audit_markdown_report(
             section_id = next((w for w in words if w in statuses), "")
             section_checked = False
             continue
-        if stripped.startswith("|"):
-            cells = [c.strip().strip("`*_ ") for c in stripped.strip("|").split("|")]
-            if cells:
+        if "|" in stripped:
+            cells = [c.strip().strip("`*_ ") for c in re.split(r"(?<!\\)\|", stripped.removeprefix("|").removesuffix("|"))]
+            labels = [c.casefold().replace("_", " ") for c in cells]
+            if "status" in labels:
+                ids = [i for i, label in enumerate(labels) if label in {"id", "claim id", "relationship id"}]
+                if len(ids) == 1:
+                    table_columns = ids[0], labels.index("status")
+                    continue
+            if table_columns:
+                id_col, status_col = table_columns
+                if id_col < len(cells) and cells[id_col] in statuses:
+                    row_id = cells[id_col]
+                    actual = cells[status_col] if status_col < len(cells) else ""
+                    if actual.casefold() != statuses[row_id].casefold():
+                        report_errors.append(f"final-report.md:{line_no}: {row_id} Status differs from register")
+                continue
+            if stripped.startswith("|"):
                 row_id = cells[0]
                 row_statuses = [c for c in cells[1:] if c.casefold() in valid_lower]
                 if row_id in statuses and row_statuses:
@@ -306,14 +384,20 @@ def audit_markdown_report(
                             f"final-report.md:{line_no}: {row_id} is {row_statuses[0]!r} in report, "
                             f"but {expected or '(blank)'!r} in register"
                         )
-            continue
-        m = re.match(r"^\*\*[^*]+:\*\*\s*[`*_]*([\w-]+)[`*_]*", stripped)
-        if section_id and not section_checked and m and m.group(1).casefold() in valid_lower:
+                continue
+        m = re.match(r"^\*\*([^*]+):\*\*\s*[`*_]*([\w-]+)", stripped)
+        if section_id and m:
+            label = m.group(1).strip().casefold()
+            value = m.group(2).strip("_")
+            if value.casefold() not in valid_lower or re.match(r"^(old|previous|prior|former|initial|original)\b", label):
+                continue
+            if section_checked and label not in {"status", "current status"}:
+                continue
             section_checked = True
             expected = statuses[section_id]
-            if m.group(1).casefold() != expected.casefold():
+            if value.casefold() != expected.casefold():
                 report_errors.append(
-                    f"final-report.md:{line_no}: {section_id} is {m.group(1)!r} in report, "
+                    f"final-report.md:{line_no}: {section_id} is {value!r} in report, "
                     f"but {expected or '(blank)'!r} in register"
                 )
 
@@ -357,14 +441,22 @@ def audit_case(case_dir: Path) -> dict:
     person_ids = {r["person_id"] for r in persons if r.get("person_id")}
     artifact_by_id = {r["artifact_id"]: r for r in artifacts if r.get("artifact_id")}
     claim_by_id = {r["claim_id"]: r for r in claims if r.get("claim_id")}
+    ambiguous = {r["relationship_id"] for r in relationships if r.get("relationship_id") in claim_by_id}
+    for shared_id in sorted(ambiguous):
+        errors.append(f"{shared_id}: claim_id and relationship_id must be distinct")
+
+    for row in persons:
+        for aid in split_ids(row.get("source_artifact_ids", "")):
+            if aid not in artifact_by_id:
+                errors.append(f"{row.get('person_id') or '<no ID>'}: unknown source_artifact_ids entry {aid}")
 
     malformed_groups: dict[str, set[str]] = {}
     for aid, row in artifact_by_id.items():
         group = row.get("independence_group", "")
-        if not group:
+        if group_key(group) in UNKNOWN_GROUPS:
             warnings.append(f"{aid}: missing independence_group")
         elif ";" in group or "," in group:
-            malformed_groups[aid] = {p.casefold() for p in split_ids(group)}
+            malformed_groups[aid] = {group_key(p) for p in split_ids(group)}
             errors.append(
                 f"{aid}: independence_group must hold a single token; split composite sources into separate artifacts"
             )
@@ -378,7 +470,9 @@ def audit_case(case_dir: Path) -> dict:
     for cid, row in claim_by_id.items():
         status_raw = row.get("status", "")
         status = status_raw.casefold()
-        if status not in VALID_STATUSES:
+        if not status:
+            warnings.append(f"{cid}: blank status")
+        elif status not in VALID_STATUSES:
             warnings.append(f"{cid}: unrecognized status {status_raw!r}")
         conf = row.get("confidence", "").casefold()
         if conf not in VALID_CONFIDENCE:
@@ -393,6 +487,7 @@ def audit_case(case_dir: Path) -> dict:
                 errors.append(f"{cid}: unknown artifact_id {aid}")
 
         groups = artifact_groups(referenced, artifact_by_id)
+        warnings.extend(support_warnings(cid, status, referenced, contradictory, artifact_by_id))
         for g in unbacked_declared_groups(
             row.get("supporting_independence_groups", ""), groups, referenced, malformed_groups
         ):
@@ -426,7 +521,9 @@ def audit_case(case_dir: Path) -> dict:
         rid = row.get("relationship_id") or "<no ID>"
         status_raw = row.get("status", "")
         status = status_raw.casefold()
-        if status not in VALID_STATUSES:
+        if not status:
+            warnings.append(f"{rid}: blank status")
+        elif status not in VALID_STATUSES:
             warnings.append(f"{rid}: unrecognized status {status_raw!r}")
         conf = row.get("confidence", "").casefold()
         if conf not in VALID_CONFIDENCE:
@@ -437,9 +534,8 @@ def audit_case(case_dir: Path) -> dict:
                 warnings.append(f"{rid}: missing {pfield}")
             elif pid not in person_ids:
                 errors.append(f"{rid}: unknown {pfield} {pid}")
-        for cid in split_ids(row.get("claim_ids", "")):
-            if cid not in claim_by_id:
-                errors.append(f"{rid}: unknown claim_id {cid}")
+        if row.get("person_a_id") and row["person_a_id"] == row.get("person_b_id"):
+            errors.append(f"{rid}: person_a_id and person_b_id both refer to {row['person_a_id']}")
         direct_support = split_ids(row.get("supporting_artifact_ids", ""))
         direct_contra = split_ids(row.get("contradicting_artifact_ids", ""))
         for aid in direct_support + direct_contra:
@@ -448,11 +544,21 @@ def audit_case(case_dir: Path) -> dict:
 
         backing_ids = list(direct_support)
         contra_ids = set(direct_contra)
-        for cid in split_ids(row.get("claim_ids", "")):
-            if cid in claim_by_id:
-                backing_ids.extend(split_ids(claim_by_id[cid].get("artifact_ids", "")))
-                contra_ids.update(split_ids(claim_by_id[cid].get("contradicting_artifact_ids", "")))
+        for cid in dict.fromkeys(split_ids(row.get("claim_ids", ""))):
+            claim = claim_by_id.get(cid)
+            if claim is None:
+                errors.append(f"{rid}: unknown claim_id {cid}")
+                continue
+            if (status in CORROBORATED_STATUSES or status in SINGLE_CHAIN_STATUSES) and (
+                claim.get("status", "").casefold() in {"disproven", "contradicted"}
+            ):
+                warnings.append(f"{rid}: review whether {cid} (disproven or contradicted) supports or refutes this link")
+            backing_ids.extend(split_ids(claim.get("artifact_ids", "")))
+            contra_ids.update(split_ids(claim.get("contradicting_artifact_ids", "")))
         groups = artifact_groups(backing_ids, artifact_by_id)
+        warnings.extend(support_warnings(rid, status, backing_ids, contra_ids, artifact_by_id))
+        if status in SINGLE_CHAIN_STATUSES and not backing_ids:
+            warnings.append(f"{rid}: no supporting_artifact_ids or supporting artifacts from linked claims")
         for g in unbacked_declared_groups(
             row.get("independence_groups", ""), groups, backing_ids, malformed_groups
         ):
@@ -490,9 +596,9 @@ def audit_case(case_dir: Path) -> dict:
                 val = r.get(field, "")
                 if val and _id_prefix(val) != val:
                     known_ids.setdefault(_id_prefix(val), set()).add(val)
-        status_map = {cid: r.get("status", "") for cid, r in claim_by_id.items()}
+        status_map = {cid: r.get("status", "") for cid, r in claim_by_id.items() if cid not in ambiguous}
         for r in relationships:
-            if r.get("relationship_id"):
+            if r.get("relationship_id") and r["relationship_id"] not in ambiguous:
                 status_map[r["relationship_id"]] = r.get("status", "")
         rep_errors, report_markers = audit_markdown_report(
             report_path.read_text(encoding="utf-8-sig"), known_ids, status_map
@@ -504,9 +610,18 @@ def audit_case(case_dir: Path) -> dict:
     search_log = case_dir / "search-log.csv"
     if search_log.is_file():
         search_rows, search_errors = read_csv(search_log, {"search_id", "result_status", "artifact_ids"})
-        warnings.extend(search_errors)
+        errors.extend(search_errors)
+        duplicates = duplicate_ids(search_rows, "search_id")
+        if duplicates:
+            errors.append(f"Duplicate search IDs: {', '.join(duplicates)}")
         searched_aids: set[str] = set()
-        for row in search_rows:
+        for number, row in enumerate(search_rows, 2):
+            sid = row.get("search_id")
+            if not sid:
+                errors.append(f"search-log.csv: blank search_id at row {number}")
+            for pid in split_ids(row.get("target_person_ids", "")):
+                if pid not in person_ids:
+                    errors.append(f"{sid or '<no ID>'}: unknown target_person_ids entry {pid}")
             aids = split_ids(row.get("artifact_ids", ""))
             searched_aids.update(aids)
             for aid in aids:

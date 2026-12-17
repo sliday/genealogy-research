@@ -1,0 +1,301 @@
+rank,id,status,completed_round,round_3_rank,round_2_rank,round_2_score,first_rank,first_score,previous_position,area,improvement,reach,impact,confidence_pct,effort_hours,score,acceptance
+1,Q271,implemented,3,1,,,,,,Proof,Detect incomplete quoted CSV entries during audit,18,3,100,1.5,36.00,Fail on a broken quotation that swallows the next row.
+2,Q272,implemented,3,2,,,,,,Proof,Check register headers during a read-only evidence audit,18,3,100,1.5,36.00,Refuse duplicate or empty column names in any case register.
+3,Q131,implemented,2,,1,32.00,,,,Lookups,Separate a document statement from the event it describes,40,2,80,2,32.00,Quote what the clerk recorded without assigning the event a stronger grade.
+4,Q231,implemented,3,3,,,,,,Lookups,Answer a yes or no question at the level the evidence allows,40,2,80,2,32.00,Distinguish a contradiction from insufficient evidence without ruling out the event.
+5,Q105,implemented,2,,2,30.00,,,,Coverage,Keep interrupted imports out of negative results,15,3,100,1.5,30.00,Treat unresolved or blocked pages as incomplete for all three input formats.
+6,Q175,implemented,2,,3,30.00,,,,Proof,Flag a person listed as their own parent,15,3,100,1.5,30.00,Reject a self-referential family link without conflating namesakes.
+7,Q038,implemented,1,,,28.00,1,28.00,,Sources,Name the material actually inspected,35,2,80,2,28.00,Distinguish a supplied note from an unseen image at the point of citation.
+8,Q134,implemented,2,,4,28.00,,,,Transcription,Distinguish a cropped field from an unreadable one,35,2,80,2,28.00,Report the missing edge without implying a blank or illegible entry.
+9,Q232,implemented,3,4,,,,,,Lookups,Make the grade travel with a copied claim,35,2,80,2,28.00,Keep the qualifier and locator in the same sentence as the inference.
+10,Q023,implemented,1,,,25.60,2,25.60,54,Translation,Protect quoted wording in edits and excerpts,32,2,80,2,25.60,Show only the relevant phrase for one field and mark omissions outside the quote.
+11,Q039,implemented,1,,,25.60,3,25.60,,Proof,Separate confidence in a reading from confidence in the person,40,2,80,2.5,25.60,A clear name can accompany an Unresolved identity.
+12,Q132,implemented,2,,5,25.60,,,,Identity,Make the direction of a relationship explicit,32,2,80,2,25.60,Name both people in a kinship answer and keep the record's reference person clear.
+13,Q101,implemented,2,,6,24.00,,,,Privacy,Apply the private case boundary to lead imports,12,3,100,1.5,24.00,Refuse the skill folder and resolved paths into it before any write.
+14,Q104,implemented,2,,7,24.00,,,,Imports,Keep a repeat import read only,12,2,100,1,24.00,Leave registers untouched when both leads and the search already exist.
+15,Q135,implemented,2,,8,24.00,,,,Lookups,Answer each part of a compound family question independently,30,2,80,2,24.00,Split a supported residence from an unsupported kinship claim.
+16,Q189,implemented,3,5,37,12.00,,,,GEDCOM,Compare root text and types in tree changes,8,3,100,1,24.00,Detect a changed shared note or root record type under a reused ID.
+17,Q274,implemented,3,6,,,,,,Proof,Detect shared claim and relationship identifiers,12,3,100,1.5,24.00,Catch a cross-register collision before it hides a status in the report.
+18,Q275,implemented,3,7,,,,,,Proof,Count Unicode-equivalent independence labels once,12,3,100,1.5,24.00,Treat precomposed and decomposed group names as one chain.
+19,Q174,implemented,2,,9,22.50,,,,Proof,Catch a source listed on both sides of one claim,15,3,100,2,22.50,Request review for overlapping artifact IDs on a claim or relationship.
+20,Q041,implemented,1,,,22.40,4,22.40,,Coverage,State the boundary of an unsuccessful search in one sentence,28,2,80,2,22.40,Distinguish a checked interval from a gap and give the remaining scope.
+21,Q133,implemented,2,,10,22.40,,,,Dates,Keep the event date beside the event verb,28,2,80,2,22.40,A baptism and a birth on different days must survive a short answer.
+22,Q233,implemented,3,8,,,,,,Transcription,Keep editorial insertions separate from original brackets,28,2,80,2,22.40,Identify who added the brackets when a supplied transcription already uses them.
+23,Q234,implemented,3,9,,,,,,Transcription,Carry uncertain letters into the translation,28,2,80,2,22.40,Never turn a doubtful name or digit into a confident translated value.
+24,Q235,implemented,3,10,,,,,,Dates,Preserve the stated precision of a partial date,26,2,80,2,20.80,Keep year-only and month-only dates at that precision even in tables.
+25,Q036,implemented,1,,,20.00,5,20.00,,Workflow,Shorten the default instructions and route by task,100,1,80,4,20.00,Keep the guide under 1200 words with all reference routes intact.
+26,Q176,implemented,2,,11,20.00,,,,Proof,Verify the source IDs on person rows,15,2,100,1.5,20.00,Identify the person and each missing source artifact.
+27,Q183,implemented,2,,12,20.00,,,,GEDCOM,Report missing identifiers on people and families,10,3,100,1.5,20.00,Give the source line for an INDI or FAM without a cross-reference.
+28,Q236,implemented,3,11,,,,,,Identity,Do not fill an unnamed parent from a surname or patronymic,25,2,80,2,20.00,Explain the clue without silently creating an asserted parent.
+29,Q238,implemented,3,12,,,,,,Lookups,Distinguish a missing name from an explicit negative declaration,25,2,80,2,20.00,Preserve a statement such as father unknown without inferring the father's identity or absence.
+30,Q291,implemented,3,13,,,,,,Transcription,Restrict XML matches to the selected page,10,3,100,1.5,20.00,Do not read a metadata example as a text line.
+31,Q043,implemented,1,,,19.20,6,19.20,,Identity,Lead a namesake comparison with the decisive difference,24,2,80,2,19.20,"Show only the distinguishing fields, the gap and the next test."
+32,Q277,implemented,3,14,,,,,,Proof,Flag a blank conclusion grade,18,2,80,1.5,19.20,Identify incomplete claims and relationships without assigning a default grade.
+33,Q013,implemented,1,,,18.13,7,18.13,49,Reports,Explain unfamiliar terms at first use,34,1,80,1.5,18.13,Pair an archive or proof term with one short plain gloss.
+34,Q201,implemented,3,15,,,,,,Scans,Detect repeated frame numbers before sampling,12,3,100,2,18.00,Stop when the stride would hide a duplicate and identify both input files.
+35,Q211,implemented,3,16,,,,,,Imports,Preserve a single string as one FamilySearch name,12,3,100,2,18.00,Keep letters and repetition intact for both name strings and lists of strings.
+36,Q212,implemented,3,17,,,,,,Imports,Reject repeated fields in a lead JSON object,12,3,100,2,18.00,Prevent an overwritten ID or coverage flag from changing the import.
+37,Q213,implemented,3,18,,,,,,Imports,Refuse to append to a truncated CSV field,12,3,100,2,18.00,Report the affected register without replacing damaged bytes or creating a snapshot.
+38,Q276,implemented,3,19,,,,,,Proof,Exclude unknown group markers from corroboration,15,3,80,2,18.00,Prevent common placeholders from supplying a second independent chain.
+39,Q279,implemented,3,20,,,,,,Reports,Check emphasis inside Markdown status tags,12,3,100,2,18.00,Flag a bold or italic inline grade that differs from the register.
+40,Q237,implemented,3,21,,,,,,Identity,Identify the signer separately from the named person,22,2,80,2,17.60,A proxy signature or mark cannot establish the subject's literacy.
+41,Q037,implemented,1,,,16.80,8,16.80,,Lookups,Answer one-field questions in a few lines,42,1,80,2,16.80,"Lead with the answer and omit empty sections, process logs and generic next steps."
+42,Q060,implemented,2,,13,16.00,27,4.80,,Transcription,Explain a rejected short search token,12,2,100,1.5,16.00,Name the token and suggest a longer spelling from the supplied variants.
+43,Q173,implemented,2,,14,16.00,,,,Proof,Flag a probable relationship without supporting material,12,2,100,1.5,16.00,Check both direct artifacts and artifacts from linked claims.
+44,Q178,implemented,2,,15,16.00,,,,Proof,Identify blank or repeated search IDs,12,2,100,1.5,16.00,Point to the affected entries without treating two rows as one.
+45,Q186,implemented,2,,16,16.00,,,,Privacy,Respect a negative death assertion in a tree,8,3,100,1.5,16.00,Do not exempt a recent birth from privacy review on DEAT N alone.
+46,Q191,implemented,3,22,38,12.00,,,,Transcription,Stop overlapping alternatives from counting twice,12,2,100,1.5,16.00,Reject overlapping normalized patterns in separate term groups.
+47,Q192,implemented,2,,17,16.00,,,,Transcription,Prevent an edit budget from matching an empty string,12,2,100,1.5,16.00,Reject edit limits that reach the length of a search pattern.
+48,Q195,implemented,2,,18,16.00,,,,Transcription,Join names across soft and nonbreaking hyphens,12,2,100,1.5,16.00,Find the split word across lines without changing the displayed transcript.
+49,Q202,implemented,3,23,,,,,,Scans,Preserve leading zeroes on montage labels,12,2,100,1.5,16.00,Print the exact numeric token from the input filename beside the crop.
+50,Q214,implemented,3,24,,,,,,Imports,Check writable register columns before saving a lead,12,2,100,1.5,16.00,Name missing output fields before the first snapshot or register write.
+51,Q241,implemented,3,25,,,,,,Sources,Keep each citation attached to the fact it supports in a combined sentence,20,2,80,2,16.00,Avoid implying that a witness supplied a separate date or address.
+52,Q273,implemented,3,26,,,,,,Proof,Reject identifiers that split into multiple references,12,2,100,1.5,16.00,Flag semicolons and commas in primary keys without rejecting valid multi-ID references.
+53,Q282,implemented,3,27,,,,,,Privacy,Require a positive review period for possibly living people,8,3,100,1.5,16.00,Reject zero or negative privacy windows before analysis.
+54,Q106,implemented,2,,19,15.00,,,,Imports,Reject ambiguous columns before rewriting a register,10,3,100,2,15.00,Report duplicate or blank headers and preserve the original bytes.
+55,Q114,implemented,2,,20,15.00,,,,Reports,Detect a template title left in the browser tab,10,3,100,2,15.00,Reject unfilled title tokens while accepting a complete localized title.
+56,Q121,implemented,2,,21,15.00,,,,Scans,Flag duplicate downloads within a hash batch,15,2,100,2,15.00,Identify byte twins across filenames without treating two scans as two sources.
+57,Q181,implemented,2,,22,15.00,,,,GEDCOM,Detect empty input and broken record structure,10,3,100,2,15.00,Signal empty or unparseable files and skipped nesting levels with locations.
+58,Q182,implemented,2,,23,15.00,,,,GEDCOM,Catch malformed family pointers,10,3,100,2,15.00,Reject unwrapped or missing link values instead of dropping the link.
+59,Q184,implemented,2,,24,15.00,,,,GEDCOM,Catch impossible roles within one family,10,3,100,2,15.00,Flag a person as both parents or as their own parent despite reciprocal links.
+60,Q199,implemented,2,,25,15.00,,,,Transcription,Skip fuzzy calculations when a later exact match wins,15,2,100,2,15.00,Preserve first ties and avoid distance work before a known exact match.
+61,Q221,implemented,3,28,,,,,,Reports,Keep the relationship and its grade visible on a phone,10,3,100,2,15.00,Read a linked relationship and status without horizontal scrolling at 390 pixels.
+62,Q223,implemented,3,29,,,,,,Reports,Check explicitly linked summary grades against evidence,10,3,100,2,15.00,Reject an inflated opening label even when both parent cards are correct.
+63,Q280,implemented,3,30,,,,,,Reports,Check the current status even after an earlier grade,10,3,100,2,15.00,Keep a labeled previous status apart from the decision under review.
+64,Q283,implemented,3,31,,,,,,Privacy,Check all competing birth dates before sharing,10,3,100,2,15.00,Keep a recent second birth assertion in privacy review.
+65,Q284,implemented,3,32,,,,,,Privacy,Label a rite as a rite in privacy output,10,3,100,2,15.00,Use christening and baptism years as clues without reporting a birth year.
+66,Q171,implemented,2,,26,14.40,,,,Proof,Flag identical files across independent evidence chains,12,3,100,2.5,14.40,Warn when a valid SHA-256 repeats across groups that support one corroborated conclusion.
+67,Q179,implemented,2,,27,14.40,,,,Reports,Check the actual grade column in a Markdown table,12,3,100,2.5,14.40,Ignore a grade in the rationale when the status column conflicts with the register.
+68,Q239,implemented,3,33,,,,,,Comparisons,Show the common origin of conflicting transcriptions first,18,2,80,2,14.40,Compare readings of the same line without treating them as rival events.
+69,Q008,implemented,1,,,13.33,9,13.33,6,Documents,Offer a one-line record abstract,25,1,80,1.5,13.33,"Summarize event, people, place and locator without a full case file."
+70,Q111,implemented,2,,28,13.33,,,,Reports,Highlight the exact source after a citation jump,10,2,100,1.5,13.33,Distinguish the targeted item from neighboring citations on phone and desktop.
+71,Q112,implemented,2,,29,13.33,,,,Reports,Keep long identifiers inside the report,10,2,100,1.5,13.33,Wrap long unbroken references and labels without widening the viewport.
+72,Q137,implemented,2,,30,13.33,,,,Research,Identify the smallest missing fragment for a second look,25,1,80,1.5,13.33,Request the relevant heading or margin and one neighboring row when useful.
+73,Q177,implemented,2,,31,13.33,,,,Proof,Verify the target people in a search log,10,2,100,1.5,13.33,Name missing people without exposing the search terms.
+74,Q185,implemented,2,,32,13.33,,,,GEDCOM,Exclude empty and void source citations,10,2,100,1.5,13.33,Keep the event uncited when SOUR has neither a real pointer nor source text.
+75,Q203,implemented,3,34,,,,,,Scans,Fit the entire frame label on a narrow strip,10,2,100,1.5,13.33,Keep a long identifier legible even when the crop is one pixel high.
+76,Q204,implemented,3,35,,,,,,Scans,Keep generated strips out of the scan directory,10,2,100,1.5,13.33,Reject the source directory as an output destination before writing.
+77,Q222,implemented,3,36,,,,,,Reports,Link a summary grade to the matching evidence row,10,2,100,1.5,13.33,Follow the answer to its own relationship without inferring the source from names.
+78,Q224,implemented,3,37,,,,,,Reports,Remove an orphan marriage connector from a partial tree,10,2,100,1.5,13.33,Show the marriage line only when a spouse card remains.
+79,Q021,implemented,1,,,12.80,10,12.80,28,Planning,Name the question one next record could answer,32,1,80,2,12.80,Prefer a discriminating field to an unranked list of searches.
+80,Q136,implemented,2,,33,12.80,,,,Corrections,Return only the affected facts after a correction,24,1,80,1.5,12.80,Show the changed field and downstream effects without rewriting unrelated conclusions.
+81,Q242,implemented,3,38,,,,,,Continuity,Retire a disproved search filter after a correction,16,2,80,2,12.80,Show which negative conclusion no longer applies when the role or spelling changes.
+82,Q243,implemented,3,39,,,,,,Coverage,Distinguish a zero-result index query from a page search,16,2,80,2,12.80,Name the tool and whether anyone inspected the original pages in the result sentence.
+83,Q044,implemented,1,,,12.00,11,12.00,,Citations,Keep a reusable short citation beside repeated claims,30,1,80,2,12.00,Resolve each short key to one full source and a precise locator.
+84,Q046,implemented,1,,,12.00,12,12.00,,Scans,Find a prior scan unit without recalling its spelling,15,2,80,2,12.00,List exact unit names and progress counts without private notes.
+85,Q057,implemented,3,40,50,4.80,26,4.80,,Scans,Give montage tiles explicit side labels,9,2,100,1.5,12.00,Keep left and right crops distinct for two-page openings.
+86,Q102,implemented,2,,34,12.00,,,,Imports,Match existing lead keys once per batch,12,2,100,2,12.00,Reuse IDs from exact keys without a full register scan per item.
+87,Q103,implemented,2,,35,12.00,,,,Imports,Allocate sequential artifact IDs in one pass,12,1,100,1,12.00,Honor gaps and custom IDs while finding the numeric maximum once.
+88,Q113,implemented,2,,36,12.00,,,,Reports,Check that named accessibility targets exist,10,3,100,2.5,12.00,Report missing aria-labelledby and aria-describedby IDs alongside broken links.
+89,Q172,implemented,3,41,42,6.40,,,,Proof,Flag a strong relationship built on a disproven claim,8,3,100,2,12.00,Require review of a cited refutation without assuming all linked claims support a tie.
+90,Q193,implemented,3,42,40,8.00,,,,Transcription,Read PAGE text from individual words,8,3,100,2,12.00,Recover ordered word text when line text is unavailable.
+91,Q194,implemented,3,43,41,8.00,,,,Transcription,Use PAGE PlainText when Unicode is absent,6,3,100,1.5,12.00,Prefer Unicode and avoid double counting the same line.
+92,Q281,implemented,3,44,,,,,,GEDCOM,Withhold a misleading change count for an invalid baseline,8,3,100,2,12.00,Report the failing input when either file is malformed or has duplicate IDs.
+93,Q298,implemented,3,45,,,,,,Transcription,Avoid repeated distance work for identical lines,12,2,100,2,12.00,Keep the earliest source spelling and line when normalized strings match.
+94,Q040,implemented,1,,,11.73,13,11.73,,Continuity,Start an update with the change since the last decision,22,1,80,1.5,11.73,"Give the old and new grade, trigger and consequence without retelling the case."
+95,Q188,implemented,3,46,57,4.27,,,,GEDCOM,Flag impossible full calendar dates,8,2,100,1.5,10.67,Identify an invalid Gregorian day without rejecting an explicit historic calendar.
+96,Q225,implemented,3,47,,,,,,Reports,Separate family testimony from the five conclusion grades,10,2,80,1.5,10.67,Explain how to cite testimony without giving it a sixth status.
+97,Q286,implemented,3,48,,,,,,GEDCOM,Reject a reserved null marker as a record identifier,8,2,100,1.5,10.67,Distinguish a GEDCOM 7 null link from an invalid named record.
+98,Q287,implemented,3,49,,,,,,GEDCOM,Keep escaped at signs out of pointer checks,8,2,100,1.5,10.67,Preserve literal note text without inventing a dangling reference.
+99,Q292,deferred,,50,,,,,,Transcription,Detect duplicate keys in JSON transcriptions,8,2,100,1.5,10.67,Reject repeated text keys before a reading disappears.
+100,Q294,deferred,,51,,,,,,Transcription,Flag a probable encoding mismatch in plain text,8,2,100,1.5,10.67,Report embedded NULs and suggest checking the encoding.
+101,Q048,implemented,1,,,10.00,14,10.00,,Transcription,Speed up fuzzy search without changing distance,15,2,100,3,10.00,Compare edit scores and hit order to a reference on synthetic input.
+102,Q051,implemented,1,,,10.00,15,10.00,,Reports,Check internal report links before PDF export,10,3,100,3,10.00,Catch missing destinations and duplicate anchors while allowing forward references.
+103,Q052,implemented,1,,,10.00,16,10.00,,Reports,Verify the grade on a family card against its evidence row,10,3,100,3,10.00,Reject a mismatched status without confusing a second relative.
+104,Q299,deferred,,52,,,,,,Transcription,Show omitted hits in terminal output,10,1,100,1,10.00,Distinguish the printed subset from the full match count.
+105,Q017,implemented,1,,,9.60,17,9.60,34,Intake,Start a vague request with one anchor,12,1,80,1,9.60,Ask for one useful known detail and avoid a full questionnaire.
+106,Q045,implemented,1,,,9.60,18,9.60,,Scans,Summarize a numeric plan without printing the log,15,2,80,2.5,9.60,"Reconcile read, pending and unlogged counts using the latest exact frame state."
+107,Q050,implemented,1,,,9.60,19,9.60,,Reports,Catch unfinished Markdown reports before handoff,15,2,80,2.5,9.60,Name the line of each leftover template prompt and ignore archival brackets.
+108,Q187,deferred,,53,43,6.40,,,,Privacy,Include open date ranges in living-person review,8,3,100,2.5,9.60,Flag an open birth range without inventing a birth year.
+109,Q244,deferred,,54,,,,,,Planning,Give the cheapest decisive check before requesting a new record,18,1,80,1.5,9.60,Inspect an available reverse or margin before paying for another copy.
+110,Q278,deferred,,55,,,,,,Proof,Require a reason for a rejected conclusion,10,3,80,2.5,9.60,Flag Disproven with neither contrary evidence nor a written rationale.
+111,Q047,implemented,1,,,8.00,20,8.00,,Transcription,Locate each hit in the transcription,15,2,80,3,8.00,Show the matching nonempty line or wrapped span without inventing folio numbers.
+112,Q049,deferred,,56,39,8.00,65,2.67,,Transcription,Bound memory for a short hit list,10,2,100,2.5,8.00,Retain only the requested top results while preserving total counts.
+113,Q107,deferred,,57,105,2.40,,,,Imports,Report the position of a malformed FamilySearch candidate,6,2,100,1.5,8.00,Name the row and invalid field without printing the family data.
+114,Q285,deferred,,58,,,,,,GEDCOM,Exclude null pointers from family membership counts,8,2,100,2,8.00,Distinguish a declared unknown child from an identified member.
+115,Q289,deferred,,59,,,,,,GEDCOM,Review chronology on people without identifiers,8,2,100,2,8.00,Name the source line for an anonymous individual with reversed dates.
+116,Q290,deferred,,60,,,,,,GEDCOM,Report anonymous records outside a baseline comparison,8,2,80,2,6.40,List comparison coverage for both files without guessing identity.
+117,Q293,deferred,,61,,,,,,Transcription,Name the invalid row in a JSON transcription,6,1,100,1,6.00,Identify the one-based input row without echoing private text.
+118,Q004,deferred,,62,44,5.60,21,5.60,3,Planning,Budget one last search on a stalled line,14,1,80,2,5.60,State a time limit and a reason to stop before the next sweep.
+119,Q002,deferred,,63,45,5.33,22,5.33,26,GEDCOM,Sort uncited people by open relationship questions,10,2,80,3,5.33,Show the first missing citation per person without merging namesakes.
+120,Q006,deferred,,64,46,5.33,23,5.33,18,Planning,Show fees beside optional requests,10,1,80,1.5,5.33,Distinguish known cost from an unknown fee without guessing prices.
+121,Q197,deferred,,65,47,5.00,,,,Transcription,Explain an unsupported input encoding,5,1,100,1,5.00,Return a concise error without a Python traceback.
+122,Q007,deferred,,66,48,4.80,24,4.80,38,Translation,Give rare terms a local glossary,12,1,80,2,4.80,Include the original expression and a cited meaning once.
+123,Q042,deferred,,67,49,4.80,25,4.80,,Access,Offer a copyable browser handoff in the user’s language,12,0.5,80,1,4.80,Preserve the exact item and frame in translated prompts.
+124,Q063,deferred,,68,51,4.80,28,4.80,,Translation,Keep proper names visible in the Latin rendering,12,1,80,2,4.80,Show transliteration rules once for repeated names.
+125,Q073,deferred,,69,52,4.80,29,4.80,,Identity,Display maternal and married surnames by event,12,1,80,2,4.80,Keep the reported surname beside each date.
+126,Q077,deferred,,70,53,4.80,30,4.80,,Proof,Show which assertion each copy actually supports,12,1,80,2,4.80,List mixed dependencies by field for a single record.
+127,Q080,deferred,,71,54,4.80,31,4.80,,Proof,Show the status of each disputed date in a timeline,12,1,80,2,4.80,Keep both alternatives in adjacent rows until resolution.
+128,Q240,deferred,,72,,,,,,Lookups,Keep local units beside a converted value,12,1,80,2,4.80,Distinguish a copied amount from a modern estimate and give the conversion basis.
+129,Q295,deferred,,73,,,,,,Transcription,Identify empty folders in a multi-folder search,6,2,80,2,4.80,Keep a successful file from obscuring an unsearched directory.
+130,Q215,deferred,,74,,,,,,Imports,Preserve distinct principal people in one index hit,7,2,80,2.5,4.48,Flag ambiguous principal flags before selecting a person link.
+131,Q024,deferred,,75,55,4.27,32,4.27,56,Privacy,Preview a family copy with masked identifiers,8,2,80,3,4.27,Keep the private original and count remaining sensitive references.
+132,Q109,deferred,,76,56,4.27,,,,Imports,Check stored snapshot hashes before reuse,8,2,80,3,4.27,Flag missing or changed files without replacing them.
+133,Q205,deferred,,77,,,,,,Scans,Reject nonpositive or nonfinite contrast values,8,1,80,1.5,4.27,Give a usage error before a blank strip reaches the reviewer.
+134,Q226,deferred,,78,,,,,,Reports,Give source links descriptive accessible names,8,1,80,1.5,4.27,Identify a source link by purpose and number when read without its paragraph.
+135,Q300,deferred,,79,,,,,,Transcription,Expose incomplete search coverage in JSON,8,1,80,1.5,4.27,Mark mixed input failures without hiding successful pages.
+136,Q005,deferred,,80,58,4.00,33,4.00,5,DNA,Separate permissions by kit and export,5,2,80,2,4.00,Keep match consent distinct from permission to upload.
+137,Q012,deferred,,81,59,4.00,34,4.00,43,Reports,Offer a short and long reading level,10,1,80,2,4.00,Keep the same citations and grades in both versions.
+138,Q053,deferred,,82,60,4.00,35,4.00,,Reports,Use the period and surname in suggested export names,10,1,80,2,4.00,Offer neutral filenames for sensitive or shared copies.
+139,Q056,deferred,,83,61,4.00,36,4.00,,Scans,Detect repeated notes on adjacent images,10,1,80,2,4.00,Ask for a visual check before calling two frames duplicates.
+140,Q059,deferred,,84,62,4.00,37,4.00,,Transcription,Highlight terms absent from the returned pages,10,1,80,2,4.00,List missing term groups separately from failed inputs.
+141,Q065,deferred,,85,63,4.00,38,4.00,,Dates,Give a short calendar conversion note,10,1,80,2,4.00,"Show the original date, system and shift without overwriting the source."
+142,Q066,deferred,,86,64,4.00,39,4.00,,Dates,Distinguish month ambiguity in numeric dates,10,1,80,2,4.00,Preserve both possible readings until local usage resolves them.
+143,Q067,deferred,,87,65,4.00,40,4.00,,Dates,Check date ranges across a year boundary,10,1,80,2,4.00,Show both years when an estimated birth crosses January.
+144,Q069,deferred,,88,66,4.00,41,4.00,,Places,Include historical jurisdiction in copied search terms,10,1,80,2,4.00,Produce one period-specific query without modern administrative noise.
+145,Q076,deferred,,89,67,4.00,42,4.00,,Identity,Show the nearest proven ancestor before a gap,10,1,80,2,4.00,Stop the displayed line before an unsupported generation.
+146,Q079,deferred,,90,68,4.00,43,4.00,,Proof,Name the reason an apparent contradiction disappeared,10,1,80,2,4.00,Distinguish a correction from a second event.
+147,Q082,deferred,,91,69,4.00,44,4.00,,Citations,Retain access dates across repeated citations,10,1,80,2,4.00,Use the original consultation date unless someone reopened the record.
+148,Q087,deferred,,92,70,4.00,45,4.00,,Access,List which sources still need a user action,10,1,80,2,4.00,"Separate paid, reading-room and account requirements at handoff."
+149,Q138,deferred,,93,71,4.00,,,,Corrections,Mark a withdrawn citation beside a replaced claim,10,1,80,2,4.00,Keep the obsolete locator out of the current source list.
+150,Q018,deferred,,94,72,3.75,46,3.75,30,Sources,Flag similar source descriptions for review,15,2,50,4,3.75,Keep groups unchanged until a researcher confirms shared origin.
+151,Q010,deferred,,95,73,3.73,47,3.73,45,Correspondence,Pair archive replies with the original request,7,1,80,1.5,3.73,Show the request date and outstanding question together.
+152,Q219,deferred,,96,,,,,,Imports,Check for several existing artifacts with one snapshot key,7,2,80,3,3.73,Warn on a conflicting index before choosing a prior artifact.
+153,Q084,deferred,,97,74,3.60,48,3.60,,Citations,Support a citation-only clipboard line,9,1,80,2,3.60,Keep the repository title in the source language.
+154,Q140,deferred,,98,75,3.60,,,,Transcription,Retain ruled-out expansions in a note,9,1,80,2,3.60,Record the specific character that removes a proposed abbreviation.
+155,Q001,deferred,,99,76,3.20,49,3.20,51,Cemeteries,Label the inscription face and line,4,1,80,1,3.20,Distinguish a memorial from evidence of burial.
+156,Q011,deferred,,100,77,3.20,50,3.20,71,GEDCOM,Compare custom tags after export,8,2,80,4,3.20,List lost extension tags and source links by record ID.
+157,Q016,deferred,,101,78,3.20,51,3.20,25,GEDCOM,Preview uncertain family slots before export,6,2,80,3,3.20,Show the known parent and leave the other slot empty.
+158,Q055,deferred,,102,79,3.20,52,3.20,,Scans,Jump back to a named image in a long log,8,1,80,2,3.20,Show the last observation for an exact unit and image pair.
+159,Q061,deferred,,103,80,3.20,53,3.20,,Transcription,Add a literal search option for initials,8,1,80,2,3.20,Ignore case without merging initials across columns.
+160,Q064,deferred,,104,81,3.20,54,3.20,,Translation,Label loanwords that carry local legal meanings,8,1,80,2,3.20,Keep the original word when no direct equivalent exists.
+161,Q070,deferred,,105,82,3.20,55,3.20,,Places,Label repeated village names by nearby landmark,8,1,80,2,3.20,Separate duplicates on a short list without choosing by distance alone.
+162,Q078,deferred,,106,83,3.20,56,3.20,,Proof,Link a disproven claim to its replacement,8,1,80,2,3.20,Keep the old ID available for prior citations.
+163,Q085,deferred,,107,84,3.20,57,3.20,,Coverage,Keep record gaps by event type,8,1,80,2,3.20,Do not extend a baptism loss to the marriage series.
+164,Q115,deferred,,108,85,3.20,,,,Reports,Add a jump from the source list to the tree,8,1,80,2,3.20,Return to the pedigree without a scroll through the report.
+165,Q141,deferred,,109,86,3.20,,,,Coverage,Keep a blank register page distinct from a missing scan,8,1,80,2,3.20,Compare page sequence with any handwritten numbering.
+166,Q145,deferred,,110,87,3.20,,,,Coverage,Summarize actual coverage by record section,8,1,80,2,3.20,Avoid calling an entire volume complete after reviewing one alphabetical section.
+167,Q196,deferred,,111,88,3.20,,,,Transcription,Read ALTO substitution pairs across lines,6,2,80,3,3.20,Join matching HypPart1 and HypPart2 without joining unrelated acts.
+168,Q198,deferred,,112,89,3.20,,,,Transcription,Differentiate normalized hits from literal spelling,8,1,80,2,3.20,Explain a zero edit count after removing an ending.
+169,Q288,deferred,,113,,,,,,GEDCOM,Flag a repeated child in one family,8,1,80,2,3.20,Identify repeated pointers without merging children across families.
+170,Q297,deferred,,114,,,,,,Transcription,Explain unsupported script characters in a mixed query,6,2,80,3,3.20,Identify discarded letters without silently shortening the term.
+171,Q062,deferred,,115,90,3.00,58,3.00,,Translation,Compare two translations line by line,12,1,50,2,3.00,Align disputed terms to the same original segment.
+172,Q074,deferred,,116,91,3.00,59,3.00,,Identity,Separate witnesses from household members,12,1,50,2,3.00,Show the recorded role beside each associate.
+173,Q083,deferred,,117,92,3.00,60,3.00,,Citations,Show the missing part of an archival call number,12,1,50,2,3.00,"Request only the unknown series, file or folio."
+174,Q072,deferred,,118,93,2.80,61,2.80,,Places,Offer a map-free migration sequence,7,1,80,2,2.80,List dated endpoints without drawing speculative routes.
+175,Q090,deferred,,119,94,2.80,62,2.80,,Correspondence,Track reply deadlines only when an archive gives one,7,1,80,2,2.80,Leave the expected date unknown otherwise.
+176,Q094,deferred,,120,95,2.80,63,2.80,,Privacy,Check modern names inside a shared source title,7,1,80,2,2.80,Suggest a neutral display title with a private mapping.
+177,Q098,deferred,,121,96,2.80,64,2.80,,GEDCOM,Group citation warnings by event type,7,1,80,2,2.80,Show counts before a long list of record IDs.
+178,Q124,deferred,,122,97,2.80,,,,Scans,Offer a compact list of file warnings,7,1,80,2,2.80,Keep the full JSON record available for later audits.
+179,Q155,deferred,,123,98,2.80,,,,Identity,Distinguish the speaker from the subject in a family letter,7,1,80,2,2.80,Name the author and addressee before resolving ambiguous pronouns.
+180,Q162,deferred,,124,99,2.80,,,,Sources,Distinguish a publication date from a reported death date,7,1,80,2,2.80,Keep an ambiguous relative date open when publication timing is unclear.
+181,Q245,deferred,,125,,,,,,Coverage,Show the last complete page of a truncated export,7,1,80,2,2.80,Mark an incomplete final row apart from the last fully checked entry.
+182,Q250,deferred,,126,,,,,,Search,Record the alphabet used to arrange a volume,7,1,80,2,2.80,Open the correct index section for a name with an initial digraph.
+183,Q126,deferred,,127,100,2.56,,,,Scans,Count incomplete frames by reason,8,1,80,2.5,2.56,Use the latest frame status and omit private notes.
+184,Q095,deferred,,128,101,2.50,66,2.50,,Privacy,Mark hidden living branches in a printed chart,5,2,50,2,2.50,Do not imply a missing relationship where the user withheld it.
+185,Q009,deferred,,129,102,2.40,67,2.40,8,Archives,Record the box and folder on intake,6,1,80,2,2.40,Keep ownership and handling limits with each physical item.
+186,Q088,deferred,,130,103,2.40,68,2.40,,Access,Estimate the remaining page count from a viewer range,6,1,80,2,2.40,Exclude duplicate views from the count.
+187,Q092,deferred,,131,104,2.40,69,2.40,,Photos,Locate people in a group by row and position,6,1,80,2,2.40,Require the viewing direction before a left or right reference.
+188,Q116,deferred,,132,106,2.40,,,,Reports,Preserve source ordinals on printed excerpts,6,1,80,2,2.40,Show source numbers beside copied excerpts after print.
+189,Q119,deferred,,133,107,2.40,,,,Reports,Make a table scroll hint visible on small screens,6,1,80,2,2.40,Hide the hint when the table fits.
+190,Q122,deferred,,134,108,2.40,,,,Scans,Support an optional expected checksum,6,1,80,2,2.40,Report a mismatch with the filename and byte count.
+191,Q142,deferred,,135,109,2.40,,,,Coverage,Tie each control query to its index version,6,1,80,2,2.40,Retire a successful control when the searchable fields change.
+192,Q147,deferred,,136,110,2.40,,,,Places,Show a place under both event and registration jurisdictions,6,1,80,2,2.40,List the offices separately when a family registered elsewhere.
+193,Q151,deferred,,137,111,2.40,,,,Identity,Track an occupational change across dated entries,6,1,80,2,2.40,Keep a change in occupation apart from a forced identity split.
+194,Q153,deferred,,138,112,2.40,,,,Identity,Explain when a reused house number stops being useful,6,1,80,2,2.40,Compare household leads across an address renumbering.
+195,Q206,deferred,,139,,,,,,Scans,Expose the crop dimensions before a montage,6,1,80,2,2.40,Show the expected output size on the first frame without saving a JPEG.
+196,Q208,deferred,,140,,,,,,Scans,Tell a reviewer when a stride leaves a partial last group,6,1,80,2,2.40,Name the last actual frame and the last sampled frame.
+197,Q216,deferred,,141,,,,,,Imports,Return the search ID after a repeat import,6,1,80,2,2.40,Give the existing ID without adding another search to the register.
+198,Q218,deferred,,142,,,,,,Imports,Distinguish a changed query from a changed source,6,1,80,2,2.40,Explain which part of a repeated capture caused a new search entry.
+199,Q227,deferred,,143,,,,,,Reports,Distinguish missing image alt text from a deliberately decorative image,6,1,80,2,2.40,Identify unlabelled evidence images while respecting explicit empty alternatives.
+200,Q246,deferred,,144,,,,,,Coverage,Keep a lookup by witness distinct from a lookup by principal,6,1,80,2,2.40,Show the searchable role beside the failed query.
+201,Q247,deferred,,145,,,,,,Continuity,Group waiting tasks by who can resume them,6,1,80,2,2.40,Show one owner per next action without forwarding private material.
+202,Q249,deferred,,146,,,,,,Coverage,Identify scans outside the date span on a catalog card,6,1,80,2,2.40,Mark extra pages as a separate review scope.
+203,Q251,deferred,,147,,,,,,Names,Keep a generation suffix alongside its literal source,6,1,80,2,2.40,Avoid treating a senior or junior label as proof of descent.
+204,Q255,deferred,,148,,,,,,Names,Preserve surname particles in a sorting key note,6,1,80,2,2.40,Keep the display spelling while suggesting alternative filing orders.
+205,Q257,deferred,,149,,,,,,Identity,Keep former titles separate from current occupations,6,1,80,2,2.40,Quote the time qualifier before comparing two entries.
+206,Q296,deferred,,150,,,,,,Transcription,Flag mutually exclusive readings of one line,6,2,80,4,2.40,Distinguish alternative transcriptions from two words in one reading.
+207,Q014,deferred,,151,113,2.00,70,2.00,20,Trees,Preview namesakes before a kinship query,8,2,50,4,2.00,Display known parents or years beside each proposed person.
+208,Q015,deferred,,152,114,2.00,71,2.00,69,GEDCOM,Stop ancestry walks at a repeated path node,8,2,50,4,2.00,Report the loop without suppressing a legitimate second path.
+209,Q022,deferred,,153,115,2.00,72,2.00,42,Proof,Run a short counterargument before a difficult merge,8,1,50,2,2.00,State one credible alternative without counting extra readers as sources.
+210,Q054,deferred,,154,116,2.00,73,2.00,,Scans,Filter the pending list by blocker type,8,1,50,2,2.00,Return only blocked images for a later access window.
+211,Q058,deferred,,155,117,2.00,74,2.00,,Scans,Store a rotation hint beside a locator,8,1,50,2,2.00,Reopen a sideways page without changing the original.
+212,Q068,deferred,,156,118,2.00,75,2.00,,Dates,Explain a feast date with one source line,8,1,50,2,2.00,Name the year and jurisdiction behind the conversion.
+213,Q071,deferred,,157,119,2.00,76,2.00,,Places,Track which parishes shared a settlement,8,1,50,2,2.00,Mark competing jurisdictions when the boundary year is unclear.
+214,Q081,deferred,,158,120,2.00,77,2.00,,Citations,Detect unstable viewer links in saved citations,8,1,50,2,2.00,Flag a temporary session URL beside a stable catalog link.
+215,Q086,deferred,,159,121,2.00,78,2.00,,Coverage,Compare the index date range with the title page,8,1,50,2,2.00,Flag a partial year before a search across decades.
+216,Q097,deferred,,160,122,2.00,79,2.00,,GEDCOM,Show a proposed patch as a human-readable before and after,6,2,50,3,2.00,Include event type and affected person IDs.
+217,Q123,deferred,,161,123,2.00,,,,Scans,Detect a UTF-8 byte order mark before a viewer error page,5,1,80,2,2.00,Identify HTML before an apparent image enters review.
+218,Q139,deferred,,162,124,2.00,,,,Lookups,Offer a searchable form of an abbreviated repository name,8,1,50,2,2.00,Retain the literal abbreviation if expansion lacks support.
+219,Q152,deferred,,163,125,2.00,,,,Identity,Mark a name inherited after remarriage,8,1,50,2,2.00,Distinguish the name in the source from a hypothesized birth surname.
+220,Q156,deferred,,164,126,2.00,,,,Interviews,Record whether an interview used a supplied photograph,5,1,80,2,2.00,Distinguish a spontaneous memory from a prompted identification.
+221,Q158,deferred,,165,127,2.00,,,,Photos,Attach the handwriting on a mount to a separate date,5,1,80,2,2.00,Keep a later inscription apart from the exposure date.
+222,Q159,deferred,,166,128,2.00,,,,Photos,Preserve a photo album sequence after extraction,5,1,80,2,2.00,Pair each saved image with the original spread and slot.
+223,Q167,deferred,,167,129,2.00,,,,Dates,Keep separate dates for duplicate official copies,5,1,80,2,2.00,Retain the original act date when a certificate was issued later.
+224,Q209,deferred,,168,,,,,,Scans,List unused file extensions in a mixed folder,5,1,80,2,2.00,Report unsupported file counts without treating them as inspected pages.
+225,Q252,deferred,,169,,,,,,Names,Track when a bilingual name was supplied by an editor,5,1,80,2,2.00,Show the editor's spelling apart from a signature.
+226,Q253,deferred,,170,,,,,,Names,Preserve the order of multiple given names,5,1,80,2,2.00,Show a reordered index form separately from the entry.
+227,Q258,deferred,,171,,,,,,Places,Record whether a location describes origin or destination,5,1,80,2,2.00,Distinguish a migration record's departure field from its arrival field.
+228,Q262,deferred,,172,,,,,,Sources,Separate a date of admission from the start of residence,5,1,80,2,2.00,Keep a register's administrative milestone distinct from migration.
+229,Q264,deferred,,173,,,,,,Interviews,Record whether an account predates a circulated tree,5,1,80,2,2.00,Note the earliest dated testimony and any prior exposure.
+230,Q269,deferred,,174,,,,,,Sources,Link annual directory supplements to their edition,5,1,80,2,2.00,Check errata before concluding a person left a town.
+231,Q108,deferred,,175,130,1.92,,,,Imports,Show a dry run of a manual lead batch,6,1,80,2.5,1.92,Count planned leads without writing snapshots or allocating permanent IDs.
+232,Q143,deferred,,176,131,1.92,,,,Access,Keep a user-supplied export separate from live coverage,6,1,80,2.5,1.92,Cite the export timestamp and list excluded years.
+233,Q228,deferred,,177,,,,,,Reports,Report an empty title apart from a leftover prompt,6,1,80,2.5,1.92,Identify a blank title without treating an HTML fragment as a complete report.
+234,Q093,deferred,,178,132,1.75,80,1.75,,Photos,Compare a caption date with the print date,7,1,50,2,1.75,Label the two dates when they differ.
+235,Q099,deferred,,179,133,1.75,81,1.75,,GEDCOM,Separate inherited warnings from new warnings,7,1,50,2,1.75,Match an existing warning across harmless line shifts.
+236,Q144,deferred,,180,134,1.75,,,,Coverage,Test one boundary entry on each side of a date filter,7,1,50,2,1.75,Identify a filter that silently excludes the last day of the year.
+237,Q217,deferred,,181,,,,,,Imports,Show which source IDs an import skipped,7,1,50,2,1.75,List repeated input ordinals without revealing personal names.
+238,Q003,deferred,,182,135,1.67,82,1.67,66,Catalogs,Pair a regional series with its online coverage,5,2,50,3,1.67,Keep physical years and searchable years in separate fields.
+239,Q075,deferred,,183,136,1.67,83,1.67,,Identity,Review repeated infant names chronologically,10,1,50,3,1.67,Place earlier burial evidence next to the later baptism.
+240,Q026,deferred,,184,137,1.60,84,1.60,73,GEDCOM,Test a no-change save on a small tree,8,2,50,5,1.60,"Compare line endings, links and untouched notes."
+241,Q127,deferred,,185,138,1.60,,,,Scans,Preview the next contiguous gap as a work unit,6,1,80,3,1.60,Return bounds without expanding the full plan.
+242,Q128,deferred,,186,139,1.60,,,,Scans,Report the newest observation per unit,6,1,80,3,1.60,Keep timestamps out of source labels and filenames.
+243,Q164,deferred,,187,140,1.60,,,,Sources,Tie a catalog translation to its language version,4,1,80,2,1.60,Cite the edition that supplied each translated heading.
+244,Q168,deferred,,188,141,1.60,,,,Correspondence,Keep a reply deadline apart from a closure notice,4,1,80,2,1.60,Give a reopening date without promising a response date.
+245,Q180,deferred,,189,142,1.60,,,,Proof,Identify unreferenced evidence groups,6,1,80,3,1.60,List groups that have no links to a claim for optional review.
+246,Q263,deferred,,190,,,,,,Sources,Distinguish a probate grant from the will date,4,1,80,2,1.60,Preserve both dates without substituting a date of death.
+247,Q089,deferred,,191,143,1.50,85,1.50,,Correspondence,Give archive requests a precise subject line,6,1,50,2,1.50,"Include the event, period and file without living names."
+248,Q125,deferred,,192,144,1.50,,,,Scans,Flag one file reused for two viewer frames,6,1,50,2,1.50,Ask for an image check before extending coverage.
+249,Q148,deferred,,193,145,1.50,,,,Places,Suggest the first alternate archive after a transfer,6,1,50,2,1.50,Give the last confirmed custodian and the basis for the transfer.
+250,Q154,deferred,,194,146,1.50,,,,Identity,Link a witness to an event before assigning a family role,6,1,50,2,1.50,Keep a repeated professional witness separate from family connections.
+251,Q160,deferred,,195,147,1.50,,,,Sources,Link a newspaper correction to its earlier notice,6,1,50,2,1.50,Show both issue dates beside the corrected fact.
+252,Q165,deferred,,196,148,1.50,,,,Sources,Preserve an unpublished letter's enclosure order,6,1,50,2,1.50,Distinguish a missing enclosure from a missing letter.
+253,Q256,deferred,,197,,,,,,Identity,Distinguish a stated occupation from an employer's trade,6,1,50,2,1.50,Keep an employment address separate from a professional title.
+254,Q259,deferred,,198,,,,,,Places,Separate the port of embarkation from the last residence,6,1,50,2,1.50,Do not infer a home town from a port alone.
+255,Q265,deferred,,199,,,,,,Privacy,Apply the audience choice to hidden metadata,6,1,50,2,1.50,Inspect document titles and author properties before sharing an export.
+256,Q266,deferred,,200,,,,,,Photos,Separate studio location from sitter residence,6,1,50,2,1.50,Preserve the imprint and leave the sitter's address open.
+257,Q019,deferred,,201,149,1.33,86,1.33,12,Interviews,Stage reported relatives before tree import,8,1,50,3,1.33,Keep attributed names and ambiguous pronouns in a review list.
+258,Q027,deferred,,202,150,1.33,87,1.33,47,Coverage,Offer an optional chart by record type,8,1,50,3,1.33,Distinguish partial review from missing volumes by year.
+259,Q028,deferred,,203,151,1.33,88,1.33,64,Places,Verify a historical gazetteer result at the event year,4,2,50,3,1.33,Return the dated place entry beside the modern name.
+260,Q118,deferred,,204,152,1.33,,,,Reports,Label each date column with its calendar,5,1,80,3,1.33,Avoid mixing calendar labels in bilingual timelines.
+261,Q190,deferred,,205,153,1.33,,,,GEDCOM,Show a compact example for a broken link,5,1,80,3,1.33,Give one repair preview without editing the tree.
+262,Q229,deferred,,206,,,,,,Reports,Identify the first repeated bibliography number,5,1,80,3,1.33,Detect reused source numbers even when their anchor IDs differ.
+263,Q030,deferred,,207,154,1.25,89,1.25,44,Reports,Track family edits in a short change list,5,1,50,2,1.25,Identify who suggested each correction and its basis.
+264,Q096,deferred,,208,155,1.25,90,1.25,,DNA,Separate total shared DNA from the longest segment,5,1,50,2,1.25,Label measures and units in the same row.
+265,Q146,deferred,,209,156,1.25,,,,Places,Store a parish dedication apart from the village label,5,1,50,2,1.25,Use both terms as separate catalog search fields.
+266,Q149,deferred,,210,157,1.25,,,,Places,Note uncertainty in historical distance estimates,5,1,50,2,1.25,Distinguish a straight line from a documented travel route.
+267,Q248,deferred,,211,,,,,,Continuity,Distinguish an archive refusal from an unanswered request,5,1,50,2,1.25,Keep the date of the last response and avoid suggesting a duplicate request.
+268,Q254,deferred,,212,,,,,,Names,Separate an alias introduced by a clerk from one used in a signature,5,1,50,2,1.25,Identify whose usage supports each name.
+269,Q260,deferred,,213,,,,,,Sources,Capture the title of a bound supplement,5,1,50,2,1.25,Retain supplement pagination when it restarts at page one.
+270,Q120,deferred,,214,158,1.17,,,,Reports,Give cited photos a stable figure number,7,1,50,3,1.17,Link a caption reference to the correct figure after a reorder.
+271,Q129,deferred,,215,159,1.17,,,,Scans,Warn about mixed padding within one scan unit,7,1,50,3,1.17,Keep 07 and 007 distinct until the user resolves the numbering.
+272,Q029,deferred,,216,160,1.00,91,1.00,37,Interviews,Attribute a group interview decision,4,1,50,2,1.00,Keep the speakers and any dissent apart.
+273,Q100,deferred,,217,161,1.00,92,1.00,,Continuity,Collect open questions by repository,6,1,50,3,1.00,Batch related checks without submitting requests.
+274,Q117,deferred,,218,162,1.00,,,,Reports,Keep a heading and its first evidence row together in print,6,1,50,3,1.00,Check the page break on a long synthetic report.
+275,Q130,deferred,,219,163,1.00,,,,Scans,Export an ordered list of reviewed frame IDs,6,1,50,3,1.00,Avoid exposing free text or local file paths.
+276,Q150,deferred,,220,164,1.00,,,,Places,Separate a hamlet alias from its parent district,4,1,50,2,1.00,Record the alias with a dated source and avoid a premature merge.
+277,Q157,deferred,,221,165,1.00,,,,Interviews,Separate a translation from an informant quotation,4,1,50,2,1.00,Name the interpreter and preserve the original wording.
+278,Q161,deferred,,222,166,1.00,,,,Sources,Identify syndicated stories by recurring wording,6,1,50,3,1.00,Flag possible common copy without merging distinct reports.
+279,Q163,deferred,,223,167,1.00,,,,Sources,Record a digital edition apart from the first edition,6,1,50,3,1.00,Keep an editor's additions out of the original author's words.
+280,Q220,deferred,,224,,,,,,Downloads,List the extensions associated with each repeated checksum,4,1,50,2,1.00,Identify renamed copies separately from different captures.
+281,Q261,deferred,,225,,,,,,Sources,Preserve a legal notice's petitioner and beneficiary roles,4,1,50,2,1.00,Avoid assigning a property transfer to the person who filed a notice.
+282,Q267,deferred,,226,,,,,,Photos,Make the back of a mounted photograph discoverable,4,1,50,2,1.00,Link the reverse to its own file and retain any mount label.
+283,Q268,deferred,,227,,,,,,Sources,Preserve separate numbering in a bound patent appendix,4,1,50,2,1.00,Keep figure and printed page numbers together in the citation.
+284,Q025,deferred,,228,168,0.83,93,0.83,58,Catalogs,Record a dataset identifier for a new aggregator,5,1,50,3,0.83,Verify the custodian before adding the route.
+285,Q032,deferred,,229,169,0.83,94,0.83,78,Reports,Check chart labels after page scaling,5,1,50,3,0.83,Keep long names and dates visible on the chosen paper size.
+286,Q091,deferred,,230,170,0.83,95,0.83,,Interviews,Identify leading questions in a draft interview,5,1,50,3,0.83,Rewrite each prompt without naming the expected answer.
+287,Q110,deferred,,231,171,0.83,,,,Imports,Link a later sighting to its original search,5,1,50,3,0.83,Retain both capture dates when a lead reappears in another query.
+288,Q166,deferred,,232,172,0.83,,,,Dates,State whether a stated age counts completed years,5,1,50,3,0.83,Keep a next-birthday age apart from an age at last birthday.
+289,Q200,deferred,,233,173,0.83,,,,Transcription,Offer a compact list of pages without usable text,5,1,50,3,0.83,Distinguish empty input from failed decoding in batch summaries.
+290,Q207,deferred,,234,,,,,,Scans,Split unusually tall sheets at a configurable height,5,1,50,3,0.83,Keep all frames in order and avoid a clipped last row.
+291,Q210,deferred,,235,,,,,,Scans,Check that a sweep did not switch orientation midway,5,1,50,3,0.83,Flag a portrait frame between landscape spreads without discarding it.
+292,Q230,deferred,,236,,,,,,Reports,Offer a low-ink transcript appendix,5,1,50,3,0.83,Keep the verbatim text and locator next to each page break.
+293,Q034,deferred,,237,174,0.75,96,0.75,53,Reports,Prepare a short commemorative biography,3,1,50,2,0.75,Preserve grades and exclude private details in the short version.
+294,Q020,deferred,,238,175,0.67,97,0.67,14,Catalogs,Attach a verification date to a regional access route,4,1,50,3,0.67,Show the last successful collection check beside the entry.
+295,Q033,deferred,,239,176,0.67,98,0.67,4,Imports,Preview a Gramps file without importing it,4,2,50,6,0.67,Report record totals and privacy flags before any conversion.
+296,Q169,deferred,,240,177,0.67,,,,DNA,Distinguish a shared match from a shared segment,4,1,50,3,0.67,Avoid a triangulation claim when only a match list is available.
+297,Q170,deferred,,241,178,0.67,,,,Privacy,Limit a family export to a named audience,4,1,50,3,0.67,Omit case notes authorized only for another recipient.
+298,Q270,deferred,,242,,,,,,DNA,Distinguish the test taker from the kit administrator,4,1,50,3,0.67,Do not use the contact's display name as the biological match.
+299,Q031,deferred,,243,179,0.62,99,0.62,62,Trees,Reduce line crossings in a large pedigree,5,1,50,4,0.62,Preserve relationship labels after layout changes.
+300,Q035,deferred,,244,180,0.50,100,0.50,59,Catalogs,Preview shared project links as leads,3,1,50,3,0.50,Require an underlying source before a claim update.

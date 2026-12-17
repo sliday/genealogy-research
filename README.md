@@ -154,12 +154,12 @@ Start by analyzing the documents and building a research plan.
 | `assets/final-report.template.md` | Structured Markdown final report template audited against CSV registers |
 | `scripts/gedcom_check.py` | Stdlib GEDCOM 5.5.1/7.0 checker: record counts, duplicate XREFs, dangling pointers, target-type mismatches, `INDI`↔`FAM` reciprocity, format warnings, optional `--case-dir` register cross-check, uncited assertions, possibly-living people, baseline diffs |
 | `scripts/evidence_audit.py` | Stdlib CSV register scaffolder (`--init`) & auditor: referential integrity, malformed CSV detection, `independence_group` backing, conclusion-status discipline, `final-report.md` cross-checks, search-log linkage |
-| `scripts/register_search.py` | Stdlib idempotent importer registering `manual`, `familysearch`, or `gwar` search leads with SHA-256 raw snapshots as `lead-only` artifacts |
+| `scripts/register_search.py` | Import `manual`, `familysearch` or `gwar` leads outside the skill. Repeat imports preserve unchanged registers. Keep `blocked_pages` and `unresolved_pages` in `coverage` for partial searches. |
 | `scripts/build_pdf.py` | Stdlib static-HTML validator & headless Chrome/Chromium/Edge PDF exporter (strict CSP, rejects scripts/remote images/unfilled placeholders, atomic write) |
-| `scripts/htr_search.py` | Stdlib fuzzy multi-term search across PAGE XML, ALTO XML, JSON, and UTF-8 TXT page transcriptions |
-| `scripts/scan_log.py` | Append one observation per image to a private log. Add `--range 006 010` to `--resume` to find gaps in a plan. |
+| `scripts/htr_search.py` | Search PAGE XML, ALTO XML, JSON and UTF-8 TXT. Add `--locations` for line numbers in the transcription. |
+| `scripts/scan_log.py` | Save each image result. Find a unit with `--list-units`. Use `--unit LABEL --resume --range 006 010 --summary` for counts and gaps. |
 | `scripts/scan_montage.py` | Column-strip contact-sheet builder for fast visual triage of uniform archival scans (optional `Pillow`) |
-| `scripts/hash_artifact.py` | Stdlib SHA-256 checksum & magic-byte sanity checker for saved downloads/scans |
+| `scripts/hash_artifact.py` | Check file types and SHA-256 hashes. Look for `duplicate_of` in batch JSON before counting downloads. |
 | `tests/` | Automated `unittest` suite covering all helper scripts (`python3 -m unittest discover -s tests`) |
 | `evals/` | Scenario prompts with pass/fail criteria for testing agent behavior |
 | [Browser tests](evals/e2e/README.md) | Check the report on desktop and phone layouts. Compare how agents judge a disputed family link. |
@@ -168,12 +168,15 @@ Start by analyzing the documents and building a research plan.
 
 - Check the informant for each fact. Grade a path through the family tree apart from facts about each person.
 - Compare conflicting statements and amendments with their exact locators. Keep age estimates apart from recorded dates.
-- For a Markdown report with registers, use tags such as `[C-0001: Possible]`. Run `python3 scripts/evidence_audit.py --case-dir DIR --strict`. Review untagged prose and HTML by hand.
+- For a Markdown report with registers, use tags such as `[C-0001: Possible]`. Run `python3 scripts/evidence_audit.py --case-dir DIR --strict`. Check the line numbers for unfinished prompts in `final-report.md`.
+- Run `python3 scripts/build_pdf.py --html DIR/report.html --check-only` before you share a report. Check internal links, duplicate IDs and family cards against their linked rows. Review the prose and any ambiguous evidence labels by hand.
 - Inspect `chronology_warnings` in the JSON output of `gedcom_check.py` for reversed birth, death or burial dates. Verify the record before any edit.
 
 ## Maintenance
 
-See the [review of 78 listings](reports/skills-review.md) and [full RICE table](reports/skills-rice.csv) for the sources of the latest changes. Maintainers can [check for new ideas each week](maintenance/README.md). The optional check runs apart from family research. The distributed skill excludes maintenance tools and reports.
+We ranked [300 ideas by RICE](reports/qol-rice.csv). We implemented [20 in the first review](reports/qol-review.md), [36 in the second](reports/qol-round-2.md) and [49 in the third](reports/qol-round-3.md).
+
+We kept the [review of 78 listings](reports/skills-review.md) and its [original scores](reports/skills-rice.csv). Maintainers can [check for new ideas each week](maintenance/README.md). We exclude maintenance tools and reports from the distributed skill.
 
 ## Methodology
 

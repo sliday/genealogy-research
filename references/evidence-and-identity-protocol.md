@@ -25,6 +25,8 @@ Record known provenance fields and explicitly mark unknowns rather than guessing
    - On family web pages or user trees, evaluate attached scans separately from the page prose: a scanned certificate from a family archive is `image-of-original`, while the contributor's narrative is `derivative` / oral testimony. If the prose only summarizes the scan, assign both the same `independence_group`.
 3. **Contemporaneity & informant:** Who supplied each fact, when, and how could they know?
    - Distinguish the clerk, witness, signer and informant. Mark the informant as unknown if the record gives no attribution. Use `indeterminable` for information of unknown origin.
+   - If someone signed on another person's behalf, name both roles. A proxy signature or a mark alone cannot establish literacy. Quote any stated reason separately.
+   - Keep a blank parent field distinct from “father unknown” or an explicit denial. Quote the declaration as written. A blank tells you only that the field contains no entry. Neither establishes absence or identity. Keep surname and patronymic clues in the search notes until you find evidence for a specific parent.
    - A doctor can attest a death. The same form may give a birthplace without a named informant. Explain the difference in the claim rationale. Do not assign the birthplace to the doctor or a relative by assumption.
    - In family testimony, preserve exact wording on counts and order: *"five children total"* ≠ *"fifth child"*; *"I remember three"* does not establish how many existed or survived; not remembering a relative does not prove early death.
 4. **Directness (per claim):** `direct`, `indirect`, `negative` (only with verified expected appearance and coverage), `lead-only`.
@@ -39,6 +41,12 @@ For example, “Age 30” on 10 May 1900 gives a birth interval from 11 May 1869
 Mark inferred map coordinates and relationship labels in the same way. Recalculate dependent estimates after a correction. A calculation adds no source chain.
 
 ## 3. Source Independence (`independence_group`)
+
+For registered cases, run `python3 scripts/evidence_audit.py --case-dir DIR --strict`. Review identical SHA-256 values across groups on a corroborated claim. A page can contain separate entries. Check the entry numbers before you merge groups. Review sources on both sides of a claim and Probable relationships that lack supporting artifacts. Follow linked claims as well as direct citations.
+
+Use distinct IDs for claims and relationships. Review a Proven or Probable relationship if it cites a Disproven claim. Check the role of that claim before you change the grade.
+
+Count equivalent Unicode forms of one group name once. Exclude placeholders such as `?`, `unknown` and `n/a` from the count. Trace each source to its origin before you assign a group.
 
 Before adding an artifact, check the existing case for its archive, series, volume, act or page and date. Compare stable IDs, URLs and filenames as clues. Check earlier exclusions and the reasons for them. A new URL or a name match alone cannot identify a document or a person.
 
@@ -73,6 +81,14 @@ Continue using the five canonical GPS statuses from [SKILL.md](../SKILL.md):
 Do **not** invent numeric "truth percentages" (e.g., "87% sure"). Use qualitative confidence (`low`, `moderate`, `high`) only alongside an explicit written rationale, and never raise confidence merely by counting dependent copies.
 
 ## 5. Identity Resolution & Namesake Disambiguation
+
+Lead a short answer with the difference that matters. Save shared details for the case notes. Distinguish the words you can read from the identity you can establish.
+
+> The two candidates had different fathers, Arun and Ben (your family notes, pp. 2 and 4).
+> Your transcript of marriage act 8 gives “J. Lee” clearly but omits the father. Identity remains Unresolved.
+> Check the father's name on the marriage application to distinguish the two candidates.
+
+Check who supplied that field before you count the application as independent evidence.
 
 Never merge two records on name, approximate age, or village alone. Compare candidates across a multi-attribute matrix:
 
