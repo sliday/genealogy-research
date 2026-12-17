@@ -16,7 +16,7 @@ Ask in your own words. You can [look up one entry or continue a case](#choose-th
 
 </details>
 
-[Install the skill](#installation) · [Try a question](#usage) · [Review the changes](reports/qol-round-5.md)
+[Install the skill](#installation) · [Try a question](#usage) · [Changelog](CHANGELOG.md)
 
 ## Researcher feedback
 
@@ -71,6 +71,7 @@ git clone https://github.com/sliday/genealogy-research ~/.claude/skills/genealog
 ```
 genealogy-research/
 ├── SKILL.md
+├── CHANGELOG.md
 ├── references/
 │   ├── evidence-and-identity-protocol.md
 │   ├── research-strategy-and-citations.md
@@ -199,6 +200,8 @@ Start by analyzing the documents and building a research plan.
 - Inspect `chronology_warnings` in the JSON output of `gedcom_check.py` for events out of order, including baptism before birth. Verify the record before any edit.
 
 ## Maintenance
+
+Update the [changelog](CHANGELOG.md) before you rebuild the skill. The package includes a copy for offline use.
 
 We ranked [500 ideas by RICE](reports/qol-rice.csv) and implemented 232 across five reviews. See the [latest 68 changes](reports/qol-round-5.md) and their checks.
 

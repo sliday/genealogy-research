@@ -84,3 +84,5 @@ Run `python3 scripts/NAME.py --help` for options.
 | Audit registers and final-report.md | `evidence_audit.py --case-dir DIR --strict`. Use `--init` for optional setup. |
 | Compare GEDCOM before and after edits | `gedcom_check.py FILE.ged --baseline OLD.ged` |
 | Validate HTML | `build_pdf.py --html CASE/report.html --check-only`. Export PDF only on request. |
+
+For questions about changes to this skill, read the [changelog](CHANGELOG.md).
