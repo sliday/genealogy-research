@@ -131,7 +131,8 @@ class TestRegisterIntegrity(unittest.TestCase):
         for grade, refutation, review in (("Proven", "Disproven", True), ("Probable", "contradicted", True),
                                           ("Possible", "Disproven", False), ("Proven", "Unresolved", False)):
             with self.subTest(grade=grade, refutation=refutation):
-                self.write("claims-register.csv", dict(claim_id="C-1", status=refutation, artifact_ids="A-1"))
+                self.write("claims-register.csv", dict(claim_id="C-1", status=refutation, artifact_ids="A-1",
+                                                       rationale="The recorded age conflicts with the proposed birth."))
                 self.write("relationship-register.csv", dict(relationship_id="R-1", person_a_id="P-1",
                            person_b_id="P-2", claim_ids="C-1;C-1", supporting_artifact_ids="A-2",
                            status=grade, rationale="Private"))

@@ -1,5 +1,24 @@
 # Genealogy Research Skill
-Family ancestry discovery. Going deep to discover and _validate_ your true roots.
+
+Ask a question about a relative, a record or a family story. Get a clear answer with sources and a confidence grade for each conclusion.
+
+[![Ask a question. Inspect the record and check for gaps. Compare identities and independent sources. Explain the answer with its grade and citation.](docs/research-workflow.webp)](docs/research-workflow.webp)
+
+Use [light mode](#choose-the-scope) for a single lookup. Use case mode to save progress across scans, compare competing accounts or prepare a family report.
+
+<details>
+<summary>Read the four steps as text</summary>
+
+1. **Ask.** Name the person and the question.
+2. **Inspect.** Read the record. Check for gaps in coverage.
+3. **Compare.** Check identities. Count copies of one entry as a single source.
+4. **Explain.** Give the answer with its confidence grade and citation.
+
+</details>
+
+[Install the skill](#installation) · [Try a question](#usage) · [Review the changes](reports/qol-round-4.md)
+
+## Researcher feedback
 
 <img width="448" height="177" alt="CleanShot 2026-12-01 at 16 47 51" src="https://github.com/user-attachments/assets/7c26b084-7b6f-4681-aea0-fd9c92337d88" />
 <img width="416" height="113" alt="CleanShot 2026-12-01 at 16 48 16" src="https://github.com/user-attachments/assets/c45cea9a-0f65-4de3-9d09-ef0916723604" />
@@ -84,8 +103,11 @@ genealogy-research/
 │   ├── scan_montage.py
 │   ├── hash_artifact.py
 │   └── package.sh
+├── docs/
+│   └── research-workflow.webp
 ├── tests/
 ├── maintenance/
+│   ├── rank_qol.py
 │   └── skill_watch.py
 ├── reports/
 └── evals/
@@ -102,7 +124,7 @@ Start a conversation with your agent in your family history project directory (k
 
 ### Choose the scope
 
-**Light mode** is the default for one lookup, transcription, translation or citation. You get a short answer in chat with the source, locator, uncertainty and next check. The agent skips case setup unless you request it.
+**Light mode** is the default for one lookup, transcription, translation or citation. You get a short answer with the source, locator and uncertainty. Ask for verbatim text alone to copy a field without commentary. The agent skips case setup unless you request it.
 
 > Does this trade magazine give independent evidence for the inventor on this patent?
 
@@ -156,7 +178,7 @@ Start by analyzing the documents and building a research plan.
 | `scripts/evidence_audit.py` | Stdlib CSV register scaffolder (`--init`) & auditor: referential integrity, malformed CSV detection, `independence_group` backing, conclusion-status discipline, `final-report.md` cross-checks, search-log linkage |
 | `scripts/register_search.py` | Import `manual`, `familysearch` or `gwar` leads outside the skill. Repeat imports preserve unchanged registers. Keep `blocked_pages` and `unresolved_pages` in `coverage` for partial searches. |
 | `scripts/build_pdf.py` | Stdlib static-HTML validator & headless Chrome/Chromium/Edge PDF exporter (strict CSP, rejects scripts/remote images/unfilled placeholders, atomic write) |
-| `scripts/htr_search.py` | Search PAGE XML, ALTO XML, JSON and UTF-8 TXT. Add `--locations` for line numbers in the transcription. |
+| `scripts/htr_search.py` | Search PAGE XML, ALTO XML, JSON and TXT. Use `--locations` for line numbers. Use `--top 3` to retain three hits while you count all matches. |
 | `scripts/scan_log.py` | Save each image result. Find a unit with `--list-units`. Use `--unit LABEL --resume --range 006 010 --summary` for counts and gaps. |
 | `scripts/scan_montage.py` | Column-strip contact-sheet builder for fast visual triage of uniform archival scans (optional `Pillow`) |
 | `scripts/hash_artifact.py` | Check file types and SHA-256 hashes. Look for `duplicate_of` in batch JSON before counting downloads. |
@@ -169,12 +191,12 @@ Start by analyzing the documents and building a research plan.
 - Check the informant for each fact. Grade a path through the family tree apart from facts about each person.
 - Compare conflicting statements and amendments with their exact locators. Keep age estimates apart from recorded dates.
 - For a Markdown report with registers, use tags such as `[C-0001: Possible]`. Run `python3 scripts/evidence_audit.py --case-dir DIR --strict`. Check the line numbers for unfinished prompts in `final-report.md`.
-- Run `python3 scripts/build_pdf.py --html DIR/report.html --check-only` before you share a report. Check internal links, duplicate IDs and family cards against their linked rows. Review the prose and any ambiguous evidence labels by hand.
+- Run `python3 scripts/build_pdf.py --html DIR/report.html --check-only` before you share a report. Match each numbered citation to its source link. Give each linked summary grade one matching grade in its evidence row. Review the prose by hand.
 - Inspect `chronology_warnings` in the JSON output of `gedcom_check.py` for reversed birth, death or burial dates. Verify the record before any edit.
 
 ## Maintenance
 
-We ranked [300 ideas by RICE](reports/qol-rice.csv). We implemented [20 in the first review](reports/qol-review.md), [36 in the second](reports/qol-round-2.md) and [49 in the third](reports/qol-round-3.md).
+We ranked [400 ideas by RICE](reports/qol-rice.csv) and implemented 164 across four reviews. See the [first 20](reports/qol-review.md), [next 36](reports/qol-round-2.md), [third set of 49](reports/qol-round-3.md) and [latest 59](reports/qol-round-4.md).
 
 We kept the [review of 78 listings](reports/skills-review.md) and its [original scores](reports/skills-rice.csv). Maintainers can [check for new ideas each week](maintenance/README.md). We exclude maintenance tools and reports from the distributed skill.
 

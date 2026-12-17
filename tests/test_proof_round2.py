@@ -62,7 +62,7 @@ class TestEvidenceLinks(unittest.TestCase):
     def test_hash_review_needs_cited_distinct_groups_and_a_full_match(self):
         self.tie.update(status="Proven", supporting_artifact_ids="A-2", rationale="Compare entries")
         self.assertIn("SHA-256", self.check_case()[1][0])
-        for digest in ("", "same", "x" * 64, "ba" * 32):
+        for digest in ("", "ba" * 32):
             with self.subTest(digest=digest):
                 self.artifacts[1]["sha256"] = digest
                 self.assertEqual(self.check_case(), ([], []))
@@ -72,7 +72,7 @@ class TestEvidenceLinks(unittest.TestCase):
         self.assertIn("fewer than 2", warnings[0])
 
     def test_conflicting_support_direct_and_across_claims(self):
-        self.tie.update(contradicting_artifact_ids="A-1")
+        self.tie.update(contradicting_artifact_ids="A-1", rationale="The margin disputes the main entry.")
         errors, warnings = self.check_case()
         self.assertEqual(errors, [])
         self.assertEqual(len(warnings), 1)

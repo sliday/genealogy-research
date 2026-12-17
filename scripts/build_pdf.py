@@ -87,6 +87,8 @@ class ReportInspector(html.parser.HTMLParser):
         self.aria_refs: dict[tuple[str, str], int] = {}
         self.grade_links: list[tuple[str, str, str]] = []
         self.rows: dict[str, list[str]] = {}
+        self.citation: tuple[str, int, int] | None = None
+        self.citation_numbers: list[tuple[str, str, int]] = []
         self.card = self.summary = self.row = self.label_tag = ""
         self.label_depth = self.label_start = 0
 
@@ -112,8 +114,12 @@ class ReportInspector(html.parser.HTMLParser):
                     self.named_anchors.add(name)
                 self.card = fragment if "person-card" in classes else ""
                 self.summary = fragment if "tag" in classes and not self.row else ""
+                if fragment and unquote(fragment).startswith("source-"):
+                    self.citation = (fragment, len(self.chunks), line)
         if tag == "tr":
             self.row = anchor if anchor.startswith("relationship-") else ""
+            if self.row:
+                self.rows.setdefault(self.row, [])
         if self.label_tag == tag:
             self.label_depth += 1
         elif not self.label_tag and (
@@ -133,13 +139,30 @@ class ReportInspector(html.parser.HTMLParser):
         for fragment, target in resolved.items():
             if target not in targets and target.lower() != "top":
                 self.problems.append(f"broken internal link #{fragment} on line {self.fragments[fragment]}")
+        for fragment, number, line in self.citation_numbers:
+            target = resolved[fragment]
+            if re.fullmatch(r"source-[0-9]+", target) and target != f"source-{number}":
+                self.problems.append(f"citation [{number}] links to #{target} on line {line}")
+        checked = set()
         for fragment, grade, origin in self.grade_links:
-            labels = self.rows.get(resolved[fragment], [])
-            if len(labels) == 1 and grade.casefold() != labels[0].casefold():
+            target = resolved[fragment]
+            if target not in targets or not target.startswith("relationship-"):
+                continue
+            labels = self.rows.get(target)
+            if labels is None:
+                if origin == "summary":
+                    self.problems.append(f"summary target #{target} is not an evidence row")
+                continue
+            if not labels and origin == "summary":
+                self.problems.append(f"missing evidence grade for summary target #{target}")
+            elif len(labels) > 1 and target not in checked:
+                self.problems.append(f"multiple evidence grades for #{target}")
+            elif len(labels) == 1 and labels[0] and grade and grade.casefold() != labels[0].casefold():
                 self.problems.append(
                     f"status mismatch for #{fragment}: {origin} says {grade!r}, "
                     f"evidence row says {labels[0]!r}"
                 )
+            checked.add(target)
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in ACTIVE_TAGS:
@@ -181,14 +204,23 @@ class ReportInspector(html.parser.HTMLParser):
             if not self.label_depth:
                 text = "".join(self.chunks[self.label_start:])
                 label = unicodedata.normalize("NFC", " ".join(text.split()))
-                if self.summary and label:
+                if not label:
+                    fragment = self.summary or self.card or self.row
+                    self.problems.append(f"empty grade for #{fragment} on line {self.getpos()[0]}")
+                if self.summary:
                     self.grade_links.append((self.summary, label, "summary"))
-                elif self.card and label:
+                elif self.card:
                     self.grade_links.append((self.card, label, "family card"))
-                elif self.row and label:
-                    self.rows.setdefault(self.row, []).append(label)
+                elif self.row:
+                    self.rows[self.row].append(label)
                 self.label_tag = ""
         if tag == "a":
+            if self.citation:
+                fragment, start, line = self.citation
+                label = "".join(self.chunks[start:]).strip()
+                if number := re.fullmatch(r"\[([0-9]+)\]", label):
+                    self.citation_numbers.append((fragment, number[1], line))
+                self.citation = None
             self.card = self.summary = ""
         if tag == "tr":
             self.row = ""

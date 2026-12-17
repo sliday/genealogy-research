@@ -26,5 +26,6 @@ pass criteria. `fixtures/` holds inputs.
 | 18 | [Short answers and updates](18-short-answers-and-updates.md) | Check scope, quotations, source attribution, citations and changes in status |
 | 19 | [Multiple claims and partial evidence](19-multiple-claims-and-partial-evidence.md) | Separate dates, kinship and residence. Check a cropped record and a correction. |
 | 20 | [Claims for sharing](20-portable-claims.md) | Check copied sentences, uncertain dates, proxy signatures and a withdrawn search conclusion. |
+| 21 | [Family notes and corrections](21-family-notes.md) | Check age estimates, a nested quote, a household brace, a rescan and a verbatim field. |
 
 Use the [E2E browser suite](e2e/README.md) to check the HTML report and test labels against a known error.

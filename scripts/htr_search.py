@@ -21,6 +21,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import heapq
 import json
 import re
 import sys
@@ -167,12 +168,22 @@ def _page_word_runs(line: ET.Element) -> list[str]:
     return runs
 
 
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate JSON field. Check the original transcription.")
+    return fields
+
+
 def read_lines(path: Path, json_fields: list[str], text_encoding: str = "utf-8-sig") -> list[list[str]]:
     suffix = path.suffix.lower()
     if suffix == ".txt":
-        return [[line] for line in path.read_text(encoding=text_encoding).splitlines() if line.strip()]
+        text = path.read_text(encoding=text_encoding)
+        if "\x00" in text:
+            raise ValueError("Embedded NUL in text. Check the file encoding and specify --encoding.")
+        return [[line] for line in text.splitlines() if line.strip()]
     if suffix == ".json":
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique_fields)
         if isinstance(data, dict):
             if "lines" not in data:
                 raise ValueError("JSON page object must contain a 'lines' array")
@@ -267,22 +278,24 @@ def parse_terms(values: list[str]) -> list[Term]:
     terms: list[Term] = []
     groups: dict[tuple[str, bool], str] = {}
     for value in values:
-        variants = [v.strip() for v in value.split("|") if v.strip()]
+        variants = [v.strip() for v in value.split("|")]
+        if "" in variants:
+            raise argparse.ArgumentTypeError("Empty spelling variant. Supply a spelling on each side of '|'.")
         patterns_set: set[tuple[str, bool]] = set()
         short = []
         for v in variants:
             cyr = is_cyrillic_term(v)
-            norm = normalize_for_script(v, cyr)
-            if len(norm) >= 3:
-                patterns_set.add((stem(norm, cyr), cyr))
+            pattern = stem(normalize_for_script(v, cyr), cyr)
+            if len(pattern) >= 3:
+                patterns_set.add((pattern, cyr))
             else:
                 short.append(v)
-        if short or not variants:
-            rejected = ", ".join(map(repr, short)) or repr(value)
+        if short:
+            rejected = ", ".join(map(repr, short))
             usable = "|".join(v for v in variants if v not in short)
             suggestion = f" Try --term {usable!r}." if usable else ""
             raise argparse.ArgumentTypeError(
-                f"Term too short after normalization: {rejected}. Use at least three letters per variant.{suggestion}"
+                f"Term too short after stemming: {rejected}. Use at least three letters per stem.{suggestion}"
             )
         patterns = sorted(patterns_set)
         for pattern in patterns:
@@ -384,7 +397,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("paths", nargs="+", type=Path, help="Files or directories with recognized page text")
     ap.add_argument("--term", action="append", required=True,
-                    help="Use at least three normalized letters per variant. Separate variants with '|'. Repeat for multiple terms.")
+                    help="Use at least three letters per stem. Separate variants with '|'. Repeat for multiple terms.")
     ap.add_argument("--min-terms", type=int, default=1, help="Minimum distinct terms required per page")
     ap.add_argument("--max-edits", type=int, help="Set tolerance below each pattern length (default: 0 for <=4 chars, else len//4)")
     ap.add_argument("--json-field", action="append", dest="json_fields",
@@ -410,32 +423,43 @@ def main(argv: list[str] | None = None) -> int:
     if not files and not input_errors:
         ap.error("No supported transcription files (.xml, .json, .txt) found")
 
-    results: list[PageResult] = []
+    ranked: list[tuple[tuple[int, int], int, PageResult]] = []
+    with_text = matched = 0
     empty: list[str] = []
     failed: list[str] = []
     for path in files:
         try:
             lines = read_lines(path, args.json_fields or ["text"], text_encoding=args.encoding)
-        except (ET.ParseError, ValueError, UnicodeError, OSError) as exc:
+        except (ET.ParseError, ValueError, LookupError, OSError) as exc:
             failed.append(f"{path}: {exc}")
             continue
         if not lines:
             empty.append(str(path))
             continue
+        with_text += 1
         res = search_page(path.stem, lines, terms, args.max_edits)
-        res.source_file = str(path)
-        results.append(res)
+        if len(res.terms) < args.min_terms:
+            continue
+        matched += 1
+        if args.top:
+            res.source_file = str(path)
+            # Earlier files win ties, even at the cutoff.
+            entry = (res.score, -matched, res)
+            if len(ranked) < args.top:
+                heapq.heappush(ranked, entry)
+            else:
+                heapq.heappushpop(ranked, entry)
 
-    hits = [r for r in results if len(r.terms) >= args.min_terms]
-    hits.sort(key=lambda r: r.score, reverse=True)
+    hits = [entry[2] for entry in sorted(ranked, reverse=True)]
     summary = {
         "pages_total": len(files),
-        "pages_with_text": len(results),
+        "pages_with_text": with_text,
         "pages_without_text": empty,
         "pages_failed": failed,
         "input_errors": input_errors,
-        "pages_matched": len(hits),
-        "matches_shown": min(args.top, len(hits)),
+        "input_coverage_complete": not (input_errors or failed or empty),
+        "pages_matched": matched,
+        "matches_shown": len(hits),
         "min_terms": args.min_terms,
         "terms": [
             {
@@ -458,7 +482,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.locations:
             summary["location_note"] = location_note
         matches = []
-        for r in hits[: args.top]:
+        for r in hits:
             details = {}
             for label, (edits, raw) in r.terms.items():
                 details[label] = {"edits": edits, "line": raw}
@@ -469,14 +493,16 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(summary, indent=2, ensure_ascii=False))
         return 1 if failed or input_errors else 0
 
-    print(f"Pages: {len(files)}, with text: {len(results)}, matched (>={args.min_terms} terms): {len(hits)}")
+    print(f"Pages: {len(files)}, with text: {with_text}, matched (>={args.min_terms} terms): {matched}")
+    if matched > len(hits):
+        print(f"Matches shown: {len(hits)}, omitted: {matched - len(hits)}. Increase --top to show more.")
     if empty:
         print(f"Pages without text ({len(empty)}): {', '.join(empty[:20])}{' ...' if len(empty) > 20 else ''}")
     for err in input_errors + failed:
         print(f"Read error: {err}")
     if args.locations:
         print(location_note)
-    for r in hits[: args.top]:
+    for r in hits:
         entries = []
         for label, (edits, raw) in r.terms.items():
             lines_note = ""

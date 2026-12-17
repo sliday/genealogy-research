@@ -39,6 +39,8 @@ Check each relevant page for searchable text, scanned areas and handwritten addi
 
 Describe the limit at the field. For a clipped edge, use “outside the crop”. For an empty cell, use “blank” only if you can see the full cell. Reserve `[illegible]` for writing you can see but cannot read. Leave missing text open.
 
+A household brace can group people with different surnames. Keep an empty surname cell blank. Expand a repetition mark only after you check its column and the preceding entry.
+
 Use the full local scan first if available. Otherwise request the smallest useful addition. For a clipped date, ask for that column with its heading and one adjacent row for alignment. For a marginal note, ask for that margin and the corresponding entry number. Answer any visible fields first.
 
 Apply this whenever a handwritten reading affects a genealogical conclusion:
@@ -64,7 +66,9 @@ Carry doubtful letters, digits and names through the translation. Preserve the c
 >
 > Translation: “born [April] 18?4”. The third digit remains uncertain.
 
-If two readers disagree, lead with the single shared original. Compare the same line and hand before you propose separate events. Retain the competing readings under one source group.
+If two readers disagree, lead with the single shared original. Pair each reading with the reader and locator before you choose between them. Compare the same line and hand. Keep both readings in one source group.
+
+> Vale act 7, line 3. Jo read “1852” on frame 18. Kit read “1857” on the rescan, frame 24. The year remains Unresolved.
 
 For a diplomatic transcription, keep the line breaks, spelling, punctuation and abbreviations. Use line numbers or table cells to locate changes. Mark deletions, insertions and changes of hand where visible. Keep stamps and later notes distinct from the original text. Explain editorial brackets if the source also uses brackets.
 
@@ -101,7 +105,8 @@ python3 scripts/htr_search.py recognized_pages/ --term "Kulesza|Кулеша|К�
 ```
 
 - Add `--locations` to locate the best match for each term. Count nonempty transcription lines from one. A wrapped name can span two lines, such as `[lines=2-3]` or `"transcription_lines": [2, 3]` in JSON. Use these numbers to find the text. Cite the verified image and entry separately.
-- Use at least three normalized letters per variant. Check shorter names against the image. A longer variant cannot stand in for a short name. Keep `--max-edits` below the shortest search stem. Inspect the original spelling even at zero edits. The helper also joins words across soft and nonbreaking hyphens.
+- Keep at least three letters per variant after normalization and stemming. Remove empty alternatives. Check shorter names against the image. Keep `--max-edits` below the shortest search stem. Inspect the original spelling even at zero edits. The helper also joins words across soft and nonbreaking hyphens.
+- Use `--top 0` for counts alone. In JSON, check `input_coverage_complete` before you interpret a miss. This flag covers supplied inputs only. Review failures and pages without text. For embedded NULs, check the text encoding before you set `--encoding`.
 - Group equivalent spellings in one option, such as `--term 'Łukasz|Lukasz'`. Separate groups cannot share a normalized stem.
 - Supply one `Page` per XML file. For PAGE XML, expect line text from `Unicode`, then `PlainText` if needed. If both are empty, check the first available reading per `Word`. Treat missing words as gaps.
 - Pure Python stdlib; handles hyphenated line breaks, Cyrillic/Latin homoglyphs, pre-reform Cyrillic (`ѣ`→`е`, `і`/`ї`→`и`, `ѳ`→`ф`, `ъ`/`ь` removal), Latin diacritics, and adjectival surname endings.

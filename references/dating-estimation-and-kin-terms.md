@@ -96,9 +96,14 @@ Use these windows only to aim a search, and store the result as an estimate (`ES
 | Mother born in year `y` | `y + 18` to `y + 45` |
 | Spouse or sibling born in year `y` | within about 8 years either side; widen for a second marriage or a large family |
 
-- Intersect the windows. A narrow overlap gives a range (`BET … AND …`); a wide one gives `ABT` the midpoint.
-- When windows conflict, trust the more direct fact first: a stated age, then parents, then siblings, eldest child, spouse, marriage.
-- **Two ages, one person?** Birth years implied by two records within about 5 years of each other are normal. A gap of 6 to 10 years is doubtful. A gap over 10 years usually means two namesakes: split the candidates and look for the discriminating record.
+For completed years, show the reported age and both possible birth years. Check the age convention first. Keep a wider search window separate from the calculation.
+
+| Fictional source | Completed age | Estimated birth years |
+|---|---:|---|
+| 1880 list, row 6 | 30 | 1849–1850 |
+| 1890 list, row 9 | 42 | 1847–1848 |
+
+Keep both intervals. Never average them into a birth year. Use an overlap to guide a search. A gap calls for a check of the readings, informants and identity. A date gap alone cannot establish two people.
 
 ## 4. Plausibility Flags for a Tree
 

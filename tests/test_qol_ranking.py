@@ -25,7 +25,7 @@ class TestRanking(unittest.TestCase):
         self.assertEqual(sorted(int(row["first_rank"]) for row in first), list(range(1, 101)))
         self.assertTrue(all(row["first_score"] for row in first))
         self.assertEqual(sum(row["completed_round"] == "1" for row in first), 20)
-        for number, total, count in ((2, 180, 36), (3, 244, 49)):
+        for number, total, count in ((2, 180, 36), (3, 244, 49), (4, 295, 59)):
             field = f"round_{number}_rank"
             eligible = sorted((r for r in rows if r[field]), key=lambda r: int(r[field]))
             self.assertEqual([int(r[field]) for r in eligible], list(range(1, total + 1)))
@@ -36,20 +36,24 @@ class TestRanking(unittest.TestCase):
             self.assertEqual(selected, eligible[:count])
             before = [dict(r, status="deferred") for r in eligible]
             self.assertEqual([r["id"] for r in shortlist(before)], [r["id"] for r in selected])
+            if f"round_{number}_score" not in rows[0]:
+                self.assertEqual([r["id"] for r in shortlist(rerank(before))], [r["id"] for r in selected])
         self.assertEqual(len([r for r in rows if r["round_2_score"]]), 200)
+        self.assertEqual(len([r for r in rows if r["round_3_score"]]), 300)
         self.assertEqual(shortlist([]), [])
 
-    def test_third_review_accounts_for_each_selected_idea_once(self):
+    def test_reviews_account_for_each_selected_idea_once(self):
         with BACKLOG.open(encoding="utf-8", newline="") as src:
             rows = list(csv.DictReader(src))
         ids = {row["id"] for row in rows}
-        self.assertTrue({f"Q{i:03}" for i in range(1, 301)} <= ids)
-        review = BACKLOG.with_name("qol-round-3.md").read_text(encoding="utf-8")
-        changes = review.split("## Changes and checks", 1)[1].split("\n## ", 1)[0]
-        self.assertCountEqual(
-            re.findall(r"\bQ\d{3}\b", changes),
-            [row["id"] for row in rows if row["completed_round"] == "3"],
-        )
+        self.assertTrue({f"Q{i:03}" for i in range(1, 401)} <= ids)
+        for number in ("3", "4"):
+            review = BACKLOG.with_name(f"qol-round-{number}.md").read_text(encoding="utf-8")
+            changes = review.split("## Changes and checks", 1)[1].split("\n## ", 1)[0]
+            self.assertCountEqual(
+                re.findall(r"\bQ\d{3}\b", changes),
+                [row["id"] for row in rows if row["completed_round"] == number],
+            )
 
     def test_sort_before_rounding_and_preserve_decisions(self):
         idea = dict(id="Q001", reach="10", impact="1", confidence_pct="80",

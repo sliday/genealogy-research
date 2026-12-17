@@ -56,13 +56,23 @@ def unlogged_ranges(bounds: tuple[int, int, int], seen: set[int]) -> list[list[s
     return gaps
 
 
+def _observation_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate observation field")
+    return fields
+
+
 def observations(path: Path) -> Iterator[dict[str, str]]:
     with path.open("rb") as log:
         for number, line in enumerate(log, 1):
             try:
-                row = json.loads(line)
+                row = json.loads(line.decode("utf-8-sig"), object_pairs_hook=_observation_fields)
                 if not line.endswith(b"\n") or not isinstance(row, dict):
                     raise ValueError
+                if b"\\u" in line:
+                    # Check escaped surrogates, including those in optional fields.
+                    json.dumps(row, ensure_ascii=False).encode("utf-8")
                 for key in ("unit", "image", "status", "note", "next", "timestamp"):
                     if not isinstance(row.get(key), str) or not row[key].strip():
                         raise ValueError

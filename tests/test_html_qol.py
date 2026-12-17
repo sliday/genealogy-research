@@ -62,6 +62,40 @@ class TestReportLinks(unittest.TestCase):
 
 
 class TestReportStatus(unittest.TestCase):
+    def test_summary_needs_an_evidence_row_with_one_grade(self) -> None:
+        summary = '<a class="tag" href="#relationship-1">Possible</a>'
+        card = '<a class="person-card" href="#relationship-1"><span class="person-status">Possible</span></a>'
+        row = '<table><tr id="relationship-1"><td>{}</td></tr></table>'
+        tag = '<span class="tag">Possible</span>'
+        self.assertEqual(problems(summary + card + row.format(tag)), [])
+        self.assertEqual(problems(card + row.format("Letter")), [])
+        self.assertEqual(problems(summary + row.format("Letter")), [
+            "missing evidence grade for summary target #relationship-1",
+        ])
+        self.assertEqual(problems(summary + '<p id="relationship-1">Possible</p>'), [
+            "summary target #relationship-1 is not an evidence row",
+        ])
+        self.assertEqual(problems(summary + card + row.format(tag + tag)), [
+            "multiple evidence grades for #relationship-1",
+        ])
+
+    def test_empty_status_inside_nested_formatting(self) -> None:
+        link = '<a class="tag" href="#relationship-a">Probable</a>'
+        row = '<table><tr id="relationship-a"><td><span class="tag">Probable</span></td></tr></table>'
+        card = '<a class="person-card" href="#relationship-a"><span class="person-status">Probable</span></a>'
+        for item in (link, row, card):
+            with self.subTest(item=item):
+                source = (link + card + row).replace(item, item.replace("Probable", "<em>&nbsp;</em>"))
+                self.assertEqual(problems(source), ["empty grade for #relationship-a on line 1"])
+
+    def test_citation_numbers_follow_the_target_even_when_encoded(self) -> None:
+        entry = '<li id="source-1">Act 2</li>'
+        ref = '<a href="#source-%31"><sup>[2]</sup></a>'
+        self.assertEqual(problems(ref + entry), ["citation [2] links to #source-1 on line 1"])
+        for label in ("[1]", "Act [2]", "2"):
+            self.assertEqual(problems(entry + ref.replace("[2]", label)), [])
+        self.assertEqual(problems('<a href="other.html#source-1">[2]</a>'), [])
+
     def test_explicit_summary_grade_references_only_its_own_relationship(self) -> None:
         source = """
             <p class="subtitle">An aunt? <a class="tag maybe" href="#relationship-2"><em>Possible</em></a></p>

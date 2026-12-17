@@ -46,6 +46,10 @@ For registered cases, run `python3 scripts/evidence_audit.py --case-dir DIR --st
 
 Use distinct IDs for claims and relationships. Review a Proven or Probable relationship if it cites a Disproven claim. Check the role of that claim before you change the grade.
 
+Explain contrary evidence for a Probable conclusion. For a Disproven claim, cite the contrary evidence or explain the rejection. Compare opposing readings of one source before you count the evidence.
+
+Verify leads before you rely on them. Give direct records a traceable origin and a usable locator. Supply all 64 hexadecimal digits of a SHA-256 digest or leave it blank.
+
 Count equivalent Unicode forms of one group name once. Exclude placeholders such as `?`, `unknown` and `n/a` from the count. Trace each source to its origin before you assign a group.
 
 Before adding an artifact, check the existing case for its archive, series, volume, act or page and date. Compare stable IDs, URLs and filenames as clues. Check earlier exclusions and the reasons for them. A new URL or a name match alone cannot identify a document or a person.
@@ -81,6 +85,8 @@ Continue using the five canonical GPS statuses from [SKILL.md](../SKILL.md):
 Do **not** invent numeric "truth percentages" (e.g., "87% sure"). Use qualitative confidence (`low`, `moderate`, `high`) only alongside an explicit written rationale, and never raise confidence merely by counting dependent copies.
 
 ## 5. Identity Resolution & Namesake Disambiguation
+
+Keep place and role with the named person at the stated date. A father's residence does not establish a child's birthplace. A spouse in a later census does not establish the other parent of an earlier child. Check the child's own entry.
 
 Lead a short answer with the difference that matters. Save shared details for the case notes. Distinguish the words you can read from the identity you can establish.
 

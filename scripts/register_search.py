@@ -21,6 +21,7 @@ import csv
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import sys
@@ -62,6 +63,21 @@ def unique_fields(pairs: list[tuple[str, object]]) -> dict:
     record = dict(pairs)
     if len(record) != len(pairs):
         raise RegisterError("Duplicate JSON field. Check the original export before importing.")
+    return record
+
+
+def finite_number(token: str) -> float:
+    value = float(token)
+    if not math.isfinite(value):
+        raise RegisterError("Nonfinite JSON number. Check the original export before importing.")
+    return value
+
+
+def load_json(payload: bytes) -> dict:
+    record = json.loads(payload.decode("utf-8-sig"), object_pairs_hook=unique_fields,
+                        parse_float=finite_number, parse_constant=finite_number)
+    if not isinstance(record, dict):
+        raise RegisterError("Expected a JSON object in the search export or snapshot.")
     return record
 
 
@@ -116,6 +132,11 @@ def read_register(path: Path, id_field: str) -> tuple[list[str], list[dict[str, 
     ids = [r[id_field] for r in rows]
     if any(not v for v in ids) or len(set(ids)) != len(ids):
         raise RegisterError(f"Blank or duplicate {id_field} in {path.name}")
+    for number, value in enumerate(ids, 2):
+        if value != value.strip():
+            raise RegisterError(f"{path.name}: row {number} has outer whitespace in {id_field}")
+        if "," in value or ";" in value:
+            raise RegisterError(f"{path.name}: row {number} has a list separator in {id_field}")
     return fields, rows
 
 
@@ -278,11 +299,21 @@ def gwar_items(data: dict) -> list[dict]:
     return out
 
 
+def has_query_value(value: object) -> bool:
+    if isinstance(value, dict):
+        return any(has_query_value(v) for v in value.values())
+    if isinstance(value, list):
+        return any(has_query_value(v) for v in value)
+    if isinstance(value, str):
+        return bool(value.strip())
+    return type(value) in (int, float)
+
+
 def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
     case = ensure_outside_skill(case_dir)
     raw_bytes = input_path.expanduser().read_bytes()
-    data = json.loads(raw_bytes.decode("utf-8-sig"), object_pairs_hook=unique_fields)
-    source = data.get("source") if isinstance(data, dict) else None
+    data = load_json(raw_bytes)
+    source = data.get("source")
     if source not in ("manual", "familysearch", "gwar"):
         raise RegisterError("Input JSON must declare 'source' as 'manual', 'familysearch', or 'gwar'")
 
@@ -292,7 +323,9 @@ def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
         coverage = {"complete": False}
     if not isinstance(coverage, dict) or type(coverage.get("complete")) is not bool:
         raise RegisterError("Input JSON must include coverage object with boolean 'complete'")
-    if coverage.get("unresolved_pages") or coverage.get("blocked_pages"):
+    query = data.get("query")
+    has_query = isinstance(query, (str, dict, list)) and has_query_value(query)
+    if coverage.get("unresolved_pages") or coverage.get("blocked_pages") or (not items and not has_query):
         coverage = {**coverage, "complete": False}
 
     for req_file in ("person-register.csv", "artifact-register.csv", "claims-register.csv",
@@ -346,7 +379,7 @@ def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
             snap_bytes = (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
             if snap_path.exists():
                 snap_bytes = snap_path.read_bytes()
-                existing_snap = json.loads(snap_bytes.decode("utf-8"), object_pairs_hook=unique_fields)
+                existing_snap = load_json(snap_bytes)
                 if (
                     existing_snap.get("source_record_id") != item["id"]
                     or strip_capture_ts(existing_snap.get("record")) != strip_capture_ts(item["snapshot"])

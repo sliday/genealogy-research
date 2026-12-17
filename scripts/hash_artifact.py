@@ -26,11 +26,13 @@ SIGNATURES: list[tuple[bytes, str]] = [
     (b"GIF87a", "gif"),
     (b"GIF89a", "gif"),
     (b"PK\x03\x04", "zip/docx"),
+    (b"PK\x05\x06", "zip/docx"),
     (b"\x1f\x8b", "gzip"),
 ]
 EXT_GROUPS = {
     ".jpg": "jpeg", ".jpeg": "jpeg", ".png": "png", ".pdf": "pdf",
     ".tif": "tiff", ".tiff": "tiff", ".gif": "gif", ".webp": "webp",
+    ".zip": "zip/docx",
     ".heic": "heif", ".heif": "heif", ".avif": "heif", ".svg": "svg",
 }
 
@@ -90,11 +92,14 @@ def main(argv: list[str] | None = None) -> int:
     exit_code = 0
     for raw_path in args.files:
         path = raw_path.expanduser()
-        if not path.is_file():
-            print(f"Error: file not found: {path}", file=sys.stderr)
+        try:
+            if not path.is_file():
+                raise FileNotFoundError("file not found")
+            rec = inspect_file(path)
+        except OSError as exc:
+            print(f"Error: {path}: {exc.strerror or exc}", file=sys.stderr)
             exit_code = 2
             continue
-        rec = inspect_file(path)
         if rec["size_bytes"]:
             first = first_path.setdefault(rec["sha256"], rec["file"])
             if first != rec["file"]:

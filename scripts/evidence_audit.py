@@ -90,8 +90,8 @@ DIRECT_REQUIRED_STATUSES = {"proven", "strongly-corroborated"}
 SINGLE_CHAIN_STATUSES = {"probable", "single-source"}
 VALID_CONFIDENCE = {"", "low", "moderate", "high"}
 DIRECT_ORIGINALS = {"original", "image-of-original", "official-extract"}
-UNKNOWN_PROVENANCE = {"", "unknown", "unverified"}
-UNKNOWN_GROUPS = {"", "?", "-", "unknown", "unverified", "n/a", "none", "null", "tbd"}
+PLACEHOLDERS = {"", "?", "-", "unknown", "unverified", "n/a", "none", "null", "tbd"}
+SHA256_RE = re.compile(r"[0-9a-f]{64}")
 
 
 def split_ids(value: str) -> list[str]:
@@ -147,7 +147,7 @@ def group_key(label: str) -> str:
 
 def artifact_group(artifact: dict[str, str]) -> str:
     key = group_key(artifact.get("independence_group", ""))
-    return "" if key in UNKNOWN_GROUPS or ";" in key or "," in key else key
+    return "" if key in PLACEHOLDERS or ";" in key or "," in key else key
 
 
 def artifact_groups(
@@ -163,12 +163,34 @@ def artifact_groups(
 
 def support_warnings(
     owner: str, status: str, supporting: list[str], contradicting: Iterable[str],
-    artifact_by_id: dict[str, dict[str, str]],
+    artifact_by_id: dict[str, dict[str, str]], rationale: str = "",
 ) -> list[str]:
     warnings = []
-    overlap = sorted(set(supporting).intersection(contradicting))
-    if overlap:
-        warnings.append(f"{owner}: review artifacts listed as both supporting and contradicting: {', '.join(overlap)}")
+    contrary = set(contradicting)
+    if contrary and supporting:
+        support = set(supporting)
+        overlap = sorted(support & contrary)
+        if overlap:
+            warnings.append(f"{owner}: review artifacts listed as both supporting and contradicting: {', '.join(overlap)}")
+        by_group: dict[str, set[str]] = {}
+        for aid in sorted(support | contrary):
+            group = artifact_group(artifact_by_id.get(aid, {}))
+            if group:
+                by_group.setdefault(group, set()).add(aid)
+        for ids in by_group.values():
+            if len(ids) > 1 and not ids.isdisjoint(support) and not ids.isdisjoint(contrary):
+                warnings.append(
+                    f"{owner}: review opposite readings within a source chain. "
+                    f"Support: {', '.join(sorted(ids & support))}. Contrary: {', '.join(sorted(ids & contrary))}."
+                )
+    if contrary and status in SINGLE_CHAIN_STATUSES and not rationale:
+        warnings.append(f"{owner}: explain contrary evidence in the rationale")
+    if not contrary and status in {"disproven", "contradicted"} and not rationale:
+        warnings.append(f"{owner}: cite contrary evidence or explain the rejection in the rationale")
+
+    if supporting and (status in CORROBORATED_STATUSES or status in SINGLE_CHAIN_STATUSES):
+        if all(artifact_by_id.get(aid, {}).get("status", "").casefold() == "lead-only" for aid in supporting):
+            warnings.append(f"{owner}: all supporting artifacts are lead-only. Verify the original records.")
     if status not in CORROBORATED_STATUSES:
         return warnings
 
@@ -177,7 +199,7 @@ def support_warnings(
         artifact = artifact_by_id.get(aid, {})
         digest = artifact.get("sha256", "").lower()
         group = artifact_group(artifact)
-        if group and re.fullmatch("[0-9a-f]{64}", digest):
+        if group and SHA256_RE.fullmatch(digest):
             by_hash.setdefault(digest, {})[aid] = group
     for matches in by_hash.values():
         if len(set(matches.values())) > 1:
@@ -207,15 +229,14 @@ def has_direct_provenanced_record(
     for artifact_id in artifact_ids:
         row = artifact_by_id.get(artifact_id, {})
         provenance = row.get("provenance_level", "").strip().casefold()
-        has_locator = bool(
-            row.get("source_url_or_path", "").strip()
-            or row.get("archival_reference", "").strip()
-        )
         if (
             row.get("directness", "").casefold() == "direct"
             and row.get("originality", "").casefold() in DIRECT_ORIGINALS
-            and provenance not in UNKNOWN_PROVENANCE
-            and has_locator
+            and provenance not in PLACEHOLDERS
+            and (
+                row.get("source_url_or_path", "").strip().casefold() not in PLACEHOLDERS
+                or row.get("archival_reference", "").strip().casefold() not in PLACEHOLDERS
+            )
         ):
             return True
     return False
@@ -303,7 +324,8 @@ def init_case(
 
 REPORT_MARKERS = ("[illegible]", "[tentative", "[неразборчиво]", "[предположительно")
 HEADING_RE = re.compile(r"^#{2,6}\s")
-INLINE_STATUS_RE = re.compile(r"\[([\w-]+):\s*(\*{1,3}|_{1,3}|`?)([\w-]+)\2\]")
+INLINE_STATUS_RE = re.compile(r"\[\s*([\w-]+)\s*:([^\[\]]*)\]")
+GRADE_RE = re.compile(r"(\*{1,3}|_{1,3}|`?)([\w-]+)\1")
 REPORT_PROMPT_RE = re.compile(
     r"\[(?:Subject / Research Question|parent-of / spouse-of|Artifact ID or short citation, if available|"
     r"(?:Answer the family’s question|Say what you could verify|Explain any doubts|Name the next record|"
@@ -344,11 +366,17 @@ def audit_markdown_report(
             report_errors.append(f"final-report.md:{line_no}: unfilled template prompt [Status]")
         if stripped.startswith("<!-- Remove unused sections. Mark unknowns."):
             report_errors.append(f"final-report.md:{line_no}: remove the template instructions")
-        for item, _, status in INLINE_STATUS_RE.findall(stripped):
-            if item in statuses and status.casefold() != statuses[item].casefold():
-                if status.casefold() not in valid_lower:
-                    report_errors.append(f"final-report.md:{line_no}: {item} has an unrecognized inline status")
+        for marker in INLINE_STATUS_RE.finditer(stripped):
+            item, raw = marker.groups()
+            if item not in statuses:
+                continue
+            grade = GRADE_RE.fullmatch(raw.strip())
+            status = grade.group(2) if grade else ""
+            if status.casefold() not in valid_lower:
+                if stripped.startswith("(", marker.end()) and len(raw.split()) > 1:
                     continue
+                report_errors.append(f"final-report.md:{line_no}: {item} has an unrecognized inline status")
+            elif status.casefold() != statuses[item].casefold():
                 report_errors.append(
                     f"final-report.md:{line_no}: {item} is {status!r} in report, "
                     f"but {statuses[item] or '(blank)'!r} in register"
@@ -389,7 +417,11 @@ def audit_markdown_report(
         if section_id and m:
             label = m.group(1).strip().casefold()
             value = m.group(2).strip("_")
-            if value.casefold() not in valid_lower or re.match(r"^(old|previous|prior|former|initial|original)\b", label):
+            if value.casefold() not in valid_lower:
+                if label in {"status", "current status"}:
+                    report_errors.append(f"final-report.md:{line_no}: {section_id} has an unrecognized section status")
+                continue
+            if re.match(r"^(old|previous|prior|former|initial|original)\b", label):
                 continue
             if section_checked and label not in {"status", "current status"}:
                 continue
@@ -452,8 +484,11 @@ def audit_case(case_dir: Path) -> dict:
 
     malformed_groups: dict[str, set[str]] = {}
     for aid, row in artifact_by_id.items():
+        digest = row.get("sha256", "")
+        if digest and not SHA256_RE.fullmatch(digest.lower()):
+            warnings.append(f"{aid}: invalid SHA-256. Supply 64 hexadecimal digits or leave the field blank.")
         group = row.get("independence_group", "")
-        if group_key(group) in UNKNOWN_GROUPS:
+        if group_key(group) in PLACEHOLDERS:
             warnings.append(f"{aid}: missing independence_group")
         elif ";" in group or "," in group:
             malformed_groups[aid] = {group_key(p) for p in split_ids(group)}
@@ -487,7 +522,7 @@ def audit_case(case_dir: Path) -> dict:
                 errors.append(f"{cid}: unknown artifact_id {aid}")
 
         groups = artifact_groups(referenced, artifact_by_id)
-        warnings.extend(support_warnings(cid, status, referenced, contradictory, artifact_by_id))
+        warnings.extend(support_warnings(cid, status, referenced, contradictory, artifact_by_id, row.get("rationale", "")))
         for g in unbacked_declared_groups(
             row.get("supporting_independence_groups", ""), groups, referenced, malformed_groups
         ):
@@ -508,7 +543,7 @@ def audit_case(case_dir: Path) -> dict:
                 )
         if status in SINGLE_CHAIN_STATUSES and not referenced:
             warnings.append(f"{cid}: status {status_raw!r} has no supporting artifact_ids")
-        if status in SINGLE_CHAIN_STATUSES and len(groups) > 1 and not row.get("rationale"):
+        if status in SINGLE_CHAIN_STATUSES and len(groups) > 1 and not contradictory and not row.get("rationale"):
             warnings.append(
                 f"{cid}: multiple independence_groups present under {status_raw!r}; explain why in rationale"
             )
@@ -556,7 +591,7 @@ def audit_case(case_dir: Path) -> dict:
             backing_ids.extend(split_ids(claim.get("artifact_ids", "")))
             contra_ids.update(split_ids(claim.get("contradicting_artifact_ids", "")))
         groups = artifact_groups(backing_ids, artifact_by_id)
-        warnings.extend(support_warnings(rid, status, backing_ids, contra_ids, artifact_by_id))
+        warnings.extend(support_warnings(rid, status, backing_ids, contra_ids, artifact_by_id, row.get("rationale", "")))
         if status in SINGLE_CHAIN_STATUSES and not backing_ids:
             warnings.append(f"{rid}: no supporting_artifact_ids or supporting artifacts from linked claims")
         for g in unbacked_declared_groups(
@@ -600,10 +635,15 @@ def audit_case(case_dir: Path) -> dict:
         for r in relationships:
             if r.get("relationship_id") and r["relationship_id"] not in ambiguous:
                 status_map[r["relationship_id"]] = r.get("status", "")
-        rep_errors, report_markers = audit_markdown_report(
-            report_path.read_text(encoding="utf-8-sig"), known_ids, status_map
-        )
-        errors.extend(rep_errors)
+        try:
+            report_text = report_path.read_text(encoding="utf-8-sig")
+        except UnicodeError:
+            errors.append("final-report.md: invalid UTF-8. Check the encoding before auditing the report.")
+        except OSError:
+            errors.append("final-report.md: cannot read the report. Check file access.")
+        else:
+            rep_errors, report_markers = audit_markdown_report(report_text, known_ids, status_map)
+            errors.extend(rep_errors)
 
     search_rows: list[dict[str, str]] = []
     unlinked_artifacts: list[str] | None = None
@@ -629,10 +669,13 @@ def audit_case(case_dir: Path) -> dict:
                     warnings.append(
                         f"{row.get('search_id') or '<no ID>'}: unknown artifact_id {aid} in search-log.csv"
                     )
-            if row.get("result_status", "").casefold() == "found" and not aids:
+            outcome = row.get("result_status", "").casefold()
+            if outcome == "found" and not aids:
                 warnings.append(
                     f"{row.get('search_id') or '<no ID>'}: result_status=found with empty artifact_ids"
                 )
+            elif outcome == "not-found" and aids:
+                warnings.append(f"{sid or '<no ID>'}: result_status=not-found with artifact_ids. Review coverage.")
         if not search_errors:
             unlinked_artifacts = sorted(artifact_by_id.keys() - searched_aids)
 

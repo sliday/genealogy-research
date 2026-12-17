@@ -41,7 +41,11 @@ Check `diff.skipped` for parse errors or duplicate IDs in either file. Correct t
 
 Use the file's declared version. [GEDCOM 5.5.1](https://gedcom.io/specifications/ged551.pdf#page=24) requires IDs on individual and family records. [GEDCOM 7](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html) permits an unreferenced record without an ID. Review the line hint before you compare links. A bare `SOUR @VOID@` gives no citation. Inspect any accompanying `PAGE` description for source details.
 
-Set `--privacy-years` to a positive number (default 100). Check all competing birth dates, including records with `DEAT N`. Review christening (`CHR`) and baptism (`BAPM`) dates as separate events. Check open date ranges by hand. Check the evidence before you share any details about a person who might be alive.
+Set `--privacy-years` to a positive number (default 100). Check competing birth dates, both ends of a range and any open `AFT` or `FROM` dates. Preserve qualifiers such as `ABT`. Review christening (`CHR`) and baptism (`BAPM`) dates as separate events.
+
+Keep recent births under review for `DEAT N` or a bare `DEAT` or `BURI` tag. Use `deceased` in the person register only with evidence. Check the record before you share details about anyone who might be alive.
+
+Use the source line to locate people without IDs. Check duplicate source IDs before you trust a citation. Resolve opposing grades on a parent or spouse link before export.
 
 ## Phase 2: Define a bounded research question
 

@@ -84,6 +84,8 @@ For example, a birth in one port and a later marriage in another document two ev
 
 Use the smallest form that answers the question. These examples use fictional material.
 
+For an exact field alone, preserve all characters inside the supplied quotation marks, including a final period. In a paraphrase, keep the same speaker, uncertainty and scope of each denial. “I doubt she left” differs from “She did not leave.”
+
 - **One field.** “The occupation reads ‘weavr.’ in your note for Mill parish, act 42, line 6. I did not see the image.” Keep a proposed expansion outside the quotation. In edits, keep punctuation, spelling and uncertainty marks. Separate excerpts with an omission mark outside the quotes.
 - **Record abstract.** “Baptism of Lina Roe, daughter of Ada Roe, Mill parish, 3 Apr. 1872 (your transcript, baptisms, act 42).” Preserve the event type. Omit missing fields. Grade any inference separately.
 - **Repeated source.** Give the full reference once, such as “Mill parish, baptisms, 1872, act 42, Lina Roe, family transcript, sheet 3 (Mill 1872).” Then cite “Mill 1872, sheet 3, line 6” beside the occupation. Use the actual artifact ID if one exists. Give each source a unique key. Count copies in the same chain.
@@ -107,6 +109,18 @@ Quote the field once. Name the speaker or recorder when known. Answer the separa
 > Eva was Nia's paternal aunt (Probable, your River parish transcript, act 18, sponsor field). The clerk calls Eva the father's sister.
 
 If a relationship term refers to the head of a household, identify that person before you name the other relatives. Leave an unclear reference open.
+
+### Quotations across sources or pages
+
+For a quotation inside another work, identify the speaker and the work you inspected. Mark the original as unseen.
+
+> In her memoir (your copy, p. 6), Eva quotes Jo's letter, “I may return.” I did not see the letter.
+
+For a passage across pages, split the quotation at the break. Put each locator outside the quotation.
+
+> “We reached” (Eva's memoir, p. 6) “the mill at noon” (p. 7).
+
+Use the writer's date to interpret relative time. Preserve the original expression. In a letter dated 1 May 1890, “yesterday” implies 30 April 1890. Label this date as calculated. A postmark alone leaves the day open.
 
 ### Layers
 

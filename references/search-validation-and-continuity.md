@@ -31,6 +31,8 @@ In a fictional case, a town archivist reports the loss of the 1862 birth registe
 
 ## 1. Search Result Validation (Preventing False Negatives & False Hits)
 
+Include the query when you import FamilySearch or GWAR results. Treat an empty export without a query as partial. Check any `not-found` search with artifact IDs. Keep leading and trailing spaces, commas and semicolons out of register IDs.
+
 Name the index and searchable role. State whether anyone inspected the original pages. For example, “Your Vale index query returned no groom named Lin in 1880, and the marriage pages remain unchecked.”
 
 After a correction, keep the old query for history. Withdraw any inference that relied on its invalid filter. For example, a groom-only query cannot exclude Lin as a witness. Check whether the index covers witnesses before using it again. Otherwise inspect the witness column on the relevant pages.
@@ -89,6 +91,8 @@ Genealogy projects span days or weeks and may involve subagents or parallel sear
 
 For a scan run, save one short observation **before you advance to the next image**. Include images with no match. Use an existing per-image log or the helper below. Keep one writer per log. Respect a request for read-only work. If you cannot save, state the limit and give the last locator in chat.
 
+For a damaged log, preserve the original. Check the reported line for duplicate fields or invalid Unicode. Verify the observation against the image before you resume.
+
 Set `CASE` to a private directory outside the skill. Run the commands from the skill folder.
 
 ```sh
@@ -127,11 +131,13 @@ Start the update with the decision that changed. Use the actual earlier grade. I
 
 > Parentage changed from Possible to Unresolved. The second baptism names a different father (Mill register, acts 8 and 12). Keep the two households separate.
 
-For an unchanged decision, give the reason once. For example, “Parentage remains Possible because the new index repeats act 8.” Cite the new source too. Do not copy the full case history.
+For an unchanged decision, name the detail that changed and the remaining gap. Count two views of one entry once.
 
-For a correction, keep both readings in the tracker. Report the changed field, its locator and the effect on dependent conclusions. Reopen only searches that used the old value.
+> The rescan resolves the first letter as “M” (Mill act 8, frames 21 and 48). Parentage remains Possible because both views omit the mother's surname.
 
-> I corrected the birth date from 12 to 21 May in your transcription of act 9, line 3. The 10–15 May search missed the corrected date. Check 21 May before drawing a conclusion.
+For a correction, keep both readings in the tracker. Recalculate dependent dates. Withdraw the old search window without erasing its results. Reopen only searches that used the old value.
+
+> I corrected the completed age from 30 to 35 (1880 list, row 6). The birth estimate moves from 1849–1850 to 1844–1845. Our earlier search missed both years.
 
 - **Read current files, not stale summaries:** Always reconcile the live tracker (`PROCESS.md` / `research-state.md`), Vault/CSV registers, recent corrections, and the user's latest decisions before repeating any search or question.
 - **Record real timestamps and actual coverage:** Use system time (with timezone/UTC offset) for log updates; never fabricate timestamps or overwrite an earlier date without preserving history. Clearly distinguish four coverage tiers for every archival unit:
