@@ -2,21 +2,21 @@
 
 Ask a question about a relative, a record or a family story. Get a clear answer with sources and a confidence grade for each conclusion.
 
-[![Ask a question. Inspect the record and check for gaps. Compare identities and independent sources. Explain the answer with its grade and citation.](docs/research-workflow.webp)](docs/research-workflow.webp)
+[![A family question leads to a quick lookup or a longer case. Both paths include identity and source checks before a graded answer with citations.](docs/research-workflow.webp)](docs/research-workflow.webp)
 
-Use [light mode](#choose-the-scope) for a single lookup. Use case mode to save progress across scans, compare competing accounts or prepare a family report.
+Ask in your own words. You can [look up one entry or continue a case](#choose-the-scope) without a setup menu.
 
 <details>
 <summary>Read the four steps as text</summary>
 
-1. **Ask.** Name the person and the question.
-2. **Inspect.** Read the record. Check for gaps in coverage.
-3. **Compare.** Check identities. Count copies of one entry as a single source.
-4. **Explain.** Give the answer with its confidence grade and citation.
+1. Ask a question about a relative.
+2. For a lookup, read one entry in context. For a case, check for gaps and save each observation.
+3. Check who the record describes. Count copies of one entry once.
+4. Give each conclusion a grade and citation. Explain any missing link in plain language.
 
 </details>
 
-[Install the skill](#installation) · [Try a question](#usage) · [Review the changes](reports/qol-round-4.md)
+[Install the skill](#installation) · [Try a question](#usage) · [Review the changes](reports/qol-round-5.md)
 
 ## Researcher feedback
 
@@ -126,7 +126,11 @@ Start a conversation with your agent in your family history project directory (k
 
 **Light mode** is the default for one lookup, transcription, translation or citation. You get a short answer with the source, locator and uncertainty. Ask for verbatim text alone to copy a field without commentary. The agent skips case setup unless you request it.
 
-> Does this trade magazine give independent evidence for the inventor on this patent?
+> My transcript says “guardian of Lina” beside Jo’s name on page 6. Can I list Jo as Lina’s father?
+
+**Example answer**
+
+Jo’s role as Lina’s father remains Unresolved (your transcript, p. 6). The entry identifies Jo as Lina’s guardian. Check Lina’s birth record for a named father.
 
 **Case mode** covers longer searches, proof arguments, updates and reports. The agent checks the relevant years for [record gaps](references/search-validation-and-continuity.md#check-for-record-gaps) before a collection search. During scan runs, the agent [saves each image result](references/search-validation-and-continuity.md#save-each-image-result) in your case folder. You can resume without CSV registers.
 
@@ -192,13 +196,13 @@ Start by analyzing the documents and building a research plan.
 - Compare conflicting statements and amendments with their exact locators. Keep age estimates apart from recorded dates.
 - For a Markdown report with registers, use tags such as `[C-0001: Possible]`. Run `python3 scripts/evidence_audit.py --case-dir DIR --strict`. Check the line numbers for unfinished prompts in `final-report.md`.
 - Run `python3 scripts/build_pdf.py --html DIR/report.html --check-only` before you share a report. Match each numbered citation to its source link. Give each linked summary grade one matching grade in its evidence row. Review the prose by hand.
-- Inspect `chronology_warnings` in the JSON output of `gedcom_check.py` for reversed birth, death or burial dates. Verify the record before any edit.
+- Inspect `chronology_warnings` in the JSON output of `gedcom_check.py` for events out of order, including baptism before birth. Verify the record before any edit.
 
 ## Maintenance
 
-We ranked [400 ideas by RICE](reports/qol-rice.csv) and implemented 164 across four reviews. See the [first 20](reports/qol-review.md), [next 36](reports/qol-round-2.md), [third set of 49](reports/qol-round-3.md) and [latest 59](reports/qol-round-4.md).
+We ranked [500 ideas by RICE](reports/qol-rice.csv) and implemented 232 across five reviews. See the [latest 68 changes](reports/qol-round-5.md) and their checks.
 
-We kept the [review of 78 listings](reports/skills-review.md) and its [original scores](reports/skills-rice.csv). Maintainers can [check for new ideas each week](maintenance/README.md). We exclude maintenance tools and reports from the distributed skill.
+We track [109 listings](reports/skills-rice.csv) from [skills.sh](https://www.skills.sh/?q=genealogy). Maintainers can [check for new ideas each week](maintenance/README.md). We exclude maintenance tools and reports from the distributed skill.
 
 ## Methodology
 

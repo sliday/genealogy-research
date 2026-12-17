@@ -376,6 +376,12 @@ known_constraints: []
 
 Keep CSV column names and IDs (`P-0001`, `A-0001`, `C-0001`, `R-0001`, `S-0001`) untranslated; separate multiple IDs inside a cell with `;`.
 
+Use one unique header per column. Keep list separators out of individual IDs. Check the direction of each `parent-of` link. Resolve competing grades for the same relationship before export.
+
+Keep imported leads separate from verified records. A `lead-only` entry cannot supply a second independent chain or a direct record. Explain any unresolved conflict in `rationale`. For a Probable link with several source groups, specify the missing evidence. Use `blocked` or `partial` for gaps in access.
+
+Before a repeat import, keep each snapshot with its original key and SHA-256. If a key has two owners, compare the register rows with the original export. Recover missing or changed files from a trusted copy before reuse. Preserve both versions for review.
+
 - **`person-register.csv`**:
   `person_id,preferred_label,living_status,names_as_written,normalized_name_variants,birth_estimate,death_estimate,places,historical_jurisdictions,relatives_as_reported,occupation_or_status,confession_or_community_as_recorded,source_artifact_ids,candidate_status,merge_or_split_rationale,notes`
 - **`artifact-register.csv`**:

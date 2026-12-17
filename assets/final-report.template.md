@@ -13,7 +13,7 @@ Remove this comment and all examples. Run python3 scripts/evidence_audit.py --ca
 
 [Say what you could verify in the source you checked.] [Artifact ID or short citation, if available]
 
-[Explain any doubts.] [Name the next record to check, if needed.]
+[Explain any doubts about the link in family language.] [Name the next record and the field that could change the answer.]
 
 ## 2. Research Question & Scope
 

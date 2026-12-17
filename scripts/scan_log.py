@@ -80,6 +80,9 @@ def observations(path: Path) -> Iterator[dict[str, str]]:
                     raise ValueError
             except ValueError:
                 raise ValueError(f"Check incomplete or invalid line {number} in {path}.") from None
+            for key in ("unit", "image"):
+                if row[key] != row[key].strip():
+                    raise ValueError(f"Check whitespace around {key} on line {number} in {path}.")
             yield row
 
 

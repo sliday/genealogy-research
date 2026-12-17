@@ -153,6 +153,10 @@ Shared cM Project 4.0 (Blaine T. Bettinger, March 2020, CC BY 4.0). Ranges are 9
 
 ## 6. Russian Kinship, Estate, and Place Terms in Records
 
+Separate a clear reading from its possible meanings. Keep the literal term if the context permits several relationships. Name the alternatives. Check whose relative the writer describes. Reserve `[illegible]` for unreadable writing.
+
+> The clerk wrote “зять” (your household copy, row 3). He could mean a daughter's husband or a sister's husband. The exact relationship remains Unresolved. Check the spouse's name in the marriage record.
+
 ### Kin by marriage and by half blood
 
 | Term | Meaning |

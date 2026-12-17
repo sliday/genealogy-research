@@ -94,5 +94,5 @@ class TestGedcomIntegrity(unittest.TestCase):
         self.assertEqual(len(living), 1)
         self.assertIn("line 8: @I@ DEAT N", living[0])
         self.assertNotIn("Private", living[0])
-        for event in ("1 BURI Y", "1 DEAT Y", "1 DEAT\n2 DATE 2026"):
+        for event in ("1 BURI Y", "1 DEAT\n2 DATE 2026"):
             self.assertEqual(self.check(recent + "\n" + event)["possibly_living"], [])

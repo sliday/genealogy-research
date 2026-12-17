@@ -31,6 +31,10 @@ In a fictional case, a town archivist reports the loss of the 1862 birth registe
 
 ## 1. Search Result Validation (Preventing False Negatives & False Hits)
 
+Check which people the original series covers before you evaluate its index. An absence from a casualty list cannot exclude military service. Look for a service roll for that unit and period.
+
+Give a route through the catalog if the volume lacks a name index. For example, “Mill parish → 1872 volume → baptisms → May.” Cite the route you verified. For an unverified lead, label it a suggestion. Give the catalog name and search terms without guessing an item URL.
+
 Include the query when you import FamilySearch or GWAR results. Treat an empty export without a query as partial. Check any `not-found` search with artifact IDs. Keep leading and trailing spaces, commas and semicolons out of register IDs.
 
 Name the index and searchable role. State whether anyone inspected the original pages. For example, “Your Vale index query returned no groom named Lin in 1880, and the marriage pages remain unchecked.”
@@ -127,6 +131,8 @@ Review the notes since the last handoff for findings that still need citations i
 
 ### Resuming cleanly after a break
 
+Check the edition before you reuse a frame number. Match a folio, entry number and nearby text against the last observation. In a new scan, record both frame numbers for a confirmed match. Leave unmatched pages unchecked. Resume from the last confirmed entry and inspect any inserts.
+
 Start the update with the decision that changed. Use the actual earlier grade. If none exists, state the current grade without inventing a change.
 
 > Parentage changed from Possible to Unresolved. The second baptism names a different father (Mill register, acts 8 and 12). Keep the two households separate.
@@ -135,7 +141,7 @@ For an unchanged decision, name the detail that changed and the remaining gap. C
 
 > The rescan resolves the first letter as “M” (Mill act 8, frames 21 and 48). Parentage remains Possible because both views omit the mother's surname.
 
-For a correction, keep both readings in the tracker. Recalculate dependent dates. Withdraw the old search window without erasing its results. Reopen only searches that used the old value.
+For a correction, keep both readings in the tracker. Recalculate dependent dates. Withdraw the old search window without erasing its results. Reopen only searches that used the old value. Follow the citation into the report, captions and tree. Flag stale claims and labels before you share another copy. Propose tree edits for approval.
 
 > I corrected the completed age from 30 to 35 (1880 list, row 6). The birth estimate moves from 1849–1850 to 1844–1845. Our earlier search missed both years.
 

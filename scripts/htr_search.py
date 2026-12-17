@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import heapq
+import io
 import json
 import re
 import sys
@@ -29,6 +30,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 SUFFIXES = {".xml", ".json", ".txt"}
@@ -52,6 +54,8 @@ LATIN_ADJ = re.compile(r"(sk|ck)(iego|iej|ich|imi|im|ie|i|a|e|o)$")
 
 def fold_latin(text: str) -> str:
     text = text.casefold()
+    if text.isascii():
+        return re.sub(r"[^a-z]", "", text)
     for old, new in LATIN_EXTRA:
         text = text.replace(old, new)
     decomposed = unicodedata.normalize("NFKD", text)
@@ -90,18 +94,23 @@ def default_edits(pattern: str) -> int:
     return 0 if len(pattern) <= 4 else len(pattern) // 4
 
 
+@lru_cache(maxsize=32)
+def _pattern_masks(pattern: str) -> tuple[dict[str, int], int, int]:
+    # Myers' bit vectors encode the changes between adjacent edit distances.
+    masks: dict[str, int] = {}
+    for i, char in enumerate(pattern):
+        masks[char] = masks.get(char, 0) | (1 << i)
+    top = 1 << (len(pattern) - 1)
+    return masks, top, (top << 1) - 1
+
+
 def substring_distance(pattern: str, text: str) -> int:
     """Minimum Levenshtein distance from pattern to any substring of text."""
     if not pattern:
         return 0
     if not text:
         return len(pattern)
-    # Myers' bit vectors encode the changes between adjacent edit distances.
-    masks: dict[str, int] = {}
-    for i, char in enumerate(pattern):
-        masks[char] = masks.get(char, 0) | (1 << i)
-    top = 1 << (len(pattern) - 1)
-    bits = (top << 1) - 1
+    masks, top, bits = _pattern_masks(pattern)
     positive, negative = bits, 0
     score = best = len(pattern)
     for char in text:
@@ -191,25 +200,31 @@ def read_lines(path: Path, json_fields: list[str], text_encoding: str = "utf-8-s
         if not isinstance(data, list):
             raise ValueError("JSON lines must be an array")
         lines: list[list[str]] = []
-        for item in data:
+        fields = list(dict.fromkeys(json_fields))
+        for row, item in enumerate(data, 1):
             if isinstance(item, str):
-                item.encode("utf-8")
                 variants = [item] if item.strip() else []
             elif isinstance(item, dict):
-                if not any(k in item for k in json_fields):
-                    raise ValueError(f"JSON line object missing requested text fields ({json_fields})")
+                if not any(k in item for k in fields):
+                    raise ValueError(f"JSON row {row}: missing requested text fields ({fields})")
                 variants = []
-                for key in dict.fromkeys(json_fields):
+                for key in fields:
                     val = item.get(key)
                     if val is None:
                         continue
                     if not isinstance(val, str):
-                        raise ValueError(f"JSON field {key!r} must be a string")
-                    val.encode("utf-8")
+                        raise ValueError(f"JSON row {row}: field {key!r} must be a string")
                     if val.strip():
                         variants.append(val)
             else:
-                raise ValueError("JSON line entry must be a string or object")
+                raise ValueError(f"JSON row {row}: expected a string or object")
+            for value in variants:
+                if "\x00" in value:
+                    raise ValueError(f"JSON row {row}: embedded NUL in text")
+                try:
+                    value.encode("utf-8")
+                except UnicodeEncodeError:
+                    raise ValueError(f"JSON row {row}: invalid Unicode in text") from None
             if variants:
                 lines.append(variants)
         return lines
@@ -378,6 +393,8 @@ def collect_files(paths: list[Path], recursive: bool = False) -> tuple[list[Path
             if path.is_dir():
                 iterator = path.rglob("*") if recursive else path.iterdir()
                 cands = [p for p in sorted(iterator) if p.is_file() and p.suffix.lower() in SUFFIXES]
+                if not cands:
+                    errors.append(f"{path}: No supported transcription files (.xml, .json, .txt) found")
             elif path.is_file() and path.suffix.lower() in SUFFIXES:
                 cands = [path]
             else:
@@ -418,10 +435,14 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--min-terms must be between 1 and the number of distinct terms")
     if args.top < 0:
         ap.error("--top must be non-negative")
+    if any(not field.strip() for field in args.json_fields or ()):
+        ap.error("Supply a nonblank field name for --json-field.")
+    try:
+        io.TextIOWrapper(io.BytesIO(), encoding=args.encoding).close()
+    except (LookupError, ValueError) as exc:
+        ap.error(f"--encoding: {exc}")
 
     files, input_errors = collect_files(args.paths, recursive=args.recursive)
-    if not files and not input_errors:
-        ap.error("No supported transcription files (.xml, .json, .txt) found")
 
     ranked: list[tuple[tuple[int, int], int, PageResult]] = []
     with_text = matched = 0
@@ -435,6 +456,9 @@ def main(argv: list[str] | None = None) -> int:
             continue
         if not lines:
             empty.append(str(path))
+            continue
+        if not any(fold_latin(raw) or fold_cyrillic(raw) for variants in lines for raw in variants):
+            failed.append(f"{path}: No searchable Latin or Cyrillic letters. Check the original scan.")
             continue
         with_text += 1
         res = search_page(path.stem, lines, terms, args.max_edits)

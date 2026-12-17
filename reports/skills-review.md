@@ -2,8 +2,9 @@
 
 We reviewed all 78 [genealogy search results](https://www.skills.sh/?q=genealogy) from 35 sources. We adopted 16 improvements. The highest priorities concern who supplied a fact, earlier source decisions and uncertain links in a family tree.
 
-- [Full ranking with 78 links, observations, proposals and score inputs](skills-rice.csv)
-- [Inventory with IDs, publishers in the IDs, install counts, topics and hashes](skills-snapshot.json)
+- [Original 78 proposals and scores](https://github.com/sliday/genealogy-research/blob/c1c8e7c/reports/skills-rice.csv)
+- [Original inventory](https://github.com/sliday/genealogy-research/blob/c1c8e7c/reports/skills-snapshot.json)
+- [Latest review](qol-round-5.md) and [current inventory](skills-rice.csv)
 - [Weekly review and update procedure](../maintenance/README.md)
 
 ## Scope and method

@@ -147,19 +147,31 @@ class SkillWatchTests(unittest.TestCase):
         baseline = json.loads((folder / "skills-snapshot.json").read_text(encoding="utf-8"))
         with (folder / "skills-rice.csv").open(newline="", encoding="utf-8") as file:
             ranking = list(csv.DictReader(file))
+        with (folder / "qol-rice.csv").open(newline="", encoding="utf-8") as file:
+            ideas = {row["id"]: row for row in csv.DictReader(file)}
         items = baseline["skills"]
         self.assertEqual(len(items), len(ranking))
+        self.assertEqual(sorted(int(r["position"]) for r in ranking), list(range(1, len(items) + 1)))
+        self.assertEqual(sorted(int(r["first_rank"]) for r in ranking if r["first_rank"]), list(range(1, 79)))
         seen, order = set(), []
-        cutoff = (len(items) + 4) // 5
         for rank, row in enumerate(ranking, 1):
             position = int(row["position"])
-            item = items[position - 1]
+            item = items[int(row["directory_position"]) - 1]
             self.assertEqual((row["id"], row["url"]), (item["id"], item["url"]))
             self.assertEqual(int(row["rank"]), rank)
-            self.assertEqual(row["decision"] == "implemented", rank <= cutoff)
+            original = bool(row["first_rank"]) and int(row["first_rank"]) <= (78 + 4) // 5
+            if row["idea_id"]:
+                idea = ideas[row["idea_id"]]
+                self.assertEqual(row["position"], idea["previous_position"])
+                self.assertEqual(row["decision"], "implemented" if idea["completed_round"] else "defer")
+                if not row["first_rank"]:
+                    self.assertEqual(row["score"], idea["score"])
+            else:
+                self.assertTrue(row["first_rank"])
+                self.assertEqual(row["decision"] == "implemented", original)
             score = Fraction(0)
             if int(row["reach"]):
-                score = Fraction(row["impact"]) * int(row["reach"]) * int(row["confidence_pct"]) / (100 * int(row["effort_hours"]))
+                score = Fraction(row["impact"]) * int(row["reach"]) * int(row["confidence_pct"]) / (100 * Fraction(row["effort_hours"]))
                 self.assertNotIn(item["sha256"], seen)
                 seen.add(item["sha256"])
             self.assertEqual(row["score"], f"{float(score):.2f}")

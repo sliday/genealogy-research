@@ -16,6 +16,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import math
 import re
 import sys
 from pathlib import Path
@@ -195,6 +196,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--contrast", type=float, default=1.0, help="Contrast multiplier (default: 1.0)")
     ap.add_argument("--prefix", default="strip-", help="Filename prefix for output sheets")
     args = ap.parse_args(argv)
+
+    if not math.isfinite(args.contrast) or args.contrast <= 0:
+        print("Error: use a finite --contrast value above zero.", file=sys.stderr)
+        return 2
+    if args.first is not None and args.last is not None and args.first > args.last:
+        print("Error: --first must be less than or equal to --last.", file=sys.stderr)
+        return 2
 
     try:
         import PIL  # noqa: F401

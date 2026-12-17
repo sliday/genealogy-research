@@ -8,6 +8,8 @@ Use this guide when opening a new research question, when a line stalls after th
 
 For a quick lookup, follow [SKILL.md](../SKILL.md). Skip the written plan.
 
+Distinguish what the user mentions from what you can inspect. For an absent certificate, cite the user's account. Answer from the available material. Ask for the certificate only if it could change the answer.
+
 For a full investigation, record the plan in `vault/Research/` or `PROCESS.md` before the first search. Update it as you find evidence.
 
 1. **Objective:** one sentence naming the person, the fact sought, the place, and the period (*"Who were the parents of X, married 1874 in parish Y?"*).
@@ -29,9 +31,9 @@ Answer these before tagging a conclusion `Proven`:
 - Do the supporting records come from at least two record types made by different creators?
 - Were family, associates, and neighbors checked (section 3)?
 - Does each negative search carry its coverage?
-- Could a specific unsearched source overturn the conclusion? If yes, the status stays `Probable` and that source goes into the next steps.
+- Could an unchecked source overturn the conclusion? Keep the grade below Proven if it could. Use Unresolved for viable rivals.
 
-Exhaustive does not mean every source in existence. List sources unlikely to hold the person, or closed with no lawful access, as limits.
+Distinguish a stop for time or cost from a complete search. Record the limit, the alternative still open and the next source. Leave a volume that requires payment unchecked until the user obtains access.
 
 ## 3. Stalled-Line Playbook
 
@@ -73,10 +75,12 @@ For example, a birth in one port and a later marriage in another document two ev
 
 ## 4. Hypothesis Test
 
+Predict the result that could change your decision. For example, two weavers share a name and a street. One lived at number 8 and one at 12 in the same year. Check the address in the marriage application. Number 8 favors the first person. Number 12 favors the second. A different number calls for a check of moves or another candidate. A blank cannot separate them.
+
 1. State the hypothesis as one claim (*"Jan, born c. 1848, was the son of Mateusz of Dołubowo"*).
 2. List the records that must exist if it is true, and the findings that would contradict it.
 3. Search for the contradicting evidence first: an earlier death of the candidate, a second namesake in the parish, a will or household list that omits the child.
-4. Log the outcome as a claim with status `Possible`, `Probable`, or `Disproven`, and keep the refuting record with it.
+4. Log the grade and any contrary evidence. Use Unresolved if more than one candidate still fits.
 
 ## 5. Citations
 
@@ -88,6 +92,8 @@ For an exact field alone, preserve all characters inside the supplied quotation 
 
 - **One field.** “The occupation reads ‘weavr.’ in your note for Mill parish, act 42, line 6. I did not see the image.” Keep a proposed expansion outside the quotation. In edits, keep punctuation, spelling and uncertainty marks. Separate excerpts with an omission mark outside the quotes.
 - **Record abstract.** “Baptism of Lina Roe, daughter of Ada Roe, Mill parish, 3 Apr. 1872 (your transcript, baptisms, act 42).” Preserve the event type. Omit missing fields. Grade any inference separately.
+- **Family story.** “Ada was probably Lina's mother (Probable, your Mill transcript, act 42). We have one account. The index repeats it.” Keep motives and speech out unless a source supplies them. A passenger list alone cannot explain a departure.
+- **Separate locators.** “I read ‘6 May’ under baptisms (River, heading p. 8, act 4 p. 9). The clerk corrected the date to ‘8 May’ (p. 9, margin beside act 4).” Keep the correction date separate from the event date.
 - **Repeated source.** Give the full reference once, such as “Mill parish, baptisms, 1872, act 42, Lina Roe, family transcript, sheet 3 (Mill 1872).” Then cite “Mill 1872, sheet 3, line 6” beside the occupation. Use the actual artifact ID if one exists. Give each source a unique key. Count copies in the same chain.
 
 Restore the full citation for a standalone extract. In a case, keep it in the document note or artifact register.

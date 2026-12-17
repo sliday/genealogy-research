@@ -88,6 +88,8 @@ Do **not** invent numeric "truth percentages" (e.g., "87% sure"). Use qualitativ
 
 Keep place and role with the named person at the stated date. A father's residence does not establish a child's birthplace. A spouse in a later census does not establish the other parent of an earlier child. Check the child's own entry.
 
+Quote the recorded nationality under its own label. Leave birthplace and ancestry open without separate evidence. For two places with the same name, retain both with their period districts. Check a parish or district in a dated source before you choose.
+
 Lead a short answer with the difference that matters. Save shared details for the case notes. Distinguish the words you can read from the identity you can establish.
 
 > The two candidates had different fathers, Arun and Ben (your family notes, pp. 2 and 4).
@@ -114,7 +116,7 @@ Never merge two records on name, approximate age, or village alone. Compare cand
 - **Keep competing candidates split** (`P-0001`, `P-0002`, ...) and investigate distinguishing records in parallel rather than prematurely guessing.
 - **Early infant death checks (necronyms):** When two same-name infants appear in the same parish or family, check death registers for the birth year and the following 1–2 years first. A confirmed death before a later event eliminates that candidate (while still requiring positive verification for the surviving candidate). Remember families frequently reused a deceased child's name (*necronym*).
 - **Separate identity from kinship:** Confirming that a record belongs to Person X does not automatically make every relationship mentioned in it Proven; conversely, a direct parent-child statement in a record does not prove the named person is *your* Person X rather than a namesake.
-- **Count matching facts once each:** a patronymic and the father's given name are one fact, and so are a birthplace and a residence that name the same village. Name, approximate year, and village agreeing is the starting condition for a candidate, never the proof.
+- **Compare differences.** Count a patronymic and the father's given name as one clue. A trade or address common to both candidates favors neither. Distinguish birthplace from residence even if they coincide. Predict [which result would favor each person](research-strategy-and-citations.md#4-hypothesis-test).
 - **Check ages across records:** birth years implied by two records more than about 10 years apart usually mean two people ([windows and thresholds](dating-estimation-and-kin-terms.md#3-estimating-a-birth-year)).
 - **Record every merge and split rationale** explicitly, including which candidate was ruled out and on which exact distinguishing attribute.
 
@@ -129,6 +131,7 @@ Construct family graphs one edge at a time:
 - **Siblings:** Prove shared parent(s) for each sibling individually. Same surname, patronymic, or yard does not prove full siblinghood (half-siblings, cousins, or fostered children often share households).
 - **Multi-generation links (e.g., grandparent–grandchild):** Never infer in one jump. Prove each intervening parent–child edge separately.
 - **Biological vs. legal vs. household:** Preserve the record's exact category (`biological`, `adoptive`, `guardianship`, `step`, `foster`, `household`). Never silently convert a legal or household tie into a biological one.
+  - Record a guardian in that role. Leave both parents unknown unless a source identifies them. Check for an adoption order before you add an adoptive tie.
 - **Computing kinship labels for readers:** Calculate cousin/collateral labels strictly by counting parent–child steps from each person to the Most Recent Common Ancestor (MRCA)—never by age or visual chart alignment. Example: 4 steps from each person to a shared great-great-grandparent = **third cousins** (Russian: *четвероюродные брат/сестра*). For unequal generations, state the explicit chain or removal count.
 - **Reader-facing connected trees:** When a user asks for a connected family tree, separate unlinked research candidates from proven/attributed family members. Documented internal links inside a candidate family do not prove a bridge to the user's family—never fabricate intermediate generations for connectivity.
 

@@ -37,6 +37,10 @@ Check each relevant page for searchable text, scanned areas and handwritten addi
 
 ## 3. Visual Verification Protocol (Anti-Hallucination for Handwriting)
 
+For one field, trace the entry past any page break to the next entry number. Read only the requested field and necessary context. Cite the heading separately if it defines the event on a different page. Keep a correction with its own margin locator.
+
+Before you exclude someone, reread the name and date separately on the original. Compare each doubtful digit or letter with the same hand. Name the visible stroke that distinguishes the readings. If the stroke is missing, leave the reading open even if two readers favor it over a third.
+
 Describe the limit at the field. For a clipped edge, use “outside the crop”. For an empty cell, use “blank” only if you can see the full cell. Reserve `[illegible]` for writing you can see but cannot read. Leave missing text open.
 
 A household brace can group people with different surnames. Keep an empty surname cell blank. Expand a repetition mark only after you check its column and the preceding entry.
@@ -108,6 +112,7 @@ python3 scripts/htr_search.py recognized_pages/ --term "Kulesza|Кулеша|К�
 - Keep at least three letters per variant after normalization and stemming. Remove empty alternatives. Check shorter names against the image. Keep `--max-edits` below the shortest search stem. Inspect the original spelling even at zero edits. The helper also joins words across soft and nonbreaking hyphens.
 - Use `--top 0` for counts alone. In JSON, check `input_coverage_complete` before you interpret a miss. This flag covers supplied inputs only. Review failures and pages without text. For embedded NULs, check the text encoding before you set `--encoding`.
 - Group equivalent spellings in one option, such as `--term 'Łukasz|Lukasz'`. Separate groups cannot share a normalized stem.
+- Supply each script explicitly, for example `--term 'Ivanov|Иванов'`. Fuzzy matching tolerates small spelling errors. It cannot supply a transliteration. Check pages in unsupported scripts by eye. Treat empty folders as gaps.
 - Supply one `Page` per XML file. For PAGE XML, expect line text from `Unicode`, then `PlainText` if needed. If both are empty, check the first available reading per `Word`. Treat missing words as gaps.
 - Pure Python stdlib; handles hyphenated line breaks, Cyrillic/Latin homoglyphs, pre-reform Cyrillic (`ѣ`→`е`, `і`/`ї`→`и`, `ѳ`→`ф`, `ъ`/`ь` removal), Latin diacritics, and adjectival surname endings.
 - **Multiple co-occurring terms** (surname + given name + village) rescue pages where a rare surname was garbled by HTR.

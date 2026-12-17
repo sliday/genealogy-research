@@ -33,9 +33,9 @@ Normative references:
    - living or possibly living people.
 5. Run a baseline validator appropriate to the declared GEDCOM version. Preserve pre-existing errors separately from new errors.
 
-Check `chronology_warnings` in the JSON output of `gedcom_check.py`. Review the cited lines for death before birth or burial before birth or death. The helper compares unambiguous Gregorian days, months and years for one person. It skips overlapping intervals, repeated events, qualified dates and other calendars. A warning calls for source review. It does not authorize an edit or change the exit code.
+Check `chronology_warnings` in the JSON output of `gedcom_check.py`. Review any baptism, christening, death or burial before birth. Check for burial before death. Compare Gregorian dates even with a `TIME` field. Leave overlapping intervals, repeated events, qualified dates and other calendars for manual review. A warning calls for source review. It does not authorize an edit or change the exit code.
 
-Check `parse_problems` before you use counts or compare relationships. Exit code 1 includes unreadable lines, skipped levels and malformed direct family pointers. Check the cited lines for a person in conflicting roles within one family.
+Check `parse_problems` before you use counts or compare relationships. Exit code 1 includes unreadable lines, skipped levels and malformed direct family pointers. Exit code 2 covers invalid arguments and file access errors. Check for repeated children and competing spouse links within one family. Cite a will (`WILL`) and probate (`PROB`) separately from the death.
 
 Check `diff.skipped` for parse errors or duplicate IDs in either file. Correct the input before you compare changes. Review `format_warnings` for impossible Gregorian dates. Check the source before you correct a date.
 
@@ -43,7 +43,7 @@ Use the file's declared version. [GEDCOM 5.5.1](https://gedcom.io/specifications
 
 Set `--privacy-years` to a positive number (default 100). Check competing birth dates, both ends of a range and any open `AFT` or `FROM` dates. Preserve qualifiers such as `ABT`. Review christening (`CHR`) and baptism (`BAPM`) dates as separate events.
 
-Keep recent births under review for `DEAT N` or a bare `DEAT` or `BURI` tag. Use `deceased` in the person register only with evidence. Check the record before you share details about anyone who might be alive.
+Keep a birth at the privacy cutoff under review through its last possible day. Check recent births with `DEAT N`, conflicting `DEAT Y` and `DEAT N`, or bare death or burial tags. Use `deceased` in the person register only with evidence. Check the record before you share details about anyone who might be alive.
 
 Use the source line to locate people without IDs. Check duplicate source IDs before you trust a citation. Resolve opposing grades on a parent or spouse link before export.
 

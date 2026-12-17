@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -32,9 +33,10 @@ SIGNATURES: list[tuple[bytes, str]] = [
 EXT_GROUPS = {
     ".jpg": "jpeg", ".jpeg": "jpeg", ".png": "png", ".pdf": "pdf",
     ".tif": "tiff", ".tiff": "tiff", ".gif": "gif", ".webp": "webp",
-    ".zip": "zip/docx",
+    ".zip": "zip/docx", ".docx": "zip/docx", ".xlsx": "zip/docx",
     ".heic": "heif", ".heif": "heif", ".avif": "heif", ".svg": "svg",
 }
+HTML_START = re.compile(rb"\s*<(?:!doctype\s+html|html|head|body)(?=[\s>])", re.I)
 
 
 def detect_kind(header: bytes) -> str:
@@ -50,7 +52,7 @@ def detect_kind(header: bytes) -> str:
     lead = header.lstrip().lower()
     if lead.startswith(b"<svg") or (lead.startswith(b"<?xml") and b"<svg" in lead[:256]):
         return "svg"
-    if lead.startswith((b"<!doctype html", b"<html", b"<head", b"<body", b"<?xml")):
+    if lead.startswith(b"<?xml") or HTML_START.match(lead):
         return "html/xml"
     return "other"
 
@@ -66,12 +68,15 @@ def inspect_file(path: Path) -> dict:
             h.update(chunk)
             size += len(chunk)
     detected = detect_kind(header)
-    expected = EXT_GROUPS.get(path.suffix.lower())
+    suffix = path.suffix.lower()
+    expected = EXT_GROUPS.get(suffix)
     warning = None
     if size == 0:
         warning = "file is empty (0 bytes)"
     elif expected and detected != expected:
-        warning = f"extension {path.suffix.lower()} expects {expected}, but bytes look like {detected}"
+        warning = f"extension {suffix} expects {expected}, but bytes look like {detected}"
+    elif suffix in {".csv", ".tsv", ".json", ".xml"} and HTML_START.match(header):
+        warning = f"The {suffix} file starts with HTML. Check the export for a login or error page."
     return {
         "file": str(path),
         "size_bytes": size,

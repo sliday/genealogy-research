@@ -161,6 +161,10 @@ def artifact_groups(
     return groups
 
 
+def is_lead(artifact: dict[str, str]) -> bool:
+    return any(artifact.get(field, "").casefold() == "lead-only" for field in ("status", "directness"))
+
+
 def support_warnings(
     owner: str, status: str, supporting: list[str], contradicting: Iterable[str],
     artifact_by_id: dict[str, dict[str, str]], rationale: str = "",
@@ -183,14 +187,18 @@ def support_warnings(
                     f"{owner}: review opposite readings within a source chain. "
                     f"Support: {', '.join(sorted(ids & support))}. Contrary: {', '.join(sorted(ids & contrary))}."
                 )
-    if contrary and status in SINGLE_CHAIN_STATUSES and not rationale:
+    if contrary and status in SINGLE_CHAIN_STATUSES and group_key(rationale) in PLACEHOLDERS:
         warnings.append(f"{owner}: explain contrary evidence in the rationale")
-    if not contrary and status in {"disproven", "contradicted"} and not rationale:
+    if not contrary and status in {"disproven", "contradicted"} and group_key(rationale) in PLACEHOLDERS:
         warnings.append(f"{owner}: cite contrary evidence or explain the rejection in the rationale")
 
     if supporting and (status in CORROBORATED_STATUSES or status in SINGLE_CHAIN_STATUSES):
-        if all(artifact_by_id.get(aid, {}).get("status", "").casefold() == "lead-only" for aid in supporting):
+        records = [aid for aid in supporting if not is_lead(artifact_by_id.get(aid, {}))]
+        if not records:
             warnings.append(f"{owner}: all supporting artifacts are lead-only. Verify the original records.")
+        elif (status in CORROBORATED_STATUSES and len(records) < len(supporting)
+              and len(artifact_groups(records, artifact_by_id)) < 2 <= len(artifact_groups(supporting, artifact_by_id))):
+            warnings.append(f"{owner}: fewer than 2 independent chains without lead-only artifacts. Verify the originals.")
     if status not in CORROBORATED_STATUSES:
         return warnings
 
@@ -231,6 +239,7 @@ def has_direct_provenanced_record(
         provenance = row.get("provenance_level", "").strip().casefold()
         if (
             row.get("directness", "").casefold() == "direct"
+            and not is_lead(row)
             and row.get("originality", "").casefold() in DIRECT_ORIGINALS
             and provenance not in PLACEHOLDERS
             and (
@@ -240,6 +249,35 @@ def has_direct_provenanced_record(
         ):
             return True
     return False
+
+
+def relationship_warnings(rows: list[dict[str, str]], people: set[str]) -> list[str]:
+    warnings = []
+    seen: dict[tuple[str, str, str, str, bool], str] = {}
+    for row in rows:
+        rid = row.get("relationship_id", "")
+        a, b = row.get("person_a_id", ""), row.get("person_b_id", "")
+        if not rid or a == b or a not in people or b not in people:
+            continue
+        kind = group_key(row.get("relationship_type", ""))
+        status = row.get("status", "").casefold()
+        established = status in CORROBORATED_STATUSES or status in SINGLE_CHAIN_STATUSES
+        if not established and status not in {"disproven", "contradicted"}:
+            continue
+        if kind in {"spouse-of", "spouse"}:
+            kind = "spouse-of"
+            a, b = sorted((a, b))
+            role = ""
+        elif kind == "parent-of":
+            role = group_key(row.get("biological_legal_household", ""))
+            if established and (other := seen.get((kind, b, a, role, True))):
+                warnings.append(f"{rid} and {other}: each person is the other's parent. Check the direction.")
+        else:
+            continue
+        if other := seen.get((kind, a, b, role, not established)):
+            warnings.append(f"{rid} and {other}: conflicting grades for the same {kind} relationship. Review both rows.")
+        seen.setdefault((kind, a, b, role, established), rid)
+    return warnings
 
 
 def _yaml_quote(value: str) -> str:
@@ -347,10 +385,16 @@ def audit_markdown_report(
 ) -> tuple[list[str], dict[str, int]]:
     """Find unfinished template prompts and verify IDs and statuses against registers."""
     report_errors: list[str] = []
-    for prefix, ids in sorted(known_ids.items()):
-        pat = re.compile(rf"(?<![\w-]){re.escape(prefix)}\d+(?!\w)")
-        for cited in sorted(set(pat.findall(text)) - ids):
-            report_errors.append(f"final-report.md: cites {cited}, which does not exist in registers")
+    prefixes = sorted(filter(None, known_ids))  # Bare numbers can also be years or page numbers.
+    if prefixes:
+        alternatives = "|".join(map(re.escape, prefixes))
+        missing: dict[str, set[str]] = {}
+        for match in re.finditer(rf"(?<![\w-])({alternatives})\d+(?!\w)", text):
+            if match[0] not in known_ids[match[1]]:
+                missing.setdefault(match[1], set()).add(match[0])
+        for prefix in sorted(missing):
+            for cited in sorted(missing[prefix]):
+                report_errors.append(f"final-report.md: cites {cited}, which does not exist in registers")
 
     valid_lower = VALID_STATUSES - {""}
     section_id = ""
@@ -413,17 +457,23 @@ def audit_markdown_report(
                             f"but {expected or '(blank)'!r} in register"
                         )
                 continue
-        m = re.match(r"^\*\*([^*]+):\*\*\s*[`*_]*([\w-]+)", stripped)
-        if section_id and m:
-            label = m.group(1).strip().casefold()
-            value = m.group(2).strip("_")
-            if value.casefold() not in valid_lower:
-                if label in {"status", "current status"}:
-                    report_errors.append(f"final-report.md:{line_no}: {section_id} has an unrecognized section status")
-                continue
+        if not section_id:
+            continue
+        m = re.match(r"^(?:\*\*([^*]+):\*\*|((?:current )?status):)\s*(.*)$", stripped, re.I)
+        if m:
+            label = (m[1] or m[2]).strip().casefold()
+            current = label in {"status", "current status"}
             if re.match(r"^(old|previous|prior|former|initial|original)\b", label):
                 continue
-            if section_checked and label not in {"status", "current status"}:
+            if section_checked and not current:
+                continue
+            if INLINE_STATUS_RE.match(m[3]) or STATUS_PROMPT_RE.match(stripped):
+                continue
+            grade = re.match(r"[`*_]*([\w-]+)[`*_]*\s*(\??)", m[3])
+            value = grade[1].strip("_") if grade else ""
+            if not grade or grade[2] or value.casefold() not in valid_lower:
+                if current:
+                    report_errors.append(f"final-report.md:{line_no}: {section_id} has an unrecognized section status")
                 continue
             section_checked = True
             expected = statuses[section_id]
@@ -535,7 +585,7 @@ def audit_case(case_dir: Path) -> dict:
                 warnings.append(
                     f"{cid}: status {status_raw!r} has fewer than 2 independent chains (found {len(groups)})"
                 )
-            if not row.get("rationale"):
+            if group_key(row.get("rationale", "")) in PLACEHOLDERS:
                 warnings.append(f"{cid}: status {status_raw!r} missing rationale")
             if contradictory:
                 warnings.append(
@@ -543,7 +593,8 @@ def audit_case(case_dir: Path) -> dict:
                 )
         if status in SINGLE_CHAIN_STATUSES and not referenced:
             warnings.append(f"{cid}: status {status_raw!r} has no supporting artifact_ids")
-        if status in SINGLE_CHAIN_STATUSES and len(groups) > 1 and not contradictory and not row.get("rationale"):
+        if (status in SINGLE_CHAIN_STATUSES and len(groups) > 1 and not contradictory
+                and group_key(row.get("rationale", "")) in PLACEHOLDERS):
             warnings.append(
                 f"{cid}: multiple independence_groups present under {status_raw!r}; explain why in rationale"
             )
@@ -552,6 +603,7 @@ def audit_case(case_dir: Path) -> dict:
                 f"{cid}: status {status_raw!r} has no direct original/image/official-extract record with provenance & locator"
             )
 
+    warnings.extend(relationship_warnings(relationships, person_ids))
     for row in relationships:
         rid = row.get("relationship_id") or "<no ID>"
         status_raw = row.get("status", "")
@@ -594,6 +646,11 @@ def audit_case(case_dir: Path) -> dict:
         warnings.extend(support_warnings(rid, status, backing_ids, contra_ids, artifact_by_id, row.get("rationale", "")))
         if status in SINGLE_CHAIN_STATUSES and not backing_ids:
             warnings.append(f"{rid}: no supporting_artifact_ids or supporting artifacts from linked claims")
+        if (status in SINGLE_CHAIN_STATUSES and len(groups) > 1 and not contra_ids
+                and group_key(row.get("rationale", "")) in PLACEHOLDERS):
+            warnings.append(
+                f"{rid}: multiple independence_groups present under {status_raw!r}; explain why in rationale"
+            )
         for g in unbacked_declared_groups(
             row.get("independence_groups", ""), groups, backing_ids, malformed_groups
         ):
@@ -605,7 +662,7 @@ def audit_case(case_dir: Path) -> dict:
                 warnings.append(
                     f"{rid}: status {status_raw!r} has fewer than 2 independent chains (found {len(groups)})"
                 )
-            if not row.get("rationale"):
+            if group_key(row.get("rationale", "")) in PLACEHOLDERS:
                 warnings.append(f"{rid}: status {status_raw!r} missing rationale")
             if contra_ids:
                 warnings.append(
@@ -676,6 +733,8 @@ def audit_case(case_dir: Path) -> dict:
                 )
             elif outcome == "not-found" and aids:
                 warnings.append(f"{sid or '<no ID>'}: result_status=not-found with artifact_ids. Review coverage.")
+            if outcome == "not-found" and group_key(row.get("blocker", "")) not in PLACEHOLDERS:
+                warnings.append(f"{sid or '<no ID>'}: result_status=not-found with a blocker. Review coverage.")
         if not search_errors:
             unlinked_artifacts = sorted(artifact_by_id.keys() - searched_aids)
 

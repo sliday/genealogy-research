@@ -1,13 +1,13 @@
 {
-  "checked_at": "2026-12-16T15:40:28+00:00",
+  "checked_at": "2026-12-17T15:25:58+00:00",
   "query": "genealogy",
-  "count": 78,
+  "count": 109,
   "skills": [
     {
       "id": "sliday/genealogy-research/genealogy-research",
       "name": "genealogy-research",
       "url": "https://www.skills.sh/sliday/genealogy-research/genealogy-research",
-      "installs": 58,
+      "installs": 60,
       "sha256": "cd96a92cd5838208dd13de0c8a2c1583837419711e28f8f868cfa8b53d889724",
       "status": "ok",
       "topics": [
@@ -104,6 +104,69 @@
       ]
     },
     {
+      "id": "ilenkov4you/claude-genealogy-skills/genealogy-sources-catalog",
+      "name": "genealogy-sources-catalog",
+      "url": "https://www.skills.sh/ilenkov4you/claude-genealogy-skills/genealogy-sources-catalog",
+      "installs": 2,
+      "sha256": "3403f5befbc7b1bca9cd3e87ef8b52e5b22d43859a4f4c94d06a9b4054dff6b7",
+      "status": "ok",
+      "topics": [
+        "archives",
+        "citations",
+        "reports"
+      ]
+    },
+    {
+      "id": "ilenkov4you/claude-genealogy-skills/genealogy-db-search",
+      "name": "genealogy-db-search",
+      "url": "https://www.skills.sh/ilenkov4you/claude-genealogy-skills/genealogy-db-search",
+      "installs": 2,
+      "sha256": "60bb7d353fbccc3c3ea52be9b2a7c11f2f4918f4cbf223950799190eabe580f5",
+      "status": "ok",
+      "topics": [
+        "archives",
+        "citations",
+        "dates",
+        "identity",
+        "images",
+        "migration",
+        "privacy",
+        "transcription"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-transcribe-quick",
+      "name": "genealogy-transcribe-quick",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-transcribe-quick",
+      "installs": 1,
+      "sha256": "a076bde5cc57ad26aedcd55add81c3a90cd91c52c33592350103041b04def93f",
+      "status": "ok",
+      "topics": [
+        "archives",
+        "citations",
+        "dates",
+        "identity",
+        "images",
+        "privacy",
+        "transcription"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-transcribe-detailed",
+      "name": "genealogy-transcribe-detailed",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-transcribe-detailed",
+      "installs": 1,
+      "sha256": "4dbdb30bc18770564f0313b15ec80b2650c599b6f336885e1e17455c97e65540",
+      "status": "ok",
+      "topics": [
+        "citations",
+        "images",
+        "privacy",
+        "proof",
+        "transcription"
+      ]
+    },
+    {
       "id": "digitalarchivst/open-genealogy/genealogy-summarizer",
       "name": "genealogy-summarizer",
       "url": "https://www.skills.sh/digitalarchivst/open-genealogy/genealogy-summarizer",
@@ -113,6 +176,327 @@
       "topics": [
         "citations",
         "proof"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-source-discovery",
+      "name": "genealogy-source-discovery",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-source-discovery",
+      "installs": 1,
+      "sha256": "9b6d11260aa5bb04414be0f33eb60e8a608716ef94931a6584cc73647cfe5864",
+      "status": "ok",
+      "topics": [
+        "archives",
+        "citations",
+        "dates",
+        "identity",
+        "images",
+        "proof",
+        "reports",
+        "transcription"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-research-planner",
+      "name": "genealogy-research-planner",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-research-planner",
+      "installs": 1,
+      "sha256": "66b669b0d69cbfe00cad8833af30ad51c258ba90f45d7e9b52dfe5758039cbcf",
+      "status": "ok",
+      "topics": [
+        "archives",
+        "citations",
+        "dates",
+        "identity",
+        "proof",
+        "reports"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-research-maintenance",
+      "name": "genealogy-research-maintenance",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-research-maintenance",
+      "installs": 1,
+      "sha256": "bea7bd902b98b724c73707cc9edb251f466acfeefa4aca24b6dba730ec61d0ba",
+      "status": "ok",
+      "topics": [
+        "citations",
+        "identity",
+        "migration",
+        "privacy",
+        "proof",
+        "reports",
+        "transcription"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-repository-discovery",
+      "name": "genealogy-repository-discovery",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-repository-discovery",
+      "installs": 1,
+      "sha256": "86e1d56a622bf7431e035b180d5c8af227f15f54d38bf93dfbad96afabe413c4",
+      "status": "ok",
+      "topics": [
+        "archives",
+        "citations",
+        "dates",
+        "identity",
+        "images",
+        "privacy",
+        "proof",
+        "reports"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-reporting",
+      "name": "genealogy-reporting",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-reporting",
+      "installs": 1,
+      "sha256": "43bcb3e3ff3e5baf996a19a8e2a7c724c6eebf1ace4a805d21dc8640bfa4d75b",
+      "status": "ok",
+      "topics": [
+        "citations",
+        "dates",
+        "gedcom",
+        "privacy",
+        "proof",
+        "reports"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-record-acquisition",
+      "name": "genealogy-record-acquisition",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-record-acquisition",
+      "installs": 1,
+      "sha256": "073ce92cc5ae65a910ba7d5f7e4aeea93bfdb841b25d98b53f3505fd03f439b2",
+      "status": "ok",
+      "topics": [
+        "archives",
+        "citations",
+        "dates",
+        "identity",
+        "images",
+        "proof",
+        "reports",
+        "transcription"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-read-manuscripts",
+      "name": "genealogy-read-manuscripts",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-read-manuscripts",
+      "installs": 1,
+      "sha256": "c9689bfec8d7c23ef7c8c389cd159d3620231da7553fff1ca15847493c5bc323",
+      "status": "ok",
+      "topics": [
+        "archives",
+        "citations",
+        "dates",
+        "identity",
+        "images",
+        "privacy",
+        "proof",
+        "reports",
+        "transcription"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-proof-evaluation",
+      "name": "genealogy-proof-evaluation",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-proof-evaluation",
+      "installs": 1,
+      "sha256": "e0d02abebed62a6c0ebf46dfce1dd3a05b4c2ed39ec669860078fe1b047fcba6",
+      "status": "ok",
+      "topics": [
+        "citations",
+        "dates",
+        "identity",
+        "proof",
+        "reports"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-origin-source-discovery",
+      "name": "genealogy-origin-source-discovery",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-origin-source-discovery",
+      "installs": 1,
+      "sha256": "e2140d0eb5eadf942cf881045855e440fe012cd4dcf1bd86d42c0d57881713f6",
+      "status": "ok",
+      "topics": [
+        "archives",
+        "citations",
+        "dates",
+        "identity",
+        "migration",
+        "privacy",
+        "proof",
+        "reports"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-oral-history",
+      "name": "genealogy-oral-history",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-oral-history",
+      "installs": 1,
+      "sha256": "6d3539217b0600cceabbec0f8fff8b31b601633d5076edfe33e0c3fea038be17",
+      "status": "ok",
+      "topics": [
+        "citations",
+        "dates",
+        "identity",
+        "images",
+        "privacy",
+        "proof",
+        "reports",
+        "transcription"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-narrative",
+      "name": "genealogy-narrative",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-narrative",
+      "installs": 1,
+      "sha256": "d84833b198961cc7887c842634cfe2ad92340d9718806cc290f8eb7c9c23ecc3",
+      "status": "ok",
+      "topics": [
+        "archives",
+        "citations",
+        "dates",
+        "identity",
+        "migration",
+        "privacy",
+        "proof",
+        "reports"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-mode",
+      "name": "genealogy-mode",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-mode",
+      "installs": 1,
+      "sha256": "47d32e811971abe7a6b3b9b979e732f860f79f58f3485179714089d1cf87f2a8",
+      "status": "ok",
+      "topics": [
+        "archives",
+        "citations",
+        "identity",
+        "migration",
+        "proof",
+        "reports",
+        "transcription"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-locality-research",
+      "name": "genealogy-locality-research",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-locality-research",
+      "installs": 1,
+      "sha256": "9d53c39377aa12bbddc486b7d383753b0bd15ebc1ed979d71250da8e8515a442",
+      "status": "ok",
+      "topics": [
+        "archives",
+        "citations",
+        "dates",
+        "migration",
+        "proof",
+        "reports"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-interview",
+      "name": "genealogy-interview",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-interview",
+      "installs": 1,
+      "sha256": "77aabc4a4f459373da1638712fbb074c85560d05ce93d056d4dd9c4252a6fdde",
+      "status": "ok",
+      "topics": [
+        "citations",
+        "dates",
+        "identity",
+        "privacy",
+        "proof"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-independent-review",
+      "name": "genealogy-independent-review",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-independent-review",
+      "installs": 1,
+      "sha256": "5bf8692352eebe0b7b2f302123ebf6dc86b4116f91d2bc480fd689bfc4d44d16",
+      "status": "ok",
+      "topics": [
+        "archives",
+        "citations",
+        "identity",
+        "proof",
+        "reports"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-identity-resolution",
+      "name": "genealogy-identity-resolution",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-identity-resolution",
+      "installs": 1,
+      "sha256": "b4b4cc2ef5330b73aaec72cd96e6d046456d7ef9dac48e8f929bbfe1d97a6e8b",
+      "status": "ok",
+      "topics": [
+        "citations",
+        "dates",
+        "identity",
+        "migration",
+        "proof",
+        "reports"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-historical-translation",
+      "name": "genealogy-historical-translation",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-historical-translation",
+      "installs": 1,
+      "sha256": "4fc7eb963cd9a8c1eb8279085b3b9c666efcc23255d8e492fd948edcab5aeaca",
+      "status": "ok",
+      "topics": [
+        "archives",
+        "citations",
+        "dates",
+        "identity",
+        "images",
+        "proof",
+        "reports",
+        "transcription"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-genetic-evidence",
+      "name": "genealogy-genetic-evidence",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-genetic-evidence",
+      "installs": 1,
+      "sha256": "cf7a5e5ba8df05f72749b756077dddf17fd4e43200f7b8547003a01860c6f9fd",
+      "status": "ok",
+      "topics": [
+        "citations",
+        "dates",
+        "dna",
+        "identity",
+        "privacy",
+        "proof",
+        "reports"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-family-reconstruction",
+      "name": "genealogy-family-reconstruction",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-family-reconstruction",
+      "installs": 1,
+      "sha256": "5f0bdde1c3f24ee9df6e2d0bbb234f543913a6b7fed4ff2ce046c60e1545dc9c",
+      "status": "ok",
+      "topics": [
+        "citations",
+        "dates",
+        "identity",
+        "migration",
+        "proof",
+        "reports"
       ]
     },
     {
@@ -128,6 +512,41 @@
         "identity",
         "images",
         "proof"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-evidence-extraction",
+      "name": "genealogy-evidence-extraction",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-evidence-extraction",
+      "installs": 1,
+      "sha256": "7d962d0daa0881e30e7470b41da31aa859a88db63a3528e2d2c138b71d5c57c4",
+      "status": "ok",
+      "topics": [
+        "citations",
+        "dates",
+        "identity",
+        "images",
+        "proof",
+        "reports",
+        "transcription"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-document-processing",
+      "name": "genealogy-document-processing",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-document-processing",
+      "installs": 1,
+      "sha256": "8a4dedf2cf99e1e21d9566143044cfcae851bc79bfbacd80e92eae2659c92118",
+      "status": "ok",
+      "topics": [
+        "archives",
+        "citations",
+        "identity",
+        "images",
+        "privacy",
+        "proof",
+        "reports",
+        "transcription"
       ]
     },
     {
@@ -165,6 +584,55 @@
         "proof",
         "reports",
         "transcription"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-case-intake",
+      "name": "genealogy-case-intake",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-case-intake",
+      "installs": 1,
+      "sha256": "399961e461e2bf960ef91772c24498e1a9e944616dfc7a5e319a3aace139d16f",
+      "status": "ok",
+      "topics": [
+        "citations",
+        "dates",
+        "gedcom",
+        "identity",
+        "privacy",
+        "proof",
+        "reports"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-archive-fieldwork",
+      "name": "genealogy-archive-fieldwork",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-archive-fieldwork",
+      "installs": 1,
+      "sha256": "3a19e7e7b831427a43a3578d38dbcbaecde8d59b400d37c9fdecdfe28f4f8fbb",
+      "status": "ok",
+      "topics": [
+        "archives",
+        "citations",
+        "dates",
+        "images",
+        "proof",
+        "reports"
+      ]
+    },
+    {
+      "id": "rfsbraz/genealogy-agent-skills/genealogy-archive-correspondence",
+      "name": "genealogy-archive-correspondence",
+      "url": "https://www.skills.sh/rfsbraz/genealogy-agent-skills/genealogy-archive-correspondence",
+      "installs": 1,
+      "sha256": "f44c58c2776f77cef79712ec7527f09706449245800833447aa520fbcae8a0cc",
+      "status": "ok",
+      "topics": [
+        "archives",
+        "citations",
+        "dates",
+        "identity",
+        "proof",
+        "reports"
       ]
     },
     {
@@ -368,6 +836,27 @@
       ]
     },
     {
+      "id": "tomerbod/family-tree-research/family-tree-research",
+      "name": "family-tree-research",
+      "url": "https://www.skills.sh/tomerbod/family-tree-research/family-tree-research",
+      "installs": 8,
+      "sha256": "3e3665d8a8787df2979ccd383b407598fcc1e3e9d15d4fbf7f2c3f8f31743aca",
+      "status": "ok",
+      "topics": [
+        "archives",
+        "citations",
+        "dates",
+        "gedcom",
+        "identity",
+        "images",
+        "migration",
+        "privacy",
+        "proof",
+        "reports",
+        "transcription"
+      ]
+    },
+    {
       "id": "f/family-migration-story/family-migration-story",
       "name": "family-migration-story",
       "url": "https://www.skills.sh/f/family-migration-story/family-migration-story",
@@ -405,27 +894,6 @@
       ]
     },
     {
-      "id": "tomerbod/family-tree-research/family-tree-research",
-      "name": "family-tree-research",
-      "url": "https://www.skills.sh/tomerbod/family-tree-research/family-tree-research",
-      "installs": 7,
-      "sha256": "3e3665d8a8787df2979ccd383b407598fcc1e3e9d15d4fbf7f2c3f8f31743aca",
-      "status": "ok",
-      "topics": [
-        "archives",
-        "citations",
-        "dates",
-        "gedcom",
-        "identity",
-        "images",
-        "migration",
-        "privacy",
-        "proof",
-        "reports",
-        "transcription"
-      ]
-    },
-    {
       "id": "digitalarchivst/open-genealogy/gedcom-creator",
       "name": "gedcom-creator",
       "url": "https://www.skills.sh/digitalarchivst/open-genealogy/gedcom-creator",
@@ -448,13 +916,64 @@
       "id": "jasiek/genealogy-plugin/research-person",
       "name": "research-person",
       "url": "https://www.skills.sh/jasiek/genealogy-plugin/research-person",
-      "installs": 1,
+      "installs": 2,
       "sha256": "bab656d4a40c76881e61895d71d08c321802db3c16d0dfee8017b1b80c9db0e2",
       "status": "ok",
       "topics": [
         "gedcom",
         "identity",
         "reports"
+      ]
+    },
+    {
+      "id": "ilenkov4you/claude-genealogy-skills/bulk-ocr",
+      "name": "bulk-ocr",
+      "url": "https://www.skills.sh/ilenkov4you/claude-genealogy-skills/bulk-ocr",
+      "installs": 2,
+      "sha256": "8e46731c0920f3a7aa6be67182b51400c7edc83d851077a8bf78c7c35ddd1ae4",
+      "status": "ok",
+      "topics": [
+        "archives",
+        "citations",
+        "dates",
+        "images",
+        "transcription"
+      ]
+    },
+    {
+      "id": "ilenkov4you/claude-genealogy-skills/archive-transcription",
+      "name": "archive-transcription",
+      "url": "https://www.skills.sh/ilenkov4you/claude-genealogy-skills/archive-transcription",
+      "installs": 2,
+      "sha256": "7a85c71b52a6318a54565298ca333e627c0558d8052d1c552fbd5f6f8da2284b",
+      "status": "ok",
+      "topics": [
+        "archives",
+        "citations",
+        "dates",
+        "gedcom",
+        "images",
+        "proof",
+        "reports",
+        "transcription"
+      ]
+    },
+    {
+      "id": "ilenkov4you/claude-genealogy-skills/archive-request",
+      "name": "archive-request",
+      "url": "https://www.skills.sh/ilenkov4you/claude-genealogy-skills/archive-request",
+      "installs": 2,
+      "sha256": "bbdf461ee0b7627f1e137781bdcdcdc94857cd0a8d6881b03f03e45e564410bc",
+      "status": "ok",
+      "topics": [
+        "archives",
+        "citations",
+        "dates",
+        "dna",
+        "identity",
+        "images",
+        "proof",
+        "transcription"
       ]
     },
     {
