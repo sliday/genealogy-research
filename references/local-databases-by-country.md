@@ -35,7 +35,7 @@ denomination, event type, and year, then browse the appropriate register or its
 contemporary alphabetical tables. Record what you actually checked. A transcription
 and its source image are not independent evidence.
 
-For African countries, see [Africa](africa-sources.md). For each South American country, see [South America](south-america-sources.md).
+For African countries, see [Africa](africa-sources.md). For each South American country, see [South America](south-america-sources.md). For Asian countries, see [Asia](asia-sources.md).
 
 ## Native-language query construction
 

@@ -26,6 +26,7 @@ and the relevant country table.
 - [Australia / New Zealand](#australia--new-zealand)
 - [Latin America](#latin-america)
 - [Africa](#africa)
+- [Asia](#asia)
 - [Jewish Records](#jewish-records)
 - [DNA and Genetic Genealogy](#dna-and-genetic-genealogy)
 
@@ -322,6 +323,19 @@ See [South America](south-america-sources.md) for every country, name indexes an
 | NAAIRS (South Africa) | national.archives.gov.za | State archives index, including estate files | Free index |
 
 See [Africa](africa-sources.md) for coverage, other countries and records of enslaved and liberated Africans.
+
+---
+
+## Asia
+
+| Service | URL | What it contains | Access |
+|---------|-----|-----------------|--------|
+| IGRA | genealogy.org.il | Mostly Jewish records from Israel and the region | Free login, some paid |
+| FIBIS | search.fibis.org | British India church, burial and military indexes | Free |
+| Roosje Roos | roosjeroos.nl | Births, marriages and deaths in the Dutch East Indies | Free |
+| Jangseogak | jsg.aks.ac.kr | Korean royal genealogies | Free |
+
+See [Asia](asia-sources.md) for every country, more indexes and limits.
 
 ---
 

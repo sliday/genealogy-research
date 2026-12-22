@@ -39,7 +39,7 @@ Covers family history worldwide—Europe, UK & Ireland, the Americas, Oceania, *
 
 ## What It Does
 
-- **Global + Complete Former-USSR Coverage**: National, provincial/departmental, oblast, diocesan, municipal, society, military (WWI/WWII), repression/deportation, Ostarbeiter, cemetery, newspaper, and migration sources across Europe, UK & Ireland, all 15 former Soviet republics, the Americas, and Oceania. Includes guides to African American research, Africa and every South American country
+- **Global + Complete Former-USSR Coverage**: National, provincial/departmental, oblast, diocesan, municipal, society, military (WWI/WWII), repression/deportation, Ostarbeiter, cemetery, newspaper, and migration sources across Europe, UK & Ireland, all 15 former Soviet republics, the Americas, and Oceania. Includes guides to African American research, Africa, Asia and every South American country
 - **Analyzes historical documents across languages and scripts**: Preserves literal text, script, transliteration, translation, and normalized interpretation separately, with an anti-hallucination visual verification protocol for handwritten records and unindexed scan volumes
 - **Tracks source independence & identity rigor**: Separates copies, mirrors, indexes, and multiple readings into `independence_group`s; isolates namesakes with multi-attribute matrices; builds kinship edge by edge; evaluates authorized DNA data conservatively
 - **Delivers Obsidian vaults, auditable CSV registers, and standalone HTML/PDF reports**: Maintains Obsidian notes (`People`, `Places`, `Documents`, `Events`, `Research`), `PROCESS.md`, `research-state.md`, `photos/README.md`, auditable CSV registers (`scripts/evidence_audit.py` + `scripts/register_search.py`), a standalone editorial HTML report with click-to-evidence family tree (`assets/report.template.html`), and optional verified static-HTML-to-PDF export (`scripts/build_pdf.py`)
@@ -85,6 +85,7 @@ genealogy-research/
 │   ├── african-american-research.md
 │   ├── africa-sources.md
 │   ├── south-america-sources.md
+│   ├── asia-sources.md
 │   ├── local-databases-by-country.md
 │   ├── uk-ireland-local-sources.md
 │   ├── source-access-catalog.md
@@ -175,6 +176,7 @@ Start by analyzing the documents and building a research plan.
 | `references/african-american-research.md` | Work back to 1870 and across it: Bureau, bank, pension, court and estate records, with tests for a candidate enslaver |
 | `references/africa-sources.md` | African name indexes, archives and records of enslaved and liberated Africans, with coverage limits |
 | `references/south-america-sources.md` | Name indexes and starting points for every South American country, with access limits and search terms |
+| `references/asia-sources.md` | Open name indexes and starting points for every Asian country, with community, privacy and calendar limits |
 | `references/local-databases-by-country.md` | Local/regional databases plus native-language query packs |
 | `references/uk-ireland-local-sources.md` | Deeper UK and Ireland county/archive/society catalog |
 | `references/familysearch-and-mcp.md` | FamilySearch indexed/unindexed collections (`Explore Images`, DGS, Full-Text) and scoped FamilySearch MCP read/write/merge workflows |

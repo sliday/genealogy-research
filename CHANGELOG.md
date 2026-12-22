@@ -9,6 +9,7 @@ This history covers changes to the skill since March 2026. You can read it offli
 - You can follow a guide for African American families, from recent records back to 1870 and across it.
 - You can look up sources for African countries. The guide names the two services closest to Geneteka, eGGSA for South Africa and Geneanum for Tunisia, and explains their limits.
 - You can look up every South American country. The guide lists name indexes for eastern Venezuela, Suriname, French Guiana and immigrants to Brazil. It warns about closed images for Peru.
+- You can look up every Asian country. We found no national service like Geneteka there. The guide lists the best partial indexes, who they cover, and what a miss cannot show.
 
 ## 2026-12-17
 
