@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import re
 import sys
@@ -59,6 +60,18 @@ REGISTER_SCHEMAS: dict[str, list[str]] = {
         "language_locale", "source_or_domain", "filters", "result_status",
         "artifact_ids", "blocker", "next_step",
     ],
+    "artifact-region.csv": [
+        "region_id", "artifact_id", "claim_ids", "image_path", "locator", "box",
+        "rotation", "label", "reading", "translation", "reader", "notes",
+    ],
+    "event-register.csv": [
+        "event_id", "person_ids", "event_type", "date_as_written", "calendar",
+        "date_sorted", "place_id", "claim_ids", "artifact_ids", "status", "notes",
+    ],
+    "place-register.csv": [
+        "place_id", "name_as_written", "period_jurisdiction", "modern_name",
+        "latitude", "longitude", "precision", "source", "notes",
+    ],
 }
 
 REQUIRED_COLUMNS: dict[str, set[str]] = {
@@ -78,6 +91,13 @@ REQUIRED_COLUMNS: dict[str, set[str]] = {
     },
 }
 
+# Older cases lack these files. Audit them only when present.
+OPTIONAL_COLUMNS: dict[str, set[str]] = {
+    "artifact-region.csv": {"region_id", "artifact_id", "image_path", "box"},
+    "event-register.csv": {"event_id", "person_ids", "event_type", "status"},
+    "place-register.csv": {"place_id", "name_as_written"},
+}
+
 # Supports both the canonical 5 GPS statuses and ex-USSR corroboration aliases.
 GPS_STATUSES = {"proven", "probable", "possible", "unresolved", "disproven"}
 COMPAT_STATUSES = {
@@ -92,6 +112,9 @@ VALID_CONFIDENCE = {"", "low", "moderate", "high"}
 DIRECT_ORIGINALS = {"original", "image-of-original", "official-extract"}
 PLACEHOLDERS = {"", "?", "-", "unknown", "unverified", "n/a", "none", "null", "tbd"}
 SHA256_RE = re.compile(r"[0-9a-f]{64}")
+ROTATIONS = {"", "0", "90", "-90", "180"}
+PLACE_PRECISIONS = {"building", "settlement", "parish", "district", "region"}
+SORTED_DATE_RE = re.compile(r"\d{4}(?:-\d{2}(?:-\d{2})?)?")
 
 
 def split_ids(value: str) -> list[str]:
@@ -134,6 +157,17 @@ def read_csv(path: Path, required: set[str]) -> tuple[list[dict[str, str]], list
             return rows, errors
     except (OSError, UnicodeError, csv.Error) as exc:
         return [], [f"{path.name}: read error: {exc}"]
+
+
+def parse_region_box(value: str) -> tuple[float, float, float, float]:
+    """Parse fractions of the upright image, measured from the upper left."""
+    try:
+        x0, y0, x1, y1 = (float(part) for part in value.split(","))
+    except ValueError:
+        raise ValueError("box needs four numbers: x0,y0,x1,y1") from None
+    if not (0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1):
+        raise ValueError("box must stay inside the image: 0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1")
+    return x0, y0, x1, y1
 
 
 def duplicate_ids(rows: Iterable[dict[str, str]], field: str) -> list[str]:
@@ -278,6 +312,137 @@ def relationship_warnings(rows: list[dict[str, str]], people: set[str]) -> list[
             warnings.append(f"{rid} and {other}: conflicting grades for the same {kind} relationship. Review both rows.")
         seen.setdefault((kind, a, b, role, established), rid)
     return warnings
+
+
+def audit_regions(
+    rows: list[dict[str, str]], case_dir: Path,
+    artifact_by_id: dict[str, dict[str, str]], claim_by_id: dict[str, dict[str, str]],
+) -> tuple[list[str], list[str]]:
+    errors, warnings = [], []
+    for row in rows:
+        rid = row.get("region_id") or "<no ID>"
+        aid = row.get("artifact_id", "")
+        if aid not in artifact_by_id:
+            errors.append(f"{rid}: unknown artifact_id {aid or '(blank)'}")
+        for cid in split_ids(row.get("claim_ids", "")):
+            claim = claim_by_id.get(cid)
+            if claim is None:
+                errors.append(f"{rid}: unknown claim_id {cid}")
+            elif aid not in split_ids(claim.get("artifact_ids", "")) + split_ids(claim.get("contradicting_artifact_ids", "")):
+                warnings.append(f"{rid}: {cid} does not cite {aid or 'an artifact'}. Check the link.")
+        box = None
+        try:
+            box = parse_region_box(row.get("box", ""))
+        except ValueError as exc:
+            errors.append(f"{rid}: {exc}")
+        rotation = row.get("rotation", "")
+        if rotation not in ROTATIONS:
+            errors.append(f"{rid}: rotation must be 0, 90, -90 or 180")
+        image = row.get("image_path", "")
+        if not image or not (case_dir / image).is_file():
+            warnings.append(f"{rid}: image_path does not point to a local scan")
+        if group_key(row.get("locator", "")) in PLACEHOLDERS:
+            warnings.append(f"{rid}: missing locator (page, folio or entry)")
+        if (row.get("reading") or row.get("translation")) and group_key(row.get("reader", "")) in PLACEHOLDERS:
+            warnings.append(f"{rid}: name the reader")
+        if row.get("translation") and not row.get("reading"):
+            warnings.append(f"{rid}: translation without a reading in the original language")
+        sidecar = case_dir / "crops" / f"{rid}.json"
+        if box and sidecar.is_file():
+            try:
+                saved = json.loads(sidecar.read_text(encoding="utf-8"))
+                current = (saved["artifact_id"], saved["image_path"], saved["box"], saved["rotation"], saved["locator"])
+                scan_hash = saved["image_sha256"]
+            except (OSError, ValueError, KeyError, TypeError):
+                warnings.append(f"{rid}: cannot read crops/{rid}.json")
+            else:
+                if current != (aid, image, list(box), int(rotation or 0) if rotation in ROTATIONS else None, row.get("locator", "")):
+                    warnings.append(f"{rid}: the saved crop differs from the register. Make a new crop.")
+                elif (case_dir / image).is_file() and hashlib.sha256((case_dir / image).read_bytes()).hexdigest() != scan_hash:
+                    warnings.append(f"{rid}: the scan changed after you made the crop. Check it and make a new crop.")
+    return errors, warnings
+
+
+def audit_places(rows: list[dict[str, str]]) -> tuple[list[str], list[str]]:
+    errors, warnings = [], []
+    for row in rows:
+        pid = row.get("place_id") or "<no ID>"
+        precision = group_key(row.get("precision", ""))
+        if precision not in PLACEHOLDERS | PLACE_PRECISIONS:
+            warnings.append(f"{pid}: precision must be one of {', '.join(sorted(PLACE_PRECISIONS))}")
+        latitude, longitude = row.get("latitude", ""), row.get("longitude", "")
+        if not latitude and not longitude:
+            continue
+        try:
+            valid = abs(float(latitude)) <= 90 and abs(float(longitude)) <= 180
+        except ValueError:
+            valid = False
+        if not valid:
+            errors.append(f"{pid}: give both latitude (-90 to 90) and longitude (-180 to 180) in decimal degrees")
+        if precision in PLACEHOLDERS:
+            warnings.append(f"{pid}: coordinates without precision")
+        if group_key(row.get("source", "")) in PLACEHOLDERS:
+            warnings.append(f"{pid}: coordinates without a source")
+    return errors, warnings
+
+
+def audit_events(
+    rows: list[dict[str, str]], person_ids: set[str], place_ids: set[str],
+    artifact_by_id: dict[str, dict[str, str]], claim_by_id: dict[str, dict[str, str]],
+) -> tuple[list[str], list[str]]:
+    errors, warnings = [], []
+    for row in rows:
+        eid = row.get("event_id") or "<no ID>"
+        people = split_ids(row.get("person_ids", ""))
+        if not people:
+            warnings.append(f"{eid}: no person_ids")
+        errors.extend(f"{eid}: unknown person_id {pid}" for pid in people if pid not in person_ids)
+        place = row.get("place_id", "")
+        if place and place not in place_ids:
+            errors.append(f"{eid}: unknown place_id {place}")
+        date_sorted = row.get("date_sorted", "")
+        if date_sorted:
+            try:
+                if not SORTED_DATE_RE.fullmatch(date_sorted):
+                    raise ValueError
+                datetime.strptime((date_sorted + "-01-01")[:10], "%Y-%m-%d")
+            except ValueError:
+                errors.append(f"{eid}: date_sorted must be a real date as YYYY, YYYY-MM or YYYY-MM-DD")
+            if not row.get("date_as_written"):
+                warnings.append(f"{eid}: date_sorted without date_as_written")
+
+        status_raw = row.get("status", "")
+        status = status_raw.casefold()
+        if not status:
+            warnings.append(f"{eid}: blank status")
+        elif status not in VALID_STATUSES:
+            warnings.append(f"{eid}: unrecognized status {status_raw!r}")
+        backing = split_ids(row.get("artifact_ids", ""))
+        contrary: list[str] = []
+        errors.extend(f"{eid}: unknown artifact_id {aid}" for aid in backing if aid not in artifact_by_id)
+        for cid in split_ids(row.get("claim_ids", "")):
+            claim = claim_by_id.get(cid)
+            if claim is None:
+                errors.append(f"{eid}: unknown claim_id {cid}")
+                continue
+            backing.extend(split_ids(claim.get("artifact_ids", "")))
+            contrary.extend(split_ids(claim.get("contradicting_artifact_ids", "")))
+            if status in CORROBORATED_STATUSES | SINGLE_CHAIN_STATUSES and (
+                claim.get("status", "").casefold() in {"disproven", "contradicted"}
+            ):
+                warnings.append(f"{eid}: review {cid} (disproven or contradicted)")
+        if status in CORROBORATED_STATUSES | SINGLE_CHAIN_STATUSES:
+            if not backing:
+                warnings.append(f"{eid}: status {status_raw!r} has no supporting artifacts")
+            else:
+                warnings.extend(support_warnings(eid, status, backing, contrary, artifact_by_id, row.get("notes", "")))
+        if status in CORROBORATED_STATUSES and contrary:
+            warnings.append(f"{eid}: status {status_raw!r} rests on a claim with contradicting artifacts; verify conflict resolution")
+        if status in CORROBORATED_STATUSES and backing and len(artifact_groups(backing, artifact_by_id)) < 2:
+            warnings.append(f"{eid}: status {status_raw!r} has fewer than 2 independent chains")
+        if status in DIRECT_REQUIRED_STATUSES and backing and not has_direct_provenanced_record(backing, artifact_by_id):
+            warnings.append(f"{eid}: status {status_raw!r} has no direct original record with provenance & locator")
+    return errors, warnings
 
 
 def _yaml_quote(value: str) -> str:
@@ -673,6 +838,31 @@ def audit_case(case_dir: Path) -> dict:
                 f"{rid}: status {status_raw!r} has no direct original/image/official-extract record with provenance & locator"
             )
 
+    optional: dict[str, list[dict[str, str]]] = {}
+    for filename, required in OPTIONAL_COLUMNS.items():
+        optional[filename] = []
+        if (case_dir / filename).is_file():
+            rows, file_errors = read_csv(case_dir / filename, required)
+            errors.extend(file_errors)
+            optional[filename] = rows
+            field = REGISTER_SCHEMAS[filename][0]
+            duplicates = duplicate_ids(rows, field)
+            if duplicates:
+                errors.append(f"Duplicate {field.removesuffix('_id')} IDs: {', '.join(duplicates)}")
+            if any(not row.get(field) for row in rows):
+                errors.append(f"{filename}: blank {field}")
+    regions = optional["artifact-region.csv"]
+    events = optional["event-register.csv"]
+    places = optional["place-register.csv"]
+    place_ids = {r["place_id"] for r in places if r.get("place_id")}
+    for found_errors, found_warnings in (
+        audit_regions(regions, case_dir, artifact_by_id, claim_by_id),
+        audit_places(places),
+        audit_events(events, person_ids, place_ids, artifact_by_id, claim_by_id),
+    ):
+        errors.extend(found_errors)
+        warnings.extend(found_warnings)
+
     # Cross-check final-report.md against registers if present
     report_markers: dict[str, int] = {}
     report_path = case_dir / "final-report.md"
@@ -754,6 +944,9 @@ def audit_case(case_dir: Path) -> dict:
             "claims": len(claims),
             "relationships": len(relationships),
             "searches": len(search_rows),
+            "regions": len(regions),
+            "events": len(events),
+            "places": len(places),
         },
         "summary": summary,
         "errors": errors,
@@ -787,7 +980,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Case: {result['case_dir']}")
         print(
             f"Counts: persons={c['persons']}, artifacts={c['artifacts']}, "
-            f"claims={c['claims']}, relationships={c['relationships']}, searches={c['searches']}"
+            f"claims={c['claims']}, relationships={c['relationships']}, searches={c['searches']}, "
+            f"regions={c['regions']}, events={c['events']}, places={c['places']}"
         )
         print("Claims by status: " + (", ".join(f"{k}={v}" for k, v in sorted(result["summary"]["claims_by_status"].items())) or "none"))
         print("Relationships by status: " + (", ".join(f"{k}={v}" for k, v in sorted(result["summary"]["relationships_by_status"].items())) or "none"))

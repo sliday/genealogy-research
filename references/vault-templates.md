@@ -392,3 +392,17 @@ Before a repeat import, keep each snapshot with its original key and SHA-256. If
   `relationship_id,person_a_id,relationship_type,person_b_id,biological_legal_household,claim_ids,supporting_artifact_ids,contradicting_artifact_ids,independence_groups,status,confidence,rationale`
 - **`search-log.csv`**:
   `search_id,timestamp,target_person_ids,research_goal,query,language_locale,source_or_domain,filters,result_status,artifact_ids,blocker,next_step`
+- **`artifact-region.csv`** (optional):
+  `region_id,artifact_id,claim_ids,image_path,locator,box,rotation,label,reading,translation,reader,notes`
+- **`event-register.csv`** (optional):
+  `event_id,person_ids,event_type,date_as_written,calendar,date_sorted,place_id,claim_ids,artifact_ids,status,notes`
+- **`place-register.csv`** (optional):
+  `place_id,name_as_written,period_jurisdiction,modern_name,latitude,longitude,precision,source,notes`
+
+Use the optional registers for a case with many scans, moves or events. Older cases stay valid without them.
+
+- **Regions** (`X-0001`): set `box` to fractions of the upright image, `x0,y0,x1,y1`. Give `image_path` relative to the case folder. `rotation` turns the image counterclockwise before the crop: `0`, `90`, `-90` or `180`. Name the `reader` of each reading.
+- **Events** (`E-0001`): keep `date_as_written`. Put `YYYY`, `YYYY-MM` or `YYYY-MM-DD` in `date_sorted`, in the Gregorian calendar. Note the original `calendar`. Leave `date_sorted` blank for a range or an undated event. Use the same grades as claims.
+- **Places** (`L-0001`): use one row for each period jurisdiction. Give decimal coordinates with a `precision` of building, settlement, parish, district or region, and cite the source. A modern map point cannot locate a vanished farm.
+
+The audit does not check region, event or place IDs in `final-report.md`. Cite artifact and claim IDs there.

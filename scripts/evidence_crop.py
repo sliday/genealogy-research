@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Cut marked regions out of local scans and keep each crop tied to its source.
+
+Reads artifact-region.csv in a case folder. For each region, saves:
+  crops/REGION.png       the box plus a margin, at full resolution
+  crops/REGION-page.jpg  the whole page with the box outlined
+  crops/REGION.json      artifact, locator, scan path, SHA-256 and pixel box
+
+Boxes hold fractions of the upright image (after EXIF rotation, then `rotation`):
+x0,y0,x1,y1 from the upper left. Originals stay unchanged. Existing crops stay
+unless you pass --replace. Requires Pillow (`pip install pillow`).
+
+Usage:
+  python3 scripts/evidence_crop.py --case-dir ~/family-cases/my-case
+  python3 scripts/evidence_crop.py --case-dir ~/family-cases/my-case --region X-0001 --replace
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from evidence_audit import OPTIONAL_COLUMNS, ROTATIONS, duplicate_ids, parse_region_box, read_csv  # noqa: E402
+
+REGISTER = "artifact-region.csv"
+PAGE_SIZE = 1600
+
+
+def load_rows(case_dir: Path) -> tuple[list[dict[str, str]], dict[str, dict[str, str]]]:
+    rows, errors = read_csv(case_dir / REGISTER, OPTIONAL_COLUMNS[REGISTER])
+    artifacts, artifact_errors = read_csv(case_dir / "artifact-register.csv", {"artifact_id"})
+    errors += artifact_errors
+    for name, table, field in ((REGISTER, rows, "region_id"), ("artifact-register.csv", artifacts, "artifact_id")):
+        if duplicates := duplicate_ids(table, field):
+            errors.append(f"{name}: duplicate IDs: {', '.join(duplicates)}")
+    if errors:
+        raise ValueError("; ".join(errors))
+    return rows, {row["artifact_id"]: row for row in artifacts}
+
+
+def crop_region(
+    case_dir: Path, row: dict[str, str], artifacts: dict[str, dict[str, str]],
+    margin: float = 0.03, replace: bool = False,
+) -> Path:
+    from PIL import Image, ImageDraw, ImageOps
+
+    region, artifact_id = row["region_id"], row["artifact_id"]
+    if not re.fullmatch(r"\w[\w.-]*", region):
+        raise ValueError("region_id must use letters, digits, dots, hyphens or underscores")
+    if artifact_id not in artifacts:
+        raise ValueError(f"unknown artifact_id {artifact_id or '(blank)'}")
+    x0, y0, x1, y1 = box = parse_region_box(row["box"])
+    if row.get("rotation", "") not in ROTATIONS:
+        raise ValueError("rotation must be 0, 90, -90 or 180")
+    rotation = int(row.get("rotation") or 0)
+    source = case_dir / row["image_path"]
+    if not row["image_path"] or not source.is_file():
+        raise ValueError("image_path does not point to a local scan")
+
+    out = case_dir / "crops"
+    crop_path, page_path, note_path = (out / f"{region}{end}" for end in (".png", "-page.jpg", ".json"))
+    for target in (crop_path, page_path, note_path):
+        if target.is_symlink() or (target.exists() and (not replace or target.samefile(source))):
+            raise ValueError(f"{target.name} already exists. Use --replace for a changed region.")
+
+    with Image.open(source) as opened:
+        page = ImageOps.exif_transpose(opened)
+        if page.mode.startswith("I"):  # 16-bit scans clip to white in a plain RGB conversion.
+            page = page.convert("I")
+            if page.getextrema()[1] > 255:
+                page = page.point(lambda value: value / 256)
+            page = page.convert("L")
+        page = page.convert("RGB")
+    if rotation:
+        page = page.rotate(rotation, expand=True)
+    width, height = page.size
+    marked = (math.floor(x0 * width), math.floor(y0 * height), math.ceil(x1 * width), math.ceil(y1 * height))
+    pad_x, pad_y = round(margin * width), round(margin * height)
+    cut = (max(0, marked[0] - pad_x), max(0, marked[1] - pad_y),
+           min(width, marked[2] + pad_x), min(height, marked[3] + pad_y))
+    crop = page.crop(cut)
+
+    scale = min(1.0, PAGE_SIZE / max(page.size))
+    overview = page.resize((max(1, round(width * scale)), max(1, round(height * scale))))
+    ImageDraw.Draw(overview).rectangle([round(v * scale) for v in marked], outline=(200, 30, 30), width=4)
+
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    recorded = artifacts[artifact_id].get("sha256", "").lower()
+    note = {
+        "region_id": region, "artifact_id": artifact_id, "locator": row.get("locator", ""),
+        "archival_reference": artifacts[artifact_id].get("archival_reference", ""),
+        "source_url_or_path": artifacts[artifact_id].get("source_url_or_path", ""),
+        "image_path": row["image_path"], "image_sha256": digest,
+        "matches_artifact_sha256": digest == recorded if recorded else None,
+        "image_size": [width, height], "rotation": rotation, "box": list(box),
+        "box_pixels": list(marked), "crop_pixels": list(cut),
+    }
+    out.mkdir(exist_ok=True)
+    crop.save(crop_path)
+    overview.save(page_path, quality=85)
+    note_path.write_text(json.dumps(note, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return crop_path
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--case-dir", required=True, type=Path, help="Case folder with artifact-region.csv")
+    ap.add_argument("--region", action="append", help="Region ID to cut (repeatable; default: all)")
+    ap.add_argument("--margin", type=float, default=0.03, help="Margin as a fraction of the page (default: 0.03)")
+    ap.add_argument("--replace", action="store_true", help="Replace saved crops after you change a region")
+    args = ap.parse_args(argv)
+    if not 0 <= args.margin <= 0.5:
+        print("Error: --margin must be between 0 and 0.5.", file=sys.stderr)
+        return 2
+    try:
+        from PIL import Image
+    except ImportError:
+        print("Error: Pillow is required (`pip install pillow`)", file=sys.stderr)
+        return 2
+
+    case_dir = args.case_dir.expanduser().resolve()
+    try:
+        rows, artifacts = load_rows(case_dir)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+    if args.region:
+        missing = sorted(set(args.region) - {row["region_id"] for row in rows})
+        if missing:
+            print(f"Error: unknown region: {', '.join(missing)}", file=sys.stderr)
+            return 2
+        rows = [row for row in rows if row["region_id"] in args.region]
+
+    failed = 0
+    for row in rows:
+        try:
+            print(crop_region(case_dir, row, artifacts, args.margin, args.replace))
+        except (OSError, ValueError, Image.DecompressionBombError) as exc:
+            failed += 1
+            print(f"Error: {row['region_id'] or '<no ID>'}: {exc}", file=sys.stderr)
+    print(f"Crops: {len(rows) - failed}; failed: {failed}. Open each crop and its page view before use.", file=sys.stderr)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

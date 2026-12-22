@@ -2,6 +2,14 @@
 
 This history covers changes to the skill since March 2026. You can read it offline. The links open the original reviews and commits on GitHub.
 
+## 2026-12-22
+
+- You can mark a passage on a scan and cut it out with `evidence_crop.py`. Each crop keeps its artifact, locator and full page. The audit flags a crop if its register row or scan changes.
+- You can record dated events and period places in two optional registers. The audit checks people, places, dates, coordinates and grades. Older cases need no changes.
+- You can follow a guide for African American families, from recent records back to 1870 and across it.
+- You can look up sources for African countries. The guide names the two services closest to Geneteka, eGGSA for South Africa and Geneanum for Tunisia, and explains their limits.
+- You can look up every South American country. The guide lists name indexes for eastern Venezuela, Suriname, French Guiana and immigrants to Brazil. It warns about closed images for Peru.
+
 ## 2026-12-17
 
 We added this changelog to the skill package. We also completed 232 improvements across five reviews.

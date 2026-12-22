@@ -62,6 +62,17 @@ Apply this whenever a handwritten reading affects a genealogical conclusion:
    - If the reader saw an index or prior guess, record that exposure and describe the review as nonblind. State any limits, such as a missing header or lack of a second reader.
    - Keep both readings if they differ. Count all readings of one scan under one `independence_group`. Neither repeated guesses nor a matching file hash can validate the text.
 
+### Mark and crop evidence
+
+Use this when a report or a second reader needs to see the exact line.
+
+1. Add a row to [`artifact-region.csv`](vault-templates.md#csv-register-headers-audited-by-scriptsevidence_auditpy). Set the box around the whole entry with its heading, date, parents and witnesses.
+2. Run `python3 scripts/evidence_crop.py --case-dir DIR`. It saves the crop, a page view with the box outlined, and a JSON note with the source, locator and SHA-256.
+3. Open both images. Confirm the row, the entry limits and any correction in the margin. Widen the box if the crop cuts a name.
+4. Show the crop beside its artifact ID, locator and a link to the full scan. Record the reading and reader in the register.
+
+A crop, its page and every reading of it share one `independence_group`. Check neighboring entries for living people before you share a crop or page view. Use `--replace` after you change a box.
+
 ### Exact transcription and optional reading copy
 
 Carry doubtful letters, digits and names through the translation. Preserve the contributor's original brackets. Put your own explanation outside the quote. If you cannot tell who added a mark, say so.

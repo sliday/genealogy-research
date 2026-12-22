@@ -39,10 +39,11 @@ Covers family history worldwide—Europe, UK & Ireland, the Americas, Oceania, *
 
 ## What It Does
 
-- **Global + Complete Former-USSR Coverage**: National, provincial/departmental, oblast, diocesan, municipal, society, military (WWI/WWII), repression/deportation, Ostarbeiter, cemetery, newspaper, and migration sources across Europe, UK & Ireland, all 15 former Soviet republics, the Americas, and Oceania
+- **Global + Complete Former-USSR Coverage**: National, provincial/departmental, oblast, diocesan, municipal, society, military (WWI/WWII), repression/deportation, Ostarbeiter, cemetery, newspaper, and migration sources across Europe, UK & Ireland, all 15 former Soviet republics, the Americas, and Oceania. Includes guides to African American research, Africa and every South American country
 - **Analyzes historical documents across languages and scripts**: Preserves literal text, script, transliteration, translation, and normalized interpretation separately, with an anti-hallucination visual verification protocol for handwritten records and unindexed scan volumes
 - **Tracks source independence & identity rigor**: Separates copies, mirrors, indexes, and multiple readings into `independence_group`s; isolates namesakes with multi-attribute matrices; builds kinship edge by edge; evaluates authorized DNA data conservatively
 - **Delivers Obsidian vaults, auditable CSV registers, and standalone HTML/PDF reports**: Maintains Obsidian notes (`People`, `Places`, `Documents`, `Events`, `Research`), `PROCESS.md`, `research-state.md`, `photos/README.md`, auditable CSV registers (`scripts/evidence_audit.py` + `scripts/register_search.py`), a standalone editorial HTML report with click-to-evidence family tree (`assets/report.template.html`), and optional verified static-HTML-to-PDF export (`scripts/build_pdf.py`)
+- **Shows the handwriting behind a claim**: Mark a passage in `artifact-region.csv` and cut it with `scripts/evidence_crop.py`. Each crop keeps its page view, locator and scan hash. Optional event and place registers record dates and period jurisdictions
 - **Prevents false negatives & decodes garbled places**: Validates search results against unloaded JS tables, encoding traps (`windows-1251` vs. UTF-8), unapplied URL filters, and catalog-vs-book conflicts; decodes vanished/distorted place names via converging spellings
 - **Triages unindexed scans & local HTR/OCR**: Includes `scripts/scan_montage.py` (column-strip contact sheets), `scripts/htr_search.py` (fuzzy multi-term search across PAGE/ALTO/JSON/TXT with diacritic & pre-reform Cyrillic normalization), and `scripts/hash_artifact.py` (SHA-256 + magic-byte verification)
 - **Guides FamilySearch / MCP, archive correspondence, family interviews, & photo research**: Scoped FamilySearch MCP & unindexed film workflows, targeted archive/civil-registry requests (including named-field extracts and proof-of-kinship chains), non-leading relative interviews, and provenance-grounded photo identification and dating
@@ -66,7 +67,7 @@ npx skills add https://github.com/sliday/genealogy-research
 git clone https://github.com/sliday/genealogy-research ~/.claude/skills/genealogy-research
 ```
 
-`genealogy-research.skill` is the same content zipped for Claude Code's skill importer. Rebuild it with `sh scripts/package.sh` after editing. Most scripts use only Python 3's standard library; `scripts/scan_montage.py` optionally uses `Pillow`.
+`genealogy-research.skill` is the same content zipped for Claude Code's skill importer. Rebuild it with `sh scripts/package.sh` after editing. Most scripts use only Python 3's standard library; `scripts/scan_montage.py` and `scripts/evidence_crop.py` need `Pillow`.
 
 ```
 genealogy-research/
@@ -81,6 +82,9 @@ genealogy-research/
 │   ├── archive-requests-interviews-photos.md
 │   ├── ex-ussr-sources-and-regions.md
 │   ├── databases-by-region.md
+│   ├── african-american-research.md
+│   ├── africa-sources.md
+│   ├── south-america-sources.md
 │   ├── local-databases-by-country.md
 │   ├── uk-ireland-local-sources.md
 │   ├── source-access-catalog.md
@@ -102,6 +106,7 @@ genealogy-research/
 │   ├── htr_search.py
 │   ├── scan_log.py
 │   ├── scan_montage.py
+│   ├── evidence_crop.py
 │   ├── hash_artifact.py
 │   └── package.sh
 ├── docs/
@@ -167,6 +172,9 @@ Start by analyzing the documents and building a research plan.
 | `references/archive-requests-interviews-photos.md` | Institutional & civil-registry request drafting (`online`/`hybrid`/`offline`), non-leading family interviews, photo discovery, provenance-based identification & dating |
 | `references/ex-ussr-sources-and-regions.md` | Comprehensive guide to all 15 former Soviet republics & Russian Empire: Russia (GIS UIAD, Yandex Archive Search, ZAGS *Иные сведения*, repression/rehabilitation law), Ukraine, Belarus, Moldova/Bessarabia, Habsburg Galicia/Bukovina, South Caucasus, Central Asia & 1944 deportations, WWI GWAR/POWs, WWII & Ostarbeiter/Germany |
 | `references/databases-by-region.md` | Quick global index of major databases by region |
+| `references/african-american-research.md` | Work back to 1870 and across it: Bureau, bank, pension, court and estate records, with tests for a candidate enslaver |
+| `references/africa-sources.md` | African name indexes, archives and records of enslaved and liberated Africans, with coverage limits |
+| `references/south-america-sources.md` | Name indexes and starting points for every South American country, with access limits and search terms |
 | `references/local-databases-by-country.md` | Local/regional databases plus native-language query packs |
 | `references/uk-ireland-local-sources.md` | Deeper UK and Ireland county/archive/society catalog |
 | `references/familysearch-and-mcp.md` | FamilySearch indexed/unindexed collections (`Explore Images`, DGS, Full-Text) and scoped FamilySearch MCP read/write/merge workflows |
@@ -180,12 +188,13 @@ Start by analyzing the documents and building a research plan.
 | `assets/report.template.html` | Standalone print-ready, responsive, multilingual editorial HTML family-history report with click-to-evidence family tree |
 | `assets/final-report.template.md` | Structured Markdown final report template audited against CSV registers |
 | `scripts/gedcom_check.py` | Stdlib GEDCOM 5.5.1/7.0 checker: record counts, duplicate XREFs, dangling pointers, target-type mismatches, `INDI`↔`FAM` reciprocity, format warnings, optional `--case-dir` register cross-check, uncited assertions, possibly-living people, baseline diffs |
-| `scripts/evidence_audit.py` | Stdlib CSV register scaffolder (`--init`) & auditor: referential integrity, malformed CSV detection, `independence_group` backing, conclusion-status discipline, `final-report.md` cross-checks, search-log linkage |
+| `scripts/evidence_audit.py` | Stdlib CSV register scaffolder (`--init`) & auditor: referential integrity, optional region, event and place registers, malformed CSV detection, `independence_group` backing, conclusion-status discipline, `final-report.md` cross-checks, search-log linkage |
 | `scripts/register_search.py` | Import `manual`, `familysearch` or `gwar` leads outside the skill. Repeat imports preserve unchanged registers. Keep `blocked_pages` and `unresolved_pages` in `coverage` for partial searches. |
 | `scripts/build_pdf.py` | Stdlib static-HTML validator & headless Chrome/Chromium/Edge PDF exporter (strict CSP, rejects scripts/remote images/unfilled placeholders, atomic write) |
 | `scripts/htr_search.py` | Search PAGE XML, ALTO XML, JSON and TXT. Use `--locations` for line numbers. Use `--top 3` to retain three hits while you count all matches. |
 | `scripts/scan_log.py` | Save each image result. Find a unit with `--list-units`. Use `--unit LABEL --resume --range 006 010 --summary` for counts and gaps. |
 | `scripts/scan_montage.py` | Column-strip contact-sheet builder for fast visual triage of uniform archival scans (optional `Pillow`) |
+| `scripts/evidence_crop.py` | Cut boxes from `artifact-region.csv` with a margin, a marked page view and a source note (needs `Pillow`) |
 | `scripts/hash_artifact.py` | Check file types and SHA-256 hashes. Look for `duplicate_of` in batch JSON before counting downloads. |
 | `tests/` | Automated `unittest` suite covering all helper scripts (`python3 -m unittest discover -s tests`) |
 | `evals/` | Scenario prompts with pass/fail criteria for testing agent behavior |

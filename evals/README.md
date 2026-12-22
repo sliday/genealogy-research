@@ -28,5 +28,7 @@ pass criteria. `fixtures/` holds inputs.
 | 20 | [Claims for sharing](20-portable-claims.md) | Check copied sentences, uncertain dates, proxy signatures and a withdrawn search conclusion. |
 | 21 | [Family notes and corrections](21-family-notes.md) | Check age estimates, a nested quote, a household brace, a rescan and a verbatim field. |
 | 22 | [Record scope and family answers](22-record-scope.md) | Check a marginal correction, a kin term, a casualty search, a new scan, a guardian and namesakes. |
+| 23 | [Crossing 1870 and marked evidence](23-crossing-1870.md) | Check an unnamed slave schedule entry, an African index miss and a crop without its page. |
+| 24 | [South American indexes](24-south-american-index.md) | Check a closed image, an unsourced father and a surname given at emancipation. |
 
 Use the [E2E browser suite](e2e/README.md) to check the HTML report and test labels against a known error.

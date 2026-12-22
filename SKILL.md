@@ -55,7 +55,7 @@ Verify each parent and generation separately. Never supply an unnamed parent fro
 3. Check [scans](references/unindexed-scans-and-paleography.md), columns and reverse sides. Separate folio, printed page, PDF page and viewer frame. Check [calendars, dates and kin terms](references/dating-estimation-and-kin-terms.md) and [common pitfalls](references/common-pitfalls.md).
 4. [Validate coverage](references/search-validation-and-continuity.md#1-search-result-validation-preventing-false-negatives--false-hits), filters, encoding and pagination. In one sentence, distinguish an index miss from inspected pages and state gaps. Use “not found” only within verified coverage where you expect an entry.
 
-Choose [regional](references/databases-by-region.md), [local](references/local-databases-by-country.md), [former USSR](references/ex-ussr-sources-and-regions.md), [UK and Ireland](references/uk-ireland-local-sources.md) or [FamilySearch](references/familysearch-and-mcp.md) guides. Prefer permitted [APIs and exports](references/source-access-catalog.md) or [archive viewers and IIIF](references/iiif-views.md).
+Choose [regional](references/databases-by-region.md), [local](references/local-databases-by-country.md), [former USSR](references/ex-ussr-sources-and-regions.md), [UK and Ireland](references/uk-ireland-local-sources.md), [African American](references/african-american-research.md), [Africa](references/africa-sources.md), [South America](references/south-america-sources.md) or [FamilySearch](references/familysearch-and-mcp.md) guides. Prefer permitted [APIs and exports](references/source-access-catalog.md) or [archive viewers and IIIF](references/iiif-views.md).
 
 ## Protect access and privacy in both modes
 
@@ -80,6 +80,7 @@ Run `python3 scripts/NAME.py --help` for options.
 |---|---|
 | Resume scans | `scan_log.py --list-units` or `--unit LABEL --resume --range FIRST LAST --summary` with `--case-dir DIR` |
 | Triage | `scan_montage.py` (Pillow) or `htr_search.py --locations`. Verify hits on full images. |
+| Cut marked evidence | Add boxes to `artifact-region.csv`, then run `evidence_crop.py --case-dir DIR` (Pillow). Check each crop against its [full page](references/unindexed-scans-and-paleography.md#mark-and-crop-evidence). |
 | Save leads | `register_search.py` for snapshots. Verify downloads with `hash_artifact.py`. |
 | Audit registers and final-report.md | `evidence_audit.py --case-dir DIR --strict`. Use `--init` for optional setup. |
 | Compare GEDCOM before and after edits | `gedcom_check.py FILE.ged --baseline OLD.ged` |

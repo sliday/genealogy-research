@@ -25,6 +25,7 @@ and the relevant country table.
 - [Canada](#canada)
 - [Australia / New Zealand](#australia--new-zealand)
 - [Latin America](#latin-america)
+- [Africa](#africa)
 - [Jewish Records](#jewish-records)
 - [DNA and Genetic Genealogy](#dna-and-genetic-genealogy)
 
@@ -257,6 +258,8 @@ See [ex-ussr-sources-and-regions.md](ex-ussr-sources-and-regions.md) for detaile
 | SSDI | familysearch.org | Social Security Death Index | Free |
 | NARA | archives.gov | National Archives (censuses, military, naturalization) | Free/visit |
 
+For Black families, including the step before 1870, use [African American research](african-american-research.md).
+
 **Tips for USA:**
 - Federal census every 10 years (1790–1950 public). 1890 census mostly destroyed by fire
 - Immigration: passenger lists, naturalization records, alien registration
@@ -301,6 +304,24 @@ See [ex-ussr-sources-and-regions.md](ex-ussr-sources-and-regions.md) for detaile
 | FamilySearch | familysearch.org | Extensive Latin American church records | Free |
 | Arquivo Nacional (Brazil) | gov.br/arquivonacional | Brazilian national archives | Free |
 | AGN (Mexico) | gob.mx/agn | Mexican national archives | Free |
+| Índice Genealógico (Venezuela) | indicegenealogico.net | Name index of registers in four eastern states | Free |
+| Nationaal Archief (Suriname) | nationaalarchief.sr | Name indexes of civil and slave registers | Free |
+| Museu da Imigração (São Paulo) | museudaimigracao.org.br | Immigrant hostel registers, 1882–1958 | Free |
+
+See [South America](south-america-sources.md) for every country, name indexes and limits.
+
+---
+
+## Africa
+
+| Service | URL | What it contains | Access |
+|---------|-----|-----------------|--------|
+| eGGSA (South Africa) | eggsa.org | Searchable transcripts of selected church and burial registers | Free |
+| Geneanum (Tunisia) | en.geneanum.com/tunisia | Searchable extracts, mostly from Catholic parishes | Free |
+| ANOM | recherche-anom.culture.gouv.fr | Civil registers from former French territories | Free |
+| NAAIRS (South Africa) | national.archives.gov.za | State archives index, including estate files | Free index |
+
+See [Africa](africa-sources.md) for coverage, other countries and records of enslaved and liberated Africans.
 
 ---
 
