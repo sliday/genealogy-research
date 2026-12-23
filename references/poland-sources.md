@@ -39,7 +39,7 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 
 ## Tips
 
-- For the Russian partition and the eastern borderlands, see also [former USSR](ex-ussr-sources-and-regions.md). For former German areas, see [Germany and Austria](germany-austria-sources.md).
+- For the Russian partition and the eastern borderlands, see also [former USSR](ex-ussr-sources-and-regions.md). For Vilnius and other Lithuanian or Latvian lands, see [Nordic and Baltic](nordic-baltic-sources.md). For former German areas, see [Germany and Austria](germany-austria-sources.md).
 - Record language in the Russian partition: Latin church registers throughout; civil-register copies in Polish 1808–1867, Russian from 1868. Prussian partition: German. Austrian partition: Latin church books, later some Polish/German
 - Civil registration: 1808 (Duchy of Warsaw), continued in Russian partition. Austrian partition: church books served as civil records
 - Geneteka indexing is incomplete — check date coverage per parish

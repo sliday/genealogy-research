@@ -168,4 +168,4 @@ Borders and scripts shifted repeatedly—check both banks of the Dniester (Khoty
 
 **Russian / Ukrainian / Belarusian query pack:** `метрическая книга` / `метрична книга` / `метрычная кніга`, `исповедная ведомость`, `ревизская сказка`, `брачный обыск`, `посемейный список`, `похозяйственная книга`, `клировая ведомость`, `формулярный список`, `запись акта ЗАГС` / `ДРАЦС`, `фонд`, `опись`, `дело`, `лист`, `губерния`, `уезд`, `волость`, `приход`, `спецпоселение`, `раскулачивание`, `реабилитация`.
 
-For records dated in the Julian calendar, such as Russian state and Orthodox records before 1918, add 11 days in the 18th century, 12 in the 19th and 13 in the 20th. Soviet Russia changed on 14 February 1918, the day after 31 January. Habsburg Galicia and Bukovina and interwar states used the Gregorian calendar in civil records. Check the calendar of each record before you convert.
+Calendars differ by region, church and record. Civil registers in the Russian partition of Poland often give Gregorian dates or both dates. Read the header and any double date before you convert. See [Julian and Gregorian dates](common-pitfalls.md#julian-vs-gregorian-calendar).
