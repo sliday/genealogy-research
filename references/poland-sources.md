@@ -22,6 +22,7 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 | **Świętogen** — https://www.genealodzy-kielce.pl/indeksy/ | Świętokrzyskie and neighboring archive/diocesan holdings | Free/manual indexes, often paired with GenBaza scans. |
 | **Metryki GenBaza** — https://metryki.genbaza.pl/ | Scans from selected state and diocesan archives, with regional subprojects | Registration/manual. Cite holding archive and source book, not only GenBaza. |
 | **Genealogia w Archiwach** — https://www.genealogiawarchiwach.pl/archiwum-front?locale=pl | Civil and church registers from participating Kuyavian-Pomeranian and Greater Poland archives | Free/manual index and scans. Preserve archive, unit, register, act and image identifiers. |
+| **[Matricula Online](https://data.matricula-online.eu/)** | Church-register images from participating Polish archives | Free/manual register browser by place and book, not a name index. Check current coverage by archive and parish. |
 | **Archiwum Główne Akt Dawnych (AGAD)** — https://agad.gov.pl/ | Historic central records and former eastern territories; inventories and selected scans | Official catalog/manual. Essential for Kresy and pre-partition jurisdictions. |
 | **Biblioteka Kresowa PTG** — https://kresy.genealodzy.pl/ | Gazetteers, maps, heraldry, indexes, scans and reference works for former eastern territories | Discovery/context; cite underlying work or archival unit. |
 | **JRI-Poland** — https://www.jri-poland.org/ | Jewish vital and other record indexes by town/archive | Free/manual/donation-supported. Preserve town, year, act and archive reference; verify image. |
@@ -38,6 +39,7 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 
 ## Tips
 
+- For the Russian partition and the eastern borderlands, see also [former USSR](ex-ussr-sources-and-regions.md). For former German areas, see [Germany and Austria](germany-austria-sources.md).
 - Record language in the Russian partition: Latin church registers throughout; civil-register copies in Polish 1808–1867, Russian from 1868. Prussian partition: German. Austrian partition: Latin church books, later some Polish/German
 - Civil registration: 1808 (Duchy of Warsaw), continued in Russian partition. Austrian partition: church books served as civil records
 - Geneteka indexing is incomplete — check date coverage per parish

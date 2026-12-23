@@ -14,7 +14,7 @@ Reviewed: 2026-12-01. Recheck links, coverage and access before use. For permiss
 
 ## Guides by region
 
-Open the guide for the place of the event. Open a second one only if the family crossed a border.
+Open the guide for the place of the event. Open a second one only if the family crossed a border or the first guide sends you there for these records.
 
 | Region | Guide |
 |---|---|
