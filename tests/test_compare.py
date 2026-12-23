@@ -74,6 +74,10 @@ class TestCompare(unittest.TestCase):
         self.assertEqual(ev.compare([score(0.8)] * 3, [score(0.9, ["merged"])] * 2 + [score(1)]), "worse")
         self.assertEqual(ev.compare([score(0.8)] * 3, [score(0.8, ["merged"])] + [score(0.8)] * 2), "same")
 
+    def test_lost_error_cannot_hide_a_lower_score(self):
+        self.assertEqual(ev.compare([score(0.9, ["merged"])] * 3, [score(0.5)] * 3), "worse")
+        self.assertEqual(ev.compare([score(0.8, ["merged"])] * 3, [score(0.8)] * 3), "better")
+
     def test_one_worse_scenario_blocks(self):
         rows = [{"result": r} for r in ("better", "same", "worse")]
         self.assertEqual(ev.verdict(rows)[1], 1)
@@ -121,6 +125,16 @@ class TestRun(unittest.TestCase):
         count = len(self.prompts)
         _, runner, _ = self.run_it()
         self.assertEqual((len(self.prompts), runner.calls), (count, 0))
+
+    def test_changed_attachment_gets_a_new_answer(self):
+        folder = self.out / "arm"
+        (folder / "fixtures").mkdir(parents=True)
+        case = ev.Scenario("s", "Fix it", ("Waits.",), (), "Attached file: ./fixtures/a.ged")
+        runner = ev.Runner(self.out, "a", "b", self.ask)
+        for text in ("one", "one", "two"):
+            (folder / "fixtures/a.ged").write_text(text)
+            runner.answer(case, folder, "none", "screen")
+        self.assertEqual(runner.calls, 2)
 
     def test_same_version_gets_separate_answers(self):
         _, _, results = self.run_it(old="worktree")

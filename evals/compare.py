@@ -211,7 +211,9 @@ class Runner:
                 raise Stopped(f"{scenario.key}: empty answer")
             return {"scenario": scenario.key, "answer": text}, float(reply.get("total_cost_usd") or 0)
 
-        return self._cached("answer", [digest, prompt, self.model, attempt], make)["answer"]
+        attached = [hashlib.sha256((folder / name).read_bytes()).hexdigest()
+                    for name in re.findall(r"\./(fixtures/\S+)", scenario.situation)]
+        return self._cached("answer", [digest, prompt, self.model, attempt, *attached], make)["answer"]
 
     def judge(self, scenario: Scenario, answer: str, folder: Path) -> dict:
         checks = scenario.checks
@@ -261,8 +263,10 @@ def compare(old: list[dict], new: list[dict]) -> str:
         return 2 * sum(bool(r["errors"]) for r in rows) > len(rows)
 
     change = mean(new) - mean(old)
-    if often_wrong(new) != often_wrong(old):
-        return "worse" if often_wrong(new) else "better"
+    if often_wrong(new) and not often_wrong(old):
+        return "worse"
+    if often_wrong(old) and not often_wrong(new) and change > -MARGIN:
+        return "better"
     if abs(change) < MARGIN:
         return "same"
     return "better" if change > 0 else "worse"
