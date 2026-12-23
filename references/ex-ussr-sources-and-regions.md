@@ -1,6 +1,6 @@
 # Former USSR, USSR, and Russian Empire Genealogy Guide
 
-Reviewed: 2026-11-26. Deep regional companion to [databases-by-region.md](databases-by-region.md), [local-databases-by-country.md](local-databases-by-country.md), and [source-access-catalog.md](source-access-catalog.md).
+Reviewed: 2026-11-26. See also [worldwide sources](worldwide-sources.md), [Nordic and Baltic](nordic-baltic-sources.md) and [source access](source-access-catalog.md).
 
 Covers all 15 former Soviet republics (Russia, Ukraine, Belarus, Moldova, Estonia, Latvia, Lithuania, Georgia, Armenia, Azerbaijan, Kazakhstan, Kyrgyzstan, Tajikistan, Turkmenistan, Uzbekistan) plus borderland regimes (Habsburg Galicia & Bukovina, Interwar Poland & Romania, wartime German forced-labor routes). Always verify current archive holdings, URLs, and access rules before relying on an entry.
 
@@ -154,3 +154,18 @@ Borders and scripts shifted repeatedly—check both banks of the Dniester (Khoty
 | **Perm Memorial** | https://pmem.ru/22.html | Perm Krai political repression (rehabilitated only—excludes exiles/special settlers); cites PermGANI f. 641/1 call numbers. |
 | **Novosibirsk Archival Portal** | https://archportal.nso.ru/ | Free repression database from 6 regional Books of Memory. |
 | **Without Statute of Limitations** (*Без срока давности*) | https://victims.rusarchives.ru/ | Wartime occupation civilian crimes/abductions archival database (verify hits on scans). |
+
+---
+
+## 8. More Services and Search Words
+
+| Service | Local scope and records | Access and evidence use |
+|---|---|---|
+| **NIAB (Belarus)** — niab.by | National Historical Archive of Belarus (Minsk & Grodno) | Visit/mail |
+| **VGD / Velikiye Opisi** — forum.vgd.ru / inv.velikie.org | Research community + volunteer-transcribed archive inventories | Free |
+| **TsDIAK (Kyiv) & TsDIAL (Lviv)** — cdiak.archives.gov.ua / tsdial.archives.gov.ua | Right-Bank Ukraine & Habsburg Galicia metric books, cadastres, revisions | Free catalog/scans / Mail |
+| **AGAD (Warsaw)** — agad.gov.pl | Pre-1795 & former eastern-borderland (Galicia/Right-Bank) records | Catalog / Scans / Mail |
+
+**Russian / Ukrainian / Belarusian query pack:** `метрическая книга` / `метрична книга` / `метрычная кніга`, `исповедная ведомость`, `ревизская сказка`, `брачный обыск`, `посемейный список`, `похозяйственная книга`, `клировая ведомость`, `формулярный список`, `запись акта ЗАГС` / `ДРАЦС`, `фонд`, `опись`, `дело`, `лист`, `губерния`, `уезд`, `волость`, `приход`, `спецпоселение`, `раскулачивание`, `реабилитация`.
+
+Julian to Gregorian: add 11 days in the 18th century, 12 in the 19th and 13 in the 20th. Soviet Russia changed on 14 February 1918, the day after 31 January.

@@ -73,6 +73,28 @@ Scope: local, governmental, archival, and volunteer databases to query **in addi
 | **PRONI Valuation Revision Books** — https://www.proni.gov.uk/valuation-revision-books | Digitised books tracing changes in occupier/lessor and valuation for the six counties, 1864–1933. | Free search/browse by place or PRONI `VAL/12/B` reference.[32] | **Primary property/residence bridge.** Follow crossed-out names, colour-coded revisions and dates; corroborate with Griffith’s, maps and street directories. | `VAL/12/B`, `valuation revision`, `cancelled book`, `townland`, `ward`, `street`, `occupier`, `immediate lessor`, `lot`, `map`, `colour code` |
 | **PRONI wills, directories and Name Search** — wills https://www.proni.gov.uk/will-calendars; directories https://www.proni.gov.uk/street-directories; names https://www.proni.gov.uk/name-search | Will calendars for Armagh/Belfast/Derry district registries 1858–1965; digitised street directories 1819–1900; Name Search indexes/extracts including pre-1858 wills/administration bonds. | Free.[33][34][35] | **Calendar/index → probate file; directory image → dated residence/occupation.** A calendar proves probate/administration metadata, not every testamentary clause; obtain the will image/file where surviving. | `will calendar`, `probate`, `letters of administration`, `administration bond`, `effects`, `executor`, `district registry`, `street directory`, `alphabetical directory`, `trades directory`, `occupier`, `pre-1858`, `diocesan will`, `index name` |
 
+## More services
+
+| Service | Local scope and records | Access and evidence use |
+|---|---|---|
+| **People's Collection Wales** — https://www.peoplescollection.wales/ | Welsh local archives, photographs, oral history and documents | Aggregator/local contributions; follow holding institution. |
+| **Welsh Newspapers Online** — https://newspapers.library.wales/ | Digitized Welsh newspapers | OCR/manual; verify page and search Welsh/English. |
+| **Registry of Deeds Index Project** — https://irishdeedsindex.net/ | Volunteer index/transcriptions of Irish deed memorials | Lead/derivative; inspect memorial image or archive copy. |
+| **Priaulx Library (Guernsey)** — https://www.priaulxlibrary.co.uk/ | Guernsey genealogy, newspapers, directories and local collections | Manual/local; request/source images as available. |
+| **FindMyPast** — findmypast.co.uk | UK & Ireland records, newspapers | Subscription |
+| **The National Archives** — nationalarchives.gov.uk | Census, military, immigration | Free/subscription |
+
+**Welsh additions:** `plwyf`, `bedyddiadau`, `priodasau`, `claddedigaethau`,
+`cyfrifiad`, `ewyllys`, alongside English terms.
+
+**Irish additions:** `taifid shibhialta`, `baisteadh`, `pósadh`, `bás`, `daonáireamh`,
+`luacháil`, `paróiste`; most historical cataloging remains English.
+
+**Tips:**
+- Civil registration: England/Wales 1837, Scotland 1855, Ireland 1845 (non-Catholic marriages), 1864 (all events)
+- Census: every 10 years from 1841 (England/Wales), 1841 (Scotland)
+- Many Irish records destroyed in 1922 Four Courts fire — church records often the only alternative
+
 ## Multilingual and jurisdiction-aware query expansion
 
 Use both contemporary and historical forms; do not translate a source’s literal text in the transcription field.

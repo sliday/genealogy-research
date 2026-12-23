@@ -81,12 +81,19 @@ genealogy-research/
 │   ├── search-validation-and-continuity.md
 │   ├── archive-requests-interviews-photos.md
 │   ├── ex-ussr-sources-and-regions.md
-│   ├── databases-by-region.md
+│   ├── worldwide-sources.md
+│   ├── poland-sources.md
+│   ├── germany-austria-sources.md
+│   ├── france-benelux-switzerland-sources.md
+│   ├── italy-spain-portugal-sources.md
+│   ├── nordic-baltic-sources.md
+│   ├── central-southeast-europe-sources.md
+│   ├── north-america-sources.md
+│   ├── australia-new-zealand-sources.md
 │   ├── african-american-research.md
 │   ├── africa-sources.md
 │   ├── south-america-sources.md
 │   ├── asia-sources.md
-│   ├── local-databases-by-country.md
 │   ├── uk-ireland-local-sources.md
 │   ├── source-access-catalog.md
 │   ├── iiif-views.md
@@ -171,12 +178,19 @@ Start by analyzing the documents and building a research plan.
 | `references/search-validation-and-continuity.md` | Ruling out false-empty searches (JS shells, encoding, URL filters), catalog-vs-book reconciliation, 7-step distorted place-name decoding, multi-session & parallel coordination |
 | `references/archive-requests-interviews-photos.md` | Institutional & civil-registry request drafting (`online`/`hybrid`/`offline`), non-leading family interviews, photo discovery, provenance-based identification & dating |
 | `references/ex-ussr-sources-and-regions.md` | Comprehensive guide to all 15 former Soviet republics & Russian Empire: Russia (GIS UIAD, Yandex Archive Search, ZAGS *Иные сведения*, repression/rehabilitation law), Ukraine, Belarus, Moldova/Bessarabia, Habsburg Galicia/Bukovina, South Caucasus, Central Asia & 1944 deportations, WWI GWAR/POWs, WWII & Ostarbeiter/Germany |
-| `references/databases-by-region.md` | Quick global index of major databases by region |
+| `references/worldwide-sources.md` | Guide for each region, search steps, services for many countries, Jewish records and DNA |
+| `references/poland-sources.md` | Polish indexes, scans, search words and Geneteka icon meanings |
+| `references/germany-austria-sources.md` | German and Austrian church books, indexes, archives and search words |
+| `references/france-benelux-switzerland-sources.md` | French, Belgian, Luxembourg, Dutch and Swiss archives, indexes and search words |
+| `references/italy-spain-portugal-sources.md` | Italian, Spanish and Portuguese archives, indexes and search words |
+| `references/nordic-baltic-sources.md` | Nordic and Baltic church books, indexes, newspapers and search words |
+| `references/central-southeast-europe-sources.md` | Czechia, Slovakia, Hungary, Romania, the Balkans, Greece, Cyprus and Turkey |
+| `references/north-america-sources.md` | United States, Canada and Mexico by state and province |
+| `references/australia-new-zealand-sources.md` | Australian state and New Zealand indexes, archives and newspapers |
 | `references/african-american-research.md` | Work back to 1870 and across it: Bureau, bank, pension, court and estate records, with tests for a candidate enslaver |
 | `references/africa-sources.md` | African name indexes, archives and records of enslaved and liberated Africans, with coverage limits |
 | `references/south-america-sources.md` | Name indexes and starting points for every South American country, with access limits and search terms |
 | `references/asia-sources.md` | Open name indexes and starting points for every Asian country, with community, privacy and calendar limits |
-| `references/local-databases-by-country.md` | Local/regional databases plus native-language query packs |
 | `references/uk-ireland-local-sources.md` | Deeper UK and Ireland county/archive/society catalog |
 | `references/familysearch-and-mcp.md` | FamilySearch indexed/unindexed collections (`Explore Images`, DGS, Full-Text) and scoped FamilySearch MCP read/write/merge workflows |
 | `references/source-access-catalog.md` | Official APIs, open-data protocols (IIIF, OAI-PMH, SRU), exports, manual-only services, and access rules |

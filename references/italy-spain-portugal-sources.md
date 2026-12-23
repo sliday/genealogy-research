@@ -1,0 +1,47 @@
+# Italy, Spain and Portugal
+
+Reviewed: 2026-12-01. Recheck links, coverage and access before use.
+
+An index covers only part of the books. On a miss, check its coverage for the parish, event and year. Then browse the register. Record what you checked: service, parish, event, years and spellings. A transcription and its scan are one source. Use each service by hand unless [source access](source-access-catalog.md) lists an API or export. For search steps and services without a border, see [worldwide sources](worldwide-sources.md).
+
+## Services
+
+| Service | Local scope and records | Access and evidence use |
+|---|---|---|
+| **[Portale Antenati](https://antenati.cultura.gov.it/)** | Italian state-archive civil registration: Napoleonic, Restoration and unified Italy periods | Free/manual. **Search by Name** only finds indexed entries. If missing, use **Search in registers** by comune, year and series ([archive instructions](https://antenati.cultura.gov.it/the-site/instructions?lang=en)). Cite state archive, register, act and image. |
+| **Sistema Archivistico Nazionale** — https://san.beniculturali.it/ | Italian archive descriptions and institution routing | Catalog/context; resolve to the holding archive. |
+| **Archivio di Stato directory** — https://archivi.cultura.gov.it/archivi-di-stato | Routes to provincial State Archives | Civil duplicates, military, notarial, census and local-government records. |
+| **Italian diocesan and parish archives** | Pre-civil baptism, marriage, burial, `stato delle anime`, dispensations | Manual/contact; search the historical diocese and parish, not only modern comune. |
+| **BeWeb — Beni archivistici ecclesiastici** — https://beweb.chiesacattolica.it/beniarchivistici/ | Italian Catholic diocesan and ecclesiastical archive descriptions | Official church finding aid/manual; route to the diocese or parish holding the register. |
+| **PARES — Portal de Archivos Españoles** — https://pares.cultura.gob.es/ | Spanish state archives, colonial, nobility, migration, military and digitized documents | Official/manual catalog/images. Capture archive, fonds, signature and image. |
+| **Registro Civil (Spain)** — https://www.mjusticia.gob.es/es/ciudadania/estado-civil/registro-civil | Civil registration and certificate requests | Official/manual; privacy and proof-of-interest rules apply. |
+| **Hemeroteca Digital BNE** — https://hemerotecadigital.bne.es/ | Spanish historical newspapers and periodicals | OCR/manual; verify page. |
+| **Portal de Archivos de Andalucía** — https://www.juntadeandalucia.es/cultura/archivos/ | Andalusian regional archive network and digitized collections | Official/local routing and catalog. |
+| **Arxius en Línia (Catalonia) / Badator (Basque Country)** — https://arxiusenlinia.cultura.gencat.cat/ ; https://www.artxibo.euskadi.eus/ | Regional civil, notarial, judicial, institutional and historical archive catalogs/images | Official regional portals/manual; search Catalan/Basque and Spanish place forms. |
+| **[Dokuklik: Registros Sacramentales (Basque Country)](https://www.artxibo.euskadi.eus/webartxi00-container/es/ad53aArchivoHistoricoWar/sacramentales/maintSimple?locale=es)** | Name index of Catholic baptisms, marriages and burials through 1900 from the Bilbao, San Sebastián and Vitoria diocesan archives | Official regional index/manual, separate from the Badator catalog. Search both surname fields as applicable and follow the diocesan record reference for the image. |
+| **Digitarq — Arquivos Nacionais/TT** — https://digitarq.arquivos.pt/ | Portuguese national and district archive descriptions/images | Official/manual; many district archives run Digitarq instances. Cite archive, fonds/book and image. |
+| **Tombo.pt** — https://tombo.pt/ | Routing index to Portuguese parish books by district/concelho/parish | Discovery layer; cite the district archive image. |
+| **[Repositório Genealógico Nacional (Portugal)](https://porgener.csarmento.uminho.pt/c1602)** | University of Minho/Casa de Sarmento parish transcriptions of baptisms, marriages and deaths; search by name and parish, municipality or district | Manual/name index. Check the map for local coverage; use Digitarq, the district archive or the parish for the underlying entry. |
+| **Portal Português de Arquivos** — https://portal.arquivos.pt/ | Aggregated Portuguese archival descriptions and participating repositories | Official network/manual; follow the result to its holding archive and Digitarq record. |
+| **Hemeroteca Digital de Lisboa** — https://hemerotecadigital.cm-lisboa.pt/ | Portuguese newspapers, directories and periodicals | OCR/manual; cite publication/page. |
+
+**Italian:** `stato civile`, `atto di nascita`, `atto di matrimonio`, `atto di
+morte`, `allegati`, `processetti`, `indice decennale`, `registro parrocchiale`,
+`battesimo`, `stato delle anime`, `lista di leva`, `ruolo matricolare`.
+
+**Spanish:** `registro civil`, `partida de nacimiento`, `matrimonio`, `defunción`,
+`libro parroquial`, `bautismo`, `expediente matrimonial`, `padrón de habitantes`,
+`censo`, `protocolo notarial`, `expediente militar`, `archivo diocesano`.
+
+**Portuguese:** `registro civil`, `assento de nascimento`, `casamento`, `óbito`,
+`livro paroquial`, `batismo`, `habilitação de casamento`, `passaporte`, `inventário`,
+`testamento`, `arquivo distrital`, `freguesia`, `concelho`.
+
+## Tips for Italy
+
+- Civil registration: 1809 (Napoleonic south), 1866 (unified Italy)
+- Church records go back to 1500s (Council of Trent mandate)
+- Records in Italian, Latin, or local dialect depending on period
+- FamilySearch (familysearch.org) holds microfilms of Italian records.
+
+For Brazil and Spanish America, see [South America](south-america-sources.md). For Mexico, see [North America](north-america-sources.md#mexico).
