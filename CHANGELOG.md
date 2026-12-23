@@ -11,6 +11,13 @@ This history covers changes to the skill since March 2026. You can read it offli
 - For Asian clan books, compare the name in characters, clan seat, branch, father and dates before you join a person to an entry.
 - New eval 27 checks both sides: hold back an unproven mother, and add a father whom two acts name.
 
+### Living people decide for themselves
+
+- Your request no longer counts as a living relative's consent. In text for other people, the skill writes only the kinship, leaves out details about children, and tells you what it left out.
+- If you say the relative agreed, the skill shares what they agreed to and asks for no proof. Dead people and their old addresses stay in the text.
+- For an age on a known date, the dating guide now gives the full birth range by day.
+- New eval 28 checks both sides: hold back a living cousin from a public page, share an email with consent, and keep an address from 1911.
+
 ### New tools and rules
 
 We reviewed other genealogy skills again. See the [round report](https://github.com/sliday/genealogy-research/blob/main/reports/skills-round-2026-12-23.md) for sources and rejected ideas.

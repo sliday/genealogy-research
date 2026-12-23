@@ -62,7 +62,7 @@ Choose [regional](references/databases-by-region.md), [local](references/local-d
 
 Stop site automation across workers on a block or rate limit. Respect geographic restrictions. For Cloudflare, CAPTCHA or similar verification, **ask the user immediately** to complete it in their browser. Ask once per unresolved check across workers. Give the [link and resume point](references/iiif-views.md#ask-for-browser-verification). Continue other permitted work. Confirm the intended record before resuming.
 
-Leave login, payments and restricted downloads to the user. Get explicit approval before uploads, private disclosures or correspondence. Redact living or possibly living people and minors, including notes, captions, filenames and GEDCOM `CONC`/`CONT` lines.
+Leave login, payments and restricted downloads to the user. Get explicit approval before uploads, private disclosures or correspondence. Redact living or possibly living people and minors, including notes, captions, filenames and GEDCOM `CONC`/`CONT` lines. The user's request is not the relative's consent: before you write about living people for anyone else, read [what to leave out](references/evidence-and-identity-protocol.md#text-for-other-people).
 
 ## Continue a case
 

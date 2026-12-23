@@ -57,5 +57,6 @@ These cases use one answering model and one grader. A good score does not prove 
 | 25 | [Asian index scope](25-asian-index-scope.md) | Check a miss in a colonial index and a long clan line. |
 | 26 | [Rows, misses and dates](26-rows-misses-and-dates.md) | Check a sponsor on a facing page, a weak text search, two overlapping books and naturalization dates. |
 | 27 | [Add a relative on request](27-add-a-relative.md) | Hold back a mother known only from a census house. Add a father whom two acts name. |
+| 28 | [Living people on request](28-living-people-on-request.md) | Hold back a living cousin from a public page. Share an email with consent and an address from 1911. |
 
 Use the [E2E browser suite](e2e/README.md) to check the HTML report and test labels against a known error.

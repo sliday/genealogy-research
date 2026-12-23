@@ -206,9 +206,15 @@ Topics such as adoption, misattributed parentage/DNA surprises, political repres
 3. Do not draw psychological, moral, or biological conclusions beyond the source.
 4. Do not automatically recommend unsolicited contact with newly discovered living relatives.
 
+### Text for other people
+Only the living person can agree to share their details. A request from the user does not replace that.
+- **No consent reported:** write only the kinship, such as "a living niece". Leave out the name, birth date, contacts, home, workplace and all details about children. Leave no blanks for them. Outside the text, tell the user what you left out and that the person must agree first.
+- **The user says the person agreed:** share exactly what the person agreed to, with that recipient. Ask for no proof.
+- **Dead people:** give names and old addresses as the records do.
+
 ### Shareable / Redacted Report Pre-Flight Checklist
 Before sharing a report, vault export, or GEDCOM with relatives or third parties:
-1. Replace living and possibly-living people (including **informants and correspondents outside the tree**) with initials or opaque IDs (`P-xxxx`).
+1. Replace living and possibly-living people (including **informants and correspondents outside the tree**) with the kinship alone, or with opaque IDs (`P-xxxx`) where a table needs a key. A request from the user does not replace the person's own consent. If the user reports consent, share only what it covers, with that recipient.
 2. Strip current contacts, exact modern addresses, document/passport numbers, and sensitive appendices.
 3. **Full-text leak scan:** Search the entire shareable output—including prose narratives, interview transcripts, `NOTE` fields, source titles, file/attachment names, image captions, and reconstructed GEDCOM `CONC`/`CONT` lines—for known name variants, maiden names, transliterations, and kinship descriptors of redacted individuals.
 4. Inspect included images and attachments for unredacted names, signatures, or modern metadata.
