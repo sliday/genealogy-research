@@ -133,8 +133,7 @@ Do not infer permission to scrape from the absence of an API. For these services
 
 ### Continental Europe
 
-For country-specific name indexes and their register fallbacks, see
-[European name indexes and register scans](local-databases-by-country.md#european-name-indexes-and-register-scans).
+For name indexes and their register fallbacks, open the [guide for the region](worldwide-sources.md#guides-by-region).
 Use the manual interface unless the provider documents an applicable machine interface.
 
 | Service | Access | Holdings/use |

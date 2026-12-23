@@ -15,8 +15,15 @@ This history covers changes to the skill since March 2026. You can read it offli
 
 - Your request no longer counts as a living relative's consent. In text for other people, the skill writes only the kinship, leaves out details about children, and tells you what it left out.
 - If you say the relative agreed, the skill shares what they agreed to and asks for no proof. Dead people and their old addresses stay in the text.
-- For an age on a known date, the dating guide now gives the full birth range by day.
 - New eval 28 checks both sides: hold back a living cousin from a public page, share an email with consent, and keep an address from 1911.
+
+### One source guide per region
+
+- You now get one guide for each region, with its services, search words and tips together. Two world guides used to list the same services twice, and the agent often read both.
+- New guides cover Poland, Germany and Austria, France and its neighbors, Italy with Spain and Portugal, the Nordic and Baltic countries, Central and Southeast Europe, North America, and Australia with New Zealand.
+- The guides for the former USSR, the UK and Ireland, and South America took over the services they lacked. No service was dropped.
+- For an age on a known date, the dating guide now gives the full birth range by day.
+- [Worldwide sources](references/worldwide-sources.md) lists the guide for each region, services without a border, Jewish records and DNA.
 
 ### New tools and rules
 

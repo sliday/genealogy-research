@@ -7,6 +7,7 @@ Reviewed: 2026-12-22. Recheck links, dates and access before use. Links marked �
 - [Is there a Geneteka for South America?](#is-there-a-geneteka-for-south-america)
 - [Open name indexes](#open-name-indexes)
 - [Every country](#every-country)
+- [National archives and newspapers](#national-archives-and-newspapers)
 - [Search well](#search-well)
 - [Search terms](#search-terms)
 
@@ -52,6 +53,21 @@ FamilySearch has partial indexes or images for most of these countries. Dates be
 | Suriname | The indexes above | See the 1863 rule for surnames. |
 | Uruguay | [Instituto de Estudios Genealógicos](http://www.iegu.org.uy/) for books and guides to parish registers | We found no open name index. The institute's printed marriage extracts cover selected parishes. |
 | Venezuela | Índice Genealógico for the east; FamilySearch parish registers 1577–1995 and civil registers 1873–2003‡ | Both FamilySearch sets are incomplete. |
+
+## National archives and newspapers
+
+| Service | Local scope and records | Access and evidence use |
+|---|---|---|
+| **Arquivo Nacional do Brasil — SIAN** — https://sian.an.gov.br/ | Brazilian national archival catalog, immigration, government and audiovisual records | Official/manual; record fonds/item. |
+| **Arquivo Nacional — Entrada de Estrangeiros / registro civil do Rio** — https://www.gov.br/arquivonacional/pt-br/servicos/acervos | Official guides and digitized/indexed immigration and Rio de Janeiro civil-registration holdings | Official/manual; follow the guide to the database or archival series and record reference. |
+| **Hemeroteca Digital Brasileira** — https://memoria.bn.gov.br/ | Brazilian newspapers, journals, directories and publications | OCR/manual; verify page image. |
+| **Archivo General de la Nación Argentina** — https://www.argentina.gob.ar/interior/archivo-general | National immigration, census, government and photographic collections | Official/manual; provinces and civil registries hold vital records. |
+| **AGN Argentina — antecedentes migratorios** — https://www.argentina.gob.ar/interior/archivo-general-de-la-nacion/consulta-de-antecedentes-migratorios | Official request/search workflow for historical migration-arrival information | Official/manual/request; corroborate index output with the manifest or archival record. |
+| **Archivo Nacional de Chile** — https://www.archivonacional.gob.cl/ | Chilean national, notarial, judicial and administrative holdings | Official/manual/catalog; Civil Registry handles certificates. |
+| **SINAR Chile** — https://sinarchile.archivonacional.gob.cl/ | Chilean national and regional archival descriptions | Official catalog/manual; a description proves custody, not the named event. |
+| **Archivo General de la Nación Uruguay** — https://www.gub.uy/ministerio-educacion-cultura/archivo-general-nacion | Uruguayan national archival collections | Official/manual; civil/parish sources may remain local. |
+
+Use the FamilySearch catalog to find the local authority or film. Cite the local archive or parish.
 
 ## Search well
 

@@ -126,7 +126,7 @@ Privatiser before extractor. An extract of unredacted records is still unredacte
 ```
 tree-health-score → research-gap-planner → citation-parser → note-structurer
 ```
-This sequence produces questions, not answers. Answering means going to the archive. Route the resulting questions through [source-access-catalog.md](source-access-catalog.md) and [local-databases-by-country.md](local-databases-by-country.md).
+This sequence produces questions, not answers. Answering means going to the archive. Route the resulting questions through [source-access-catalog.md](source-access-catalog.md) and [worldwide-sources.md](worldwide-sources.md).
 
 ## Mutation gate
 

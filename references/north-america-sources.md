@@ -1,0 +1,67 @@
+# United States, Canada and Mexico
+
+Reviewed: 2026-12-01. Recheck links, coverage and access before use.
+
+An index covers only part of the books. On a miss, check its coverage for the parish, event and year. Then browse the register. Record what you checked: service, parish, event, years and spellings. A transcription and its scan are one source. Use each service by hand unless [source access](source-access-catalog.md) lists an API or export. For search steps and services without a border, see [worldwide sources](worldwide-sources.md).
+
+Search the state, province or territory first. Use the directories below to reach each county.
+
+## United States
+
+| Service | Local scope and records | Access and evidence use |
+|---|---|---|
+| **NARA state archives directory** — https://www.archives.gov/research/alic/reference/state-archives.html | Routes to US state archives | Start here for state vital, probate, land, court, prison and military records. |
+| **USGenWeb state/county projects** — https://www.usgenweb.org/ | Volunteer county pages, cemetery, church, tax and local transcriptions | Leads/derivative; verify official/local source. |
+| **Reclaim the Records** — https://www.reclaimtherecords.org/ | Acquired US vital and government indexes/datasets | Public datasets; preserve provenance and seek certificates/images. |
+| **New York State Archives** — https://digitalcollections.archives.nysed.gov/ | State government, military, institutional and selected vital/local records | Official digital collection/manual. |
+| **NYC Historical Vital Records** — https://a860-historicalvitalrecords.nyc.gov/ | Digitized New York City birth, marriage and death certificates by borough and certificate number | Official/free/manual downloads. Cite borough, event, certificate number and image. |
+| **Missouri Digital Heritage** — https://www.sos.mo.gov/mdh/ | Death certificates, military, naturalization, land and local collections | Official state portal; inspect document image. |
+| **Illinois State Archives databases** — https://www.ilsos.gov/departments/archives/databases.html | State/county marriage, death, military, land, probate and local-government indexes | Official/manual finding aids; request or inspect the underlying record. |
+| **Michiganology vital records** — https://michiganology.org/vital-records/ | Michigan historical death certificates and related state records | Official state archive portal; cite certificate/image and registration details. |
+| **Washington State Digital Archives** — https://digitalarchives.wa.gov/ | Birth, marriage, death, naturalization, census and government records | Official searchable state archive. |
+| **Minnesota People Records Search** — https://www.mnhs.org/search/people | Minnesota births, deaths, state censuses, veterans' graves and First World War records | Official society/state partner index and images where available. |
+| **Library of Virginia Chancery Records Index** — https://www.lva.virginia.gov/chancery/ | Virginia county/city chancery causes, many with digitized case files | Official index/images; case packets can establish kinship indirectly. Cite locality, case and image. |
+| **BLM General Land Office Records** — https://glorecords.blm.gov/ | US federal land patents, survey plats and tract books | Official/manual images/data; useful for residence, associates and property identity, not direct kinship unless stated. |
+| **California Digital Newspaper Collection** — https://cdnc.ucr.edu/ | California historical newspapers | OCR/manual; verify page. |
+| **Ellis Island** — heritage.statueofliberty.org | Immigration records (1892–1957) | Free |
+| **Pre-Ellis Island arrivals (1820–1891)** — familysearch.org / archives.gov | New York passenger lists; castlegarden.org is offline | Free |
+| **Fold3** — fold3.com | Military records | Subscription |
+| **Newspapers.com** — newspapers.com | Historical newspapers | Subscription |
+| **SSDI** — familysearch.org | Social Security Death Index | Free |
+| **NARA** — archives.gov | National Archives (censuses, military, naturalization) | Free/visit |
+
+For Black families, including the step before 1870, use [African American research](african-american-research.md).
+
+**Tips:**
+- Federal census every 10 years (1790–1950 public). 1890 census mostly destroyed by fire
+- Immigration: passenger lists, naturalization records, alien registration
+- State vital records: varies by state (some from 1600s, most from late 1800s)
+
+## Canada
+
+| Service | Local scope and records | Access and evidence use |
+|---|---|---|
+| **Library and Archives Canada Collection Search** — https://recherche-collection-search.bac-lac.gc.ca/eng/ | Federal census, immigration, military, land and archival records | Official/manual; cite MIKAN/item. |
+| **LAC provincial, territorial, and religious archive links** — https://www.canada.ca/en/library-archives/collection/research-help/genealogy-family-history/links.html (verify; page did not respond on 2026-09-01) | Current official routing page for provincial/territorial archives and civil/church record custodians | Search province for vital, land, probate and local-government records. |
+| **BAnQ Advitam / collections (Québec)** — https://advitam.banq.qc.ca/ | Québec civil/notarial, census, land, judicial and archival descriptions | Official/manual; French query terms and notarial districts matter. |
+| **Royal BC Museum genealogy search** — https://genealogy.royalbcmuseum.bc.ca/ | British Columbia historical birth, marriage, death, colonial marriage and baptism indexes | Official/manual. Order or inspect the registration where available. |
+| **Provincial Archives of New Brunswick databases** — https://archives.gnb.ca/Search/ | Vital, land, immigration, newspapers and government databases | Official/free/manual. |
+| **Nova Scotia Historical Vital Statistics** — https://archives.novascotia.ca/vital-statistics | Searchable births, marriages and deaths linked to digitized records | Official/free/manual images. |
+| **Manitoba Vital Statistics Genealogy Search** — https://vitalstats.gov.mb.ca/Query.php | Historical births, marriages and deaths outside statutory privacy windows | Official/free index; order the fuller registration. |
+| **Saskatchewan Genealogy Index / Provincial Archives of Alberta** — https://www.ehealthsask.ca/residents/genealogy/Pages/default.aspx ; https://www.provincialarchives.alberta.ca/how-to/search-your-genealogy | Provincial historical vital indexes and Alberta genealogy/archive guidance | Official provincial resources/manual; coverage and statutory cutoffs differ. |
+| **Canadiana / Héritage** — canadiana.ca / heritage.canadiana.ca | Digitized publications and LAC archival microfilm | Free |
+| **Ancestry.ca** — ancestry.ca | Canadian records | Subscription |
+
+## Mexico
+
+| Service | Local scope and records | Access and evidence use |
+|---|---|---|
+| **Archivo General de la Nación México** — https://www.gob.mx/agn | Mexican national archival guidance and collections | Official catalog/request; state and diocesan archives hold most vital records. |
+
+FamilySearch holds many Mexican church and civil registers. See [South America](south-america-sources.md#search-well) for Spanish search words and two-surname rules.
+
+## Search pattern
+
+**North American query pattern:** `[state/province] archives genealogy`, `[county]
+probate index`, `[state] death certificates`, `[town] city directory`, `[religion]
+archives [diocese/synod]`, plus the record creator's official terminology.
