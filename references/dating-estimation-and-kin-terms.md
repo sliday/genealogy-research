@@ -97,7 +97,7 @@ Use these windows only to aim a search, and store the result as an estimate (`ES
 | Mother born in year `y` | `y + 18` to `y + 45` |
 | Spouse or sibling born in year `y` | within about 8 years either side; widen for a second marriage or a large family |
 
-For completed years, show the reported age and both possible birth years. Check the age convention first. Keep a wider search window separate from the calculation.
+For completed years on a known date, give the reported age and the full birth range by day. For example, age 41 on 4 July 1880 means born from 5 July 1838 through 4 July 1839. If only the year is known, give both possible birth years. Check the age convention first. Keep a wider search window separate from the calculation.
 
 | Fictional source | Completed age | Estimated birth years |
 |---|---:|---|

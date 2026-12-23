@@ -1,0 +1,65 @@
+# France, Belgium, Luxembourg, Netherlands and Switzerland
+
+Reviewed: 2026-12-01. Recheck links, coverage and access before use.
+
+An index covers only part of the books. On a miss, check its coverage for the parish, event and year. Then browse the register. Record what you checked: service, parish, event, years and spellings. A transcription and its scan are one source. Use each service by hand unless [source access](source-access-catalog.md) lists an API or export. For search steps and services without a border, see [worldwide sources](worldwide-sources.md).
+
+## France
+
+France is commune- and department-driven. Do not stop at Filae or Geneanet: the
+image is usually held by the departmental or municipal archive.
+
+| Service | Local scope and records | Access and evidence use |
+|---|---|---|
+| **FranceArchives — annuaire des services d'archives** — https://francearchives.gouv.fr/fr/annuaire/departements | Directory of every departmental archive and many municipal services | Use to route to the correct department's current portal. |
+| **FranceArchives — état civil numérisé** — https://francearchives.gouv.fr/fr/article/38170 | Department-by-department links to digitized civil registration | Official routing page; interfaces and reuse terms vary by department. |
+| **FranceArchives — recensements numérisés** — https://francearchives.gouv.fr/fr/article/26287471 | Department-by-department population-census links | Official routing page; inspect household images. |
+| **Archives départementales** | Each department's `état civil`, parish registers, decennial tables, census, military recruitment, notarial, land and tax collections | Free/manual in most departments; some expose IIIF/OAI. Cite department, commune, register, date/act and image. |
+| **Archives municipales** | Large-city and commune collections, sometimes including recent civil tables, censuses, electoral rolls and cemetery registers | Manual/local. Search the municipality when departmental holdings are incomplete. |
+| **Archives nationales d'outre-mer (ANOM)** — https://recherche-anom.culture.gouv.fr/ | Colonial and overseas civil registration, administration, military and migration records | Official catalog/images/manual. Record territory, commune, register and image. |
+| **Archives diplomatiques — état civil consulaire** — https://www.diplomatie.gouv.fr/fr/archives-bibliotheque/effectuer-des-recherches-genealogiques-ou-familiales/actes-d-etat-civil-et-autres-archives-diplomatiques-et-consulaires | French citizens abroad, consular/diplomatic civil records and requests | Official guidance/request workflow; privacy cutoffs apply. |
+| **Grand Mémorial** — https://www.culture.fr/Grand-Memorial (redirects; search 'Grand Mémorial' on culture.gouv.fr if the link breaks) | Federated First World War military recruitment and related name indexes | Name discovery; open the departmental matricule image and cite it. |
+| **Mémoire des hommes** — https://www.memoiredeshommes.sga.defense.gouv.fr/ | Military dead, service, resistance, deportation and conflict databases | Official military source; follow each result to its record/image. |
+| **Gallica** — https://gallica.bnf.fr/ | Newspapers, directories, books, military lists, maps and local histories | SRU/OAI/IIIF/OCR available; verify OCR on page image and cite ARK/page. |
+| **RetroNews** — https://www.retronews.fr/ | Historical French press | Manual/free/subscription mix. Article claims require correlation. |
+| **GeneaBank** — https://www.geneabank.org/ | Indexes contributed by French genealogical associations | Manual/points through member societies. Index is a locator, not the final source. |
+| **MémorialGenWeb** — https://www.memorialgenweb.org/ | War memorials, military deaths, cemetery and memorial transcriptions | Volunteer derivative source; verify official file or memorial image. |
+| **Filae** — https://www.filae.com/ | Nationwide French civil, census and other indexes | Subscription/manual. Resolve hits to department/commune images. |
+| **Geneanet collections and society projects** — https://www.geneanet.org/ | Trees, indexes, cemetery images and local association datasets | Lead source; retain contributor/collection and verify underlying record. |
+
+**French query pack:** `archives départementales`, `archives municipales`, `état
+civil`, `registres paroissiaux`, `naissances`, `baptêmes`, `mariages`, `décès`,
+`sépultures`, `tables décennales`, `recensement de population`, `liste nominative`,
+`registre matricule`, `classe`, `bureau de recrutement`, `minutes notariales`,
+`cadastre`, `registre des cimetières`, `avis de décès`.
+
+**Tips:**
+- Civil registration from 1792 (Revolution). Church records before that
+- Most departmental archives have digitized records online for free
+- Naming: "dit" names (aliases), "de" particles, regional language variants
+
+## Belgium, Luxembourg, Netherlands and Switzerland
+
+| Service | Local scope and records | Access and evidence use |
+|---|---|---|
+| **AGATHA (Belgian State Archives)** | [Analyses of records](https://agatha.arch.be/en/search/analyses/) searches indexed persons across selected collections; [Genealogical sources](https://agatha.arch.be/en/search/genealogie/) browses digitized parish and civil registers by historical municipality | Official/manual; name search does not require an account, but scans require free registration. Search French, Dutch and German locality forms. |
+| **FelixArchief Antwerpen / Archives de la Ville de Bruxelles** — https://felixarchief.antwerpen.be/ ; https://archives.brussels.be/ | Municipal population, civil, police, migration, building, cemetery and city records | Official local catalogs/manual; city-specific collections can fill national-index gaps. |
+| **Bibliothèque royale de Belgique / KBR BelgicaPress** — https://www.belgicapress.be/ | Digitized Belgian newspapers and periodicals | OCR/manual; cite title/date/page and verify image. |
+| **Archives nationales de Luxembourg — online reading room** — https://archives.services-publics.lu/ | National archival catalog and digitized holdings | Official/manual; language may be French, German or Luxembourgish. |
+| **[Matricula Online (Luxembourg)](https://data.matricula-online.eu/en/LU/)** | Digitized church registers from participating archives | Free/manual register browsing; cite archive, parish, book and page. Do not treat this as the civil registry. |
+| **Open Archieven** — https://www.openarchieven.nl/ | Dutch and Belgian participating archives; civil, population, church, notarial and other records | API/OAI/bulk/manual. Follow the source archive and scan. |
+| **WieWasWie** — https://www.wiewaswie.nl/ | Dutch civil and population records from participating archives | Manual/free/subscription features; cite source archive and act. |
+| **AlleFriezen** — https://allefriezen.nl/ | Friesland civil, church, population and notarial records | Manual; many scan links. Search patronymics and municipality variants. |
+| **Zeeuwen Gezocht** — https://www.zeeuwsarchief.nl/ | Zeeland civil, church, population, notarial and migration records | Manual/local archive index; verify scan. |
+| **Alle Groningers** — https://www.allegroningers.nl/ | Groningen civil, church and population sources | Manual/local index with scans where available. |
+| **Amsterdam, Rotterdam and Noord-Hollands Archief family-history portals** — https://www.amsterdam.nl/stadsarchief/ ; https://stadsarchief.rotterdam.nl/en/genealogy ; https://noord-hollandsarchief.nl/english/family-history | Local population registers, civil records, police cards, notarial records and migration | Official municipal/regional archives; retain the contributing archive and record reference. |
+| **Archieven.nl — Personen** — https://www.archieven.nl/nl/personen | Federated person search across many Dutch local and regional archives | Manual aggregator; open the contributing archive's record and scan. |
+| **Delpher** — https://www.delpher.nl/ | Dutch newspapers, books, journals and radio bulletins | Full-text/OCR/manual; inspect the page image. |
+| **Nationaal Archief** — https://www.nationaalarchief.nl/onderzoeken | Dutch national catalog, colonial, migration, military and government records | Official/manual; selected open datasets/APIs vary. |
+| **Swiss Federal Archives** — https://www.recherche.bar.admin.ch/ | Federal archival catalog | Official catalog; most family records are cantonal/communal. |
+| **Swiss cantonal archives directory** — https://www.eda.admin.ch/countries/usa/en/home/services/genealogy/research-switzerland/staatsarchive.html | Official directory routing to cantonal archives | Resolve canton/commune/confession before requesting civil or church records. |
+| **e-codices** — https://www.e-codices.unifr.ch/ | Digitized Swiss manuscripts | Context/specialist evidence, not a general person index. |
+
+**Dutch query pack:** `burgerlijke stand`, `doopboek`, `trouwboek`, `begraafboek`,
+`bevolkingsregister`, `gezinskaart`, `persoonskaart`, `notariële akte`, `memorie van
+successie`, `militieregister`, `woningkaart`, `overlijdensadvertentie`.

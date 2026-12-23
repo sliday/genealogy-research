@@ -11,6 +11,14 @@ This history covers changes to the skill since March 2026. You can read it offli
 - For Asian clan books, compare the name in characters, clan seat, branch, father and dates before you join a person to an entry.
 - New eval 27 checks both sides: hold back an unproven mother, and add a father whom two acts name.
 
+### One source guide per region
+
+- You now get one guide for each region, with its services, search words and tips together. Two world guides used to list the same services twice, and the agent often read both.
+- New guides cover Poland, Germany and Austria, France and its neighbors, Italy with Spain and Portugal, the Nordic and Baltic countries, Central and Southeast Europe, North America, and Australia with New Zealand.
+- The guides for the former USSR, the UK and Ireland, and South America took over the services they lacked. No service was dropped.
+- For an age on a known date, the dating guide now gives the full birth range by day.
+- [Worldwide sources](references/worldwide-sources.md) lists the guide for each region, services without a border, Jewish records and DNA.
+
 ### New tools and rules
 
 We reviewed other genealogy skills again. See the [round report](https://github.com/sliday/genealogy-research/blob/main/reports/skills-round-2026-12-23.md) for sources and rejected ideas.
