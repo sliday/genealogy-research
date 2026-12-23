@@ -1,6 +1,6 @@
 # Quality of life review, 17 December 2026
 
-[Ranked backlog](qol-rice.csv) · [Earlier review](skills-review.md) · [Original scores](skills-rice.csv)
+[Ranked backlog](qol-rice.csv) · [Earlier review](skills-review.md) · [Original scores](https://github.com/sliday/genealogy-research/blob/597e537/reports/skills-rice.csv)
 
 We started from `a3238b3`. We kept the 78 directory entries and their original scores for the weekly comparison. We narrowed the 35 deferred proposals to specific tasks and added 65 new ideas. This gives 100 candidates for the current skill. We chose the first 20 by score.
 
@@ -24,7 +24,7 @@ For example, we estimated that short answers help 42 tasks. With impact 1, confi
 
 ## Top 20
 
-Five ideas came from the previous review. Look up Q008, Q013, Q017, Q021 and Q023 by `previous_position` in the [original scores](skills-rice.csv). We kept the other 30 proposals and 50 new ideas open.
+Five ideas came from the previous review. Look up Q008, Q013, Q017, Q021 and Q023 by `previous_position` in the [original scores](https://github.com/sliday/genealogy-research/blob/597e537/reports/skills-rice.csv). We kept the other 30 proposals and 50 new ideas open.
 
 | Rank | ID | Score | Change and check |
 |---:|---|---:|---|

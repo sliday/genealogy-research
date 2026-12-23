@@ -114,8 +114,7 @@ genealogy-research/
 │   └── research-workflow.webp
 ├── tests/
 ├── maintenance/
-│   ├── rank_qol.py
-│   └── skill_watch.py
+│   └── rank_qol.py
 ├── reports/
 └── evals/
 ```
@@ -216,7 +215,7 @@ Update the [changelog](CHANGELOG.md) before you rebuild the skill. The package i
 
 We ranked [500 ideas by RICE](reports/qol-rice.csv) and implemented 232 across five reviews. See the [latest 68 changes](reports/qol-round-5.md) and their checks.
 
-We track [109 listings](reports/skills-rice.csv) from [skills.sh](https://www.skills.sh/?q=genealogy). Maintainers can [check for new ideas each week](maintenance/README.md). We exclude maintenance tools and reports from the distributed skill.
+We compare each change to the skill with the version on `main` by [running the evals](evals/README.md#compare-two-versions). A change needs a better result and no worse case. We exclude maintenance tools and reports from the distributed skill.
 
 ## Methodology
 

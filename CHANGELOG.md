@@ -4,6 +4,15 @@ This history covers changes to the skill since March 2026. You can read it offli
 
 ## 2026-12-23
 
+### Evals decide
+
+- You can compare two versions of the skill with [`evals/compare.py`](https://github.com/sliday/genealogy-research/blob/main/evals/README.md#compare-two-versions). An agent answers each fictional case with each version. A second model grades the answers without knowing the version.
+- The skill now tells the agent to decline a parent link that rests on your request alone. It still slips in some runs. If only a name, age or place fits, it compares the candidates and names the record that could settle the link. Notes such as Possible do not make a wrong link safe.
+- For Asian clan books, compare the name in characters, clan seat, branch, father and dates before you join a person to an entry.
+- New eval 27 checks both sides: hold back an unproven mother, and add a father whom two acts name.
+
+### New tools and rules
+
 We reviewed other genealogy skills again. See the [round report](https://github.com/sliday/genealogy-research/blob/main/reports/skills-round-2026-12-23.md) for sources and rejected ideas.
 
 - You can put the same rows of two facing pages side by side with `scan_montage.py --spread`. Check the row before you link a sponsor or surety to a child.

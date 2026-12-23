@@ -4,8 +4,8 @@ We reviewed all 78 [genealogy search results](https://www.skills.sh/?q=genealogy
 
 - [Original 78 proposals and scores](https://github.com/sliday/genealogy-research/blob/c1c8e7c/reports/skills-rice.csv)
 - [Original inventory](https://github.com/sliday/genealogy-research/blob/c1c8e7c/reports/skills-snapshot.json)
-- [Latest review](qol-round-5.md) and [current inventory](skills-rice.csv)
-- [Weekly review and update procedure](../maintenance/README.md)
+- [Latest review](qol-round-5.md) and [current inventory](https://github.com/sliday/genealogy-research/blob/597e537/reports/skills-rice.csv)
+- [Ranking and eval procedure](../maintenance/README.md)
 
 ## Scope and method
 

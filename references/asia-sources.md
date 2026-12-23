@@ -113,7 +113,7 @@ The British Library's India Office family search was offline when we checked. Us
 3. **Search every name field.** Try given name, father's name, house or clan name, title, and the name after marriage. Fixed surnames came late in Turkey, Iran and Thailand. Ge names, clan seats and villages separate namesakes better than a surname.
 4. **Search the script.** Use characters, Arabic, Hebrew or hangul as well as Latin forms. Try dialect spellings such as Wee, Oei and Huang for one character. In Korean lists from the colonial period, try the Japanese-style name.
 5. **Check the calendar.** Hijri, Rumi, Iranian solar, lunar and reign years each need their own conversion. Keep the date as written. If the calendar is unclear, leave the year open.
-6. **Test lineage books by generation.** They are compiled. Early links to a famous founder often lack records. Generation names help you place a person, but cannot prove a parent.
+6. **Test lineage books by generation.** They are compiled. Early links to a famous founder often lack records. Before you join a person to a book entry, compare the name in characters, clan seat, branch, father and dates. Generation names help you place a person, but cannot prove a parent.
 7. **Treat caste, tribe and religion as recorded labels.** A clerk may have chosen them.
 8. **Protect people.** Grave, refugee, war and repression lists can expose living kin. Leave personal logins and family-only requests to the user.
 9. **Report coverage.** Name the index, community, places and years. A miss outside that scope is no evidence.

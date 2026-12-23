@@ -13,10 +13,6 @@ class TestRanking(unittest.TestCase):
         self.assertEqual(rerank(list(reversed(rows))), rows)
         self.assertTrue(all(row["acceptance"] and row["improvement"] for row in rows))
         self.assertEqual(len({row["improvement"] for row in rows}), len(rows))
-        with BACKLOG.with_name("skills-rice.csv").open(encoding="utf-8", newline="") as src:
-            positions = {row["position"] for row in csv.DictReader(src)}
-        origins = [row["previous_position"] for row in rows if row["previous_position"]]
-        self.assertTrue(set(origins) <= positions)
 
     def test_round_history_and_shortlist(self):
         with BACKLOG.open(encoding="utf-8", newline="") as src:

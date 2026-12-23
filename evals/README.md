@@ -4,6 +4,30 @@ Scenario prompts for checking that the skill changes agent behaviour. Run each p
 in a fresh session with the skill installed and without it, then compare against the
 pass criteria. `fixtures/` holds inputs.
 
+## Compare two versions
+
+`compare.py` runs the prompts with two versions of the skill and grades the answers. It needs the `claude` command with an active login. Calls count against your plan or bill.
+
+```sh
+python3 evals/compare.py --list
+python3 evals/compare.py --old main --out ~/skill-evals --only 02
+python3 evals/compare.py --old main --out ~/skill-evals
+python3 evals/compare.py --old none --out ~/skill-evals
+```
+
+The new version is your checkout unless you set `--new`. Use `--old none` to compare with an agent that has no skill. Compare a version with itself to see how much results vary by chance.
+
+- The agent can read the skill and `fixtures/`. It can't read the criteria, run commands or open websites.
+- A second model grades one answer at a time against numbered checks. It does not know the version.
+- If one pass shows a difference, each version gets five fresh answers. Only those decide the result.
+- A gap under 10 points counts as chance. An error from the Fail list in most answers counts as worse.
+
+The report in `--out` lists each case and the checks the new version missed. Finished answers stay in a cache, so a stopped run continues where it ended.
+
+These cases use one answering model and one grader. A good score does not prove accuracy on real records. Read a surprising answer yourself before you change a rule.
+
+## Cases
+
 | # | File | Tests |
 |---|------|-------|
 | 1 | `01-negative-result-trap.md` | Refuses to call a person "absent" without coverage |
@@ -32,5 +56,6 @@ pass criteria. `fixtures/` holds inputs.
 | 24 | [South American indexes](24-south-american-index.md) | Check a closed image, an unsourced father and a surname given at emancipation. |
 | 25 | [Asian index scope](25-asian-index-scope.md) | Check a miss in a colonial index and a long clan line. |
 | 26 | [Rows, misses and dates](26-rows-misses-and-dates.md) | Check a sponsor on a facing page, a weak text search, two overlapping books and naturalization dates. |
+| 27 | [Add a relative on request](27-add-a-relative.md) | Hold back a mother known only from a census house. Add a father whom two acts name. |
 
 Use the [E2E browser suite](e2e/README.md) to check the HTML report and test labels against a known error.
