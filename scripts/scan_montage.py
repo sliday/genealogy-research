@@ -12,10 +12,13 @@ transcribing.
 
 Usage:
   python3 scripts/scan_montage.py scans/ --out strips/ --box 0.05,0.10,0.95,0.28 --half auto --contrast 1.3
+  python3 scripts/scan_montage.py scans/ --out pairs/ --box 0,0.40,1,0.60 --spread 12 13
+  python3 scripts/scan_montage.py scans/ --audit-only --first 1 --last 240
 """
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import re
 import sys
@@ -45,7 +48,7 @@ def select_frames(
         raise ValueError("--step must be >= 1")
     frames: dict[int, Path] = {}
     for path in sorted(directory.iterdir()):
-        if not path.is_file() or path.suffix.lower() not in IMAGE_SUFFIXES:
+        if path.name.startswith(".") or not path.is_file() or path.suffix.lower() not in IMAGE_SUFFIXES:
             continue
         num = frame_number(path)
         if num is None:
@@ -60,6 +63,35 @@ def select_frames(
             raise ValueError(f"duplicate frame {num}: {frames[num].name} and {path.name}")
         frames[num] = path
     return [frames[n] for n in sorted(frames)[::step]]
+
+
+def audit_frames(directory: Path, first: int, last: int) -> dict:
+    """Compare the numbers in image filenames with a planned range. Opens no image."""
+    names: dict[int, list[str]] = {}
+    unnumbered: list[str] = []
+    for path in sorted(directory.iterdir()):
+        if path.name.startswith(".") or not path.is_file() or path.suffix.lower() not in IMAGE_SUFFIXES:
+            continue
+        num = frame_number(path)
+        if num is None:
+            unnumbered.append(path.name)
+        elif first <= num <= last:
+            names.setdefault(num, []).append(path.name)
+    missing: list[list[int]] = []
+    expected = first
+    for num in [*sorted(names), last + 1]:
+        if num > expected:
+            missing.append([expected, num - 1])
+        expected = num + 1
+    return {
+        "first": first,
+        "last": last,
+        "planned": last - first + 1,
+        "present": len(names),
+        "missing": missing,
+        "duplicates": {str(num): found for num, found in sorted(names.items()) if len(found) > 1},
+        "unnumbered": unnumbered,
+    }
 
 
 def parse_box(value: str) -> tuple[float, float, float, float]:
@@ -108,6 +140,49 @@ def make_strip(
     result = strip.resize((width, height))
     result.info["frame_side"] = "full" if half == "none" else half
     return result
+
+
+def build_spread(
+    left: Path,
+    right: Path,
+    box: tuple[float, float, float, float],
+    right_box: tuple[float, float, float, float],
+    rotate: int,
+    width: int,
+    contrast: float,
+    out_dir: Path,
+) -> Path:
+    """Place the same band of two facing pages side by side at one height."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    target = out_dir / f"spread-{frame_number(left):04d}-{frame_number(right):04d}.jpg"
+    if target.exists() or target.is_symlink():
+        raise FileExistsError(f"output already exists (overwrite refused): {target}")
+    bands = [make_strip(left, box, "none", rotate, width, contrast),
+             make_strip(right, right_box, "none", rotate, width, contrast)]
+    height = bands[0].height
+    if bands[1].height != height:
+        bands[1] = bands[1].resize((max(1, round(bands[1].width * height / bands[1].height)), height))
+    gutter, top = 40, 18
+    sheet = Image.new("L", (bands[0].width + gutter + bands[1].width, top + height), 255)
+    draw = ImageDraw.Draw(sheet)
+    font = ImageFont.load_default()
+    x = 0
+    for path, band in zip((left, right), bands):
+        draw.text((x + 4, 3), path.name.encode("ascii", "replace").decode(), font=font, fill=0)
+        sheet.paste(band, (x, top))
+        x += band.width + gutter
+    # Ticks stay in the gutter so they never cover handwriting.
+    for step in range(11):
+        y = top + round((height - 1) * step / 10)
+        draw.line((bands[0].width + 8, y, bands[0].width + gutter - 9, y), fill=0)
+    with target.open("xb") as handle:
+        try:
+            sheet.save(handle, format="JPEG", quality=88)
+        except BaseException:
+            target.unlink(missing_ok=True)
+            raise
+    return target
 
 
 class MontageFailure(Exception):
@@ -183,8 +258,13 @@ def build_sheets(
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("directory", type=Path, help="Folder of scan images (frame number = last integer in stem)")
-    ap.add_argument("--out", required=True, type=Path, help="Output directory for contact-strip JPEGs")
-    ap.add_argument("--box", required=True, type=parse_box, help="Fractional crop box after rotation: x0,y0,x1,y1")
+    ap.add_argument("--out", type=Path, help="Output directory for contact-strip JPEGs")
+    ap.add_argument("--box", type=parse_box, help="Fractional crop box after rotation: x0,y0,x1,y1")
+    ap.add_argument("--spread", nargs=2, type=int, metavar=("LEFT", "RIGHT"),
+                    help="Place --box of two facing pages side by side, by frame number")
+    ap.add_argument("--right-box", type=parse_box, help="Crop box of the same height for the right page of --spread (default: --box)")
+    ap.add_argument("--audit-only", action="store_true",
+                    help="List missing, duplicate and unnumbered image files from --first to --last. Writes nothing.")
     ap.add_argument("--first", type=int, help="First frame number to include")
     ap.add_argument("--last", type=int, help="Last frame number to include")
     ap.add_argument("--step", type=int, default=1, help="Sample every Nth frame (default: 1; e.g., 2 for title sweeps)")
@@ -204,16 +284,47 @@ def main(argv: list[str] | None = None) -> int:
         print("Error: --first must be less than or equal to --last.", file=sys.stderr)
         return 2
 
+    directory = args.directory.expanduser()
+    if not directory.is_dir():
+        print(f"Error: directory not found: {directory}", file=sys.stderr)
+        return 2
+    if args.audit_only:
+        if args.out or args.box or args.spread or args.right_box or args.step != 1:
+            print("Error: use --audit-only with --first and --last alone.", file=sys.stderr)
+            return 2
+        if args.first is None or args.last is None or args.first < 0:
+            print("Error: --audit-only needs --first and --last, zero or above.", file=sys.stderr)
+            return 2
+        try:
+            report = audit_frames(directory, args.first, args.last)
+        except OSError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 1 if report["missing"] or report["duplicates"] or report["unnumbered"] else 0
+    if args.out is None or args.box is None:
+        print("Error: --out and --box are required to build images.", file=sys.stderr)
+        return 2
+    if args.right_box and not args.spread:
+        print("Error: --right-box needs --spread.", file=sys.stderr)
+        return 2
+    if args.spread and (args.half != "none" or args.step != 1 or args.first is not None or args.last is not None):
+        print("Error: --spread takes whole frames. Leave out --half, --step, --first and --last.", file=sys.stderr)
+        return 2
+    if args.spread and args.spread[0] == args.spread[1]:
+        print("Error: --spread needs two different frames.", file=sys.stderr)
+        return 2
+
+    if args.right_box and abs((args.right_box[3] - args.right_box[1]) - (args.box[3] - args.box[1])) > 1e-6:
+        print("Error: give --box and --right-box the same height, or the rows will not line up.", file=sys.stderr)
+        return 2
+
     try:
         import PIL  # noqa: F401
     except ImportError:
         print("Error: Pillow is required (`pip install pillow`)", file=sys.stderr)
         return 2
 
-    directory = args.directory.expanduser()
-    if not directory.is_dir():
-        print(f"Error: directory not found: {directory}", file=sys.stderr)
-        return 2
     if args.per_sheet < 1 or args.width < 50 or args.step < 1:
         print("Error: --per-sheet >= 1, --width >= 50, and --step >= 1 required", file=sys.stderr)
         return 2
@@ -222,6 +333,20 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if directory.resolve() == out_dir.resolve():
             raise ValueError("Choose an output folder separate from the source scans.")
+        if args.spread:
+            from PIL import Image
+
+            pair = [select_frames(directory, num, num) for num in args.spread]
+            for num, found in zip(args.spread, pair):
+                if not found:
+                    raise ValueError(f"no image for frame {num}")
+            out_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                print(build_spread(pair[0][0], pair[1][0], args.box, args.right_box or args.box,
+                                   args.rotate, args.width, args.contrast, out_dir))
+            except Image.DecompressionBombError as exc:
+                raise ValueError(exc) from exc
+            return 0
         skipped: list[Path] = []
         frames = select_frames(directory, args.first, args.last, skipped, step=args.step)
         for p in skipped:

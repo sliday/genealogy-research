@@ -79,10 +79,12 @@ Run `python3 scripts/NAME.py --help` for options.
 | Task | Helper |
 |---|---|
 | Resume scans | `scan_log.py --list-units` or `--unit LABEL --resume --range FIRST LAST --summary` with `--case-dir DIR` |
-| Triage | `scan_montage.py` (Pillow) or `htr_search.py --locations`. Verify hits on full images. |
+| Triage | `scan_montage.py` (Pillow) or `htr_search.py --locations`. Verify hits on full images. Test a miss with `htr_search.py --known CSV`. |
+| Match facing pages | `scan_montage.py --spread LEFT RIGHT`. Follow [the row on both originals](references/unindexed-scans-and-paleography.md#match-rows-across-facing-pages) before you link a sponsor. |
 | Cut marked evidence | Add boxes to `artifact-region.csv`, then run `evidence_crop.py --case-dir DIR` (Pillow). Check each crop against its [full page](references/unindexed-scans-and-paleography.md#mark-and-crop-evidence). |
 | Save leads | `register_search.py` for snapshots. Verify downloads with `hash_artifact.py`. |
 | Audit registers and final-report.md | `evidence_audit.py --case-dir DIR --strict`. Use `--init` for optional setup. |
+| List sources a tree already cites | `gedcom_check.py FILE.ged --list-sources [ID]` |
 | Compare GEDCOM before and after edits | `gedcom_check.py FILE.ged --baseline OLD.ged` |
 | Validate HTML | `build_pdf.py --html CASE/report.html --check-only`. Export PDF only on request. |
 

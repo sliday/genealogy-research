@@ -50,6 +50,8 @@ Run interview preparation in parallel with documentary research—do not block a
 6. **Prioritize & respect boundaries:** Put the highest-value questions first for phone calls; verify what the person has already answered before sending follow-ups; respect any refusal to discuss sensitive topics; document consent and sharing rules before quoting living informants.
 7. **Log as an artifact:** Record date, informant (redacted in shared outputs), question context, literal phrasing, and contradictions with documents—never erase an earlier oral statement when a later correction arrives.
 
+8. **Keep one list of open questions.** Update it after each record and reply. Put first the questions that separate two candidates or unblock a search. Remove answered ones and keep the unanswered part of a partial reply. Do not ask again only because a document has yet to confirm the answer. Keep your hypotheses out of the relative's copy.
+
 ## 3. Historical Photograph Research, Identification, and Dating
 
 Search for photographs **during the main research pass**, not as an afterthought.

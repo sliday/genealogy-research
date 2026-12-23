@@ -65,6 +65,7 @@ manual-only services, rate/rights notes, and evidence use, see
 | Geneszukacz | geneszukacz.genealodzy.pl | Meta-search across all PTG databases | Free |
 | Metryki.genealodzy.pl | metryki.genealodzy.pl | Indexed vital records with source links | Free |
 | Poznan Project | poznan-project.psnc.pl | Marriages from Greater Poland region | Free |
+| Repozytorium Cyfrowe Poloników | [repcyfr.pl](https://repcyfr.pl/) | Scans of single acts from Przemyśl and Brańsk court books, before parish books begin | Free |
 | Baza PRADZIAD | szukajwarchiwach.gov.pl | Directory of surviving parish books (what exists where) | Free |
 | Archiwum Diecezjalne | varies by diocese | Diocesan archives hold pre-1900 church books | Visit/mail |
 

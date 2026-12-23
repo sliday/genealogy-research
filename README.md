@@ -193,9 +193,9 @@ Start by analyzing the documents and building a research plan.
 | `scripts/evidence_audit.py` | Stdlib CSV register scaffolder (`--init`) & auditor: referential integrity, optional region, event and place registers, malformed CSV detection, `independence_group` backing, conclusion-status discipline, `final-report.md` cross-checks, search-log linkage |
 | `scripts/register_search.py` | Import `manual`, `familysearch` or `gwar` leads outside the skill. Repeat imports preserve unchanged registers. Keep `blocked_pages` and `unresolved_pages` in `coverage` for partial searches. |
 | `scripts/build_pdf.py` | Stdlib static-HTML validator & headless Chrome/Chromium/Edge PDF exporter (strict CSP, rejects scripts/remote images/unfilled placeholders, atomic write) |
-| `scripts/htr_search.py` | Search PAGE XML, ALTO XML, JSON and TXT. Use `--locations` for line numbers. Use `--top 3` to retain three hits while you count all matches. |
+| `scripts/htr_search.py` | Search PAGE XML, ALTO XML, JSON and TXT. Use `--locations` for line numbers. Use `--top 3` to retain three hits while you count all matches. Use `--known CSV` to test the search on names you have read on the images. |
 | `scripts/scan_log.py` | Save each image result. Find a unit with `--list-units`. Use `--unit LABEL --resume --range 006 010 --summary` for counts and gaps. |
-| `scripts/scan_montage.py` | Column-strip contact-sheet builder for fast visual triage of uniform archival scans (optional `Pillow`) |
+| `scripts/scan_montage.py` | Column-strip contact-sheet builder for fast visual triage of uniform archival scans (optional `Pillow`). `--spread` puts one band of two facing pages side by side. `--audit-only` lists missing frame numbers. |
 | `scripts/evidence_crop.py` | Cut boxes from `artifact-region.csv` with a margin, a marked page view and a source note (needs `Pillow`) |
 | `scripts/hash_artifact.py` | Check file types and SHA-256 hashes. Look for `duplicate_of` in batch JSON before counting downloads. |
 | `tests/` | Automated `unittest` suite covering all helper scripts (`python3 -m unittest discover -s tests`) |

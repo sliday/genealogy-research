@@ -2,6 +2,18 @@
 
 This history covers changes to the skill since March 2026. You can read it offline. The links open the original reviews and commits on GitHub.
 
+## 2026-12-23
+
+We reviewed other genealogy skills again. See the [round report](https://github.com/sliday/genealogy-research/blob/main/reports/skills-round-2026-12-23.md) for sources and rejected ideas.
+
+- You can put the same rows of two facing pages side by side with `scan_montage.py --spread`. Check the row before you link a sponsor or surety to a child.
+- You can test a text search with `htr_search.py --known`. It counts how many names you already verified the search can find. Report that number beside a miss.
+- You can list the sources a family tree already cites with `gedcom_check.py --list-sources`. It hides login values in links.
+- You can list missing or duplicate image files in a numbered folder with `scan_montage.py --audit-only`.
+- New rules cover overlapping parish books, one series in several inventories, records one year apart, and an order that copies a list.
+- US naturalization papers now keep emigration, arrival and residence dates apart.
+- Interview questions stay in one list. Questions that separate two candidates come first.
+
 ## 2026-12-22
 
 - You can mark a passage on a scan and cut it out with `evidence_crop.py`. Each crop keeps its artifact, locator and full page. The audit flags a crop if its register row or scan changes.

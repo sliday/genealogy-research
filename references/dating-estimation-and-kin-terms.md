@@ -81,6 +81,7 @@ Older registers, title pages, and church books write numbers in Cyrillic letters
 - 11 to 19 put the unit first: `ѕі` = 16, `ѳі` = 19.
 - `б` and `ж` carry no value, so the series is not the modern alphabet order.
 - Years counted from the Creation (before 1700 in Russia): subtract 5508 for January to August, 5509 for September to December, since that year began on 1 September.
+- `ѯ` (60) and `о` (70) look alike in ornate script. Anchor the year on a dated note or a later year in Arabic digits, and check that the pages run forward in time.
 - A letter numeral read from a scan is a reading like any other: mark doubtful glyphs and check against neighboring entries in sequence.
 
 ## 3. Estimating a Birth Year

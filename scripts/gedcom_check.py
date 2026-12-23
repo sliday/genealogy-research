@@ -21,6 +21,7 @@ Exit code 2 for invalid arguments or an unreadable input or baseline.
 Usage:
   python3 scripts/gedcom_check.py tree.ged
   python3 scripts/gedcom_check.py tree.enriched.ged --baseline tree.ged --json
+  python3 scripts/gedcom_check.py tree.ged --list-sources @I12@
 """
 from __future__ import annotations
 
@@ -35,6 +36,7 @@ from calendar import monthrange
 from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
+from urllib.parse import unquote
 
 ESTABLISHED_REL_STATUSES = {
     "proven", "probable", "single-source", "corroborated", "strongly-corroborated",
@@ -58,6 +60,15 @@ GREGORIAN_DATE_RE = re.compile(
 )
 MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split()
 CONC_PREFIX_RE = re.compile(rb"[ \t]*\d+ CONC ")
+URL_RE = re.compile(r"https?://[^\s<>\"']+", re.I)
+SECRET_NAME_RE = re.compile(
+    r"(?:^|[._-])(?:key|sig|auth|authorization|sid|pwd|pass|jwt)$"
+    r"|(?:token|(?:api|access|auth|private|secret)[_-]?key|signature|session(?:_?id)?|sessid|pass(?:word|wd|code)|secret)$",
+    re.I,
+)
+URL_FIELD_RE = re.compile(r"([?&#])([^=&#\s]+)=([^&#\s]*)")
+PATH_FIELD_RE = re.compile(r";([^=;/?#\s]+)=([^;/?#\s]*)")
+URL_LOGIN_RE = re.compile(r"(https?://)(?:[^/?#\s]*|[^/?#\s:]*:(?!\d+/)[^?#\s]*)@", re.I)
 
 
 class Node:
@@ -319,6 +330,103 @@ def _has_source(source: Node, by_xref: dict[str, Node], is_v7: bool, duplicate_i
         target = by_xref.get(value)
         return target is not None and target.tag == "SOUR" and value not in duplicate_ids
     return True
+
+
+def _clean_url(url: str) -> str:
+    """Hide a login before the host and the values of fields that can hold a key."""
+    def secret(name: str, value: str) -> bool:
+        name, value = unquote(name).split("[")[0], unquote(unquote(value))
+        # An OAuth code is long. A short code can be an archive reference.
+        return bool(SECRET_NAME_RE.search(name)) or (name.lower() == "code" and len(value) >= 20) or (
+            _clean_url(value) != value if re.search(r"[?&#;]|://", value) else False)
+
+    url = URL_LOGIN_RE.sub(r"\1[hidden]@", url)
+    url = PATH_FIELD_RE.sub(lambda m: f";{m[1]}=[hidden]" if secret(m[1], m[2]) else m[0], url)
+    return URL_FIELD_RE.sub(lambda m: f"{m[1]}{m[2]}=[hidden]" if secret(m[2], m[3]) else m[0], url)
+
+
+def _source_text(node: Node, tag: str) -> str:
+    return " ".join(" ".join(flatten_conc(child).split()) for child in node.find(tag)).strip()
+
+
+def list_sources(roots: list[Node], selected: list[str]) -> list[dict]:
+    """Group the citations of chosen people, and of their families, by source and page."""
+    by_xref = {r.xref: r for r in reversed(roots) if r.xref}
+    wanted = {f"@{x.strip('@')}@" for x in selected}
+    unknown = sorted(x for x in wanted if x not in by_xref or by_xref[x].tag not in {"INDI", "FAM"})
+    if unknown:
+        raise ValueError(f"no person or family with ID {', '.join(unknown)}")
+    for xref in list(wanted):
+        wanted.update(v for tag in ("FAMC", "FAMS") for v in by_xref[xref].values(tag))
+
+    groups: dict[tuple[str, str, str], dict] = {}
+    followed: set[tuple[str | None, str, str]] = set()
+
+    def linked(node: Node) -> Node | None:
+        """Return the shared note or media record that a node points to."""
+        target = by_xref.get(node.value.strip()) if node.tag in {"NOTE", "SNOTE", "OBJE"} else None
+        return target if target is not None and target.tag in {"NOTE", "SNOTE", "OBJE"} else None
+
+    def texts_of(start: Node, seen: set[str]) -> list[str]:
+        found = [flatten_conc(start)]
+        target = linked(start)
+        if target is not None and target.xref not in seen:
+            seen.add(target.xref)
+            found += texts_of(target, seen)
+        for child in start.children:
+            if child.tag not in {"CONC", "CONT", "SOUR"}:
+                found += texts_of(child, seen)
+        return found
+
+    def visit(record: Node, node: Node, trail: list[str]) -> None:
+        for child in node.children:
+            target = linked(child)
+            if target is not None:
+                step = (record.xref, trail[0] if trail else child.tag, target.xref)
+                if step not in followed:
+                    followed.add(step)
+                    visit(record, target, [*trail, child.tag])
+            visit(record, child, [*trail, child.tag])
+            if child.tag != "SOUR":
+                continue
+            value = " ".join(flatten_conc(child).split())
+            pointer = value if re.fullmatch(r"@[^@\s]+@", value) else ""
+            source = by_xref.get(pointer) if pointer else None
+            if source is not None and source.tag != "SOUR":
+                source = None
+            page = _source_text(child, "PAGE")
+            title = (_source_text(source, "TITL") or _source_text(source, "ABBR")) if source else ("" if pointer else value)
+            seen: set[str] = set()
+            texts = [text for start in (child, source) if start for text in texts_of(start, seen)]
+            links = {_clean_url(u.rstrip(".,;)")) for t in texts for u in URL_RE.findall(t)}
+            entry = groups.setdefault((pointer, _clean_url(title), page), {
+                "source_id": pointer or None, "title": _clean_url(title) or None, "page": _clean_url(page) or None,
+                "record_found": bool(source) if pointer else None, "links": [], "cited_by": [],
+            })
+            entry["links"] = sorted({*entry["links"], *links})
+            name = f" {name_of(record)}" if record.tag == "INDI" else ""
+            label = f"{_record_label(record)}{name}: {'.'.join(trail) or 'whole record'}"
+            if label not in entry["cited_by"]:
+                entry["cited_by"].append(label)
+
+    for record in roots:
+        if record.tag in {"INDI", "FAM"} and (not selected or record.xref in wanted):
+            visit(record, record, [])
+    return list(groups.values())
+
+
+def print_sources(sources: list[dict]) -> None:
+    print(f"Sources cited: {len(sources)}. Treat each as a lead until you open it. This list can name living people.")
+    for number, item in enumerate(sources, 1):
+        title = item["title"] or "(no title)"
+        if item["record_found"] is False:
+            title += " (source record missing)"
+        print(f"\n{number}. {title}" + (f" [{item['source_id']}]" if item["source_id"] else ""))
+        print(f"   page: {item['page'] or 'none given'}")
+        for link in item["links"]:
+            print(f"   link: {link}")
+        for label in item["cited_by"]:
+            print(f"   cited by: {label}")
 
 
 def analyze(path: Path, privacy_years: int) -> dict:
@@ -790,10 +898,28 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--case-dir", type=Path, help="optional case directory to cross-check REFN person_ids and relationship-register.csv")
     ap.add_argument("--privacy-years", type=int, default=100,
                     help="positive review window for births, christenings and baptisms (default 100 years)")
+    ap.add_argument("--list-sources", nargs="*", metavar="ID",
+                    help="list the sources the tree already cites, for all records or for the given people and their families")
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     args = ap.parse_args(argv)
     if args.privacy_years <= 0:
         ap.error("--privacy-years must be positive")
+    if args.list_sources is not None:
+        if args.baseline or args.case_dir:
+            ap.error("--list-sources works alone")
+        try:
+            roots, problems, _ = parse(read_text(args.gedcom)[0])
+            sources = list_sources(roots, args.list_sources)
+        except (OSError, ValueError) as exc:
+            print(f"Cannot list sources: {exc}", file=sys.stderr)
+            return 2
+        if args.json:
+            print(json.dumps({"sources": sources, "parse_problems": problems}, indent=2, ensure_ascii=False))
+        else:
+            print_sources(sources)
+        for problem in problems:
+            print(f"List may be incomplete: {problem}", file=sys.stderr)
+        return 1 if problems else 0
 
     role = "input"
     try:

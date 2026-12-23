@@ -17,6 +17,7 @@ For a full investigation, record the plan in `vault/Research/` or `PROCESS.md` b
 3. **Known and unknown:** established claims with GPS status and artifact IDs, the gaps, and sources already searched with their coverage.
 4. **Expected records.** Identify the office or parish responsible for each record type in the event year. Check which years survive before you search for names. Distinguish documented losses from gaps in online access or indexes.
 5. **Order:** rank searches by expected evidentiary value against effort, cost, and access. An original register image ranks above one more index site.
+   Where household lists survive (confession lists, revision lists, tax or estate lists), read them before you page through years of registers. They show the family together. They also show which years to open.
 6. **Proof target:** state up front which independent chains would make the conclusion `Proven`, and which finding would disprove it.
 7. **Next actions:** 5–10 concrete steps, each with source, interface, and parameters.
 
@@ -72,6 +73,15 @@ Start with each dated record and its exact place wording. Check which event or a
 For historical context, search by place and period without personal details. Cite the context apart from the person’s records. Mark any proposed route, date of travel or motive as a separate hypothesis. Leave gaps on the map when the itinerary lacks support.
 
 For example, a birth in one port and a later marriage in another document two events. A railway timetable can establish an available route. It cannot show which train the person took or why they left.
+
+#### US naturalization papers
+
+Record each date under its own label. The [1906 law](https://www.govinfo.gov/content/pkg/STATUTE-34/pdf/STATUTE-34-Pg596.pdf) gives a model petition. Item 5 asks for the date of emigration and the port of arrival. Item 10 asks for the start of continuous residence in the country and in the state. The declaration of intention asks for the arrival date.
+
+- A later start of continuous residence leaves room for an earlier stay.
+- Two witnesses swear to the residence they know about, at least five years. They do not attest a birthplace or a voyage.
+- Compare the claimed ship and date with the passenger list. The petitioner is the informant for both the petition and the declaration, so count them as one chain for that fact.
+- Papers before the 1906 law differ by court. Read the form that court used.
 
 ## 4. Hypothesis Test
 
