@@ -21,6 +21,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import csv
 import heapq
 import io
 import json
@@ -410,11 +411,67 @@ def collect_files(paths: list[Path], recursive: bool = False) -> tuple[list[Path
     return files, errors
 
 
+def read_known(path: Path) -> list[tuple[str, str]]:
+    """Read pages and names that a person has verified on the image."""
+    with path.open(encoding="utf-8-sig", newline="") as handle:
+        reader = csv.DictReader(handle)
+        fields = reader.fieldnames or []
+        if fields.count("file") != 1 or fields.count("term") != 1:
+            raise ValueError("the CSV needs one 'file' column and one 'term' column")
+        rows = []
+        for row in reader:
+            name, term = (row["file"] or "").strip(), (row["term"] or "").strip()
+            if not name or not term:
+                raise ValueError(f"line {reader.line_num}: fill in both file and term")
+            if (name, term) not in rows:
+                rows.append((name, term))
+    if not rows:
+        raise ValueError("the CSV has no rows")
+    return rows
+
+
+def check_known(
+    rows: list[tuple[str, str]], files: list[Path], max_edits: int | None, json_fields: list[str], encoding: str
+) -> dict:
+    """Test how many verified names the same search settings recover."""
+    found: list[dict] = []
+    missed: list[dict] = []
+    unchecked: list[dict] = []
+    seen: set[tuple] = set()
+    for name, value in rows:
+        entry = {"file": name, "term": value}
+        matches = [p for p in files if p.name == name] or [p for p in files if p.stem == name]
+        try:
+            if len(matches) != 1:
+                raise ValueError(f"{len(matches)} input files match this name")
+            terms = parse_terms([value])
+            key = (matches[0].resolve(), tuple(terms[0].patterns))
+            if key in seen:
+                continue
+            seen.add(key)
+            lines = read_lines(matches[0], json_fields, text_encoding=encoding)
+            if not any(fold_latin(raw) or fold_cyrillic(raw) for variants in lines for raw in variants):
+                raise ValueError("no searchable Latin or Cyrillic text on this page")
+            result = search_page(matches[0].stem, lines, terms, max_edits)
+        except (argparse.ArgumentTypeError, ET.ParseError, ValueError, LookupError, OSError) as exc:
+            unchecked.append({**entry, "reason": str(exc)})
+            continue
+        hit = result.terms.get(terms[0].label)
+        if hit is None:
+            missed.append(entry)
+        else:
+            found.append({**entry, "edits": hit[0], "matched_text": hit[1]})
+    return {"known_total": len(found) + len(missed) + len(unchecked), "found_count": len(found), "missed_count": len(missed),
+            "unchecked_count": len(unchecked), "found": found, "missed": missed, "unchecked": unchecked}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("paths", nargs="+", type=Path, help="Files or directories with recognized page text")
-    ap.add_argument("--term", action="append", required=True,
+    ap.add_argument("--term", action="append",
                     help="Use at least three letters per stem. Separate variants with '|'. Repeat for multiple terms.")
+    ap.add_argument("--known", type=Path, metavar="CSV",
+                    help="Test the search on names you verified on the image. Columns: file, term. Use without --term.")
     ap.add_argument("--min-terms", type=int, default=1, help="Minimum distinct terms required per page")
     ap.add_argument("--max-edits", type=int, help="Set tolerance below each pattern length (default: 0 for <=4 chars, else len//4)")
     ap.add_argument("--json-field", action="append", dest="json_fields",
@@ -426,12 +483,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--json", action="store_true", help="Emit JSON output")
     args = ap.parse_args(argv)
 
+    if bool(args.term) == bool(args.known):
+        ap.error("Supply --term to search, or --known to test the search.")
     try:
-        terms = parse_terms(args.term)
+        terms = parse_terms(args.term or [])
         _check_edit_limit(terms, args.max_edits)
     except (argparse.ArgumentTypeError, ValueError) as exc:
         ap.error(str(exc))
-    if args.min_terms < 1 or args.min_terms > len(terms):
+    if args.term and (args.min_terms < 1 or args.min_terms > len(terms)):
         ap.error("--min-terms must be between 1 and the number of distinct terms")
     if args.top < 0:
         ap.error("--top must be non-negative")
@@ -443,6 +502,28 @@ def main(argv: list[str] | None = None) -> int:
         ap.error(f"--encoding: {exc}")
 
     files, input_errors = collect_files(args.paths, recursive=args.recursive)
+
+    if args.known:
+        try:
+            known = read_known(args.known)
+        except (OSError, ValueError, csv.Error) as exc:
+            print(f"Error: {args.known}: {exc}", file=sys.stderr)
+            return 2
+        report = check_known(known, files, args.max_edits, args.json_fields or ["text"], args.encoding)
+        report["input_errors"] = input_errors
+        if args.json:
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+        else:
+            print(f"Known names found: {report['found_count']} of {report['known_total']}")
+            for entry in report["found"]:
+                print(f"  found   {entry['file']}: {entry['term']} -> {entry['matched_text']} ({entry['edits']} edits)")
+            for entry in report["missed"]:
+                print(f"  missed  {entry['file']}: {entry['term']}")
+            for entry in report["unchecked"]:
+                print(f"  unchecked  {entry['file']}: {entry['term']} ({entry['reason']})")
+            for error in input_errors:
+                print(f"  input error  {error}")
+        return 1 if report["unchecked"] or input_errors else 0
 
     ranked: list[tuple[tuple[int, int], int, PageResult]] = []
     with_text = matched = 0

@@ -35,6 +35,27 @@ Check each relevant page for searchable text, scanned areas and handwritten addi
 5. **Marginal notes and later endorsements:** Transcribe the full text, position, and link to the main entry. Administrative margin notes like *"issued"* / *"re-issued"* (*выслано*, *повторно*, *wydano*) should be recorded as separate administrative claims—by themselves they do **not** prove the subject was alive on that date, who requested the certificate, or how the requester was related.
 6. **Gutter / binding loss:** When a surname disappears into the tight binding gutter, you may be able to resolve it from a closely matching sister record (e.g., infant death record of the same child), provided parents, dates, and residence correlate. In the transcription, never present text reconstructed from another document as visible text on the damaged line.
 
+### Match rows across facing pages
+
+A register can put the child and parents on the left page and the sponsors or sureties on the right. If each page has its own frame, a small skew can move a name to the wrong row.
+
+1. Confirm that the frames belong together. Compare the headings, act numbers and folios.
+2. Cut the same band from both pages. Include the row above and the row below.
+
+   ```bash
+   python3 scripts/scan_montage.py scans_dir/ --out pairs/ --box 0,0.40,1,0.60 --spread 12 13
+   ```
+
+   Give the last number in each filename. It can differ from the viewer frame. Set `--right-box` if the right page sits higher or lower, and keep both boxes the same height. The short lines in the gutter mark tenths of each band.
+3. Follow the ruled line across the gutter on both originals. Count rows from the top of each page as a second check.
+4. Assign the sponsor only if both checks agree. Otherwise leave the link open and cite both frames.
+
+### Compare overlapping books
+
+Two books for one parish can cover the same years. Compare event type, date, place, people and roles entry by entry. An equal entry number proves nothing. One copied entry does not make the whole book a copy.
+
+Count an event once if both books record it, and keep both locators. If you cannot match an entry, give a range. For example, book A has 14 burials and book B has 11. You match nine and cannot settle one pair. The total is 15 or 16.
+
 ## 3. Visual Verification Protocol (Anti-Hallucination for Handwriting)
 
 For one field, trace the entry past any page break to the next entry number. Read only the requested field and necessary context. Cite the heading separately if it defines the event on a different page. Keep a correction with its own margin locator.
@@ -55,12 +76,25 @@ Apply this whenever a handwritten reading affects a genealogical conclusion:
 4. **Paleographic comparison:**
    - Check end-of-line word wraps even when no hyphen is written.
    - Compare disputed letters or Roman numerals (e.g., `IX` vs. `X`, cursive `т`/`п`/`н`, `ш`/`щ`, old Latin `s`/`f`) against clear occurrences written by the **same hand** on the same page (noting that later margin notes may be in a different hand).
+   - For a doubtful capital, read the households next to it. Their surnames show how this clerk writes each letter.
+   - If a priest signs in two scripts, use the clear signature to read the doubtful one.
    - Guard against **expectation bias**: knowing a family's surname can trick you into "seeing" it in ambiguous ink. Read the strokes independently and explicitly flag where prior knowledge influenced an uncertain reading.
 5. **High-risk short kinship words:** Misreading one abbreviated word flips an entire tree edge—double-check cursive kinship markers in full household context (e.g., `снъ` [son], `з синами` [with sons] vs. `зять` [son-in-law], `братъ`, `вдова`, `fiul/fiica lui`, `wdowa po`, `filius/filia`, `uxor`).
 6. **Faded pages:** Keep the original untouched. Test gentle contrast adjustment or individual color channels on a working copy and compare back against the raw scan; aggressive sharpening or binarization can erase thin strokes or create phantom letters.
 7. **Disputed words.** For a word that could change the conclusion, consider a blind check by a fresh reader. Provide the scan, exact locator and field to read. Withhold the index, earlier transcription and expected answer. Ask the reader to confirm the volume, image and entry against the source before comparison.
    - If the reader saw an index or prior guess, record that exposure and describe the review as nonblind. State any limits, such as a missing header or lack of a second reader.
    - Keep both readings if they differ. Count all readings of one scan under one `independence_group`. Neither repeated guesses nor a matching file hash can validate the text.
+
+### Mark and crop evidence
+
+Use this when a report or a second reader needs to see the exact line.
+
+1. Add a row to [`artifact-region.csv`](vault-templates.md#csv-register-headers-audited-by-scriptsevidence_auditpy). Set the box around the whole entry with its heading, date, parents and witnesses.
+2. Run `python3 scripts/evidence_crop.py --case-dir DIR`. It saves the crop, a page view with the box outlined, and a JSON note with the source, locator and SHA-256.
+3. Open both images. Confirm the row, the entry limits and any correction in the margin. Widen the box if the crop cuts a name.
+4. Show the crop beside its artifact ID, locator and a link to the full scan. Record the reading and reader in the register.
+
+A crop, its page and every reading of it share one `independence_group`. Check neighboring entries for living people before you share a crop or page view. Use `--replace` after you change a box.
 
 ### Exact transcription and optional reading copy
 
@@ -99,6 +133,7 @@ python3 scripts/scan_montage.py scans_dir/ --out strips/ --box 0.05,0.10,0.95,0.
 - Test `--box` on 2–3 sample frames first to ensure wrapped surnames are not clipped.
 - **Contact strips are for triage only, never final reading:** Open every candidate frame at full resolution to verify the complete entry and surrounding context.
 - Record frames obscured by inserts/damage, duplicate shots, and any skipped frames in your coverage notes.
+- For a local series with known first and last numbers, run `python3 scripts/scan_montage.py scans_dir/ --audit-only --first 1 --last 240`. It lists missing, duplicate and unnumbered files, and exits with 1 if it finds any. It opens no image. A gap in filenames can come from the numbering scheme. Check the viewer before you report a missing page.
 - Use small batches for display (e.g., 12–24 frames per strip). Save the result for each frame as you inspect it.
 
 ### Fuzzy search in local HTR/OCR outputs (`scripts/htr_search.py`)
@@ -116,6 +151,13 @@ python3 scripts/htr_search.py recognized_pages/ --term "Kulesza|Кулеша|К�
 - Supply one `Page` per XML file. For PAGE XML, expect line text from `Unicode`, then `PlainText` if needed. If both are empty, check the first available reading per `Word`. Treat missing words as gaps.
 - Pure Python stdlib; handles hyphenated line breaks, Cyrillic/Latin homoglyphs, pre-reform Cyrillic (`ѣ`→`е`, `і`/`ї`→`и`, `ѳ`→`ф`, `ъ`/`ь` removal), Latin diacritics, and adjectival surname endings.
 - **Multiple co-occurring terms** (surname + given name + village) rescue pages where a rare surname was garbled by HTR.
+- **Test the search before you trust a miss.** Read 10 or more names on the images, from several pages and hands. Save them in a private CSV with the columns `file` and `term`. Then run the same settings:
+
+  ```bash
+  python3 scripts/htr_search.py recognized_pages/ --known known.csv
+  ```
+
+  The result gives names found, missed and unchecked. Check `matched_text`, since a loose match can hit another word. If the search finds 6 of 10 known names, say so beside any miss and read the likely pages by eye. A small sample describes those pages and hands alone.
 - **Triage only:** Matched words on one page may belong to different acts; verify every hit on the scan image. Zero HTR hits never proves absence—record the HTR tool/version, pages without text, and visually check narrow high-probability windows.
 
 ## 5. Record-Type-Specific Reading Tactics
@@ -123,7 +165,7 @@ python3 scripts/htr_search.py recognized_pages/ --term "Kulesza|Кулеша|К�
 | Historical record type | Key structural traps & reading tactics |
 |---|---|
 | **Two-sided cards and forms** | Compare identifiers on both sides before pairing adjacent images. Keep front A17 and back B17 separate if those are card numbers. If you cannot verify a match, cite each side separately. On a draft card, distinguish registration from military service. Record a named contact as a contact unless the source states a relationship. |
-| **Revision lists** (*revizskie skazki*, 1719–1858) | Early revisions (I–III) often omit peasant surnames—chain backward from a later revision where the family is identified using "age at previous revision", household composition, movement notes, and estate/owner/department (*ведомство*). Yard numbers are NOT permanent across revisions. Villages split across multiple landlords appear in separate books. Check alias village names marked *"тож"* (*"Village A, also B"*). In alphabetical indexes, verify whether numbers refer to folio, entry (*сказка*), or soul count. |
+| **Revision lists** (*revizskie skazki*, 1719–1858) | Early revisions (I–III) often omit peasant surnames—chain backward from a later revision where the family is identified using "age at previous revision", household composition, movement notes, and estate/owner/department (*ведомство*). Yard numbers are NOT permanent across revisions. Villages split across multiple landlords appear in separate books. Check alias village names marked *"тож"* (*"Village A, also B"*). Households with one surname can sit far apart, so read the whole return before you say you found them all. If a note suggests a move, check both villages. Townsmen, nobles and peasants had separate returns in the same revision. In alphabetical indexes, verify whether numbers refer to folio, entry (*сказка*), or soul count. |
 | **Confessional lists** (*ispovednye vedomosti*) | Check whether crossed-out household members moved to the separate **military & military-families section** (crossing out alone does not prove death!). Read household wording strictly: *"widow of X"* names her husband, *"her children"* links them to her—verify paternity separately. Compare consecutive years for copied text vs. fresh counts and check how young children are included before making negative inferences. |
 | **Pre-marital examinations** (*brachnye obyski*, *examen sponsorum*) | Filed as separate series alongside metric books and often survive when marriage registers are lost. Rich in parents' names, ages, residences, social status, and whether parents were living—but they record **intent/inquiry**, not the wedding itself; verify marriage completion via marriage register or later records, and check whether ages/dates were copied from attached birth certificates. |
 | **Early civil / ZAGS registers & indexes (1919–1940s)** | Village-council books may cover neighboring hamlets of a former volost; check the former volost center or district ZAGS bureau. Distinguish **event date** from **registration date** (delayed and restored acts appear in later-year volumes). Check separate volumes by month, office, or restored acts. In early Soviet birth acts, check fields for length of parents' cohabitation, marriage order, and number of children born/living; in death acts, verify whether the informant was a relative or an institution. |

@@ -247,7 +247,8 @@ When Polish/Lithuanian territories came under Russian rule (post-1795 partitions
 1. **Same person, multiple surnames**: A woman's maiden name, married name, and "z [maiden]" form may all appear as if they are different people
 2. **Scribe errors perpetuated**: If a scribe misread "z Sobisów" as "Żobinca," the index preserves the error — search for both
 3. **Patronymic ≠ surname**: In Russian records, "Юлианович" is a patronymic (father's name Julian), not a surname
-4. **"z" confusion**: Polish "z" means "from/née" — "Marianna z Dembskich" means "Marianna née Dembska," not "Marianna from Dembski"
-5. **Mother's maiden name in birth records**: Usually recorded as "z [surname in genitive]" — crucial for connecting families
-6. **Spelling stabilizes over time**: Earlier records have wilder variation. The same family's surname may only stabilize in the 1880s–1900s
-7. **Different scripts**: Same record might exist in Latin script AND Cyrillic script (church + civil copies) — search both
+4. **A godmother's surname:** without a word such as *devitsa* (maiden) or “daughter of”, it is most often her married name. Do not use it as her birth family. In Latin books of Polish lands, *de* before a surname marks the birth family: *Adam et Regina de Kalinskie Karlowskich* means Adam Karłowski and Regina, born Kalińska. In older entries both parents can stand under the husband's surname.
+5. **"z" confusion**: Polish "z" means "from/née" — "Marianna z Dembskich" means "Marianna née Dembska," not "Marianna from Dembski"
+6. **Mother's maiden name in birth records**: Usually recorded as "z [surname in genitive]" — crucial for connecting families
+7. **Spelling stabilizes over time**: Earlier records have wilder variation. The same family's surname may only stabilize in the 1880s–1900s
+8. **Different scripts**: Same record might exist in Latin script AND Cyrillic script (church + civil copies) — search both

@@ -10,7 +10,7 @@ We implemented 50 new ideas and 18 earlier proposals. The full list now contains
 
 We checked the [genealogy search](https://www.skills.sh/?q=genealogy) through its [public results](https://www.skills.sh/api/search?q=genealogy&limit=1000). We retrieved the instructions for all 109 listings from 37 sources. We compared the text after whitespace normalization. We found 103 distinct texts. All 78 previous texts matched. Three install counts changed. We ran no third-party skills.
 
-We linked each of the 31 additions to one proposal in the [directory ranking](skills-rice.csv). We implemented 21 of those proposals. We kept the rest for later review. The [snapshot](skills-snapshot.json) retains the page hashes and topic labels for the [weekly check](../maintenance/README.md).
+We linked each of the 31 additions to one proposal in the [directory ranking](https://github.com/sliday/genealogy-research/blob/597e537/reports/skills-rice.csv). We implemented 21 of those proposals. We kept the rest for later review. The [snapshot](https://github.com/sliday/genealogy-research/blob/597e537/reports/skills-snapshot.json) retains the page hashes and topic labels for the [weekly check](../maintenance/README.md).
 
 | Published guidance | Our adaptation |
 |---|---|

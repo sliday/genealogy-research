@@ -31,7 +31,8 @@ Normative references:
    - relationships;
    - existing sources, repositories, notes, media, and external IDs;
    - living or possibly living people.
-5. Run a baseline validator appropriate to the declared GEDCOM version. Preserve pre-existing errors separately from new errors.
+5. List the sources the tree already cites. Use `python3 scripts/gedcom_check.py FILE.ged --list-sources @I12@` for one person with their families, or leave out the ID for the whole tree. Open the promising ones before you search for new records. The output can name living people, so keep it private.
+6. Run a baseline validator appropriate to the declared GEDCOM version. Preserve pre-existing errors separately from new errors.
 
 Check `chronology_warnings` in the JSON output of `gedcom_check.py`. Review any baptism, christening, death or burial before birth. Check for burial before death. Compare Gregorian dates even with a `TIME` field. Leave overlapping intervals, repeated events, qualified dates and other calendars for manual review. A warning calls for source review. It does not authorize an edit or change the exit code.
 
@@ -203,6 +204,8 @@ After mutation:
 7. verify every new assertion has a citation;
 8. confirm living-person redaction policy;
 9. generate a semantic diff and research log entry.
+
+If the user imports the file into an online tree, check the site after the import. Look for duplicate people, old profiles that stay public, and match decisions that the import reset. Report them and let the user delete.
 
 Deliver:
 - original path and enriched path;
