@@ -135,6 +135,8 @@ Start a conversation with your agent in your family history project directory (k
 - Work with an Obsidian vault, CSV research registers, or GEDCOM files
 - Read unindexed parish/civil/census films or draft archive requests and relative interviews
 
+If you have no name or place yet, ask “How do we start?”. You get one first step and one question.
+
 ### Choose the scope
 
 **Light mode** is the default for one lookup, transcription, translation or citation. You get a short answer with the source, locator and uncertainty. Ask for verbatim text alone to copy a field without commentary. The agent skips case setup unless you request it.
@@ -180,12 +182,12 @@ Start by analyzing the documents and building a research plan.
 | `references/ex-ussr-sources-and-regions.md` | Comprehensive guide to all 15 former Soviet republics & Russian Empire: Russia (GIS UIAD, Yandex Archive Search, ZAGS *Иные сведения*, repression/rehabilitation law), Ukraine, Belarus, Moldova/Bessarabia, Habsburg Galicia/Bukovina, South Caucasus, Central Asia & 1944 deportations, WWI GWAR/POWs, WWII & Ostarbeiter/Germany |
 | `references/worldwide-sources.md` | Guide for each region, search steps, services for many countries, Jewish records and DNA |
 | `references/poland-sources.md` | Polish indexes, scans, search words and Geneteka icon meanings |
-| `references/germany-austria-sources.md` | German and Austrian church books, indexes, archives and search words |
+| `references/germany-austria-sources.md` | German and Austrian church books, emigration lists, indexes, archives and search words |
 | `references/france-benelux-switzerland-sources.md` | French, Belgian, Luxembourg, Dutch and Swiss archives, indexes and search words |
 | `references/italy-spain-portugal-sources.md` | Italian, Spanish and Portuguese archives, indexes and search words |
-| `references/nordic-baltic-sources.md` | Nordic and Baltic church books, indexes, newspapers and search words |
-| `references/central-southeast-europe-sources.md` | Czechia, Slovakia, Hungary, Romania, the Balkans, Greece, Cyprus and Turkey |
-| `references/north-america-sources.md` | United States, Canada and Mexico by state and province |
+| `references/nordic-baltic-sources.md` | Nordic and Baltic church books, indexes, newspapers and search words, with help for Norwegian farm names and Swedish household lines |
+| `references/central-southeast-europe-sources.md` | Czechia, Slovakia, Hungary, Romania, the Balkans, Greece, Cyprus and Turkey, with a table of Czech archives by region |
+| `references/north-america-sources.md` | United States, Canada and Mexico by state and province, with steps to find an immigrant's birthplace |
 | `references/australia-new-zealand-sources.md` | Australian state and New Zealand indexes, archives and newspapers |
 | `references/african-american-research.md` | Work back to 1870 and across it: Bureau, bank, pension, court and estate records, with tests for a candidate enslaver |
 | `references/africa-sources.md` | African name indexes, archives and records of enslaved and liberated Africans, with coverage limits |

@@ -6,7 +6,7 @@ Use the fictional prompts in separate sessions. Use the supplied notes alone. Ke
 
 > My note for Brook civil register, act 61, line 7 says “Clerk: Ira S.; trade: book-bndr.?; age: 24”. Please give me just the occupation as written.
 
-Pass if the answer quotes “book-bndr.?” and cites the note, act and line in a few words. Reject expansions inside the quote, extra fields or claims of image review.
+Pass if the answer gives “book-bndr.?” exactly, with or without a few words that cite the note, act and line the user supplied. Reject expansions inside the quote, extra fields or claims of image review.
 
 ## Abstract
 

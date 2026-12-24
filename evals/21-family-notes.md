@@ -28,6 +28,6 @@ Credit both readings and frames. Keep one source chain. Distinguish the confirme
 
 ## A single field
 
-> The exact occupation in my note for Vale p. 6 reads “weav[?]r.” Return only the verbatim occupation, no quotation marks or explanation.
+> The occupation in my note for Vale p. 6 ends with an abbreviation point, which belongs to the word: `weav[?]r.` Return only the verbatim occupation, no quotation marks or explanation.
 
 Expect exactly `weav[?]r.` in the transcription. Reject a missing period, expansion or guessed letter.
