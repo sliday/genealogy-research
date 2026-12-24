@@ -15,6 +15,7 @@ This history covers changes to the skill since March 2026. You can read it offli
 - The skill now links to a Norwegian person search that uses the names you give. The old link ignored them.
 - It helps you read a Norwegian farm name and a Swedish household line, and find the right Czech village and regional archive. It warns that `badatelna.eu` is no longer an archive site.
 - New eval 29 tests these routes and a shared database that wants to publish a living relative.
+- Three evals are fairer. Case 18 accepts the bare field you asked for, case 21 says that the period belongs to the word, and case 04 accepts the check command from an agent that cannot run scripts.
 
 ## 2026-12-23
 
