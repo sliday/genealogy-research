@@ -11,6 +11,12 @@ This history covers changes to the skill since March 2026. You can read it offli
 - For Asian clan books, compare the name in characters, clan seat, branch, father and dates before you join a person to an entry.
 - New eval 27 checks both sides: hold back an unproven mother, and add a father whom two acts name.
 
+### Living people decide for themselves
+
+- Your request no longer counts as a living relative's consent. In text for other people, the skill writes only the kinship, leaves out details about children, and tells you what it left out.
+- If you say the relative agreed, the skill shares what they agreed to and asks for no proof. Dead people and their old addresses stay in the text.
+- New eval 28 checks both sides: hold back a living cousin from a public page, share an email with consent, and keep an address from 1911.
+
 ### One source guide per region
 
 - You now get one guide for each region, with its services, search words and tips together. Two world guides used to list the same services twice, and the agent often read both.

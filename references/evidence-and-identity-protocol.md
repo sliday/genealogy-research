@@ -206,11 +206,18 @@ Topics such as adoption, misattributed parentage/DNA surprises, political repres
 3. Do not draw psychological, moral, or biological conclusions beyond the source.
 4. Do not automatically recommend unsolicited contact with newly discovered living relatives.
 
+### Text for other people
+Only the living person can agree to share their details. A request from the user does not replace that.
+- **No consent reported:** write only the kinship, such as "a living niece". Leave out the name, birth date, contacts, home, workplace and all details about children. Leave no blanks for them. Outside the text, tell the user what you left out and that the person must agree first.
+- **The user says the adult agreed:** share exactly what the person agreed to, with that recipient. Ask for no proof.
+- **Children:** a child's agreement does not count. Leave their details out.
+- **Dead people:** give names and old addresses as the records do.
+
 ### Shareable / Redacted Report Pre-Flight Checklist
 Before sharing a report, vault export, or GEDCOM with relatives or third parties:
-1. Replace living and possibly-living people (including **informants and correspondents outside the tree**) with initials or opaque IDs (`P-xxxx`).
-2. Strip current contacts, exact modern addresses, document/passport numbers, and sensitive appendices.
-3. **Full-text leak scan:** Search the entire shareable output—including prose narratives, interview transcripts, `NOTE` fields, source titles, file/attachment names, image captions, and reconstructed GEDCOM `CONC`/`CONT` lines—for known name variants, maiden names, transliterations, and kinship descriptors of redacted individuals.
+1. Replace living and possibly-living people (including **informants and correspondents outside the tree**) with a plain kinship label, initials or opaque IDs (`P-xxxx`). Use initials or an ID for people outside the family. Keep only what an adult agreed to share with that recipient, as [above](#text-for-other-people).
+2. Unless that consent covers them, strip current contacts and exact modern addresses. Strip document/passport numbers, and sensitive appendices.
+3. **Full-text leak scan:** Search the entire shareable output—including prose narratives, interview transcripts, `NOTE` fields, source titles, file/attachment names, image captions, and reconstructed GEDCOM `CONC`/`CONT` lines—for known name variants, maiden names, transliterations, and kinship descriptors that identify redacted individuals, such as "Aunt Maria". A plain label such as "a living aunt" may stay.
 4. Inspect included images and attachments for unredacted names, signatures, or modern metadata.
 5. Neutralize revealing source titles or filenames (e.g., rename `"Interview with Aunt Maria Ivanova 2026"` to `"Family interview (Informant 1, 2026)"`) while preserving the private mapping in the working project.
 6. State plainly in the shared copy that details were redacted for privacy. If updating a previously shared version, compare against the earlier copy and notify the user if a confirmed earlier share contained unredacted data.
