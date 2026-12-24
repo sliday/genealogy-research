@@ -2,7 +2,9 @@
 
 Reviewed: 2026-12-01. Recheck links, coverage and access before use.
 
-An index covers only part of the books. On a miss, check its coverage for the parish, event and year. Then browse the register. Record what you checked: service, parish, event, years and spellings. A transcription and its scan are one source. Use each service by hand unless [source access](source-access-catalog.md) lists an API or export. For search steps and services without a border, see [worldwide sources](worldwide-sources.md).
+An index covers only part of the books. On a miss, check its coverage for the parish, event and year. Then browse the register. Record what you checked: service, parish, event, years and spellings. Use each service by hand unless [source access](source-access-catalog.md) lists an API or export. For search steps and services without a border, see [worldwide sources](worldwide-sources.md).
+
+**Tell the user:** an index entry and the register it comes from are one source, not two.
 
 ## France
 

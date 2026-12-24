@@ -13,7 +13,7 @@ For a volume search, [check for record gaps](search-validation-and-continuity.md
   2. Confirm it matches the exact frame, folio, and act you intended—never rely solely on network-log request order to map URLs to frames; verify headers, pagination, or act numbers on the image itself.
   3. Compute SHA-256 checksums (`python3 scripts/hash_artifact.py FILE`) for saved artifacts and keep original files untouched.
   4. Check several files together with `python3 scripts/hash_artifact.py FILE1 FILE2 --json`. A `duplicate_of` field identifies the first nonempty file with identical bytes. Check the actual frames before you count coverage. Keep the originals.
-- **Keep numbering schemes separate:** Record archive folio/leaf + recto/verso (`f. 12v` / `л. 12 об.`), printed page, PDF page, viewer frame, and filename separately. A file named `2515.jpg` does not prove folio 2515.
+- **Keep numbering schemes separate:** Record archive folio/leaf + recto/verso (`f. 12v` / `л. 12 об.`), printed page, PDF page, viewer frame, and filename separately. A file named `2515.jpg` does not prove folio 2515. For the folio, read the leaf number on the page and check the target frame and the file's title page.
 
 ### Mixed PDFs
 
