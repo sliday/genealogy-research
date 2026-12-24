@@ -33,7 +33,7 @@ Reviewed: 2026-12-01.
 - **Administrative marginalia ("issued" / "re-issued" / *выслано* / *повторно*):** Record as a separate administrative claim—do **not** assume the subject was alive on that date, who requested the extract, or how the requester was related
 
 ### Visual Reading, Gutter Loss, and Folio vs. Frame Confusion
-- Never confuse archive folio (`л.`), printed page, PDF page, viewer frame, and image filename (`2515.jpg` ≠ folio 2515)
+- Never confuse archive folio (`л.`), printed page, PDF page, viewer frame, and image filename (`2515.jpg` ≠ folio 2515). To cite a folio, tell the user to read the leaf number on the page and to check the target frame and the file's title page.
 - Always map columns and rows before reading handwriting; distinguish blank cells, illegible ink, and ditto marks (`то же`, `idem`) strictly within their own column
 - Check high-resolution crops from originals rather than downscaled full-page thumbnails; never use AI generative upscaling as evidence of strokes
 - Reconstructing a gutter-obscured surname from another record must be explicitly separated from visible text in the transcription

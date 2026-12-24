@@ -122,7 +122,7 @@ Borders and scripts shifted repeatedly—check both banks of the Dniester (Khoty
 ### World War I (Russian Imperial Army)
 - **GWAR (`gwar.mil.ru` — Heroes of the Great War 1914–1918):** Covers four card types—casualty reports (*донесения*), hospital cards (*картотека потерь*), awards (*награждения*), and **POW cards** (*картотека военнопленных* RGVIA).
   - **Field trap:** Fields labeled `birth_place*` in the backend correspond to *"Residence / Draft place"* on the form—confirm actual birthplace on the scan!
-  - **Decoding garbled villages:** Pulling peer cards from the same **volost + gubernia** lets you compare scribal spellings of your ancestor's village and surname.
+  - **Decoding garbled villages:** Pulling peer cards from the same **volost + gubernia** lets you compare scribal spellings of your ancestor's village and surname. Quote the place first as the card writes it, in the original script. Then check period place lists and the parish inventories of that uyezd. Grade each match Possible until a parish or revision record supports it.
   - **POWs in Germany/Austria:** Lists of Russian POWs in Germany flowed through the **Danish Red Cross** (held at **Rigsarkivet**, Denmark—searchable/orderable; ICRC Geneva holds relatively few Russian-in-Germany POW cards).
 
 ### World War II (Soviet Army & Home Front)
