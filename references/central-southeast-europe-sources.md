@@ -13,6 +13,10 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 | **Porta fontium** — https://www.portafontium.eu/ | Czech-Bavarian border archives and church books | Free/manual scans. |
 | **[Acta Publica (Moravian Provincial Archive)](https://mza.cz/actapublica/matrika/hledani?lang=en)** | Moravian parish-register images searchable by municipality, record creator or book number | Free/manual register browser, not an all-name index. Look for an alphabetical index within or alongside the book. Cite archive, parish, book and image. |
 | **Czech regional archives** — https://www.mv.gov.cz/archivy-3 | Directory/routing for state regional archives | Official routing; portals differ by region. |
+| **Czech Jewish registers** — https://na.gov.cz/verejnost/studium-v-narodnim-archivu/archivni-soubory-on-line/zidovske-matriky | Jewish registers 1784–1949 at the National Archives in Prague | Official/free images; also search the town's Christian registers for early entries. |
+| **Prague police registration** — http://digi.nacr.cz/prihlasky2/ | Residents of Prague, 1850–1914, with birthplace and family | Official/free images by name. The site asks bots to stay out: ask the user to search. |
+| **Moravian census sheets** — https://www.mza.cz/scitacioperaty/digisada/search | Digitized census sheets by place and house | Official/free/manual form. |
+| **Czech military registers** — https://www.vuapraha.cz/vojensky-historicky-archiv/vojenske-matriky/ | Army church registers and guidance | Official routing. |
 | **Slovak State Archives** — https://www.minv.sk/?statne-archivy-na-slovensku | Archive directory, church/civil, census, notarial and local records | Official/manual/request; many images also via FamilySearch. |
 | **Slovakiana — 1930 census sheets** — https://slovakiana.sk/scitacie-harky | Digitized 1930 Slovak census sheets where released | Official cultural portal/manual. Cite sheet, municipality and household. |
 | **Hungarian National Archives** — https://mnl.gov.hu/ | National/county archives, civil, church, census, nobility, military and maps | Official catalog/manual; route to county archive and historical county. |
@@ -38,6 +42,25 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 | **Hrant Dink Foundation archive / Houshamadyan** — https://archive.hrantdink.org/?l=en ; https://www.houshamadyan.org/ | Armenian community, place, school, family, testimony, photograph and memory collections from former Ottoman localities | Institutional/community sources; preserve collection provenance and distinguish testimony from civil/parish evidence. |
 | **Matricula** — https://data.matricula-online.eu/ | Church-register images from participating archives | Free/manual. Check the listed countries and dioceses. |
 | **FamilySearch Slovakia** — familysearch.org | Slovak church books (images) | Free/manual |
+
+## Find the right Czech village
+
+Many villages share a name. Before you open a register, get a district, parish, estate or second place name from another record. Czech registers are split between regional archives, so the district decides which portal to use. Search the German name too, and list the villages you ruled out.
+
+| Region | Portal |
+|---|---|
+| South and central Moravia | [Acta Publica](https://www.mza.cz/actapublica/) |
+| Northern Moravia and Silesia | https://digi.archives.cz/ |
+| West Bohemia | [Porta fontium](https://www.portafontium.eu/) |
+| Central Bohemia | https://ebadatelna.soapraha.cz/ |
+| South Bohemia | https://digi.ceskearchivy.cz/ |
+| North Bohemia | https://vademecum.soalitomerice.cz/ |
+| East Bohemia | https://aron.vychodoceskearchivy.cz/ |
+| Prague | https://katalog.ahmp.cz/ |
+
+Most of these sites block or refuse bots. Ask the user to open them.
+
+**Dead link:** `badatelna.eu` was an archive portal. It is now a casino and news site. Do not use it.
 
 ## Search words
 

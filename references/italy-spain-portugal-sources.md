@@ -14,6 +14,7 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 | **Sistema Archivistico Nazionale** — https://san.beniculturali.it/ | Italian archive descriptions and institution routing | Catalog/context; resolve to the holding archive. |
 | **Archivio di Stato directory** — https://archivi.cultura.gov.it/archivi-di-stato | Routes to provincial State Archives | Civil duplicates, military, notarial, census and local-government records. |
 | **Italian diocesan and parish archives** | Pre-civil baptism, marriage, burial, `stato delle anime`, dispensations | Manual/contact; search the historical diocese and parish, not only modern comune. |
+| **Nati in Trentino** — https://www.natitrentino.mondotrentino.net/ | Births and baptisms in Trentino, 1815–1923 | Free/manual name index for personal, non-commercial use. Find the parish book. |
 | **BeWeb — Beni archivistici ecclesiastici** — https://beweb.chiesacattolica.it/beniarchivistici/ | Italian Catholic diocesan and ecclesiastical archive descriptions | Official church finding aid/manual; route to the diocese or parish holding the register. |
 | **[Matricula Online](https://data.matricula-online.eu/)** | Church-register images from participating Italian archives | Free/manual register browser by place and book, not a name index. Check current coverage by archive and parish. |
 | **PARES — Portal de Archivos Españoles** — https://pares.cultura.gob.es/ | Spanish state archives, colonial, nobility, migration, military and digitized documents | Official/manual catalog/images. Capture archive, fonds, signature and image. |
@@ -45,6 +46,7 @@ morte`, `allegati`, `processetti`, `indice decennale`, `registro parrocchiale`,
 - Civil registration: 1809 (Napoleonic south), 1866 (unified Italy)
 - Church records go back to 1500s (Council of Trent mandate)
 - Records in Italian, Latin, or local dialect depending on period
+- `fu` before a father's name means he was dead. `di` most often means he was alive
 - FamilySearch (familysearch.org) holds microfilms of Italian records.
 
 For Brazil and Spanish America, see [South America](south-america-sources.md). For Mexico, see [North America](north-america-sources.md#mexico).

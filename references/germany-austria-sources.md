@@ -11,8 +11,8 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 | Service | Local scope and records | Access and evidence use |
 |---|---|---|
 | **Archion** — https://www.archion.de/ | Protestant church books from participating Landeskirchen | Subscription/manual images. Cite Landeskirche, archive, parish, book and page. |
-| **[Matricula Online](https://data.matricula-online.eu/)** | Church-register images from participating archives in Austria, Germany, Italy, Luxembourg, Poland, Serbia and Slovenia | Free/manual register browser by place and book, not a portal-wide person index. Check current coverage by archive and parish. |
-| **[GenTeam (Austria)](https://www.genteam.eu/)** | Collaborative name indexes, especially for Vienna (selected Catholic, Protestant, Jewish and civil records); separate historical place gazetteer | Free registration/manual. Check the relevant database's parish/year coverage, and use Matricula or the holding archive for images. A gazetteer hit identifies a place, not a person. |
+| **[Matricula Online](https://data.matricula-online.eu/)** | Church-register images from participating archives in Austria, Germany, Italy, Luxembourg, Poland, Serbia and Slovenia | Free/manual register browser by place and book, not a portal-wide person index. Check current coverage by archive and parish. Its terms ban scripts and AI agents: ask the user to open it. |
+| **[GenTeam (Austria)](https://www.genteam.eu/)** | Collaborative name indexes, especially for Vienna (selected Catholic, Protestant, Jewish and civil records); separate historical place gazetteer | Free registration/manual. Check the relevant database's parish/year coverage, and use Matricula or the holding archive for images. A gazetteer hit identifies a place, not a person. Its terms ban automated reading: ask the user to open it. |
 | **[CompGen Meta-Suche](https://meta.genealogy.net/)** | Federated name search across CompGen projects, not a nationwide vital-record index | Discovery; identify the source database. An OFB entry or a submitted tree is not equivalent to a register transcription. |
 | **GOV — Geschichtliches Ortsverzeichnis** — https://gov.genealogy.net/ | Historical places, jurisdictions, parishes and coordinates | Authority/context, especially border and Kreis changes. |
 | **GOV documented web service** — https://wiki.genealogy.net/GOV/Webservice | Machine lookup for GOV place/jurisdiction identifiers | Documented service. Cache responses and cite GOV IDs; this is context, not event evidence. |
@@ -29,6 +29,11 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 | **Ancestry.de** — ancestry.de | German records, emigration lists | Subscription |
 | **CompGen (Verein f. Computergenealogie)** — compgen.de | Meta-directory of German genealogy resources | Free |
 | **Standesamt** — varies by town | Civil registration offices (Prussia from 1 Oct 1874, rest of German Empire from 1 Jan 1876) | Mail/visit |
+| **Bremen passenger lists 1920–1939** — https://www.public-juling.de/passagierlisten/ | 738,102 name entries from the surviving departure lists | Free/manual name search (CC BY 4.0). `?` stands for one letter. `Müller` also finds `Mueller`. Older Bremen lists are mostly lost: use arrival lists in the destination country. |
+| **Baden registers** — https://www.landesarchiv-bw.de/plink/?f=5-480892 | Church and civil duplicate books of Baden before 1870 | Official/free images by place. |
+| **Rhineland marriages** — https://www.landesarchiv-nrw.de/digitalisate/Abt_Rheinland/PA_3102/PA_3102_01.html | Civil marriages, 1874/76–1899 | Official/free images by registry office. |
+| **Matriken Tirol** — https://matriken.tirol.gv.at/ | Tyrolean church registers | Official/free images. |
+| **Emigration from the Walgau** — https://wiki.imwalgau.at/Auswanderung_aus_dem_Walgau | Emigrants from this part of Vorarlberg, 1700–1914 | Local index; follow the cited source. |
 | **Landesarchiv** — varies by state | State archives hold older church and civil records | Visit/mail |
 
 **German query pack:** `Kirchenbuch`, `Taufregister`, `Trauregister`,
@@ -39,7 +44,7 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 
 ## Tips
 
-- Civil registration nationwide from 1876 (earlier in some regions)
+- Civil registration nationwide from 1876 (earlier in some regions: French-ruled areas from about 1798–1811, Baden 1870, Prussia and Hohenzollern 1874)
 - Church books go back to 1550s in some areas
 - Surname spelling standardized only in 19th century — expect variations
 - Many records destroyed in WWII — check what survives before searching

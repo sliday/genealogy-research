@@ -26,6 +26,8 @@ image is usually held by the departmental or municipal archive.
 | **RetroNews** — https://www.retronews.fr/ | Historical French press | Manual/free/subscription mix. Article claims require correlation. |
 | **GeneaBank** — https://www.geneabank.org/ | Indexes contributed by French genealogical associations | Manual/points through member societies. Index is a locator, not the final source. |
 | **MémorialGenWeb** — https://www.memorialgenweb.org/ | War memorials, military deaths, cemetery and memorial transcriptions | Volunteer derivative source; verify official file or memorial image. |
+| **matchID deaths** — https://deces.matchid.io/ | Deaths reported to INSEE since 1970, with birth date and birthplace | Free search and API. A miss proves nothing. |
+| **Cassini vanished communes** — http://cassini.ehess.fr/fr/html/6d_index.html | Communes that merged or changed name | Place history; find the modern commune and its archive. |
 | **Filae** — https://www.filae.com/ | Nationwide French civil, census and other indexes | Subscription/manual. Resolve hits to department/commune images. |
 | **Geneanet collections and society projects** — https://www.geneanet.org/ | Trees, indexes, cemetery images and local association datasets | Lead source; retain contributor/collection and verify underlying record. |
 
@@ -38,6 +40,7 @@ civil`, `registres paroissiaux`, `naissances`, `baptêmes`, `mariages`, `décès
 **Tips:**
 - Civil registration from 1792 (Revolution). Church records before that
 - Most departmental archives have digitized records online for free
+- Paris: fires in 1871 destroyed most parish and civil registers before 1860. Only part was rebuilt
 - Naming: "dit" names (aliases), "de" particles, regional language variants
 
 ## Belgium, Luxembourg, Netherlands and Switzerland
@@ -49,7 +52,7 @@ civil`, `registres paroissiaux`, `naissances`, `baptêmes`, `mariages`, `décès
 | **Bibliothèque royale de Belgique / KBR BelgicaPress** — https://www.belgicapress.be/ | Digitized Belgian newspapers and periodicals | OCR/manual; cite title/date/page and verify image. |
 | **Archives nationales de Luxembourg — online reading room** — https://archives.services-publics.lu/ | National archival catalog and digitized holdings | Official/manual; language may be French, German or Luxembourgish. |
 | **[Matricula Online (Luxembourg)](https://data.matricula-online.eu/en/LU/)** | Digitized church registers from participating archives | Free/manual register browsing; cite archive, parish, book and page. Do not treat this as the civil registry. |
-| **Open Archieven** — https://www.openarchieven.nl/ | Dutch and Belgian participating archives; civil, population, church, notarial and other records | API/OAI/bulk/manual. Follow the source archive and scan. |
+| **Open Archieven** — https://www.openarchieven.nl/ | Dutch and Belgian participating archives; civil, population, church, notarial and other records | API/OAI/bulk/manual. Follow the source archive and scan. In the name search, `*` and `?` stand for letters and `~` finds names that sound alike. |
 | **WieWasWie** — https://www.wiewaswie.nl/ | Dutch civil and population records from participating archives | Manual/free/subscription features; cite source archive and act. |
 | **AlleFriezen** — https://allefriezen.nl/ | Friesland civil, church, population and notarial records | Manual; many scan links. Search patronymics and municipality variants. |
 | **Zeeuwen Gezocht** — https://www.zeeuwsarchief.nl/ | Zeeland civil, church, population, notarial and migration records | Manual/local archive index; verify scan. |

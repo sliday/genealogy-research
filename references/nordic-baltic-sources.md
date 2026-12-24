@@ -15,12 +15,13 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 | **SvenskaGravar / Gravar.se** — https://www.svenskagravar.se/ ; https://gravar.se/ | Participating Swedish cemetery and burial databases | Manual/derivative. Verify with cemetery register or visible monument. |
 | **ArkivDigital (Sweden)** — https://www.arkivdigital.se/ | Color images and indexes for Swedish church, population, estate and military records | Subscription/manual; cite archive series/volume/image. |
 | **Sveriges dödbok / Släktdata projects** — https://www.slaktdata.org/ | Society indexes and downloadable local transcriptions | Derivative index; verify in Riksarkivet/ArkivDigital. |
-| **[Digitalarkivet (Norway)](https://www.digitalarkivet.no/)** | [Person search](https://www.digitalarkivet.no/en/search/persons) across transcribed records, including selected church books, censuses and emigration records | Free/manual. Many church books are not transcribed; use the [church-book browser](https://media.digitalarkivet.no/en/kb/browse) for scans by parish. |
+| **[Digitalarkivet (Norway)](https://www.digitalarkivet.no/)** | [Person search](https://www.digitalarkivet.no/en/search/persons/advanced) across transcribed records, including selected church books, censuses and emigration records | Free/manual. A link with name fields works only on the `/advanced` address. Without it, the site ignores the names and shows unrelated people, up to 10,000 hits. Many church books are not transcribed; use the [church-book browser](https://media.digitalarkivet.no/en/kb/browse) for scans by parish. |
 | **Historisk befolkningsregister / National Library newspapers** — https://histreg.no/ ; https://www.nb.no/search?mediatype=aviser | Norwegian historical population links and digitized newspapers | Population links are derivative hypotheses; newspaper OCR is discovery evidence. Verify records/pages. |
 | **Gravminner i Norge** — https://www.slektogdata.no/gravminner | Norwegian cemetery/gravestone database | Derivative plus images; verify visible inscription/burial register. |
 | **Arkivalieronline / Rigsarkivet (Denmark)** — https://www.rigsarkivet.dk/ | Church books, censuses, probate, military and archival scans | Free/manual; cite archive, parish, book/page. |
 | **[Danish Family Search](https://www.danishfamilysearch.dk/)** | Volunteer name indexes and transcriptions for church books, censuses and selected other records | Manual. Check the [church-book transcription project](https://www.danishfamilysearch.dk/projects/kb/) for coverage and follow links to the original page where provided; use Rigsarkivet for unindexed books. |
 | **Copenhagen Police Register Sheets** — https://kbharkiv.dk/brug-samlingerne/kilder-paa-nettet/politiets-registerblade/ | Copenhagen residence, movement, occupation and household registration | Official city archive images/index; cite sheet and image. |
+| **Danish Emigration Archive protocols** — https://www.aalborgstadsarkiv.dk/UA.asp?UA=UAProtokol | Emigrants recorded by Copenhagen police from 1868, with last residence and destination | Free/manual form. An entry shows a ticket contract; confirm the arrival in a passenger list. |
 | **Dansk Demografisk Database** — https://www.ddd.dda.dk/ | Danish census, emigration and selected transcriptions | Free/manual index; verify scan. |
 | **Kansallisarkisto Astia (Finland)** — https://astia.narc.fi/uusiastia/ | Finnish national archive catalog and digital records | Free/manual; Swedish and Russian-era terminology may apply. |
 | **National Library of Finland digital collections** — https://digi.kansalliskirjasto.fi/ | Newspapers, journals, ephemera and digitized publications | OCR/manual; verify page image and publication metadata. |
@@ -57,5 +58,16 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 - Sweden: household examination rolls (husförhörslängder) track every person annually
 - Patronymic naming until 1800s–1900s (Andersson = son of Anders)
 - Farm names often used as surnames in Norway
+
+### Read a Norwegian name
+
+In `Ola Larsen Haug`, `Larsen` means son of Lars and `Haug` is most often the farm where Ola lived. The farm name is an address. It can change when the person moves, and children take `Olsen` or `Olsdatter`. Families kept fixed surnames later, by law from 1923. Look up the farm in [Rygh's farm names](https://www.dokpro.uio.no/rygh_ng/rygh_form.html). Many farms share a name, so match the parish.
+
+### Read a Swedish household line
+
+- `98 26/8` is a date: 26 August 1898. In a birth column it is the birth date, not an age.
+- A line through a name most often means that the person moved out or died. Read the moving-out and death columns before you say which.
+- A page number beside a date most often points to the next page of that person in the same book, or to the moving-out list. Open it and check the name and birth date. The page number is not the image number.
+- `-dr` or `-dtr` is short for `-dotter`, daughter of.
 
 For Imperial and Soviet records of the Baltic countries, see [former USSR](ex-ussr-sources-and-regions.md).

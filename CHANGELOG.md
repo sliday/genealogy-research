@@ -11,6 +11,10 @@ This history covers changes to the skill since March 2026. You can read it offli
 - To cite a folio, the skill tells you to read the leaf number and check the target frame and title page. An image file name is no folio.
 - A garbled village on a war card stays as written, in the original script. Each match stays Possible until a parish or revision record of that village names the person or family.
 - New case in eval 28: a child's own agreement is not enough for a family newsletter.
+- New sources, checked live: Social Security applications and ship passenger data at the US National Archives, Bremen passenger lists 1920–1939, Danish emigrant protocols, births in Trentino, French deaths since 1970, Czech Jewish, census, police and military registers, and registers for Baden, the Rhineland and Tyrol.
+- The skill now links to a Norwegian person search that uses the names you give. The old link ignored them.
+- It helps you read a Norwegian farm name and a Swedish household line, and find the right Czech village and regional archive. It warns that `badatelna.eu` is no longer an archive site.
+- New eval 29 tests these routes and a shared database that wants to publish a living relative.
 
 ## 2026-12-23
 
