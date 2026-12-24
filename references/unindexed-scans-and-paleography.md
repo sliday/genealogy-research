@@ -71,6 +71,7 @@ Use the full local scan first if available. Otherwise request the smallest usefu
 Apply this whenever a handwritten reading affects a genealogical conclusion:
 
 1. **Map structure before reading words:** Identify row boundaries, column headers, family-group brackets, and marginalia first. If headers are cropped, label columns by position rather than guessing the form type.
+   Read entry numbers, dates and headings before names. Names are the easiest part to misread.
 2. **Preserve spatial alignment:** Never merge names across rows, shift ages from adjacent columns, or blend margin notes into the main entry. Distinguish a **blank cell**, **illegible ink**, and a **ditto mark** (`"`, `то же`, `idem`, `detto`)—always read ditto marks strictly within their own column and check across page breaks.
 3. **Inspect full-resolution crops:** Large archival scans are often downscaled in viewers or model vision inputs. Crop the target line + column header + surrounding handwriting from the original file (recording source ID and pixel coordinates). Never use AI generative upscaling/inpainting—synthesized strokes are not documentary evidence.
 4. **Paleographic comparison:**

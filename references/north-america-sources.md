@@ -30,6 +30,8 @@ Search the state, province or territory first. Use the directories below to reac
 | **Fold3** — fold3.com | Military records | Subscription |
 | **Newspapers.com** — newspapers.com | Historical newspapers | Subscription |
 | **SSDI** — familysearch.org | Social Security Death Index | Free |
+| **Social Security NUMIDENT** — https://aad.archives.gov/aad/series-description.jsp?s=5057 | Applications and claims, 1936–2007, can give birthplace and parents. The separate death files, like the SSDI, do not | Free/by hand; the site blocks scripts. See [the search steps](#find-an-immigrants-birthplace). |
+| **Ship passenger data 1820–1912** — https://aad.archives.gov/aad/series-description.jsp?s=5218 | 11.2 million arrivals, by nationality group | Free/by hand index; find the list image. |
 | **NARA** — archives.gov | National Archives (censuses, military, naturalization) | Free/visit |
 
 For Black families, including the step before 1870, use [African American research](african-american-research.md).
@@ -38,6 +40,13 @@ For Black families, including the step before 1870, use [African American resear
 - Federal census every 10 years (1790–1950 public). 1890 census mostly destroyed by fire
 - Immigration: passenger lists, naturalization records, alien registration
 - State vital records: varies by state (some from 1600s, most from late 1800s)
+
+### Find an immigrant's birthplace
+
+1. Search the NUMIDENT **application** and **claim** files. The files are split by surname, and one person can have several entries. Try married, maiden and changed names.
+2. A miss proves nothing. Entries are missing, most deaths before 1962 are thin, and many deaths reported by states are left out. A missing death is no proof that the person lives.
+3. Ask the Social Security Administration for a copy of the original application, form SS-5. It shows what the person wrote.
+4. Compare the birthplace with a church book, naturalization file or passenger list from the time.
 
 ## Canada
 
