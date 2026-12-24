@@ -151,6 +151,7 @@ Write a full reference in layers, separated by semicolons:
 - **Cite what you consulted.** An index hit is cited as an index entry that cites the register. Never cite a register as read when only its index was seen; add *"original image not viewed"*.
 - **Keep the archive's own reference form and order** (`ф. / оп. / д. / л.`, `zespół / sygnatura`, `Bestand / Signatur`). Do not translate call numbers.
 - **Keep numbering systems apart:** folio with recto/verso, printed page, act number, image or frame number.
+- **Show the missing locators.** Under a citation, name the page or folio and the image number that you do not have: “act 12; folio not recorded; image not recorded”.
 - **A URL alone is not a citation.** Prefer a stable record ID, ARK, or permalink over a search-results URL.
 - **Privately held items:** describe the item, the holder (initials or an opaque ID for a living person), the town, and the year seen. Leave out home addresses.
 - **Interviews:** informant, interviewer, date, medium, and who holds the recording or notes.
