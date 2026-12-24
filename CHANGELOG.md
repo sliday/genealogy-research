@@ -2,6 +2,12 @@
 
 This history covers changes to the skill since March 2026. You can read it offline. The links open the original reviews and commits on GitHub.
 
+## 2026-12-24
+
+- The eval runner now takes 15 more answers when five answers show a change, for better or worse. All 20 count. In a test on saved scores, chance alone marked about 3 of 25 cases worse with five answers, and 0.5 with the extra ones.
+- Use `--always` to give every answer to the case you work on. A lucky first answer can no longer hide a change there.
+- A drop of exactly 10 points now counts as worse.
+
 ## 2026-12-23
 
 ### Evals decide

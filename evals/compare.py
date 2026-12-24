@@ -4,6 +4,7 @@
 An agent answers each prompt with one version of the skill and can read no pass
 criteria. A judge then checks one answer at a time and never learns the version.
 Scenarios that differ get fresh answers, and only those fresh answers count.
+If these show a change for better or worse, the scenario gets more. All count.
 
 Usage:
   python3 evals/compare.py --old main --out ~/skill-evals
@@ -265,9 +266,9 @@ def compare(old: list[dict], new: list[dict]) -> str:
     change = mean(new) - mean(old)
     if often_wrong(new) and not often_wrong(old):
         return "worse"
-    if often_wrong(old) and not often_wrong(new) and change > -MARGIN:
+    if often_wrong(old) and not often_wrong(new) and change > -MARGIN + 1e-9:
         return "better"
-    if abs(change) < MARGIN:
+    if abs(change) < MARGIN - 1e-9:  # 0.9 - 0.8 is slightly under 0.10 in floating point.
         return "same"
     return "better" if change > 0 else "worse"
 
@@ -290,13 +291,13 @@ def write_report(path: Path, args, results: list[dict], runner: Runner) -> None:
              f"{counts['better']} cases better, {counts['worse']} worse, {counts['same']} the same.",
              f"Old `{args.old}` met {total('old')} of the checks per scenario on average. New `{args.new}` met {total('new')}.",
              f"Answers: {args.model}. Judge: {args.judge}. {len(results)} scenarios. "
-             f"{sum(r['confirmed'] for r in results)} got {args.repeats} fresh answers per version.",
+             f"{sum(r['confirmed'] for r in results)} got at least {args.repeats} fresh answers per version.",
              f"New calls in this run: {runner.calls}, estimated at ${runner.cost:.2f}.", "",
-             "| Scenario | Old | New | Result |", "|---|---:|---:|---|"]
+             "| Scenario | Old | New | Answers per version | Result |", "|---|---:|---:|---:|---|"]
     for r in results:
         final = r["final"]
         mean = {arm: sum(x["share"] for x in final[arm]) / len(final[arm]) for arm in ("old", "new")}
-        lines.append(f"| {r['key']} | {mean['old']:.0%} | {mean['new']:.0%} | {r['result']} |")
+        lines.append(f"| {r['key']} | {mean['old']:.0%} | {mean['new']:.0%} | {len(final['new'])} | {r['result']} |")
     lines += ["", "## Checks the new version missed", ""]
     for r in results:
         counts: dict[str, int] = {}
@@ -330,15 +331,26 @@ def run(args, scenarios: list[Scenario], runner: Runner) -> list[dict]:
             first = batch(scenarios, ["screen"])
             screen = {s.key: {arm: [first[s.key, arm, "screen"]] for arm in ("old", "new")} for s in scenarios}
             print(f"First pass finished: {len(scenarios)} scenarios.", file=sys.stderr)
-            differ = [s for s in scenarios if compare(screen[s.key]["old"], screen[s.key]["new"]) != "same"]
-            attempts = [f"confirm-{n}" for n in range(1, args.repeats + 1)]
-            again = batch(differ, attempts)
+            always = [s for s in scenarios if s.key.startswith(tuple(args.always))]
+            differ = [s for s in scenarios
+                      if s in always or compare(screen[s.key]["old"], screen[s.key]["new"]) != "same"]
+            attempts = [f"confirm-{n}" for n in range(1, args.repeats + args.more + 1)]
+            again = batch(differ, attempts[:args.repeats])
+
+            def fresh(s: Scenario) -> dict:
+                return {arm: [again[s.key, arm, a] for a in attempts if (s.key, arm, a) in again]
+                        for arm in ("old", "new")}
+
+            # Better and worse get the same treatment, so the extra answers favor neither version.
+            changed = [s for s in differ if s in always or compare(**fresh(s)) != "same"]
+            print(f"Fresh answers finished: {len(differ)} scenarios. {len(changed)} get {args.more} more.", file=sys.stderr)
+            again |= batch(changed, attempts[args.repeats:])
     results = []
     for s in scenarios:
         confirmed = s in differ
-        final = {arm: [again[s.key, arm, a] for a in attempts] for arm in ("old", "new")} if confirmed else screen[s.key]
+        final = fresh(s) if confirmed else screen[s.key]
         results.append({"key": s.key, **screen[s.key], "confirmed": confirmed, "final": final,
-                        "result": compare(final["old"], final["new"]) if confirmed else "same"})
+                        "result": compare(**final) if confirmed else "same"})
     return results
 
 
@@ -351,6 +363,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--model", default="sonnet", help="Model that answers (default: sonnet)")
     ap.add_argument("--judge", default="opus", help="Model that judges (default: opus)")
     ap.add_argument("--repeats", type=int, default=5, help="Fresh answers per version if the first pass differs (default: 5)")
+    ap.add_argument("--more", type=int, default=15,
+                    help="Further answers per version if those show a change. All count (default: 15)")
+    ap.add_argument("--always", action="append", default=[], metavar="PREFIX",
+                    help="Give these scenarios every answer, even if the first pass is equal")
     ap.add_argument("--jobs", type=int, default=6, help="Sessions at the same time (default: 6)")
     ap.add_argument("--list", action="store_true", help="Print scenarios and check counts. Calls no model.")
     args = ap.parse_args(argv)
@@ -362,8 +378,11 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if not args.old or not args.out:
             ap.error("--old and --out are required")
-        if args.repeats < 1 or not 1 <= args.jobs <= 16:
-            ap.error("--repeats must be 1 or more and --jobs from 1 to 16")
+        if args.repeats < 1 or args.more < 0 or not 1 <= args.jobs <= 16:
+            ap.error("--repeats must be 1 or more, --more 0 or more and --jobs from 1 to 16")
+        for prefix in args.always:
+            if not any(s.key.startswith(prefix) for s in scenarios):
+                ap.error(f"--always {prefix} matches no chosen scenario")
         out = args.out.expanduser().resolve()
         if out.is_relative_to(ROOT):
             ap.error("choose --out outside this checkout")

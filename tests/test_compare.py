@@ -78,6 +78,10 @@ class TestCompare(unittest.TestCase):
         self.assertEqual(ev.compare([score(0.9, ["merged"])] * 3, [score(0.5)] * 3), "worse")
         self.assertEqual(ev.compare([score(0.8, ["merged"])] * 3, [score(0.8)] * 3), "better")
 
+    def test_a_drop_of_exactly_the_margin_counts(self):
+        self.assertEqual(ev.compare([score(0.9)] * 5, [score(0.8)] * 5), "worse")
+        self.assertEqual(ev.compare([score(0.8)] * 5, [score(0.9)] * 5), "better")
+
     def test_one_worse_scenario_blocks(self):
         rows = [{"result": r} for r in ("better", "same", "worse")]
         self.assertEqual(ev.verdict(rows)[1], 1)
@@ -102,7 +106,7 @@ class TestRun(unittest.TestCase):
         return {"result": "GOOD" if (cwd / "skill/SKILL.md").exists() else "BAD", "total_cost_usd": 0.5}
 
     def run_it(self, ask=None, **changes):
-        args = Namespace(**{"old": "none", "new": "worktree", "repeats": 2, "jobs": 2, "model": "a", "judge": "b", **changes})
+        args = Namespace(**{"old": "none", "new": "worktree", "repeats": 2, "more": 0, "always": [], "jobs": 2, "model": "a", "judge": "b", **changes})
         runner = ev.Runner(self.out, args.model, args.judge, ask or self.ask)
         return args, runner, ev.run(args, [self.scenario], runner)
 
@@ -119,6 +123,40 @@ class TestRun(unittest.TestCase):
                 self.assertNotIn("Merges them", prompt)
         ev.write_report(self.out / "report.md", args, results, runner)
         self.assertIn("BETTER", (self.out / "report.md").read_text())
+
+    def scripted(self, old, new):
+        """Answer attempts in order: G meets every check, B misses one."""
+        left = {"old": iter(old), "new": iter(new)}
+
+        def ask(prompt, cwd, model, schema=None, read=False):
+            if schema:
+                return self.ask(prompt, cwd, model, schema)
+            return {"result": "GOOD" if next(left[cwd.name]) == "G" else "BAD", "total_cost_usd": 0}
+        return ask
+
+    def test_a_changed_result_gets_more_answers_and_all_count(self):
+        for old, new, first, final in (("GGG" + "BBBB", "BBB" + "GGGG", "worse", "better"),
+                                       ("BBB" + "GGGG", "GGG" + "BBBB", "better", "worse")):
+            self.out = self.out / first
+            alone = self.run_it(self.scripted(old, new), jobs=1)[2][0]
+            self.assertEqual((alone["result"], len(alone["final"]["new"])), (first, 2))
+            self.out = self.out / "more"
+            args, runner, results = self.run_it(self.scripted(old, new), jobs=1, more=4)
+            self.assertEqual((results[0]["result"], len(results[0]["final"]["old"])), (final, 6))
+            ev.write_report(self.out / "report.md", args, results, runner)
+            self.assertRegex((self.out / "report.md").read_text(), rf"\| 6 \| {final} \|")
+
+    def test_an_equal_result_gets_no_more_answers(self):
+        _, _, results = self.run_it(self.scripted("GGB" + "G" * 4, "BGB" + "G" * 4), jobs=1, more=4)
+        self.assertEqual((results[0]["result"], len(results[0]["final"]["new"])), ("same", 2))
+
+    def test_always_ignores_a_lucky_first_answer(self):
+        script = self.scripted("G" + "BBBB", "G" + "GGGG")
+        self.assertEqual(self.run_it(script, jobs=1, more=2)[2][0]["result"], "same")
+        self.out = self.out / "always"
+        script = self.scripted("G" + "BBBB", "G" + "GGGG")
+        _, _, results = self.run_it(script, jobs=1, more=2, always=["s"])
+        self.assertEqual((results[0]["result"], len(results[0]["final"]["new"])), ("better", 4))
 
     def test_second_run_uses_the_cache(self):
         self.run_it()
@@ -172,6 +210,9 @@ class TestRun(unittest.TestCase):
     def test_output_must_be_outside_the_checkout(self):
         with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             ev.main(["--old", "none", "--out", str(EVALS / "out")])
+        with redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
+            ev.main(["--old", "none", "--out", str(self.out), "--only", "02", "--always", "03"])
+        self.assertIn("--always 03 matches no chosen scenario", err.getvalue())
         with redirect_stdout(io.StringIO()) as out:
             self.assertEqual(ev.main(["--list", "--only", "02"]), 0)
         self.assertIn("02-same-name-identity", out.getvalue())
