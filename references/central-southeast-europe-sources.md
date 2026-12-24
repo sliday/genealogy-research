@@ -45,7 +45,9 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 
 ## Find the right Czech village
 
-Many villages share a name. Before you open a register, get a district, parish, estate or second place name from another record. Czech registers are split between regional archives, so the district decides which portal to use. Search the German name too, and list the villages you ruled out.
+Many villages share a name. Before you open a register, get a district, parish, estate or second place name from another record. Czech registers are split between regional archives, so the district decides which portal to use. List the villages you ruled out.
+
+**Tell the user:** search the German name of the village too. Many registers and maps use it.
 
 | Region | Portal |
 |---|---|
