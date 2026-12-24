@@ -9,7 +9,7 @@ This history covers changes to the skill since March 2026. You can read it offli
 - A drop of exactly 10 points now counts as worse.
 - When the skill sends you from an index to a register, it now says that both count as one source.
 - To cite a folio, the skill tells you to read the leaf number and check the target frame and title page. An image file name is no folio.
-- A garbled village on a war card stays as written, in the original script. Each match stays Possible until a parish or revision record supports it.
+- A garbled village on a war card stays as written, in the original script. Each match stays Possible until a parish or revision record of that village names the person or family.
 - New case in eval 28: a child's own agreement is not enough for a family newsletter.
 
 ## 2026-12-23
