@@ -18,7 +18,7 @@ tags:
   - generation/3
 birth_year: 1879
 birth_place: "[[Place Name]]"
-death_year: 1945
+death_year: "about 1945"   # an estimate keeps its word
 death_place: "[[Place Name]]"
 living_status: deceased   # living | deceased | unknown
 father: "[[Father Name]]"
@@ -406,6 +406,17 @@ Before a repeat import, keep each snapshot with its original key and SHA-256. If
   `event_id,person_ids,event_type,date_as_written,calendar,date_sorted,place_id,claim_ids,artifact_ids,status,notes`
 - **`place-register.csv`** (optional):
   `place_id,name_as_written,period_jurisdiction,modern_name,latitude,longitude,precision,source,notes`
+
+When a lead becomes a verified record, change these fields in `artifact-register.csv` after you read the original image:
+
+1. `status`: replace `lead-only`, for example with `verified`.
+2. `directness`: `direct` if the record states the fact itself.
+3. `originality`: `original`, `image-of-original` or `official-extract`.
+4. `provenance_level`: say where the record comes from. Fill in `archival_reference` too.
+5. `independence_group`: use one label for all copies and indexes of the same record.
+6. `sha256`: the hash of the scan that you saved. An imported lead can hold the hash of its search snapshot instead.
+
+Then grade the claim again. A verified record does not make a claim Proven by itself.
 
 The tools read these values:
 

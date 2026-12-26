@@ -132,6 +132,7 @@ python3 scripts/scan_montage.py scans_dir/ --out strips/ --box 0.05,0.10,0.95,0.
 ```
 
 - Use Pillow and a separate output directory. Resolve duplicate frame numbers before sampling. The label preserves leading zeroes and identifies the actual half before rotation. In `auto` mode, expect `right` on a landscape spread and `full` on a portrait page. For the left pages, run the command again with `--half left --prefix left-`. A strip label identifies a frame, not a folio.
+- With `--half`, the box is measured on the chosen half and not on the whole spread. For the outer half of the right page, use `--half right --box 0.5,0,1,1`. On the whole spread, the same strip is `0.75,0,1,1`.
 - Test `--box` on 2–3 sample frames first to ensure wrapped surnames are not clipped. Give each trial its own name, such as `--first 1 --last 3 --prefix trial1-`, because the script never replaces a sheet.
 - Add `--step 2` to sample every second frame.
 - **Contact strips are for triage only, never final reading:** Open every candidate frame at full resolution to verify the complete entry and surrounding context.
@@ -146,6 +147,7 @@ When a volume has local machine-recognized text (PAGE XML, ALTO XML, JSON, or UT
 python3 scripts/htr_search.py recognized_pages/ --term "Kulesza|Кулеша|Кулеш" --term "Иван|Іван" --min-terms 1 --json
 ```
 
+- A miss in an export from Transkribus does not cover its Smart Search. The site keeps hidden alternative readings only if someone turned Smart Search on before recognition. You cannot export them, and a saved manual edit removes them from later searches. Search on the site too. It needs a paid plan ([help page](https://help.transkribus.org/smart-search)).
 - A PAGE XML hit can name its scan in `image_file`. With an older `--encoding`, check the pages in `read_as_utf8`: the search read them as UTF-8.
 - Add `--locations` to locate the best match for each term. Count nonempty transcription lines from one. A wrapped name can span two lines, such as `[lines=2-3]` or `"transcription_lines": [2, 3]` in JSON. Use these numbers to find the text. Cite the verified image and entry separately.
 - Keep at least three letters per variant after normalization and stemming. Remove empty alternatives. Check shorter names against the image. A name of four letters or fewer gets no spelling tolerance, so add its case forms, such as `--term 'Anna|Anny|Annie'` or `--term 'Ewa|Ewy'`. Give a first name and a surname as two `--term` options. A term with a space matches only that word order. Keep `--max-edits` below the shortest search stem. Inspect the original spelling even at zero edits. The helper also joins words across soft and nonbreaking hyphens. It marks a name that it joined across two lines without a hyphen (`joined_without_hyphen` in JSON). Such a join is a guess, so check the image. `--max-edits 0` turns these joins off.

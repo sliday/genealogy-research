@@ -43,7 +43,7 @@ Work down the list; cheaper steps come first.
 1. **Re-read what you hold.** Witnesses, godparents, sureties, marginal notes, house numbers, *"son of the late"*, widow status, estate, occupation. Check earlier readings against the scan again. Look at the reverse side and the full margin of a copy that you already have before you pay for another one.
 2. **Build a dated timeline** of every claim for the person and household. Look for long gaps, overlaps that cannot belong to one person (two namesakes merged), and unexplained changes of place.
 3. **Follow family, associates, and neighbors (FAN).** Trace the people who recur around the subject: godparents, witnesses, sureties, co-signers, heirs, adjoining landholders, fellow recruits, travel companions. Their records often name the origin village or a relationship the subject's own records omit. Repeated witnesses across several acts mark a kin cluster.
-4. **Work collateral lines.** A sibling's marriage or death record may name the parents or birthplace when the ancestor's own does not. Check siblings born after a record reform, siblings who emigrated, second marriages, and the spouse's family.
+4. **Work collateral lines.** A sibling's marriage or death record may name the parents or birthplace when the ancestor's own does not. Check siblings born after a record reform, siblings who emigrated, second marriages, and the spouse's family. A [census count of children](#children-counted-in-a-census) can show that a sibling is missing.
 5. **Widen the place.** Neighboring parishes, mother and filial churches, both sides of a border, predecessor and successor jurisdictions, the same landowner's other villages, garrison towns. Children's birthplaces map a family's movement; search origin, destination, and points between. A marriage was most often recorded in the bride's parish, so start there. Search the birth of every child: one of the acts may name a grandparent, an origin village, or a godparent of the same surname.
 6. **Widen the time.** Ages drift by several years between records. Allow for delayed registration, remarriage, and an event falling in the year before or after the expected one.
 7. **Change the record type.** Land, tax, and household lists; court and notarial files; inheritance and guardianship; conscription lists; school, guild, and employer records; newspapers; cemeteries; emigration records at both the departure and arrival ends.
@@ -51,6 +51,20 @@ Work down the list; cheaper steps come first.
 9. **Escalate.** Authorized DNA ([evidence protocol §7](evidence-and-identity-protocol.md#7-dna-evidence-protocol)), an archive request, or a local researcher ([archive-requests-interviews-photos.md](archive-requests-interviews-photos.md)).
 
 Do not repeat a search that already returned nothing with the same parameters, and do not fill the gap with a guessed parent.
+
+### Children counted in a census
+
+Some censuses asked how many children a woman had borne and how many still lived. Compare the numbers with the children you have found.
+
+| Census | Who answered | What the count covers |
+|---|---|---|
+| US 1900 and 1910 | Mothers | Children she had borne, and those now living. The 1910 rules include all her marriages and leave out stepchildren and stillbirths |
+| England and Wales 1911 | Married women | Children of the present marriage born alive, living and dead. Some widows answered too |
+| Ireland 1911 | Married women | Years married, children born alive and children still living. Read the form heading for its scope |
+
+Example: a woman reports 7 children born and 5 living in 1910. You know 4, all living. Look for one more living child and two who died before the census. Search baptisms and burials in the gaps between the known births.
+
+Treat the count as a clue. You often cannot tell who gave the answer, and a mother may have left out a child who died young or was born before the marriage. See the [1900 rules](https://www.census.gov/programs-surveys/decennial-census/technical-documentation/questionnaires/1900/1900-instructions.html), the [1910 rules](https://www2.census.gov/library/publications/2002/dec/pol_02-ma.pdf), the [1911 schedules](https://discovery.nationalarchives.gov.uk/details/r/C13339) and the [Irish 1911 census](https://nationalarchives.ie/collections/search-the-census/census-1911/).
 
 ### Personal journals, trade magazines and patents
 

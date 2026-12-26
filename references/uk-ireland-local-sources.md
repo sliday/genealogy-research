@@ -92,7 +92,11 @@ Scope: local, governmental, archival, and volunteer databases to query **in addi
 
 **Tips:**
 - Civil registration: England/Wales 1837, Scotland 1855, Ireland 1845 (non-Catholic marriages), 1864 (all events)
-- Census: every 10 years from 1841 (England/Wales), 1841 (Scotland)
+- Census: every 10 years from 1841 in England, Wales and Scotland. 1921 is the newest open one. Two later ones are missing for England and Wales, so a failed search there is no negative evidence:
+  - 1931: fire destroyed the England and Wales returns in the Second World War. The Scottish returns survive and stay closed, with release expected in 2031
+  - 1941: no census took place
+  - For England and Wales, use the [1939 Register](https://www.nationalarchives.gov.uk/help-with-your-research/research-guides/1939-register/) instead. It gives less detail than a census, and records of people who may be living stay closed
+- 1911 household forms count the children of a marriage. See [children counted in a census](research-strategy-and-citations.md#children-counted-in-a-census)
 - Many Irish records destroyed in 1922 Four Courts fire — church records often the only alternative
 
 ## Multilingual and jurisdiction-aware query expansion
