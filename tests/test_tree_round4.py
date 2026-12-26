@@ -89,7 +89,7 @@ class TestTreeReview(unittest.TestCase):
     def test_ambiguous_source_cannot_cover_an_assertion(self):
         report = self.review(
             "0 @I@ INDI\n1 BIRT\n2 SOUR @S@\n3 PAGE 1\n1 DEAT\n2 SOUR @S@\n2 SOUR @T@\n"
-            "0 @S@ SOUR\n0 @S@ SOUR\n0 @T@ SOUR", code=1,
+            "0 @S@ SOUR\n0 @S@ SOUR\n0 @T@ SOUR\n1 TITL Register", code=1,
         )
         self.assertEqual(report["uncited_assertions"], ["line 5: @I@ BIRT without a usable SOUR"])
 
