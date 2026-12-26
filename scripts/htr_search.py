@@ -359,8 +359,9 @@ def _located_lines(lines: list[list[str]], cyrillic: bool) -> Iterator[tuple[str
         for normalized, raw in variants:
             yield normalized, raw, (number,)
     for number, (first_line, second_line) in enumerate(zip(folded, folded[1:]), 1):
+        opened = [entry for entry in second_line if LEADING_HYPHEN.match(entry[1])]
         for start, first in first_line:
-            for end, second in second_line:
+            for end, second in second_line if first.rstrip().endswith(HYPHENS) else opened:
                 if _hyphen_wrap(first, second):
                     yield start + end, f"{first.strip()} | {second.strip()}", (number, number + 1)
 
@@ -552,7 +553,8 @@ def _unmarked_hits(term: Term, lines: list[list[str]]) -> Iterator[tuple[str, tu
         patterns = [p for p, script in term.patterns if script == cyr and len(p) >= 6]
         if patterns:
             for normalized, raw, location in _unmarked_wraps(lines, cyr):
-                if any(p in normalized for p in patterns):
+                # A case ending is short. A longer rest, as in 'Kowal' and 'skarżył', is another word.
+                if any(p in normalized and len(normalized.partition(p)[2]) <= 4 for p in patterns):
                     yield raw, location
 
 

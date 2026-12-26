@@ -169,7 +169,7 @@ def step_shifts(numbers: list[int], step: int) -> str:
         if (following - now) % step == 0:
             continue
         near = numbers[i:i + step + 1]
-        before, after = next((a, b) for a, b in zip(near, near[1:]) if b - a > 1)
+        before, after = next((a, b) for a, b in zip(near, near[1:]) if (b - a - 1) % step)
         side = f"from {'odd to even' if now % 2 else 'even to odd'} frames " if step == 2 else ""
         if not shifts:
             resume = next((n for n in numbers[i:] if n >= after and (n - now) % step == 0), None)

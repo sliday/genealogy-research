@@ -500,7 +500,11 @@ def escaped_text(source: str) -> tuple[str, list[tuple[str, int]]]:
     parser.handle_data = handle_data  # type: ignore[method-assign]
     parser.feed(ESCAPED_LT_RE.sub(ESCAPED, source))
     parser.close()
-    return "".join(parser.chunks), found
+    text = "".join(parser.chunks)
+    seen = {" ".join(raw.split()) for raw, _ in found}
+    # Bold text can split a prompt into parts. The parts have no single line.
+    split = dict.fromkeys(" ".join(match[1].split()) for match in ESCAPED_PROMPT_RE.finditer(text))
+    return text, found + [(raw, 0) for raw in split if raw and raw not in seen]
 
 
 def judge_escaped(found: list[tuple[str, int]], problems: list[str], notes: list[str]) -> None:
@@ -511,10 +515,11 @@ def judge_escaped(found: list[tuple[str, int]], problems: list[str], notes: list
         prompts = set()
     for raw, line in found:
         text = " ".join(raw.split())
+        where = f"on line {line}" if line else "in formatted text"
         if text in prompts:
-            problems.append(f"unfilled placeholder on line {line}: <{text}>")
+            problems.append(f"unfilled placeholder {where}: <{text}>")
         elif raw[0].isupper() or text.lstrip("/").lower() in STATIC_TAGS | ACTIVE_TAGS:
-            notes.append(f"review <{text[:60]}> on line {line}: it may be an unfilled prompt or a visible HTML tag. Leave it if the text is correct")
+            notes.append(f"review <{text[:60]}> {where}: it may be an unfilled prompt or a visible HTML tag. Leave it if the text is correct")
 
 
 def one_computer(item: str, line: int) -> str:
@@ -630,7 +635,7 @@ def complete_size(pdf_path: Path) -> int:
                 return 0
             size = handle.seek(0, os.SEEK_END)
             handle.seek(max(0, size - 1024))
-            return size if b"%%EOF" in handle.read() else 0
+            return size if handle.read().rstrip().endswith(b"%%EOF") else 0
     except OSError:
         return 0
 
@@ -671,6 +676,9 @@ def run_browser(command: list[str], pdf_path: Path, log_path: Path) -> str:
         finally:
             if proc.poll() is None:
                 stop_browser(proc)
+            elif os.name != "nt":  # A closed browser can leave a helper in its group.
+                with contextlib.suppress(OSError):
+                    os.killpg(proc.pid, signal.SIGTERM)
     return log_path.read_bytes().decode("utf-8", "replace")[-2000:] + late
 
 

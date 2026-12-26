@@ -101,7 +101,7 @@ class TestWraps(Pages):
         self.assertIn("check the image", out)
         self.assertIn("[lines=1-2]", out)
         for text, term in (("Jan Kowal:\nski", "Kowalski"), ("Иванъ Куле\nшовъ", "Кулешов"), ("JAN KOWAL\nSKI", "Kowalski"),
-                           ("Оле\nксієнко", "Олексієнко"), ("Hans Schnei\nderhan", "Schneiderhan")):
+                           ("Оле\nксієнко", "Олексієнко"), ("Jana Kowal\nskiego", "Kowalski"), ("Hans Schnei\nderhan", "Schneiderhan")):
             with self.subTest(text=text):
                 self.assertIs(self.hit(text, term)["joined_without_hyphen"], True)
 
@@ -111,7 +111,8 @@ class TestWraps(Pages):
                            ("Kowal,\nski", "Kowalski"), ("w lipo\nwskich lasach", "Lipowski"), ("Кузнецовъ\nского", "Кузнецовский"),
                            ("Кузнецов\ncórka", "Кузнецовский"), ("Kowal.\nski", "Kowalski"), ("Karl\nHeinz", "Karlheinz"),
                            ("Иванъ\nОвчаренко", "Ивановчаренко"), ("жила за\nлеским", "Залеский"), ("Kowal\nsyn\nski", "Kowalski"),
-                           ("Now\nak", "Nowak"), ("Петро\nВський", "Петровський")):
+                           ("Now\nak", "Nowak"), ("Петро\nВський", "Петровський"), ("Jan Kowal\nskarżył się", "Kowalski"),
+                           ("Иван\nовладел ремеслом", "Иванов"), ("Herr Schneider\nhandelte", "Schneiderhan")):
             with self.subTest(text=text):
                 self.assertIsNone(self.hit(text, term, "--max-edits", 1))
 

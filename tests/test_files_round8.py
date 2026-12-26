@@ -149,6 +149,23 @@ class TestExport(Folder):
         self.assertEqual(code, 3)
         self.assertIn("no display", err)
 
+    def test_helper_of_a_closed_browser_ends(self) -> None:
+        """Q564"""
+        child = "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])"
+        browser = self.browser(
+            f"child = {child}\n(here / 'pids').open('a').write(f'{{child.pid}}\\n')\nout.write_bytes(done)\n")
+        self.assertEqual(self.export(browser)[0], 0)
+        self.assert_ended()
+
+    def test_early_end_marker_is_no_complete_pdf(self) -> None:
+        """Q564"""
+        whole = MADE_HERE + b"1 0 obj\n%%EOF\n"
+        browser = self.browser(
+            f"whole = {whole!r}\nwith out.open('wb') as f:\n"
+            "    f.write(whole[:-6]); f.flush(); time.sleep(1.8)\n    f.write(whole[-6:])\n")
+        self.assertEqual(self.export(browser)[0], 0)
+        self.assertEqual((self.root / "report.pdf").read_bytes(), whole)
+
     def test_interrupted_export_ends_the_browser(self) -> None:
         """Q564"""
         browser = self.browser("time.sleep(60)\n")
@@ -340,6 +357,18 @@ class TestNotes(Folder):
                 code, err = self.check(f"<p>\nAda &lt;{text}&gt;</p>")
                 self.assertEqual(code, 0)
                 self.assertRegex(err, rf"^Note: review <{text}> on line 2")
+
+    def test_escaped_prompt_split_by_formatting(self) -> None:
+        """Q647"""
+        code, err = self.check("<title>Mill</title><p>&lt;Full <b>Name</b>&gt; &lt;Full Name&gt;</p>")
+        self.assertEqual(code, 1)
+        self.assertEqual(err.count("<Full Name>"), 1)
+        code, err = self.check("<title>Mill</title><p>&lt;Full <b>Name</b>&gt;</p>")
+        self.assertEqual(code, 1)
+        self.assertIn("unfilled placeholder in formatted text: <Full Name>", err)
+        self.assertIn("review <Place of birth> in formatted text",
+                      self.check("<title>Mill</title><p>&lt;Place <i>of</i> birth&gt;</p>")[1])
+        self.quiet("<title>Mill</title><p>Aged &lt;<b>5</b> and &gt;2</p>")
 
     def test_image_cut_off_during_download(self) -> None:
         """Q650"""

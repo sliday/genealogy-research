@@ -139,6 +139,11 @@ class TestSheets(Folder):
         self.assertIn("from odd to even frames after 2", err)
         self.assertIn("from even to odd frames after 6", err)
 
+    def test_the_gap_that_moves_the_sample_is_named(self):
+        """Q588"""
+        self.assertIn("after 4,", scan_montage.step_shifts([1, 4, 6, 7, 8], 2))
+        self.assertIn("--first 7.", scan_montage.step_shifts([1, 4, 6, 7, 8], 2))
+
     def test_even_steps_stay_quiet(self):
         """Q588"""
         for n, numbers in enumerate(([1, 2, 3, 4, 5], [1, 2, 5, 6, 7], [2, 4, 6, 8, 10], [5, 10, 15, 20, 25], [1, 2, 3, 5], [7])):
