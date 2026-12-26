@@ -22,13 +22,34 @@ import json
 import math
 import re
 import sys
+from functools import lru_cache
 from pathlib import Path
 
-IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".tif", ".tiff"}
+IMAGE_SUFFIXES = {".jpg", ".jpeg", ".jfif", ".png", ".tif", ".tiff", ".webp", ".jp2"}
+COPY_SUFFIX = re.compile(r"(.*\d.*) \((\d+)\)")
+
+
+@lru_cache(maxsize=8)
+def _numbered_series(directory: Path, modified: int) -> set[str]:
+    """Find stems that a batch rename numbered: 'Mill 1850 (1)', 'Mill 1850 (2)', no 'Mill 1850'."""
+    stems = {p.stem for p in directory.iterdir() if p.suffix.lower() in IMAGE_SUFFIXES}
+    numbers: dict[str, set[str]] = {}
+    for stem in stems:
+        if match := COPY_SUFFIX.fullmatch(stem):
+            numbers.setdefault(match[1], set()).add(match[2])
+    return {stem for stem, found in numbers.items() if len(found) > 1 and stem not in stems}
 
 
 def frame_token(path: Path) -> str | None:
-    match = re.search(r"(\d+)(?!.*\d)", path.stem)
+    stem = path.stem
+    if copy := COPY_SUFFIX.fullmatch(stem):
+        try:
+            series = _numbered_series(path.parent, path.parent.stat().st_mtime_ns)
+        except OSError:
+            series = set()
+        if copy[1] not in series:
+            stem = copy[1]
+    match = re.search(r"(\d+)(?!.*\d)", stem)
     return match[1] if match else None
 
 
@@ -65,6 +86,17 @@ def select_frames(
     return [frames[n] for n in sorted(frames)[::step]]
 
 
+def missing_ranges(numbers, first: int, last: int) -> list[list[int]]:
+    """Return inclusive gaps without counting through a large range."""
+    missing: list[list[int]] = []
+    expected = first
+    for num in [*sorted(numbers), last + 1]:
+        if num > expected:
+            missing.append([expected, num - 1])
+        expected = num + 1
+    return missing
+
+
 def audit_frames(directory: Path, first: int, last: int) -> dict:
     """Compare the numbers in image filenames with a planned range. Opens no image."""
     names: dict[int, list[str]] = {}
@@ -77,18 +109,12 @@ def audit_frames(directory: Path, first: int, last: int) -> dict:
             unnumbered.append(path.name)
         elif first <= num <= last:
             names.setdefault(num, []).append(path.name)
-    missing: list[list[int]] = []
-    expected = first
-    for num in [*sorted(names), last + 1]:
-        if num > expected:
-            missing.append([expected, num - 1])
-        expected = num + 1
     return {
         "first": first,
         "last": last,
         "planned": last - first + 1,
         "present": len(names),
-        "missing": missing,
+        "missing": missing_ranges(names, first, last),
         "duplicates": {str(num): found for num, found in sorted(names.items()) if len(found) > 1},
         "unnumbered": unnumbered,
     }
@@ -107,6 +133,32 @@ def parse_box(value: str) -> tuple[float, float, float, float]:
     return x0, y0, x1, y1
 
 
+def tiff_pages(path: Path) -> int:
+    """Count the pages of a TIFF. Smaller copies and masks of a page do not count."""
+    from PIL import Image
+
+    pages = 0
+    with Image.open(path) as image:
+        if image.format != "TIFF":
+            return 1
+        try:
+            for frame in range(image.n_frames):
+                image.seek(frame)
+                pages += not image.tag_v2.get(254, 0) & 0b101
+        except (OSError, EOFError, SyntaxError, ValueError):
+            pass  # A damaged later page must not hide the first one.
+    return max(1, pages)
+
+
+def to_gray(image):
+    """Convert to 8-bit gray. A plain conversion clips 16-bit scans to white."""
+    if image.mode.startswith("I"):
+        image = image.convert("I")
+        if image.getextrema()[1] > 255:
+            image = image.point(lambda value: value / 256)
+    return image.convert("L")
+
+
 def make_strip(
     path: Path,
     box: tuple[float, float, float, float],
@@ -118,7 +170,10 @@ def make_strip(
     from PIL import Image, ImageEnhance, ImageOps
 
     with Image.open(path) as source:
-        img = ImageOps.exif_transpose(source).convert("L")
+        img = to_gray(ImageOps.exif_transpose(source))
+    if (pages := tiff_pages(path)) > 1:
+        print(f"{path.name} holds {pages} pages. The sheet shows page 1. Export the other pages to their own files.",
+              file=sys.stderr)
     w, h = img.size
     if half == "auto":
         half = "right" if w > h else "none"
@@ -257,7 +312,7 @@ def build_sheets(
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("directory", type=Path, help="Folder of scan images (frame number = last integer in stem)")
+    ap.add_argument("directory", type=Path, help="Folder of scan images (frame number = last integer in stem, without a copy suffix such as ' (1)')")
     ap.add_argument("--out", type=Path, help="Output directory for contact-strip JPEGs")
     ap.add_argument("--box", type=parse_box, help="Fractional crop box after rotation: x0,y0,x1,y1")
     ap.add_argument("--spread", nargs=2, type=int, metavar=("LEFT", "RIGHT"),
@@ -371,6 +426,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
 
+    if args.step == 1:
+        numbers = [frame_number(p) for p in frames]
+        first = numbers[0] if args.first is None else max(0, args.first)
+        last = numbers[-1] if args.last is None else args.last
+        if gaps := missing_ranges(numbers, first, last):
+            listed = ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in gaps[:10])
+            more = f", ... ({len(gaps) - 10} more gaps)" if len(gaps) > 10 else ""
+            print(f"Missing in range: {listed}{more}. For the full list, run --audit-only --first {first} --last {last}.",
+                  file=sys.stderr)
     print(f"Frames: {len(frames)}; sheets: {len(written)}", file=sys.stderr)
     return 0
 

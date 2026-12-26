@@ -22,7 +22,9 @@ def nonblank(value: str) -> str:
 
 def append_image(path: Path, entry: dict[str, str]) -> None:
     data = (json.dumps(entry, ensure_ascii=False) + "\n").encode("utf-8")
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if not path.parent.is_dir():
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        print(f"Created case folder {path.parent}. Check the path if the case already exists.", file=sys.stderr)
     with open(path, "a+b", opener=lambda name, flags: os.open(name, flags, 0o600)) as log:
         if log.tell():
             log.seek(-1, os.SEEK_END)
@@ -86,6 +88,25 @@ def observations(path: Path) -> Iterator[dict[str, str]]:
             yield row
 
 
+def starts_new_unit(path: Path, unit: str) -> bool:
+    """Tell whether a log has entries, but none for this unit. Leaves line checks to the readers."""
+    if not path.is_file():
+        return False
+    label = json.dumps(unit, ensure_ascii=False).encode("utf-8")
+    entries = False
+    with path.open("rb") as log:
+        for line in log:
+            entries = entries or bool(line.strip())
+            if label in line or b"\\" in line:
+                try:
+                    row = json.loads(line.decode("utf-8-sig"))
+                except ValueError:
+                    continue
+                if isinstance(row, dict) and row.get("unit") == unit:
+                    return False
+    return entries
+
+
 def list_units(path: Path) -> dict:
     latest: dict[str, dict[str, bool]] = {}
     for row in observations(path):
@@ -103,6 +124,7 @@ def resume(path: Path, unit: str, bounds: tuple[int, int, int] | None = None, *,
     last = None
     pending = {}
     seen = set()
+    outside = {}
     for row in observations(path):
         if row["unit"] != unit:
             continue
@@ -113,14 +135,20 @@ def resume(path: Path, unit: str, bounds: tuple[int, int, int] | None = None, *,
             frame = int(image) if image.isascii() and image.isdigit() else None
             if frame is not None and start <= frame <= end and str(frame).zfill(width) == image:
                 seen.add(frame)
-            elif summary:
-                continue
+            else:
+                outside[image] = None
+                if summary:
+                    continue
         if row["status"] == "read":
             pending.pop(image, None)
         else:
             pending[image] = row["status"]
     if last is None:
         raise ValueError(f"No entries for {unit} in {path}.")
+    if outside:
+        names = ", ".join(list(outside)[:3]) + (", ..." if len(outside) > 3 else "")
+        noun = "image falls" if len(outside) == 1 else "images fall"
+        print(f"{len(outside)} logged {noun} outside --range: {names}. Check their labels and zero padding.", file=sys.stderr)
     if summary and bounds:
         start, end, width = bounds
         planned = end - start + 1
@@ -178,11 +206,15 @@ def main(argv: list[str] | None = None) -> int:
             bounds = frame_bounds(*args.range) if args.range else None
             print(json.dumps(resume(path, args.unit, bounds, summary=args.summary), ensure_ascii=False))
         else:
+            new_unit = starts_new_unit(path, args.unit)
             append_image(path, {
                 "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 "unit": args.unit, "image": args.image, "status": args.status,
                 "note": args.note, "next": args.next,
             })
+            if new_unit:
+                print(f"New unit label in this log: {args.unit!r}. Use --list-units to compare it with earlier labels.",
+                      file=sys.stderr)
         return 0
     except (OSError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)

@@ -8,7 +8,8 @@ Reads artifact-region.csv in a case folder. For each region, saves:
 
 Boxes hold fractions of the upright image (after EXIF rotation, then `rotation`):
 x0,y0,x1,y1 from the upper left. Originals stay unchanged. Existing crops stay
-unless you pass --replace. Requires Pillow (`pip install pillow`).
+unless you pass --replace. A TIFF with several pages needs one file per cited page.
+Requires Pillow (`pip install pillow`).
 
 Usage:
   python3 scripts/evidence_crop.py --case-dir ~/family-cases/my-case
@@ -26,6 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from evidence_audit import OPTIONAL_COLUMNS, ROTATIONS, duplicate_ids, parse_region_box, read_csv  # noqa: E402
+from scan_montage import tiff_pages, to_gray  # noqa: E402
 
 REGISTER = "artifact-region.csv"
 PAGE_SIZE = 1600
@@ -68,13 +70,12 @@ def crop_region(
         if target.is_symlink() or (target.exists() and (not replace or target.samefile(source))):
             raise ValueError(f"{target.name} already exists. Use --replace for a changed region.")
 
+    if (pages := tiff_pages(source)) > 1:
+        raise ValueError(f"{source.name} holds {pages} pages. Export the cited page to its own file and set image_path to it.")
     with Image.open(source) as opened:
         page = ImageOps.exif_transpose(opened)
-        if page.mode.startswith("I"):  # 16-bit scans clip to white in a plain RGB conversion.
-            page = page.convert("I")
-            if page.getextrema()[1] > 255:
-                page = page.point(lambda value: value / 256)
-            page = page.convert("L")
+        if page.mode.startswith("I"):
+            page = to_gray(page)
         page = page.convert("RGB")
     if rotation:
         page = page.rotate(rotation, expand=True)
@@ -104,6 +105,9 @@ def crop_region(
     crop.save(crop_path)
     overview.save(page_path, quality=85)
     note_path.write_text(json.dumps(note, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if note["matches_artifact_sha256"] is False:
+        print(f"Warning: {region}: the scan does not match the sha256 of {artifact_id}. "
+              "Check that image_path is that artifact or a page exported from it.", file=sys.stderr)
     return crop_path
 
 

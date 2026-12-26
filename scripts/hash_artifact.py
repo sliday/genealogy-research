@@ -3,7 +3,8 @@
 
 Stdlib only. Helps preserve provenance for downloaded scans, PDFs, exports,
 and photos—and catches silent failures where an archive returned an HTML login,
-CAPTCHA, or error page saved under an image/PDF filename.
+CAPTCHA, or error page saved under another file extension, or where a JPEG, PNG
+or PDF download stopped early.
 
 Usage:
   python3 scripts/hash_artifact.py sources/birth-1879.jpg
@@ -14,6 +15,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import mmap
 import re
 import sys
 from pathlib import Path
@@ -36,7 +38,10 @@ EXT_GROUPS = {
     ".zip": "zip/docx", ".docx": "zip/docx", ".xlsx": "zip/docx",
     ".heic": "heif", ".heif": "heif", ".avif": "heif", ".svg": "svg",
 }
-HTML_START = re.compile(rb"\s*<(?:!doctype\s+html|html|head|body)(?=[\s>])", re.I)
+HTML_SUFFIXES = {".html", ".htm", ".xhtml", ".xht", ".shtml", ".mhtml", ".mht", ".hocr", ".php", ".asp", ".aspx", ".jsp"}
+LEAD = rb"(?:\xef\xbb\xbf)?\s*(?:<!--(?:(?!-->).)*-->\s*)*"  # Byte order mark, then comments.
+LEAD_IN = re.compile(LEAD, re.S)
+HTML_START = re.compile(LEAD + rb"<(?:!doctype\s+html|html|head|body)(?=[\s>])", re.I | re.S)
 
 
 def detect_kind(header: bytes) -> str:
@@ -49,7 +54,7 @@ def detect_kind(header: bytes) -> str:
     for sig, label in SIGNATURES:
         if header.startswith(sig):
             return label
-    lead = header.lstrip().lower()
+    lead = header[LEAD_IN.match(header).end():].lower()
     if lead.startswith(b"<svg") or (lead.startswith(b"<?xml") and b"<svg" in lead[:256]):
         return "svg"
     if lead.startswith(b"<?xml") or HTML_START.match(lead):
@@ -57,17 +62,47 @@ def detect_kind(header: bytes) -> str:
     return "other"
 
 
+END_MARKERS = {"jpeg": b"\xff\xd9", "png": b"IEND", "pdf": b"%%EOF"}
+
+
+def _missing_end(handle, kind: str) -> bool:
+    """Report a JPEG, PNG or PDF without its end marker. Bytes after the marker are fine."""
+    try:
+        data = mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ)
+    except (OSError, ValueError):  # Some network drives refuse this. Claim nothing then.
+        return False
+    with data:
+        if kind == "png":
+            return data.rfind(END_MARKERS[kind]) < 0
+        if kind == "pdf":
+            # A PDF saved for the web has an early end marker, but records its full length.
+            web = re.search(rb"/Linearized\b[^>]*?/L\s+(\d+)", data[:1024])
+            return data.rfind(END_MARKERS[kind]) < 0 or bool(web and len(data) < int(web[1]))
+        # Skip the header segments, because a thumbnail there has its own end marker.
+        start = 2
+        while data[start:start + 1] == b"\xff" and data[start + 1:start + 2] != b"\xda":
+            if data[start + 1:start + 2] == b"\xff":
+                start += 1
+            else:
+                start += 2 + max(2, int.from_bytes(data[start + 2:start + 4], "big"))
+        return data.rfind(END_MARKERS[kind], start) < 0
+
+
 def inspect_file(path: Path) -> dict:
     h = hashlib.sha256()
     size = 0
-    header = b""
+    header = tail = b""
     with path.open("rb") as handle:
         while chunk := handle.read(65536):
             if not header:
-                header = chunk[:512]
+                header = chunk[:4096]
             h.update(chunk)
             size += len(chunk)
-    detected = detect_kind(header)
+            tail = (tail + chunk[-32:])[-32:]
+        detected = detect_kind(header)
+        # A few bytes hold a signature alone, and their size already shows the problem.
+        marker = END_MARKERS.get(detected)
+        cut = marker is not None and size > 16 and marker not in tail and _missing_end(handle, detected)
     suffix = path.suffix.lower()
     expected = EXT_GROUPS.get(suffix)
     warning = None
@@ -75,8 +110,10 @@ def inspect_file(path: Path) -> dict:
         warning = "file is empty (0 bytes)"
     elif expected and detected != expected:
         warning = f"extension {suffix} expects {expected}, but bytes look like {detected}"
-    elif suffix in {".csv", ".tsv", ".json", ".xml"} and HTML_START.match(header):
+    elif suffix and suffix not in HTML_SUFFIXES and HTML_START.match(header):
         warning = f"The {suffix} file starts with HTML. Check the export for a login or error page."
+    elif cut:
+        warning = f"The {detected} end marker is missing, so the download may be incomplete. Open the file to check."
     return {
         "file": str(path),
         "size_bytes": size,
@@ -94,13 +131,18 @@ def main(argv: list[str] | None = None) -> int:
 
     records: list[dict] = []
     first_path: dict[str, str] = {}
+    inspected: dict[tuple[Path, str], dict] = {}
     exit_code = 0
     for raw_path in args.files:
         path = raw_path.expanduser()
         try:
             if not path.is_file():
                 raise FileNotFoundError("file not found")
-            rec = inspect_file(path)
+            key = (path.resolve(), path.suffix.lower())
+            if key in inspected:
+                records.append({**inspected[key], "file": str(path)})
+                continue
+            rec = inspected[key] = inspect_file(path)
         except OSError as exc:
             print(f"Error: {path}: {exc.strerror or exc}", file=sys.stderr)
             exit_code = 2
@@ -114,7 +156,7 @@ def main(argv: list[str] | None = None) -> int:
             exit_code = max(exit_code, 1)
 
     if args.json:
-        print(json.dumps(records[0] if len(records) == 1 else records, indent=2, ensure_ascii=False))
+        print(json.dumps(records[0] if records and len(args.files) == 1 else records, indent=2, ensure_ascii=False))
     else:
         for rec in records:
             line = f"{rec['sha256']}  {rec['size_bytes']}B  [{rec['detected_type']}]  {rec['file']}"
