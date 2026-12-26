@@ -2,8 +2,9 @@
 """Audit genealogy case CSV registers for integrity and corroboration discipline.
 
 Stdlib only. Validates referential integrity, malformed CSV rows, duplicate IDs,
-independence_group backing, GPS conclusion status discipline, and search-log
-linkage without declaring historical truth.
+independence_group backing, GPS conclusion status discipline, stored hashes of
+local case files, birth and death order, and search-log linkage without declaring
+historical truth.
 
 Also supports scaffolding a new case folder with --init (refuses to write inside
 this skill repository to keep private family data out of git checkouts).
@@ -22,8 +23,10 @@ import json
 import re
 import sys
 import unicodedata
+import urllib.parse
 from collections import Counter
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Iterable
 
@@ -110,7 +113,11 @@ DIRECT_REQUIRED_STATUSES = {"proven", "strongly-corroborated"}
 SINGLE_CHAIN_STATUSES = {"probable", "single-source"}
 VALID_CONFIDENCE = {"", "low", "moderate", "high"}
 DIRECT_ORIGINALS = {"original", "image-of-original", "official-extract"}
-PLACEHOLDERS = {"", "?", "-", "unknown", "unverified", "n/a", "none", "null", "tbd"}
+PLACEHOLDERS = {"", "?", "-", "unknown", "unverified", "n/a", "none", "null", "tbd", "–", "—", "...", "…"}
+DASHES = "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe58\ufe63\uff0d"
+DASH_FOLD = str.maketrans(dict.fromkeys(DASHES, "-"))
+# Cyrillic letters that look like Latin ones, after casefold.
+LOOKALIKE_FOLD = str.maketrans("авекмнорстухіјѕ", "abekmhopctyxijs")
 SHA256_RE = re.compile(r"[0-9a-f]{64}")
 ROTATIONS = {"", "0", "90", "-90", "180"}
 PLACE_PRECISIONS = {"building", "settlement", "parish", "district", "region"}
@@ -121,6 +128,11 @@ def split_ids(value: str) -> list[str]:
     if not value:
         return []
     return [part.strip() for part in value.replace(",", ";").split(";") if part.strip()]
+
+
+class Row(dict):
+    """CSV row that remembers its position in the file, counting the header as 1."""
+    number = 0
 
 
 def read_csv(path: Path, required: set[str]) -> tuple[list[dict[str, str]], list[str]]:
@@ -138,7 +150,10 @@ def read_csv(path: Path, required: set[str]) -> tuple[list[dict[str, str]], list
             if missing:
                 errors.append(f"{path.name}: missing required columns: {', '.join(missing)}")
             rows: list[dict[str, str]] = []
-            for row in reader:
+            for number, row in enumerate(reader, start=2):
+                # Spreadsheets leave rows of bare commas after the data.
+                if not any(any(v) if isinstance(v, list) else v for v in row.values()):
+                    continue
                 if None in row:
                     errors.append(
                         f"{path.name}: line {reader.line_num} has more fields than header (unquoted comma?)"
@@ -153,7 +168,8 @@ def read_csv(path: Path, required: set[str]) -> tuple[list[dict[str, str]], list
                 if primary_key and re.search("[,;]", row.get(primary_key) or ""):
                     errors.append(f"{path.name}: line {reader.line_num} has a list separator in {primary_key}")
                     continue
-                rows.append({k: (v or "").strip() for k, v in row.items()})
+                rows.append(Row({k: (v or "").strip() for k, v in row.items()}))
+                rows[-1].number = number
             return rows, errors
     except (OSError, UnicodeError, csv.Error) as exc:
         return [], [f"{path.name}: read error: {exc}"]
@@ -179,8 +195,18 @@ def group_key(label: str) -> str:
     return unicodedata.normalize("NFC", label.strip()).casefold()
 
 
+def chain_key(label: str) -> str:
+    """Fold dash and spacing variants. Keep R1, R-1 and R 1 apart."""
+    return group_key(" ".join(label.translate(DASH_FOLD).split()))
+
+
+@lru_cache(maxsize=256)
+def label_key(value: str) -> str:
+    return re.sub(r"[\s_-]+", "-", value.strip()).casefold()
+
+
 def artifact_group(artifact: dict[str, str]) -> str:
-    key = group_key(artifact.get("independence_group", ""))
+    key = chain_key(artifact.get("independence_group", ""))
     return "" if key in PLACEHOLDERS or ";" in key or "," in key else key
 
 
@@ -196,7 +222,43 @@ def artifact_groups(
 
 
 def is_lead(artifact: dict[str, str]) -> bool:
-    return any(artifact.get(field, "").casefold() == "lead-only" for field in ("status", "directness"))
+    return any(label_key(artifact.get(field, "")) == "lead-only" for field in ("status", "directness"))
+
+
+def shared_locators(supporting: Iterable[str], artifact_by_id: dict[str, dict[str, str]]) -> dict[tuple[str, ...], str]:
+    """Map artifacts from different groups to the reference or address they share."""
+    by_ref: dict[tuple[str, str], dict[str, str]] = {}
+    by_url: dict[str, dict[str, str]] = {}
+    refs: dict[str, str] = {}
+    for aid in dict.fromkeys(supporting):
+        artifact = artifact_by_id.get(aid, {})
+        group = artifact_group(artifact)
+        if not group:
+            continue
+        ref, url = chain_key(artifact.get("archival_reference", "")), artifact.get("source_url_or_path", "").strip()
+        refs[aid] = "" if ref in PLACEHOLDERS else ref
+        # "Act 12" recurs in every archive. A fuller signature can match across portals.
+        numbers = len(re.findall(r"\d+", ref))
+        if numbers:
+            holder = chain_key(artifact.get("repository_or_archive", "")) if numbers < 3 else ""
+            by_ref.setdefault((ref, holder), {})[aid] = group
+        if group_key(url) not in PLACEHOLDERS:
+            by_url.setdefault(url, {})[aid] = group
+    found: dict[tuple[str, ...], str] = {}
+    for matches in by_ref.values():
+        if len(set(matches.values())) > 1:
+            found[tuple(sorted(matches))] = "archival_reference"
+    for url, matches in by_url.items():
+        if len(set(matches.values())) < 2 or len({refs[aid] for aid in matches} - {""}) > 1:
+            continue
+        try:
+            parts = urllib.parse.urlsplit(url)
+        except ValueError:
+            continue
+        if parts.netloc and not (parts.path.strip("/") or parts.query or parts.fragment):
+            continue  # A site's home page locates no record.
+        found.setdefault(tuple(sorted(matches)), "source_url_or_path")
+    return found
 
 
 def support_warnings(
@@ -249,6 +311,13 @@ def support_warnings(
                 f"{owner}: {', '.join(sorted(matches))} share a SHA-256 across independence groups. "
                 "Check for copies or distinct records in a composite scan."
             )
+    same_scan = {tuple(sorted(matches)) for matches in by_hash.values()}
+    for ids, field in shared_locators(supporting, artifact_by_id).items():
+        if ids not in same_scan:
+            warnings.append(
+                f"{owner}: {', '.join(ids)} cite the same {field} in different independence groups. "
+                "Review whether they show one entry or distinct entries."
+            )
     return warnings
 
 
@@ -261,7 +330,7 @@ def unbacked_declared_groups(
     already_reported = {
         g for aid in artifact_ids for g in malformed.get(aid, ())
     }
-    labels = {group_key(g): g for g in split_ids(declared)}
+    labels = {chain_key(g): g for g in split_ids(declared)}
     return sorted(g for key, g in labels.items() if key not in valid_groups and key not in already_reported)
 
 
@@ -311,6 +380,44 @@ def relationship_warnings(rows: list[dict[str, str]], people: set[str]) -> list[
         if other := seen.get((kind, a, b, role, not established)):
             warnings.append(f"{rid} and {other}: conflicting grades for the same {kind} relationship. Review both rows.")
         seen.setdefault((kind, a, b, role, established), rid)
+    return warnings
+
+
+def file_warnings(artifact_by_id: dict[str, dict[str, str]], case_dir: Path) -> list[str]:
+    """Compare stored hashes with files inside the case. Ignore addresses and outside paths."""
+    warnings = []
+    base = case_dir.resolve()
+    digests: dict[Path, str] = {}
+    for aid, row in artifact_by_id.items():
+        expected, source = row.get("sha256", "").lower(), row.get("source_url_or_path", "")
+        if "://" in source or group_key(source) in PLACEHOLDERS or not SHA256_RE.fullmatch(expected):
+            continue
+        try:
+            path = (base / source).resolve()
+            if not path.is_file() and "#" in source:
+                path = (base / source.partition("#")[0]).resolve()
+            if not path.is_relative_to(base) or path.is_dir():
+                continue
+            if not path.is_file():
+                # Free text such as "album, box 2" is no path. Report only names under a real case folder.
+                if ";" not in source and path.parent != base and (base / path.relative_to(base).parts[0]).is_dir():
+                    warnings.append(f"{aid}: {source} not found in the case folder. Check the path or restore the file.")
+                continue
+            if path not in digests:
+                digest = hashlib.sha256()
+                with path.open("rb") as handle:
+                    while chunk := handle.read(1 << 20):
+                        digest.update(chunk)
+                digests[path] = digest.hexdigest()
+        except PermissionError:
+            warnings.append(f"{aid}: cannot read {source}. Check file access.")
+        except (OSError, ValueError, RuntimeError):
+            continue
+        else:
+            if digests[path] != expected:
+                warnings.append(
+                    f"{aid}: {source} differs from its stored SHA-256. Check whether the file changed or the hash belongs to another copy."
+                )
     return warnings
 
 
@@ -391,6 +498,7 @@ def audit_events(
     artifact_by_id: dict[str, dict[str, str]], claim_by_id: dict[str, dict[str, str]],
 ) -> tuple[list[str], list[str]]:
     errors, warnings = [], []
+    vital: dict[str, dict[str, list[tuple[str, str]]]] = {}
     for row in rows:
         eid = row.get("event_id") or "<no ID>"
         people = split_ids(row.get("person_ids", ""))
@@ -408,6 +516,13 @@ def audit_events(
                 datetime.strptime((date_sorted + "-01-01")[:10], "%Y-%m-%d")
             except ValueError:
                 errors.append(f"{eid}: date_sorted must be a real date as YYYY, YYYY-MM or YYYY-MM-DD")
+            else:
+                kind = group_key(row.get("event_type", ""))
+                # With several people, the row does not say who was born or died.
+                if kind in {"birth", "death"} and len(set(people)) == 1 and (
+                    row.get("status", "").casefold() not in {"disproven", "contradicted"}
+                ):
+                    vital.setdefault(people[0], {"birth": [], "death": []})[kind].append((date_sorted, eid))
             if not row.get("date_as_written"):
                 warnings.append(f"{eid}: date_sorted without date_as_written")
 
@@ -442,6 +557,16 @@ def audit_events(
             warnings.append(f"{eid}: status {status_raw!r} has fewer than 2 independent chains")
         if status in DIRECT_REQUIRED_STATUSES and backing and not has_direct_provenanced_record(backing, artifact_by_id):
             warnings.append(f"{eid}: status {status_raw!r} has no direct original record with provenance & locator")
+    for pid, dates in vital.items():
+        for size in (4, 7, 10):  # Compare year, month or day only where both dates give it.
+            birth = max((d for d in dates["birth"] if len(d[0]) >= size), key=lambda d: d[0][:size], default=None)
+            death = min((d for d in dates["death"] if len(d[0]) >= size), key=lambda d: d[0][:size], default=None)
+            if birth and death and death[0][:size] < birth[0][:size]:
+                warnings.append(
+                    f"{pid}: death event {death[1]} ({death[0]}) comes before birth event {birth[1]} ({birth[0]}). "
+                    "Review the dates and whether both rows describe one person."
+                )
+                break
     return errors, warnings
 
 
@@ -527,7 +652,8 @@ def init_case(
 
 REPORT_MARKERS = ("[illegible]", "[tentative", "[неразборчиво]", "[предположительно")
 HEADING_RE = re.compile(r"^#{2,6}\s")
-INLINE_STATUS_RE = re.compile(r"\[\s*([\w-]+)\s*:([^\[\]]*)\]")
+INLINE_STATUS_RE = re.compile(rf"\[\s*([\w{DASHES}-]+)\s*:([^\[\]]*)\]")
+WEB_ADDRESS_RE = re.compile(r"https?://(?:\([^\s()<>]*\)|[^\s()<>\[\]|\"`])+", re.I)
 GRADE_RE = re.compile(r"(\*{1,3}|_{1,3}|`?)([\w-]+)\1")
 REPORT_PROMPT_RE = re.compile(
     r"\[(?:Subject / Research Question|parent-of / spouse-of|Artifact ID or short citation, if available|"
@@ -543,18 +669,26 @@ def _id_prefix(value: str) -> str:
     return value.rstrip("0123456789")
 
 
+def _id_key(value: str) -> str:
+    return value.translate(DASH_FOLD).casefold().translate(LOOKALIKE_FOLD)
+
+
 def audit_markdown_report(
     text: str,
     known_ids: dict[str, set[str]],
     statuses: dict[str, str],
+    warnings: list[str] | None = None,
 ) -> tuple[list[str], dict[str, int]]:
-    """Find unfinished template prompts and verify IDs and statuses against registers."""
+    """Find unfinished template prompts and verify IDs and statuses against registers.
+
+    Append odd ID spellings to `warnings` when the caller supplies a list.
+    """
     report_errors: list[str] = []
     prefixes = sorted(filter(None, known_ids))  # Bare numbers can also be years or page numbers.
     if prefixes:
         alternatives = "|".join(map(re.escape, prefixes))
         missing: dict[str, set[str]] = {}
-        for match in re.finditer(rf"(?<![\w-])({alternatives})\d+(?!\w)", text):
+        for match in re.finditer(rf"(?<![\w-])({alternatives})\d+(?!\w)", WEB_ADDRESS_RE.sub(" ", text)):
             if match[0] not in known_ids[match[1]]:
                 missing.setdefault(match[1], set()).add(match[0])
         for prefix in sorted(missing):
@@ -562,6 +696,8 @@ def audit_markdown_report(
                 report_errors.append(f"final-report.md: cites {cited}, which does not exist in registers")
 
     valid_lower = VALID_STATUSES - {""}
+    by_key: dict[str, list[str]] = {}
+    odd_ids: set[str] = set()
     section_id = ""
     section_checked = False
     table_columns = None
@@ -578,7 +714,19 @@ def audit_markdown_report(
         for marker in INLINE_STATUS_RE.finditer(stripped):
             item, raw = marker.groups()
             if item not in statuses:
-                continue
+                if not by_key:
+                    for known in statuses:
+                        by_key.setdefault(_id_key(known), []).append(known)
+                candidates = by_key.get(_id_key(item), [])
+                if len(candidates) != 1:
+                    continue
+                if warnings is not None and item not in odd_ids:
+                    warnings.append(
+                        f"final-report.md:{line_no}: {item} looks like {candidates[0]} with another dash, "
+                        "letter or case. Copy the register ID."
+                    )
+                odd_ids.add(item)
+                item = candidates[0]
             grade = GRADE_RE.fullmatch(raw.strip())
             status = grade.group(2) if grade else ""
             if status.casefold() not in valid_lower:
@@ -681,9 +829,9 @@ def audit_case(case_dir: Path) -> dict:
         dups = duplicate_ids(rows, field)
         if dups:
             errors.append(f"Duplicate {label} IDs: {', '.join(dups)}")
-        for idx, row in enumerate(rows, start=2):
+        for row in rows:
             if not row.get(field, ""):
-                warnings.append(f"{field}: blank ID at CSV line {idx}")
+                warnings.append(f"{field}: blank ID at CSV line {row.number}")
 
     person_ids = {r["person_id"] for r in persons if r.get("person_id")}
     artifact_by_id = {r["artifact_id"]: r for r in artifacts if r.get("artifact_id")}
@@ -698,15 +846,16 @@ def audit_case(case_dir: Path) -> dict:
                 errors.append(f"{row.get('person_id') or '<no ID>'}: unknown source_artifact_ids entry {aid}")
 
     malformed_groups: dict[str, set[str]] = {}
+    cited: dict[str, set[str]] = {}
     for aid, row in artifact_by_id.items():
         digest = row.get("sha256", "")
         if digest and not SHA256_RE.fullmatch(digest.lower()):
             warnings.append(f"{aid}: invalid SHA-256. Supply 64 hexadecimal digits or leave the field blank.")
         group = row.get("independence_group", "")
-        if group_key(group) in PLACEHOLDERS:
+        if chain_key(group) in PLACEHOLDERS:
             warnings.append(f"{aid}: missing independence_group")
         elif ";" in group or "," in group:
-            malformed_groups[aid] = {group_key(p) for p in split_ids(group)}
+            malformed_groups[aid] = {chain_key(p) for p in split_ids(group)}
             errors.append(
                 f"{aid}: independence_group must hold a single token; split composite sources into separate artifacts"
             )
@@ -716,6 +865,17 @@ def audit_case(case_dir: Path) -> dict:
         for cid in split_ids(row.get("related_claim_ids", "")):
             if cid not in claim_by_id:
                 errors.append(f"{aid}: unknown related_claim_id {cid}")
+        # A lead can wait for a check before a claim cites it.
+        for cid in () if is_lead(row) else dict.fromkeys(split_ids(row.get("related_claim_ids", ""))):
+            if claim := claim_by_id.get(cid):
+                if cid not in cited:
+                    cited[cid] = {a for f in ("artifact_ids", "contradicting_artifact_ids") for a in split_ids(claim.get(f, ""))}
+                if aid not in cited[cid]:
+                    warnings.append(
+                        f"{aid}: related_claim_ids names {cid}, but {cid} does not cite {aid}. "
+                        "List it as supporting or contradicting, or remove the link."
+                    )
+    warnings.extend(file_warnings(artifact_by_id, case_dir))
 
     for cid, row in claim_by_id.items():
         status_raw = row.get("status", "")
@@ -796,6 +956,8 @@ def audit_case(case_dir: Path) -> dict:
 
         backing_ids = list(direct_support)
         contra_ids = set(direct_contra)
+        weak_claims: list[str] = []
+        rests_on_weak = status in CORROBORATED_STATUSES and not direct_support
         for cid in dict.fromkeys(split_ids(row.get("claim_ids", ""))):
             claim = claim_by_id.get(cid)
             if claim is None:
@@ -805,8 +967,18 @@ def audit_case(case_dir: Path) -> dict:
                 claim.get("status", "").casefold() in {"disproven", "contradicted"}
             ):
                 warnings.append(f"{rid}: review whether {cid} (disproven or contradicted) supports or refutes this link")
+            claim_status = claim.get("status", "").casefold()
+            if claim_status in CORROBORATED_STATUSES | SINGLE_CHAIN_STATUSES:
+                rests_on_weak = False
+            elif claim_status not in {"disproven", "contradicted"}:
+                weak_claims.append(f"{cid} ({claim.get('status') or 'blank status'})")
             backing_ids.extend(split_ids(claim.get("artifact_ids", "")))
             contra_ids.update(split_ids(claim.get("contradicting_artifact_ids", "")))
+        if rests_on_weak and weak_claims:
+            warnings.append(
+                f"{rid}: status {status_raw!r} rests only on {', '.join(weak_claims)}. "
+                "Review the grades or cite direct artifacts in supporting_artifact_ids."
+            )
         groups = artifact_groups(backing_ids, artifact_by_id)
         warnings.extend(support_warnings(rid, status, backing_ids, contra_ids, artifact_by_id, row.get("rationale", "")))
         if status in SINGLE_CHAIN_STATUSES and not backing_ids:
@@ -889,7 +1061,7 @@ def audit_case(case_dir: Path) -> dict:
         except OSError:
             errors.append("final-report.md: cannot read the report. Check file access.")
         else:
-            rep_errors, report_markers = audit_markdown_report(report_text, known_ids, status_map)
+            rep_errors, report_markers = audit_markdown_report(report_text, known_ids, status_map, warnings)
             errors.extend(rep_errors)
 
     search_rows: list[dict[str, str]] = []
@@ -902,10 +1074,10 @@ def audit_case(case_dir: Path) -> dict:
         if duplicates:
             errors.append(f"Duplicate search IDs: {', '.join(duplicates)}")
         searched_aids: set[str] = set()
-        for number, row in enumerate(search_rows, 2):
+        for row in search_rows:
             sid = row.get("search_id")
             if not sid:
-                errors.append(f"search-log.csv: blank search_id at row {number}")
+                errors.append(f"search-log.csv: blank search_id at row {row.number}")
             for pid in split_ids(row.get("target_person_ids", "")):
                 if pid not in person_ids:
                     errors.append(f"{sid or '<no ID>'}: unknown target_person_ids entry {pid}")
@@ -916,7 +1088,7 @@ def audit_case(case_dir: Path) -> dict:
                     warnings.append(
                         f"{row.get('search_id') or '<no ID>'}: unknown artifact_id {aid} in search-log.csv"
                     )
-            outcome = row.get("result_status", "").casefold()
+            outcome = label_key(row.get("result_status", ""))
             if outcome == "found" and not aids:
                 warnings.append(
                     f"{row.get('search_id') or '<no ID>'}: result_status=found with empty artifact_ids"
@@ -955,6 +1127,9 @@ def audit_case(case_dir: Path) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Escape letters that a legacy console cannot print.
+    if hasattr(sys.stdout, "reconfigure") and sys.stdout.errors == "strict":
+        sys.stdout.reconfigure(errors="backslashreplace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--case-dir", required=True, type=Path, help="Path to the case directory")
     ap.add_argument("--init", action="store_true", help="Scaffold empty CSV registers, case-intake.yaml, and research-state.md")
@@ -974,7 +1149,12 @@ def main(argv: list[str] | None = None) -> int:
 
     result = audit_case(case_dir)
     if args.json:
-        print(json.dumps(result, indent=2, ensure_ascii=False))
+        out = json.dumps(result, indent=2, ensure_ascii=False)
+        try:
+            out.encode(getattr(sys.stdout, "encoding", None) or "utf-8")
+        except UnicodeEncodeError:
+            out = json.dumps(result, indent=2)  # backslashreplace can write \xe9, which JSON forbids.
+        print(out)
     else:
         c = result["counts"]
         print(f"Case: {result['case_dir']}")
