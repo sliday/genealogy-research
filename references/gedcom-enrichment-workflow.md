@@ -223,12 +223,19 @@ Leave out `--case-dir CASE_DIR` if the case has no registers. The 110 years incl
 
 Read these lists under `diff` before you deliver the file:
 
-- `removed_facts`: an event, note, family link, citation, page reference or custom tag that the edit lost. Restore it or explain the removal.
+- `removed_facts`: an event, note, family link, adoption mark, associate, register ID, privacy mark, date qualifier, citation, page reference or custom tag that the edit lost. Restore it or explain the removal.
 - `id_reused`: an ID that may now name another person. Check it before you trust any other change to that record.
 - `new_uncited`: names, events or family links without a citation that the original did not list. Add the source or remove the assertion.
 - `new_privacy_review`: people whom the edit exposes. Review them before you share the file.
 - `new_format_warnings` and `new_chronology_warnings`: problems that the edit added. Correct them or explain them.
 - `comparison_limits`: records and lines that the comparison could not judge. Compare them by hand.
+
+Read these lists at the top level too:
+
+- `identical_files`: both paths hold the same bytes, so you compared the wrong file.
+- `possible_duplicates`: people with one name and one full birth date. They can still be two people. Compare parents and sources before you propose a merge.
+- `uncited_child_links`: a child with no citation on the link, the family or the birth.
+- `contact_details`: lines with a phone, an email address or an identity number. The list leaves out the value. Remove such lines from a shared copy.
 
 If the user imports the file into an online tree, check the site after the import. Look for duplicate people, old profiles that stay public, and match decisions that the import reset. Report them and let the user delete.
 

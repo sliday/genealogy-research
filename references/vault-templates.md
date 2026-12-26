@@ -384,6 +384,8 @@ Keep CSV column names and IDs (`P-0001`, `A-0001`, `C-0001`, `R-0001`, `S-0001`)
 
 Use one unique header per column. Keep list separators out of individual IDs. Check the direction of each `parent-of` link. Resolve competing grades for the same relationship before export.
 
+When a Proven claim has contrary artifacts, name each one in `rationale` and say why the claim still holds.
+
 Keep imported leads separate from verified records. A `lead-only` entry cannot supply a second independent chain or a direct record. Explain any unresolved conflict in `rationale`. For a Probable link with several source groups, specify the missing evidence. Use `blocked` or `partial` for gaps in access.
 
 Before a repeat import, keep each snapshot with its original key and SHA-256. If a key has two owners, compare the register rows with the original export. Recover missing or changed files from a trusted copy before reuse. Preserve both versions for review.
@@ -427,4 +429,4 @@ Use the optional registers for a case with many scans, moves or events. Older ca
 
 The audit does not check region, event or place IDs in `final-report.md`. Cite artifact and claim IDs there.
 
-The audit compares each grade in `final-report.md` with its register. Use `[C-0001: Possible]`, or `[C-0001, C-0002: Possible]` for one shared grade. It also compares a heading such as `R-0001: P-0001 parent-of P-0002` with its register row.
+The audit compares each grade in `final-report.md` with its register. Use `[C-0001: Possible]`, or `[C-0001, C-0002: Possible]` for one shared grade. It also reads `C-0001 (Possible)`, a grade at the end of a heading, a `**Status:**` line under a heading and a grade column in a table. In `report.html` it compares only the grades beside register IDs. It also compares a heading such as `R-0001: P-0001 parent-of P-0002` with its register row.
