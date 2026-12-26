@@ -37,7 +37,17 @@ MANUAL_TEXT_FIELDS = (
     "source_url_or_path", "repository_or_archive", "archival_reference",
     "record_date", "place_as_written", "names_as_written", "language_script", "summary",
 )
+MANUAL_KEYS = {"source", "source_or_domain", "query", "captured_at", "coverage", "blocked", "items"}
 MANUAL_ITEM_KEYS = {"id", "source_title", "snapshot", *MANUAL_TEXT_FIELDS}
+FS_ARK = re.compile(
+    r"(?:(?:(?:https?://)?(?:www\.)?familysearch\.org)?/?ark:/?61903/)?([0-9]+:[0-9]+:[A-Za-z0-9-]+(?:[?#/]\S*)?)",
+    re.IGNORECASE,
+)
+NEXT_STEPS = {
+    "not-found": "Check the coverage and the name variants, then try another source. No result is not proof of absence.",
+    "partial": "Complete the coverage at the gap, or add a missing query, then import the search again.",
+    "blocked": "Resolve the blocker and repeat the search, or try another source.",
+}
 
 
 class RegisterError(ValueError):
@@ -120,11 +130,15 @@ def atomic_write_bytes(target: Path, data: bytes) -> None:
 
 
 def read_register(path: Path, id_field: str) -> tuple[list[str], list[dict[str, str]]]:
+    csv.field_size_limit(2**31 - 1)  # A long transcription passes the csv default.
     with path.open("r", encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle, strict=True)
         try:
             fields = list(reader.fieldnames or [])
-            rows = list(reader)
+            # Spreadsheets leave rows of bare commas after the data.
+            numbered = [(number, row) for number, row in enumerate(reader, 2)
+                        if any(any(v) if isinstance(v, list) else v for v in row.values())]
+            rows = [row for _, row in numbered]
         except csv.Error as exc:
             raise RegisterError(f"Malformed CSV in {path.name}: {exc}") from exc
         if not fields or id_field not in fields:
@@ -137,7 +151,7 @@ def read_register(path: Path, id_field: str) -> tuple[list[str], list[dict[str, 
     ids = [r[id_field] for r in rows]
     if any(not v for v in ids) or len(set(ids)) != len(ids):
         raise RegisterError(f"Blank or duplicate {id_field} in {path.name}")
-    for number, value in enumerate(ids, 2):
+    for (number, _), value in zip(numbered, ids):
         if value != value.strip():
             raise RegisterError(f"{path.name}: row {number} has outer whitespace in {id_field}")
         if "," in value or ";" in value:
@@ -178,6 +192,10 @@ def snapshot_key(source: str, identity: str, snapshot) -> str:
 
 
 def manual_items(data: dict) -> list[dict]:
+    unknown = sorted(set(data) - MANUAL_KEYS)
+    if unknown:
+        raise RegisterError(f"manual input has unknown fields: {', '.join(unknown)}. "
+                            f"Accepted fields: {', '.join(sorted(MANUAL_KEYS))}")
     domain, query = data.get("source_or_domain"), data.get("query")
     if not isinstance(domain, str) or not domain.strip():
         raise RegisterError("manual input requires non-empty string 'source_or_domain'")
@@ -193,7 +211,8 @@ def manual_items(data: dict) -> list[dict]:
             raise RegisterError(f"manual item #{idx} must be a JSON object")
         unknown = sorted(set(item) - MANUAL_ITEM_KEYS)
         if unknown:
-            raise RegisterError(f"manual item #{idx} has unknown fields: {', '.join(unknown)}")
+            raise RegisterError(f"manual item #{idx} has unknown fields: {', '.join(unknown)}. "
+                                f"Accepted fields: {', '.join(sorted(MANUAL_ITEM_KEYS))}")
         for req in ("id", "source_title"):
             if not isinstance(item.get(req), str) or not item[req].strip():
                 raise RegisterError(f"manual item #{idx} requires non-empty string '{req}'")
@@ -259,6 +278,8 @@ def fs_items(data: dict) -> list[dict]:
             url = record["browser_url"]
         elif ark.startswith("https://www.familysearch.org/"):
             url = ark
+        elif locator := FS_ARK.fullmatch(ark.strip()):
+            url = "https://www.familysearch.org/ark:/61903/" + locator[1]
         else:
             try:
                 scheme = urllib.parse.urlsplit(ark).scheme
@@ -439,12 +460,13 @@ def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
                 atomic_write_bytes(snap_path, snap_bytes)
 
             aid = f"A-{first_number + added:04d}"
+            captured_at = item["captured_at"] if str(item["captured_at"] or "").strip() else ""
             row = {f: "" for f in artifact_fields}
             row.update({k: v for k, v in item.items() if k in row})
             row.update({
                 "artifact_id": aid,
-                "captured_at": item["captured_at"] or utc_now(),
-                "source_url_or_path": item["source_url_or_path"] or str(snap_path),
+                "captured_at": captured_at or utc_now(),
+                "source_url_or_path": item["source_url_or_path"] or snap_path.relative_to(case).as_posix(),
                 "source_type": "unknown" if source == "manual" else "index",
                 "originality": "unknown" if source == "manual" else "index",
                 "directness": "lead-only",
@@ -454,7 +476,8 @@ def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
                 ),
                 "access_notes": f"{marker}; snapshot={snap_path.relative_to(case)}",
                 "sha256": hashlib.sha256(snap_bytes).hexdigest(),
-                "reliability_notes": "Unverified lead; inspect original record and assign independence_group.",
+                "reliability_notes": "Unverified lead; inspect original record and assign independence_group."
+                + ("" if captured_at else " Capture date not supplied; captured_at is the import time"),
             })
             artifacts.append(row)
             artifact_ids.append(aid)
@@ -472,11 +495,14 @@ def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
             "artifacts": artifact_ids, "goal": research_goal, "input": fingerprint(data),
         })
         log_marker = f"search_key={log_key}"
-        new_log = not any(log_marker in r.get("filters", "") for r in logs)
+        input_file = input_path.expanduser().resolve()
+        search_id = next((r["search_id"] for r in logs if log_marker in r.get("filters", "")), "")
+        new_log = not search_id
         if new_log:
+            search_id = next_id(logs, "search_id", "S-")
             lrow = {f: "" for f in log_fields}
             lrow.update({
-                "search_id": next_id(logs, "search_id", "S-"),
+                "search_id": search_id,
                 "timestamp": utc_now(),
                 "research_goal": research_goal,
                 "query": json.dumps(data.get("query"), ensure_ascii=False, sort_keys=True),
@@ -485,13 +511,15 @@ def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
                 "filters": json.dumps({
                     "key": log_marker,
                     "coverage": coverage,
-                    "input": str(input_path.expanduser().resolve()),
+                    # A full path would show the user's name and folders in a shared case.
+                    "input": input_file.relative_to(case).as_posix() if input_file.is_relative_to(case) else input_file.name,
                     "sha256": hashlib.sha256(raw_bytes).hexdigest(),
                 }, ensure_ascii=False, sort_keys=True),
                 "result_status": result_status,
                 "artifact_ids": ";".join(artifact_ids),
                 "blocker": json.dumps(data["blocked"], ensure_ascii=False) if data.get("blocked") else "",
-                "next_step": "Verify originals, disambiguate candidates, and assign independence_group.",
+                "next_step": NEXT_STEPS[result_status] if not artifact_ids
+                else "Verify originals, disambiguate candidates, and assign independence_group.",
             })
             logs.append(lrow)
 
@@ -503,6 +531,7 @@ def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
             "added_artifacts": added,
             "artifact_ids": artifact_ids,
             "added_search_log": new_log,
+            "search_id": search_id,
             "result_status": result_status,
             "claims_created": 0,
             "persons_created": 0,

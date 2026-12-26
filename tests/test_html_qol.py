@@ -107,7 +107,7 @@ class TestReportStatus(unittest.TestCase):
             </table>
         """
         self.assertEqual(problems(source), [])
-        self.assertEqual(problems(source.replace("<em>Possible", "<em>Proven")), [
+        self.assertEqual(problems(source.replace("<em>Possible", "<em>Proven").replace("tag maybe", "tag ok")), [
             "status mismatch for #relationship-2: summary says 'Proven', evidence row says 'Possible'"
         ])
 

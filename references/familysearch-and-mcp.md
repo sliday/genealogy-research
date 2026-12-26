@@ -35,11 +35,37 @@ FamilySearch has four distinct discovery surfaces—each has different coverage 
 - **Per-frame index status:** Inside an indexed collection, individual frames may display *"Image Index: No indexes are available"*—record the exact scope (frame vs. film vs. collection) rather than assuming the whole collection is unindexed or indexed. Similarly, *"Full-Text Search unavailable"* does not mean an Image Index is absent.
 - **Parent-pair search for children:** Search by both parents' names + locality + year range to reconstruct sibling clusters. Watch out for index quirks where a **father's patronymic** was indexed in the surname field (observed in several Russian Imperial metric collections)—test that as a variant when standard surname searches fail.
 - **Manual vs. automated discrepancy:** If manual Cyrillic/native-script search finds hits that an automated/tool query misses, compare the exact search tab (`Records` vs. `Full-Text`), exact-match checkboxes, collection scope, and run a positive control query on a known record ([search-validation-and-continuity.md](search-validation-and-continuity.md)).
-- **Ambiguous/empty states:** Empty JSON `{}`, a blank viewer panel, or a temporary `0` result counter before rows load is **`unresolved`** (never `not-indexed` or negative evidence). Use `not-indexed` only when the interface explicitly states no index exists; use `blocked` on login/restriction screens.
+- **Ambiguous/empty states:** Empty JSON `{}`, a blank viewer panel, or a temporary `0` result counter before rows load is **`unresolved`** (never `not-indexed` or negative evidence). Use `not-indexed` only when the interface explicitly states no index exists; use `blocked` on login/restriction screens. These words describe the page. In `search-log.csv`, log an empty or half-loaded page as `partial`, a login or restriction screen as `blocked`, and a loaded page that says there are no results as `not-found`.
 
 ## 3. Lawful Local Fragments & Registering Leads
 
 Respect [FamilySearch Terms of Use](https://www.familysearch.org/en/legal/terms)—never bulk-download or scrape entire collections or films. For small, user-permitted record fragments captured during a lawful session:
 - Preserve the record URL/ARK (or image ARK `/ark:/61903/3:1:...` plus a local observation label like `<DGS>:<frame>:<row>` when no record ARK exists), capture timestamp, exact query/scope, `index_state`, verbatim names, and observed text for all mentioned relatives and witnesses.
-- Register leads into case CSV registers via `python3 scripts/register_search.py --case-dir CASE_DIR --input fragment.json --research-goal "..."` (records stay `lead-only` with blank `independence_group` until verified against the original scan).
+- Register leads into case CSV registers via `python3 scripts/register_search.py --case-dir CASE_DIR --input fragment.json --research-goal "..."` (records stay `lead-only` with blank `independence_group` until verified against the original scan). `fragment.json` needs this shape. This record is fictional:
+
+  ```json
+  {
+    "source": "familysearch",
+    "query": "surname Mill, place Vale, births 1870-1880, Records tab",
+    "coverage": {"complete": false},
+    "candidates": [
+      {
+        "rid": "FICT-0001",
+        "record": {
+          "browser_url": "https://www.familysearch.org/ark:/61903/1:1:FICT-0001",
+          "captured_at": "2026-12-26T10:00:00Z",
+          "index_state": "indexed",
+          "persons": {
+            "p1": {"principal": true, "names": ["Ada Mill"]},
+            "p2": {"names": ["Jan Mill"], "role": "father"}
+          }
+        }
+      }
+    ]
+  }
+  ```
+
+  Set `complete` to `true` only after you saw every result of the query. The import keeps the whole `record` in its snapshot.
+
+  For another site, use `"source": "manual"` with `source_or_domain`, `query` and `items`. You can add `captured_at`, `coverage` and `blocked`. Give each item an `id` and a `source_title`. The import refuses other top-level fields, so put notes in an item's `summary`.
 - Always download images only via the viewer's lawful Download button when enabled (never screenshot around contractual download restrictions), verify the downloaded file with `scripts/hash_artifact.py`, and read unindexed films using [unindexed-scans-and-paleography.md](unindexed-scans-and-paleography.md).

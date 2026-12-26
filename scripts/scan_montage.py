@@ -18,17 +18,58 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import codecs
+import hashlib
 import json
 import math
 import re
 import sys
+from functools import lru_cache
 from pathlib import Path
 
-IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".tif", ".tiff"}
+IMAGE_SUFFIXES = {".jpg", ".jpeg", ".jfif", ".png", ".tif", ".tiff", ".webp", ".jp2"}
+COPY_SUFFIX = re.compile(r"(.*\d.*) \((\d+)\)")
+
+
+@lru_cache(maxsize=8)
+def _numbered_series(directory: Path, modified: int) -> set[str]:
+    """Find stems with two or more numbers, as in 'Mill 1850 (1)' and 'Mill 1850 (2)'.
+
+    A batch rename leaves no 'Mill 1850'. A browser does, so then no two files may be equal.
+    """
+    paths: dict[str, list[Path]] = {}
+    for path in directory.iterdir():
+        if path.suffix.lower() in IMAGE_SUFFIXES:
+            paths.setdefault(path.stem, []).append(path)
+    numbered: dict[str, list[str]] = {}
+    for stem in paths:
+        if match := COPY_SUFFIX.fullmatch(stem):
+            numbered.setdefault(match[1], []).append(stem)
+    return {stem for stem, found in numbered.items()
+            if len(found) > 1 and (stem not in paths or _all_differ([p for s in (stem, *found) for p in paths[s]]))}
+
+
+def _all_differ(paths: list[Path]) -> bool:
+    by_size: dict[int, list[Path]] = {}
+    for path in paths:
+        if path.is_file():  # Skip a broken link.
+            by_size.setdefault(path.stat().st_size, []).append(path)
+    for same_size in by_size.values():
+        if len(same_size) > 1 and len({hashlib.sha256(p.read_bytes()).digest() for p in same_size}) < len(same_size):
+            return False
+    return True
 
 
 def frame_token(path: Path) -> str | None:
-    match = re.search(r"(\d+)(?!.*\d)", path.stem)
+    stem = path.stem
+    if copy := COPY_SUFFIX.fullmatch(stem):
+        try:
+            series = _numbered_series(path.parent, path.parent.stat().st_mtime_ns)
+        except OSError:
+            series = set()
+        if copy[1] not in series:
+            stem = copy[1]
+    match = re.search(r"(\d+)(?!.*\d)", stem)
     return match[1] if match else None
 
 
@@ -60,15 +101,33 @@ def select_frames(
         if last is not None and num > last:
             continue
         if num in frames:
-            raise ValueError(f"duplicate frame {num}: {frames[num].name} and {path.name}")
+            numbers = [n for p in directory.iterdir() if p.suffix.lower() in IMAGE_SUFFIXES
+                       and not p.name.startswith(".") and (n := frame_number(p)) is not None]
+            low = min(numbers) if first is None else max(0, first)
+            high = max(numbers) if last is None else last
+            raise ValueError(f"duplicate frame {num}: {frames[num].name} and {path.name}. "
+                             f"To list all duplicates, run --audit-only --first {low} --last {high}.")
         frames[num] = path
     return [frames[n] for n in sorted(frames)[::step]]
+
+
+def missing_ranges(numbers, first: int, last: int) -> list[list[int]]:
+    """Return inclusive gaps without counting through a large range."""
+    missing: list[list[int]] = []
+    expected = first
+    for num in [*sorted(numbers), last + 1]:
+        if num > expected:
+            missing.append([expected, num - 1])
+        expected = num + 1
+    return missing
 
 
 def audit_frames(directory: Path, first: int, last: int) -> dict:
     """Compare the numbers in image filenames with a planned range. Opens no image."""
     names: dict[int, list[str]] = {}
     unnumbered: list[str] = []
+    empty: list[str] = []
+    outside: list[int] = []
     for path in sorted(directory.iterdir()):
         if path.name.startswith(".") or not path.is_file() or path.suffix.lower() not in IMAGE_SUFFIXES:
             continue
@@ -77,20 +136,21 @@ def audit_frames(directory: Path, first: int, last: int) -> dict:
             unnumbered.append(path.name)
         elif first <= num <= last:
             names.setdefault(num, []).append(path.name)
-    missing: list[list[int]] = []
-    expected = first
-    for num in [*sorted(names), last + 1]:
-        if num > expected:
-            missing.append([expected, num - 1])
-        expected = num + 1
+        else:
+            outside.append(num)
+            continue
+        if not path.stat().st_size:
+            empty.append(path.name)
     return {
         "first": first,
         "last": last,
         "planned": last - first + 1,
         "present": len(names),
-        "missing": missing,
+        "missing": missing_ranges(names, first, last),
         "duplicates": {str(num): found for num, found in sorted(names.items()) if len(found) > 1},
         "unnumbered": unnumbered,
+        "empty_files": empty,
+        "outside_range": {"count": len(outside), "lowest": min(outside, default=None), "highest": max(outside, default=None)},
     }
 
 
@@ -107,6 +167,34 @@ def parse_box(value: str) -> tuple[float, float, float, float]:
     return x0, y0, x1, y1
 
 
+def tiff_pages(path: Path) -> int:
+    """Count the pages of a TIFF. Smaller copies and masks of a page do not count."""
+    from PIL import Image
+
+    pages = previews = 0
+    with Image.open(path) as image:
+        if image.format != "TIFF":
+            return 1
+        try:
+            while True:
+                image.seek(image.tell() + 1 if pages or previews else 0)
+                preview = bool(image.tag_v2.get(254, 0) & 0b101)
+                previews += preview
+                pages += not preview
+        except (OSError, EOFError, SyntaxError, ValueError, TypeError, KeyError):
+            pass  # A damaged later page must not hide the first one.
+    return max(1, pages)
+
+
+def to_gray(image):
+    """Convert to 8-bit gray. A plain conversion clips 16-bit scans to white."""
+    if image.mode.startswith("I"):
+        image = image.convert("I")
+        if image.getextrema()[1] > 255:
+            image = image.point(lambda value: value / 256)
+    return image.convert("L")
+
+
 def make_strip(
     path: Path,
     box: tuple[float, float, float, float],
@@ -118,7 +206,10 @@ def make_strip(
     from PIL import Image, ImageEnhance, ImageOps
 
     with Image.open(path) as source:
-        img = ImageOps.exif_transpose(source).convert("L")
+        img = to_gray(ImageOps.exif_transpose(source))
+    if (pages := tiff_pages(path)) > 1:
+        print(f"{path.name} holds {pages} pages. The sheet shows page 1. Export the other pages to their own files.",
+              file=sys.stderr)
     w, h = img.size
     if half == "auto":
         half = "right" if w > h else "none"
@@ -157,7 +248,8 @@ def build_spread(
 
     target = out_dir / f"spread-{frame_number(left):04d}-{frame_number(right):04d}.jpg"
     if target.exists() or target.is_symlink():
-        raise FileExistsError(f"output already exists (overwrite refused): {target}")
+        raise FileExistsError(f"output already exists (overwrite refused): {target}. "
+                              "To keep both sheets, use another --out folder.")
     bands = [make_strip(left, box, "none", rotate, width, contrast),
              make_strip(right, right_box, "none", rotate, width, contrast)]
     height = bands[0].height
@@ -218,7 +310,8 @@ def build_sheets(
     ]
     for target in targets:
         if target.exists() or target.is_symlink():
-            raise FileExistsError(f"output already exists (overwrite refused): {target}")
+            raise FileExistsError(f"output already exists (overwrite refused): {target}. "
+                                  "To keep both sheets, use another --prefix, such as test-, or another --out folder.")
 
     font = ImageFont.load_default()
     tokens = {path: frame_token(path) for path in frames}
@@ -256,15 +349,20 @@ def build_sheets(
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Escape letters that a legacy console cannot print. This form is also valid in JSON.
+    if hasattr(sys.stdout, "reconfigure") and sys.stdout.errors == "strict":
+        codecs.register_error("jsonescape", lambda exc: (json.dumps(exc.object[exc.start:exc.end])[1:-1], exc.end))
+        sys.stdout.reconfigure(errors="jsonescape")
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("directory", type=Path, help="Folder of scan images (frame number = last integer in stem)")
+    ap.add_argument("directory", type=Path, help="Folder of scan images (frame number = last integer in stem, without a copy suffix such as ' (1)')")
     ap.add_argument("--out", type=Path, help="Output directory for contact-strip JPEGs")
     ap.add_argument("--box", type=parse_box, help="Fractional crop box after rotation: x0,y0,x1,y1")
     ap.add_argument("--spread", nargs=2, type=int, metavar=("LEFT", "RIGHT"),
                     help="Place --box of two facing pages side by side, by frame number")
     ap.add_argument("--right-box", type=parse_box, help="Crop box of the same height for the right page of --spread (default: --box)")
     ap.add_argument("--audit-only", action="store_true",
-                    help="List missing, duplicate and unnumbered image files from --first to --last. Writes nothing.")
+                    help="List missing, duplicate, unnumbered and empty image files from --first to --last. "
+                         "Count numbered files outside that range. Writes nothing.")
     ap.add_argument("--first", type=int, help="First frame number to include")
     ap.add_argument("--last", type=int, help="Last frame number to include")
     ap.add_argument("--step", type=int, default=1, help="Sample every Nth frame (default: 1; e.g., 2 for title sweeps)")
@@ -301,7 +399,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Error: {exc}", file=sys.stderr)
             return 2
         print(json.dumps(report, ensure_ascii=False, indent=2))
-        return 1 if report["missing"] or report["duplicates"] or report["unnumbered"] else 0
+        return 1 if report["missing"] or report["duplicates"] or report["unnumbered"] or report["empty_files"] else 0
     if args.out is None or args.box is None:
         print("Error: --out and --box are required to build images.", file=sys.stderr)
         return 2
@@ -371,6 +469,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
 
+    if args.step == 1:
+        numbers = [frame_number(p) for p in frames]
+        first = numbers[0] if args.first is None else max(0, args.first)
+        last = numbers[-1] if args.last is None else args.last
+        if gaps := missing_ranges(numbers, first, last):
+            listed = ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in gaps[:10])
+            more = f", ... ({len(gaps) - 10} more gaps)" if len(gaps) > 10 else ""
+            print(f"Missing in range: {listed}{more}. For the full list, run --audit-only --first {first} --last {last}.",
+                  file=sys.stderr)
     print(f"Frames: {len(frames)}; sheets: {len(written)}", file=sys.stderr)
     return 0
 

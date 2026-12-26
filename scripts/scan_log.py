@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import codecs
 import json
 import os
 import sys
@@ -20,9 +21,18 @@ def nonblank(value: str) -> str:
     return value.strip()
 
 
+class Once(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest) is not None:
+            raise argparse.ArgumentError(self, "Use this option once. Run one command per image.")
+        setattr(namespace, self.dest, values)
+
+
 def append_image(path: Path, entry: dict[str, str]) -> None:
     data = (json.dumps(entry, ensure_ascii=False) + "\n").encode("utf-8")
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if not path.parent.is_dir():
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        print(f"Created case folder {path.parent}. Check the path if the case already exists.", file=sys.stderr)
     with open(path, "a+b", opener=lambda name, flags: os.open(name, flags, 0o600)) as log:
         if log.tell():
             log.seek(-1, os.SEEK_END)
@@ -86,6 +96,25 @@ def observations(path: Path) -> Iterator[dict[str, str]]:
             yield row
 
 
+def starts_new_unit(path: Path, unit: str) -> bool:
+    """Tell whether a log has entries, but none for this unit. Leaves line checks to the readers."""
+    if not path.is_file():
+        return False
+    label = json.dumps(unit, ensure_ascii=False).encode("utf-8")
+    entries = False
+    with path.open("rb") as log:
+        for line in log:
+            entries = entries or bool(line.strip())
+            if label in line or b"\\" in line:
+                try:
+                    row = json.loads(line.decode("utf-8-sig"))
+                except ValueError:
+                    continue
+                if isinstance(row, dict) and row.get("unit") == unit:
+                    return False
+    return entries
+
+
 def list_units(path: Path) -> dict:
     latest: dict[str, dict[str, bool]] = {}
     for row in observations(path):
@@ -103,6 +132,7 @@ def resume(path: Path, unit: str, bounds: tuple[int, int, int] | None = None, *,
     last = None
     pending = {}
     seen = set()
+    outside = {}  # True marks a label that may be wrong.
     for row in observations(path):
         if row["unit"] != unit:
             continue
@@ -113,14 +143,24 @@ def resume(path: Path, unit: str, bounds: tuple[int, int, int] | None = None, *,
             frame = int(image) if image.isascii() and image.isdigit() else None
             if frame is not None and start <= frame <= end and str(frame).zfill(width) == image:
                 seen.add(frame)
-            elif summary:
-                continue
+            else:
+                outside[image] = frame is None or start <= frame <= end
+                if summary:
+                    continue
         if row["status"] == "read":
             pending.pop(image, None)
         else:
             pending[image] = row["status"]
     if last is None:
         raise ValueError(f"No entries for {unit} in {path}.")
+    if outside:
+        doubtful = [image for image, wrong in outside.items() if wrong]
+        advice = ""
+        if doubtful:
+            names = ", ".join(doubtful[:3]) + (", ..." if len(doubtful) > 3 else "")
+            advice = f" Check the label{'s' if len(doubtful) > 1 else ''} and zero padding of: {names}."
+        noun = "image falls" if len(outside) == 1 else "images fall"
+        print(f"{len(outside)} logged {noun} outside --range.{advice}", file=sys.stderr)
     if summary and bounds:
         start, end, width = bounds
         planned = end - start + 1
@@ -140,6 +180,10 @@ def resume(path: Path, unit: str, bounds: tuple[int, int, int] | None = None, *,
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Escape letters that a legacy console cannot print. This form is also valid in JSON.
+    if hasattr(sys.stdout, "reconfigure") and sys.stdout.errors == "strict":
+        codecs.register_error("jsonescape", lambda exc: (json.dumps(exc.object[exc.start:exc.end])[1:-1], exc.end))
+        sys.stdout.reconfigure(errors="jsonescape")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case-dir", type=Path, required=True)
     scope = parser.add_mutually_exclusive_group(required=True)
@@ -150,10 +194,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="With --resume, list inclusive gaps in a numeric frame plan. Match the log's zero padding.")
     parser.add_argument("--summary", action="store_true",
                         help="With --resume and --range, show counts and the first missing and pending frames")
-    parser.add_argument("--image", type=nonblank, help="Viewer frame or stable image ID")
-    parser.add_argument("--status", choices=STATUSES)
-    parser.add_argument("--note", type=nonblank, help="Locator, finding or reason for a gap")
-    parser.add_argument("--next", type=nonblank, help="Next frame or action")
+    parser.add_argument("--image", type=nonblank, action=Once, help="Viewer frame or stable image ID")
+    parser.add_argument("--status", choices=STATUSES, action=Once)
+    parser.add_argument("--note", type=nonblank, action=Once, help="Locator, finding or reason for a gap")
+    parser.add_argument("--next", type=nonblank, action=Once, help="Next frame or action")
     args = parser.parse_args(argv)
     fields = (args.image, args.status, args.note, args.next)
     if args.list_units and (args.resume or any(fields)):
@@ -178,11 +222,15 @@ def main(argv: list[str] | None = None) -> int:
             bounds = frame_bounds(*args.range) if args.range else None
             print(json.dumps(resume(path, args.unit, bounds, summary=args.summary), ensure_ascii=False))
         else:
+            new_unit = starts_new_unit(path, args.unit)
             append_image(path, {
                 "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 "unit": args.unit, "image": args.image, "status": args.status,
                 "note": args.note, "next": args.next,
             })
+            if new_unit:
+                print(f"New unit label in this log: {args.unit!r}. Use --list-units to compare it with earlier labels.",
+                      file=sys.stderr)
         return 0
     except (OSError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)

@@ -2,10 +2,87 @@
 
 This history covers changes to the skill since March 2026. You can read it offline. The links open the original reviews and commits on GitHub.
 
-## 2026-12-24
+## 2026-12-26
+
+### Skill comparison
 
 - The eval report now shows tokens, time, turns, cost and opened files per answer. The verdict does not use them. Answers saved before this change still count, without these values.
 - The eval report now names the exact models and the effort, and `--effort` sets it. In a reading test, `sonnet` opened Sonnet 5 on one computer. It found 25 of 41 facts in six old records. Sonnet 5.6 found 39.
+
+We ranked ideas in two rounds today. The [later round](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-7.md) made these 78 changes.
+
+### Family trees, later round
+
+- A comparison names lost notes, page references, custom tags, source details and family links. It says which family a moved child joined.
+- It lists the format and date warnings that your edit added, and the records it could not compare.
+- New date checks: life events before birth, a child born over a year after the father's death, impossible days in ranges and Julian dates, and forms such as `about 1850` or `March 12, 1881`.
+- A death field that says `living` keeps the person under privacy review. A dated death with a known cause, such as `Heart failure`, counts as a death. Other text keeps the review.
+- The check warns when the declared character set does not match the file.
+
+### Case registers and reports, later round
+
+- The audit reads more grade forms: `(C-0001: Proven)`, `[C-0001, C-0002: Proven]`, a linked ID in a table and a grade with a note.
+- It compares a heading such as `R-0001: P-0001 parent-of P-0002` with the register.
+- It names the report it checked and lists open claims that the report leaves out.
+- Source groups typed with Latin or Cyrillic lookalike letters count as one. `??`, `tbc` or `неизвестно` is no group.
+- An import refuses unknown top-level fields and no longer stores your home folder path. A search with no result gets a next step that fits.
+- The report check finds a plain `[7]` with no source 7, an empty title, a file without HTML and an error message saved as an image.
+- PDF pages have page numbers and show source addresses. The output file must end in `.pdf`.
+
+### Scans and transcriptions, later round
+
+- The scan audit lists empty images and images outside the planned range. It exits with 1 for an empty image.
+- A search says when a short name allows no spelling difference, when word order counts and which letters it left out.
+- It skips the metadata files of a Transkribus export and names text files that hold several pages.
+- The scan tools print Cyrillic names on older consoles without a crash.
+
+### Guides, later round
+
+- The Julian calendar table gives the exact change dates.
+- The vault templates no longer mark a fact from one act as Proven.
+- Two rival readings of one record follow one rule in all guides.
+- A DNA upload needs the consent of the person tested.
+- The FamilySearch guide shows a complete lead file that the importer accepts.
+
+The [earlier round](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-6.md) made these 73 changes.
+
+### Family trees
+
+- The check now lists people with no usable birth date and no confirmed death. Nobody had assessed their privacy before.
+- It flags login keys inside links without printing them.
+- With a baseline, it names lost events and citations, people an edit exposes, and an ID that now names someone else.
+- More date checks: cremation, divorce, a child born before a parent or after the mother's death, life events after death, future dates and numeric dates.
+- A citation to an empty source record counts as uncited.
+
+### Case registers
+
+- `lead only` and `lead_only` now count as leads. They passed as checked evidence before.
+- `GARF-R1` with a long dash is the same source group as with a hyphen. A lone dash is no group.
+- The audit compares stored hashes with the files in your case folder and asks about groups that cite one locator.
+- It questions a grade above its support and a death before the same person's birth. With `--strict`, these new warnings can fail an old case.
+- A repeat import returns its search ID. An unknown capture date is marked as unknown.
+
+### Scans and transcriptions
+
+- Searches name the subfolders and file types they left out.
+- Contact sheets keep the tones of 16-bit scans and name missing frames.
+- The download check finds web pages saved as other files, and cut JPEG, PNG and PDF files.
+- A crop from a multipage TIFF asks for the page. A changed scan gives a warning.
+
+### Reports
+
+- The HTML check compares `[2, f. 14v]` with its source link and with the printed source number.
+- It finds missing linked scans, images that browsers cannot show, images without alt text and a grade in the wrong color. An old report can fail these checks. Each message gives the line or file.
+- In print, a photo caption stays on the page of its photo.
+
+### Guides
+
+- A clerk's copy does not show that a person could write.
+- A matching checksum does not show where a document came from.
+- Consent to record is not consent to publish.
+
+## 2026-12-24
+
 - The eval runner now takes 15 more answers when five answers show a change, for better or worse. All 20 count. In a test on saved scores, chance alone marked about 3 of 25 cases worse with five answers, and 0.5 with the extra ones.
 - Use `--always` to give every answer to the case you work on. A lucky first answer can no longer hide a change there.
 - A drop of exactly 10 points now counts as worse.

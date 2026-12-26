@@ -17,11 +17,11 @@ Reviewed: 2026-12-01.
 ### Damaged or Illegible Scans
 - 19th-century books often damaged by mold, water, fire, insects
 - Multiple experts may give different readings of the same word
-- **Guideline:** Rank readings: register image inspected by a human, then an indexer who worked from the original, then AI/OCR reading of a scan. If readings disagree, mark the value "Possible" and note the ambiguity
+- **Guideline:** Rank readings: register image inspected by a human, then an indexer who worked from the original, then AI/OCR reading of a scan. If readings disagree, mark each reading Possible and the value Unresolved. Say what would decide between them
 
 ### Language Switches in Records
 - Same parish may switch languages across time periods:
-  - Latin → Russian (after 1868 in Russian partition of Poland)
+  - Russian partition of Poland: civil acts in Polish 1808–1867, then in Russian from 1868. The church's own registers stay in Latin (see [Poland](poland-sources.md#tips))
   - Latin → German (in Prussian partition)
   - Latin → Polish (after 1918 independence)
 - A single record may mix languages (Latin template, local-language names)
@@ -134,7 +134,8 @@ Reviewed: 2026-12-01.
 
 ### Julian vs. Gregorian Calendar
 - Russia used Julian calendar until **February 14, 1918** (= Feb 1 Julian)
-- Difference: +11 days (18th century), +12 days (19th century), +13 days (20th century)
+- Days to add to a Julian date: +10 until February 1700, +11 from 1 March 1700, +12 from 1 March 1800, +13 from 1 March 1900. The change comes on 1 March of the Julian year, not on 1 January
+- Example: 20 January 1900 Julian is 1 February 1900 Gregorian (+12)
 - Church records in Russian Empire: Julian dates
 - Civil records in Austrian Empire: Gregorian dates
 - **When converting, note which calendar in your records**

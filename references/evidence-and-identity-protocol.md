@@ -26,6 +26,7 @@ Record known provenance fields and explicitly mark unknowns rather than guessing
 3. **Contemporaneity & informant:** Who supplied each fact, when, and how could they know?
    - Distinguish the clerk, witness, signer and informant. Mark the informant as unknown if the record gives no attribution. Use `indeterminable` for information of unknown origin.
    - If someone signed on another person's behalf, name both roles. A proxy signature or a mark alone cannot establish literacy. Quote any stated reason separately.
+   - In a clerk's copy, the clerk wrote every name. The copy can show that the act was signed. It cannot show that the person could write.
    - Keep a blank parent field distinct from “father unknown” or an explicit denial. Quote the declaration as written. A blank tells you only that the field contains no entry. Neither establishes absence or identity. Keep surname and patronymic clues in the search notes until you find evidence for a specific parent.
    - A doctor can attest a death. The same form may give a birthplace without a named informant. Explain the difference in the claim rationale. Do not assign the birthplace to the doctor or a relative by assumption.
    - In family testimony, preserve exact wording on counts and order: *"five children total"* ≠ *"fifth child"*; *"I remember three"* does not establish how many existed or survived; not remembering a relative does not prove early death.
@@ -42,7 +43,7 @@ Mark inferred map coordinates and relationship labels in the same way. Recalcula
 
 ## 3. Source Independence (`independence_group`)
 
-For registered cases, run `python3 scripts/evidence_audit.py --case-dir DIR --strict`. Review identical SHA-256 values across groups on a corroborated claim. A page can contain separate entries. Check the entry numbers before you merge groups. Review sources on both sides of a claim and Probable relationships that lack supporting artifacts. Follow linked claims as well as direct citations.
+For registered cases, run `python3 scripts/evidence_audit.py --case-dir DIR --strict`. Review identical SHA-256 values across groups on a corroborated claim. A page can contain separate entries. Check the entry numbers before you merge groups. Review sources on both sides of a claim and Probable relationships that lack supporting artifacts. Follow linked claims as well as direct citations. After you inspect an original, replace `original unverified` in `provenance_level`. The audit does not count that row as an original until you do.
 
 Use distinct IDs for claims and relationships. Review a Proven or Probable relationship if it cites a Disproven claim. Check the role of that claim before you change the grade.
 
@@ -196,7 +197,7 @@ If a clerk corrected the surname in 1912, revisit dependent searches, claims, es
 ### Data minimization for living and possibly-living people
 - Restrict research strictly to family-history scope. **Never** look up current home addresses, phone numbers, personal emails, workplaces, social-media accounts, financial data, or government ID numbers of living people.
 - **Minors:** Never perform web tracing on minors; exclude their personal details beyond the minimal kinship link provided by the user if strictly necessary.
-- **Unknown living status:** If someone born within the last ~100–110 years has no confirmed death record, treat them as *possibly living* (`living_status: unknown`) and apply living-person safeguards. Before proposing an action that assumes someone is alive (e.g., interviewing them, DNA testing, filing a request in their name), verify `living_status` from existing materials or ask one targeted question.
+- **Unknown living status:** If someone born within the last ~100–110 years has no confirmed death record, treat them as *possibly living* (`living_status: unknown`) and apply living-person safeguards. Before you share a tree, run `gedcom_check.py` with `--privacy-years 110`, because its default of 100 leaves out the oldest of them. Before proposing an action that assumes someone is alive (e.g., interviewing them, DNA testing, filing a request in their name), verify `living_status` from existing materials or ask one targeted question.
 - **Prohibited sources & methods:** Never use leaked/breached databases, people-finder/doxxing aggregators, compromised accounts, pretexting to enter private groups, or bypassing paywalls, CAPTCHAs, geo-blocks, or rate limits.
 
 ### Handling sensitive findings

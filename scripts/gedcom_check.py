@@ -7,13 +7,22 @@ Reports:
   - version, declared encoding, SHA-256, record counts by tag
   - duplicate XREF definitions
   - dangling cross-references and pointer target-type mismatches
-  - broken INDI<->FAM link reciprocity (HUSB/WIFE/CHIL vs FAMS/FAMC)
-  - reversed birth, death or burial dates for one individual (warnings only)
+  - broken INDI<->FAM link reciprocity (HUSB/WIFE/CHIL vs FAMS/FAMC) and repeated links
+  - reversed birth, death, burial or cremation dates and life events before birth or after death for one individual
+    (warnings only)
+  - divorce before marriage, and a child born before a parent, after the mother's death or over a year after the
+    father's death (warnings only)
+  - numeric, future, impossible, spelled-out, month-first or unknown-month dates, note text read as a tag, note lines on
+    the wrong level, competing versions, login details in links and two families with the same couple (warnings only)
+  - a declared character set that does not match the bytes, and bytes that are not valid UTF-8 (warnings only)
   - GEDCOM 5.5.1 / 7.0 structural warnings (HEAD/TRLR, CONC/SNOTE, UTF-8 CONC splits, >255 chars, @ escaping, Julian date portability)
   - individuals and families that no family or individual points to
   - events (BIRT, CHR, DEAT, BURI, MARR, ...) and names without a SOUR citation
   - possibly living people (recent birth, christening or baptism without affirmative death or burial)
-  - with --baseline OLD.ged: record changes or reasons to skip an unreliable comparison
+  - people not assessed for privacy (no usable birth date and no confirmed death)
+  - with --baseline OLD.ged: record changes, removed facts, notes, family links, citations, pages, custom tags and
+    source details, new format and chronology warnings, reused IDs, new people for privacy review and records left out
+    of the comparison, or reasons to skip an unreliable comparison
 
 Exit code 1 for parse, structural integrity or case register errors. Warnings alone return 0.
 Exit code 2 for invalid arguments or an unreadable input or baseline.
@@ -32,6 +41,7 @@ import hashlib
 import json
 import re
 import sys
+from bisect import bisect_right
 from calendar import monthrange
 from collections import Counter, defaultdict
 from datetime import date
@@ -46,7 +56,11 @@ LINE_RE = re.compile(r"^(\d+)\s+(?:(@[^@]+@)\s+)?([A-Za-z0-9_]+)(?:\s(.*))?$")
 POINTER_RE = re.compile(r"@(?!#)[^@\s]+@")
 EVENT_TAGS = {"BIRT", "CHR", "BAPM", "DEAT", "BURI", "CREM", "MARR", "DIV", "ADOP",
               "IMMI", "EMIG", "NATU", "CENS", "RESI", "OCCU", "EVEN", "WILL", "PROB"}
-CITEABLE_TAGS = EVENT_TAGS | {"NAME"}
+MORE_CITEABLE_TAGS = {
+    "ANUL", "BARM", "BASM", "BLES", "CAST", "CHRA", "CONF", "DIVF", "DSCR", "EDUC", "ENGA", "FACT", "FCOM", "GRAD",
+    "IDNO", "MARB", "MARC", "MARL", "MARS", "NATI", "NCHI", "NMR", "ORDN", "PROP", "RELI", "RETI", "SSN", "TITL",
+}
+CITEABLE_TAGS = EVENT_TAGS | MORE_CITEABLE_TAGS | {"NAME"}
 RECORD_TAGS = {"INDI", "FAM", "SOUR", "REPO", "NOTE", "OBJE", "SNOTE", "SUBM"}
 POINTER_TARGETS = {
     "FAMC": "FAM", "FAMS": "FAM",
@@ -59,13 +73,57 @@ GREGORIAN_DATE_RE = re.compile(
     r"(?:(?:@#DGREGORIAN@|GREGORIAN) )?(?:(?:([0-9]{1,2}) )?([A-Z]{3}) )?([0-9]{4})"
 )
 MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split()
+NAMED_MONTH_RE = re.compile(r"(?:(?:@#DGREGORIAN@|GREGORIAN) )?[0-9]{1,2} ([^\W\d_]{3,})\.? [0-9]{4}")
+# Two parts count only as month and year: 1699/00 is a dual year and 1860-61 is a range.
+NUMERIC_DATE_RE = re.compile(
+    r"(?<![\d./-])(?:\d{1,4} ?([./-]) ?\d{1,2} ?\1 ?\d{1,4}|\d{1,2}[./-]\d{4})(?![\d/])"
+)
+DAY_DATE_RE = re.compile(r"(?:(?:@#DGREGORIAN@|GREGORIAN|@#DJULIAN@|JULIAN) )?([0-9]{1,2}) ([A-Z]{3}) ([0-9]{4})(/[0-9]{2,4})?")
+SPELLED_DATE_RE = re.compile(
+    r"(?:@#D(?:GREGORIAN|JULIAN)@ )?(?:(?P<ABT>ABOUT|AROUND|CIRCA|APPROX(?:IMATELY)?|CA|C|~|ABT\.)|(?P<BEF>BEFORE|BEF\.)|(?P<AFT>AFTER|AFT\.)"
+    r"|(?P<BET>BETWEEN|BET\.)|(?P<EST>ESTIMATED|EST\.)|(?P<CAL>CALCULATED|CAL\.))(?![^\W\d_])\.? ?.*[0-9]{3}"
+)
+ENGLISH_MONTH = (r"(?:JAN(?:UARY)?|FEB(?:RUARY)?|MAR(?:CH)?|APR(?:IL)?|MAY|JUNE?|JULY?|AUG(?:UST)?|SEPT?(?:EMBER)?"
+                 r"|OCT(?:OBER)?|NOV(?:EMBER)?|DEC(?:EMBER)?)")
+MONTH_ORDER_RE = re.compile(
+    rf"\b{ENGLISH_MONTH}\.? [0-9]{{1,2}}(?:ST|ND|RD|TH)?(?:, ?| )[0-9]{{4}}\b|\b[0-9]{{1,2}}([-./]){ENGLISH_MONTH}\1[0-9]{{4}}\b"
+)
+OTHER_CALENDAR_RE = re.compile(r"@#D(?!GREGORIAN|JULIAN)|\b(?:HEBREW|FRENCH_R)\b")
+LINE_NUMBER_RE = re.compile(r"\blines? \d+(?: and \d+)?")
+# These counts change with an edit that adds no problem.
+WARNING_COUNT_RE = re.compile(r"\b\d+(?= (?:chars exceeds|event\(s\) use|line\(s\) hold) )")
+LIVING_RE = re.compile(
+    r"\b(?:(?:still |now |currently |presently )?(?:living|alive)|not (?:yet )?(?:dead|deceased)"
+    r"|lebt|lebend|am leben|żyje|żyjąc[ya]|жив[аы]?|живой|живая|жив[её]т)\b", re.I,
+)
+# Text beside a dated DEAT confirms the death only if it names a death or a cause. Other text keeps the review.
+DEATH_TEXT_RE = re.compile(
+    r"\b(?:died|dead\b|death|deceased|killed|drown|murder|suicid|accident|injur|wound|fever|heart|cardiac|stroke|cancer|tumou?r|pneumon"
+    r"|influenza|bronch|tubercul|consumption|cholera|typh|smallpox|plague|dysenter|diphther|scarlet|measles|whooping|diabet|kidney|liver"
+    r"|sepsis|covid|old age|childbirth|starv|infect|disease|illness"
+    r"|zmar[łl]|zgon|zgin[ąęa]|poleg|uton[ąęa]|zawa[łl]|serc|rak(?:a|iem)?\b|gru[źz]lic|tyfus|osp[aęy]\b|zapaleni|udar|staro[śs][ćc]|wypad|nowotw"
+    r"|gestorben|verstorben|tod\b|gefallen|ermordet|ertrunken|herz|schlaganfall|krebs|lungen|fieber|schwindsucht|altersschw|unfall|pocken|krankheit"
+    r"|умер|помер|погиб|загин|убит|вбит|тиф|холер|чахотк|туберкул|сердц|серц|[иі]нфаркт|[иі]нсульт|рак\b|воспалени|запаленн|осп[аы]\b"
+    r"|старост|пневмон|утонул|голод|болезн|хвороб)", re.I,
+)
+DEATH_DOUBT_RE = re.compile(
+    r"\?|\b(?:n|no|not|never|none|unknown|uncertain|unconfirmed|unverified|unsure|maybe|perhaps|possibl[ey]|probabl[ey]|presumed"
+    r"|nicht|nein|kein|unbekannt|nie|nieznan\w*|не|нет|неизвестн\w*|unproven|rumou?r\w*|allegedly|vermutlich|angeblich|möglich\w*|wohl|brak|podobno|rzekom\w*"
+    r"|prawdopodobn\w*|możliw\w*|возможно|вероятно|якобы|можливо|ймовірно|невідом\w*)\b", re.I,
+)
+SINGLE_BYTE_SETS = {"ANSEL", "ASCII", "ANSI", "IBMPC", "MACINTOSH", "LATIN1", "LATIN-1", "ISO-8859-1", "WINDOWS-1250",
+                    "WINDOWS-1251", "WINDOWS-1252", "CP1250", "CP1251", "CP1252"}
 CONC_PREFIX_RE = re.compile(rb"[ \t]*\d+ CONC ")
 URL_RE = re.compile(r"https?://[^\s<>\"']+", re.I)
 SECRET_NAME_RE = re.compile(
-    r"(?:^|[._-])(?:key|sig|auth|authorization|sid|pwd|pass|jwt)$"
+    r"(?:^|[._-])(?:sig|auth|authorization|sid|pwd|pass|jwt)$"
+    # These keys name a record, image or order in an archive. Hide any other key.
+    r"|^(?!(?:record|image|page|item|entry|object|document|doc|file|film|collection|series|unit|person|family|place|author|title"
+    r"|source|sygn|sort|order|row)[._-]key$)(?:.*[._-])?key$"
     r"|(?:token|(?:api|access|auth|private|secret)[_-]?key|signature|session(?:_?id)?|sessid|pass(?:word|wd|code)|secret)$",
     re.I,
 )
+EMPTY_URL_FIELD_RE = re.compile(r"(?<=[?&#;])[^=?&#;]+=(?=[&#;]|$)")
 URL_FIELD_RE = re.compile(r"([?&#])([^=&#\s]+)=([^&#\s]*)")
 PATH_FIELD_RE = re.compile(r";([^=;/?#\s]+)=([^;/?#\s]*)")
 URL_LOGIN_RE = re.compile(r"(https?://)(?:[^/?#\s]*|[^/?#\s:]*:(?!\d+/)[^?#\s]*)@", re.I)
@@ -173,22 +231,54 @@ def read_text(path: Path) -> tuple[str, str, bytes, list[int]]:
         return raw.decode("latin-1"), "latin-1 (fallback; check HEAD.CHAR)", raw, splits
 
 
+def _invalid_utf8_lines(raw: bytes) -> list[int]:
+    """Return the lines that hold bytes outside UTF-8. A character split by CONC is no such line."""
+    lines = []
+    for number, line in enumerate(re.split(rb"\r\n|\r|\n", recover_conc_utf8_splits(raw)[0]), 1):
+        try:
+            line.decode("utf-8")
+        except UnicodeDecodeError:
+            lines.append(number)
+    return lines
+
+
+def _charset_warning(head: Node, encoding: str, raw: bytes) -> str | None:
+    """Compare HEAD.CHAR with the bytes. Plain ASCII fits each set."""
+    char = head.first("CHAR")
+    declared = char.value.strip().upper() if char else ""
+    if raw.isascii():
+        return None
+    if declared in {"UTF-8", "UTF8"} and encoding.startswith("latin-1"):
+        bad = _invalid_utf8_lines(raw)
+        return (f"line {char.line_no}: CHAR says {declared}, but {len(bad)} line(s) hold bytes that are not UTF-8, "
+                f"first at line {bad[0]}. Names can show wrong letters. Export the file again as UTF-8.")
+    if declared in {"UTF-8", "UTF8"} and encoding == "utf-16":
+        return f"line {char.line_no}: CHAR says {declared}, but the bytes are UTF-16. Export the file again as UTF-8."
+    if declared in SINGLE_BYTE_SETS and encoding.startswith("utf-8") and "invalid" not in encoding:
+        return (f"line {char.line_no}: CHAR says {declared}, but the bytes read as UTF-8. An importer can show wrong letters. "
+                "Check the names, then set CHAR to UTF-8.")
+    return None
+
+
 def parse(text: str) -> tuple[list[Node], list[str], list[str]]:
     roots: list[Node] = []
     stack: list[Node] = []
     problems: list[str] = []
-    indent_warnings: list[str] = []
+    line_warnings: list[str] = []
     for i, raw_line in enumerate(text.splitlines(), 1):
         line = raw_line.rstrip("\r")
         if not line.strip():
             continue
         if line != line.lstrip(" \t"):
-            indent_warnings.append(f"line {i}: leading whitespace before level number")
+            line_warnings.append(f"line {i}: leading whitespace before level number")
             line = line.lstrip(" \t")
         m = LINE_RE.match(line)
         if not m:
             problems.append(f"line {i}: unparseable GEDCOM line")
             continue
+        if m.group(3) != m.group(3).upper() and not m.group(3).startswith("_"):
+            line_warnings.append(f"line {i}: the tag is not in capitals. This could be note text after a broken line. "
+                                 "Compare it with the source file.")
         level = int(m.group(1))
         node = Node(level, m.group(2), m.group(3).upper(), m.group(4), i)
         if level == 0:
@@ -208,7 +298,7 @@ def parse(text: str) -> tuple[list[Node], list[str], list[str]]:
         stack.append(node)
     if not roots and not problems:
         problems.append("line 1: empty GEDCOM file")
-    return roots, problems, indent_warnings
+    return roots, problems, line_warnings
 
 
 def flatten_conc(node: Node) -> str:
@@ -230,20 +320,54 @@ def _record_label(record: Node) -> str:
     return record.xref or f"{record.tag} line {record.line_no}"
 
 
+def _says_living(event: Node) -> bool:
+    """Tell whether the text of a death event states that the person is alive."""
+    dates = event.find("DATE")
+    texts = [event.value, *(when.value for when in dates), *(text for when in dates for text in when.values("PHRASE"))]
+    # A place can be called Living Springs, so the other fields count only as a whole.
+    return any(LIVING_RE.search(text) for text in texts) or any(
+        LIVING_RE.fullmatch(child.value.strip(" ()[]<>.,;*\"'"))
+        for child in event.children if child.tag in {"PLAC", "ADDR", "AGE", "CAUS"})
+
+
+def _names_death(event: Node) -> bool:
+    """Tell whether the event text names a death or its cause. Burial text often names the cemetery."""
+    return not DEATH_DOUBT_RE.search(event.value) and (event.tag != "DEAT" or bool(DEATH_TEXT_RE.search(event.value)))
+
+
 def _affirms_death(event: Node) -> bool:
+    if _says_living(event):
+        return False
     marker = event.value.strip().upper()
-    if marker:
+    if marker in {"Y", "N"}:
         return marker == "Y"
+    if any(_is_future(when.value) for when in event.find("DATE")):
+        return False
+    if marker:
+        # Free text can also deny a death, so it needs a year beside it and no word of doubt.
+        return _names_death(event) and any(
+            int(year) for when in event.find("DATE") for year in YEAR_RE.findall(when.value))
     return any(child.tag in {"DATE", "PLAC", "ADDR", "AGE", "CAUS"} and child.value.strip()
                for child in event.children)
 
 
+def _privacy_unassessed(person: Node) -> bool:
+    """Report a person with neither a confirmed death nor a year for birth, christening or baptism."""
+    deaths = person.find("DEAT")
+    conflict = {"Y", "N"} <= {event.value.strip().upper() for event in deaths} or any(map(_says_living, deaths))
+    if not conflict and any(_affirms_death(event) for event in deaths + person.find("BURI") + person.find("CREM")):
+        return False
+    return not any(int(year) for tag in ("BIRT", "CHR", "BAPM")
+                   for event in person.find(tag) for when in event.find("DATE") for year in YEAR_RE.findall(when.value))
+
+
 def _privacy_notice(person: Node, cutoff: tuple[int, int, int]) -> str | None:
     deaths = person.find("DEAT")
-    endings = deaths + person.find("BURI")
+    endings = deaths + person.find("BURI") + person.find("CREM")
     markers = {event.value.strip().upper(): event.line_no for event in deaths}
     conflict = "Y" in markers and "N" in markers
-    if not conflict and any(_affirms_death(event) for event in endings):
+    living = next(filter(_says_living, deaths), None)
+    if not conflict and not living and any(_affirms_death(event) for event in endings):
         return None
     for tag in ("BIRT", "CHR", "BAPM"):
         events = person.find(tag)
@@ -255,13 +379,15 @@ def _privacy_notice(person: Node, cutoff: tuple[int, int, int]) -> str | None:
                 year = max((int(y) for y in YEAR_RE.findall(value)), default=None)
                 if not open_end and (year is None or year < cutoff[0]):
                     continue
-                bounds = _event_bounds(person, tag)
+                bounds = _event_bounds(person, tag) if event.value.strip() in ("", "Y") else None
                 if bounds and year == cutoff[0] and (bounds[1].month, bounds[1].day) < cutoff[1:]:
                     continue
                 label = person.xref or person.tag
                 if conflict:
                     return (f"line {markers['N']}: {label} DEAT N conflicts with DEAT Y "
                             f"on line {markers['Y']}. Review privacy.")
+                if living:
+                    return f"line {living.line_no}: {label} DEAT says living. Review privacy."
                 if endings:
                     end = endings[0]
                     reason = "N" if end.value.strip().upper() == "N" else "lacks confirmation"
@@ -276,12 +402,52 @@ def _privacy_notice(person: Node, cutoff: tuple[int, int, int]) -> str | None:
 def _event_bounds(person: Node, tag: str) -> tuple[date, date, int] | None:
     """Return the earliest day, latest day and line of one unqualified DATE."""
     events = person.find(tag)
-    if len(events) != 1 or events[0].level != 1 or events[0].value.strip() not in ("", "Y"):
+    if len(events) != 1 or events[0].value.strip().upper() == "N":
         return None
-    dates = events[0].find("DATE")
-    if len(dates) != 1 or dates[0].level != 2 or any(c.tag != "TIME" for c in dates[0].children):
+    if tag == "DEAT" and (_says_living(events[0]) or events[0].value.strip().upper() not in {"", "Y"}
+                          and not _names_death(events[0])):
         return None
-    match = GREGORIAN_DATE_RE.fullmatch(dates[0].value.strip().upper())
+    return _date_line_bounds(events[0])
+
+
+def _date_line_bounds(event: Node) -> tuple[date, date, int] | None:
+    dates = event.find("DATE")
+    if event.level != 1 or len(dates) != 1 or dates[0].level != 2 or any(c.tag != "TIME" for c in dates[0].children):
+        return None
+    bounds = _date_bounds(dates[0].value.strip().upper())
+    return (*bounds, dates[0].line_no) if bounds else None
+
+
+def _is_future(value: str) -> bool:
+    """Tell whether each day a Gregorian DATE allows is later than today."""
+    today = date.today()
+    if not any(int(year) >= today.year for year in YEAR_RE.findall(value)):
+        return False
+    value = re.sub(r"^(?:ABT|EST|CAL|AFT|FROM|BET) ", "", " ".join(value.upper().split()))
+    bounds = [_date_bounds(part) for part in re.split(r" (?:AND|TO) ", value)]
+    return all(b and b[0] > today for b in bounds)
+
+
+def _impossible_day(value: str) -> str | None:
+    """Return the first day that its month lacks, in a date, a qualified date or a range."""
+    value = " ".join(re.sub(r"\([^)]*\)?", "", value.upper()).split())
+    julian = "JULIAN" in value
+    value = re.sub(r"^(?:@#D(?:JULIAN|GREGORIAN)@ )?(?:ABT|EST|CAL|INT|BEF|AFT|FROM|TO|BET) ", "", value)
+    for part in re.split(r" (?:AND|TO) ", value):
+        match = DAY_DATE_RE.fullmatch(part)
+        if not match or match[2] not in MONTHS:
+            continue
+        year = int(match[3])
+        # 29 FEB 1699/00 is a real Julian day.
+        leap = year % 4 == 0 if julian else year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+        number = MONTHS.index(match[2]) + 1
+        if not 1 <= int(match[1]) <= monthrange(2000 if leap or match[4] else 2001, number)[1]:
+            return match[1]
+    return None
+
+
+def _date_bounds(value: str) -> tuple[date, date] | None:
+    match = GREGORIAN_DATE_RE.fullmatch(value)
     if not match:
         return None
     day, month, year_text = match.groups()
@@ -292,24 +458,80 @@ def _event_bounds(person: Node, tag: str) -> tuple[date, date, int] | None:
         latest = earliest if day else date(year, number or 12, monthrange(year, number or 12)[1])
     except ValueError:
         return None
-    return earliest, latest, dates[0].line_no
+    return earliest, latest
+
+
+LIFE_EVENTS = {
+    "CENS": "census", "RESI": "residence", "OCCU": "occupation", "IMMI": "immigration", "EMIG": "emigration",
+    "NATU": "naturalization", "CHR": "christening", "BAPM": "baptism",
+}
 
 
 def _chronology_warnings(person: Node) -> list[str]:
-    bounds = {tag: _event_bounds(person, tag) for tag in ("BIRT", "DEAT", "BURI", "BAPM", "CHR")}
+    bounds = {tag: _event_bounds(person, tag) for tag in ("BIRT", "DEAT", "BURI", "CREM", "BAPM", "CHR", "MARR", "DIV")}
     warnings = []
     for first, second, issue in (
         ("BIRT", "DEAT", "death before birth"),
         ("DEAT", "BURI", "burial before death"),
         ("BIRT", "BURI", "burial before birth"),
+        ("DEAT", "CREM", "cremation before death"),
+        ("BIRT", "CREM", "cremation before birth"),
         ("BIRT", "BAPM", "baptism before birth"),
         ("BIRT", "CHR", "christening before birth"),
+        ("MARR", "DIV", "divorce before marriage"),
     ):
         earlier, later = bounds[first], bounds[second]
         if earlier and later and later[1] < earlier[0]:
             warnings.append(
                 f"{_record_label(person)}: {issue} ({second} line {later[2]}, {first} line {earlier[2]})"
             )
+    birth, death = bounds["BIRT"], bounds["DEAT"]
+    for event in person.children if birth or death else ():
+        if event.tag in LIFE_EVENTS and event.value.strip().upper() != "N":
+            when = _date_line_bounds(event)
+            if when and birth and when[1] < birth[0] and event.tag not in {"CHR", "BAPM"}:
+                warnings.append(f"{_record_label(person)}: {LIFE_EVENTS[event.tag]} before birth "
+                                f"({event.tag} line {when[2]}, BIRT line {birth[2]})")
+            if when and death and when[0] > death[1]:
+                warnings.append(f"{_record_label(person)}: {LIFE_EVENTS[event.tag]} after death "
+                                f"({event.tag} line {when[2]}, DEAT line {death[2]})")
+    return warnings
+
+
+def _family_chronology_warnings(family: Node, by_xref: dict[str, Node], duplicate_ids: set[str]) -> list[str]:
+    """Compare the birth of each child with the birth and the death of both parents."""
+    def members(tags: set[str]) -> dict[str, Node]:
+        found = {link.value.strip(): link for link in reversed(family.children) if link.tag in tags}
+        return {x: found[x] for x in reversed(found)
+                if x not in duplicate_ids and x in by_xref and by_xref[x].tag == "INDI"}
+
+    parents = []
+    for xref, link in members({"HUSB", "WIFE"}).items():
+        person = by_xref[xref]
+        role_fits = ("M" if link.tag == "WIFE" else "F") not in (v.upper() for v in person.values("SEX"))
+        parents.append((xref, link.tag, _event_bounds(person, "BIRT"), _event_bounds(person, "DEAT") if role_fits else None))
+    warnings = []
+    for xref, link in members({"CHIL"}).items() if any(p[2] or p[3] for p in parents) else ():
+        child = by_xref[xref]
+        birth = _event_bounds(child, "BIRT")
+        links = [famc for famc in child.find("FAMC") if famc.value.strip() == family.xref]
+        if (not birth or any(_is_unasserted_famc(famc) for famc in links)
+                or any(v.casefold() != "birth" for famc in links for v in famc.values("PEDI"))
+                or any(event.tag == "ADOP" and family.xref in event.values("FAMC") for event in child.children)):
+            continue
+        for parent, role, born, died in parents:
+            # Some programs export the link to each parent as _FREL and _MREL.
+            ties = [v for node in (link, *links) for v in node.values("_FREL" if role == "HUSB" else "_MREL")]
+            if any(v.casefold() not in {"natural", "biological", "birth"} for v in ties):
+                continue
+            if born and birth[1] < born[0]:
+                warnings.append(f"{xref}: born before parent {parent} (BIRT line {birth[2]}, {parent} BIRT line {born[2]})")
+            if died and role == "HUSB" and (birth[0] - died[1]).days > 366:
+                warnings.append(f"{xref}: born over a year after the death of father {parent} "
+                                f"(BIRT line {birth[2]}, {parent} DEAT line {died[2]})")
+            if died and role == "WIFE" and birth[0] > died[1]:
+                warnings.append(f"{xref}: born after the death of mother {parent} "
+                                f"(BIRT line {birth[2]}, {parent} DEAT line {died[2]})")
     return warnings
 
 
@@ -328,7 +550,11 @@ def _has_source(source: Node, by_xref: dict[str, Node], is_v7: bool, duplicate_i
         return any(flatten_conc(page).strip() for page in source.find("PAGE"))
     if value.startswith("@") and value.endswith("@") and not value.startswith("@@"):
         target = by_xref.get(value)
-        return target is not None and target.tag == "SOUR" and value not in duplicate_ids
+        if target is None or target.tag != "SOUR" or value in duplicate_ids:
+            return False
+        # An empty record names no source unless the citation itself gives the detail.
+        return any(n.value.strip() and n.value.strip() != "@VOID@" and n.tag not in {"CHAN", "DATE", "TIME", "RIN", "REFN", "_UID", "UID", "QUAY"}
+                   for top in (target, source) for child in top.children for n in child.walk())
     return True
 
 
@@ -343,6 +569,27 @@ def _clean_url(url: str) -> str:
     url = URL_LOGIN_RE.sub(r"\1[hidden]@", url)
     url = PATH_FIELD_RE.sub(lambda m: f";{m[1]}=[hidden]" if secret(m[1], m[2]) else m[0], url)
     return URL_FIELD_RE.sub(lambda m: f"{m[1]}{m[2]}=[hidden]" if secret(m[2], m[3]) else m[0], url)
+
+
+def _login_link_lines(node: Node) -> list[int]:
+    """Return the first line of each text line whose web link holds a login or key."""
+    if node.tag in {"CONC", "CONT"}:
+        return []
+    texts = [(node.line_no, [node.value])]
+    for child in node.children:
+        if child.tag == "CONC":
+            texts[-1][1].append(child.value)
+        elif child.tag == "CONT":
+            texts.append((child.line_no, [child.value]))
+    lines = []
+    for line_no, parts in texts:
+        text = "".join(parts)
+        if "://" not in text:
+            continue
+        links = [EMPTY_URL_FIELD_RE.sub("", url.rstrip(".,;)")) for url in URL_RE.findall(text)]
+        if any(_clean_url(url) != url for url in links):
+            lines.append(line_no)
+    return lines
 
 
 def _source_text(node: Node, tag: str) -> str:
@@ -433,7 +680,7 @@ def analyze(path: Path, privacy_years: int) -> dict:
     if privacy_years <= 0:
         raise ValueError("The privacy window must be positive.")
     text, encoding, raw, conc_utf8_splits = read_text(path)
-    roots, problems, indent_warnings = parse(text)
+    roots, problems, line_warnings = parse(text)
     counts = Counter(r.tag for r in roots)
 
     # Duplicate XREFs
@@ -458,9 +705,23 @@ def analyze(path: Path, privacy_years: int) -> dict:
             version = gedc.first("VERS").value.strip()
         if head.first("CHAR"):
             declared_char = head.first("CHAR").value.strip()
+    declared = [v for r in roots if r.tag == "HEAD" for gedc in r.find("GEDC") for v in gedc.find("VERS") if v.value.strip()]
     is_v7 = _is_gedcom7(version)
     is_551 = bool(version and version.startswith("5.5"))
-    format_warnings: list[str] = list(indent_warnings)
+    format_warnings: list[str] = list(line_warnings)
+    for v in declared[1:]:
+        if v.value.strip() != declared[0].value.strip():
+            format_warnings.append(
+                f"line {v.line_no}: GEDC VERS {v.value.strip()} conflicts with {declared[0].value.strip()} on line "
+                f"{declared[0].line_no}. This check read the file as {version or 'an unknown version'}. Keep one version."
+            )
+
+    if head and (mismatch := _charset_warning(head, encoding, raw)):
+        format_warnings.append(mismatch)
+    invalid_lines = _invalid_utf8_lines(raw) if encoding == "utf-8-bom (invalid bytes)" else []
+    format_warnings.extend(
+        f"line {number}: some bytes are not UTF-8, so this check read them as replacement characters. "
+        "Restore the text from the original file." for number in invalid_lines)
 
     # Dangling pointers and target-type mismatches
     dangling: list[str] = []
@@ -475,6 +736,10 @@ def analyze(path: Path, privacy_years: int) -> dict:
                 problems.append(issue)
             else:
                 format_warnings.append(f"{issue}. Link comparison unavailable.")
+        if r.tag in {"INDI", "FAM", "SOUR"} and not r.value.strip():
+            format_warnings.extend(
+                f"line {c.line_no}: {c.tag} sits directly under {_record_label(r)}, so its text belongs to no note. "
+                "Set its level to one more than the line it continues." for c in r.children if c.tag in {"CONT", "CONC"})
         for n in r.walk():
             if n.level == 0:
                 continue
@@ -504,8 +769,18 @@ def analyze(path: Path, privacy_years: int) -> dict:
 
     # INDI <-> FAM link reciprocity
     reciprocity: list[str] = []
+    couples: dict[frozenset[str], Node] = {}
     for r in roots:
         if r.tag == "FAM":
+            couple = frozenset(r.values("HUSB") + r.values("WIFE"))
+            if len(couple) == 2 and r.xref not in duplicate_ids and all(
+                    x in by_xref and by_xref[x].tag == "INDI" for x in couple):
+                same = couples.setdefault(couple, r)
+                if same is not r:
+                    format_warnings.append(
+                        f"line {r.line_no}: {_record_label(r)} holds the same couple as {_record_label(same)} "
+                        f"(line {same.line_no}). Review both. A remarriage can be legitimate."
+                    )
             roles_by_person: dict[str, Node] = {}
             spouse_roles: dict[str, Node] = {}
             for link in r.children:
@@ -540,12 +815,20 @@ def analyze(path: Path, privacy_years: int) -> dict:
                     )
         elif r.tag == "INDI" and r.xref:
             for back, roles in (("FAMS", ("HUSB", "WIFE")), ("FAMC", ("CHIL",))):
+                seen_links: dict[tuple[str, str], Node] = {}
                 for link in r.find(back):
                     if back == "FAMC" and _is_unasserted_famc(link):
                         continue
                     fam_xref = link.value.strip()
                     target = by_xref.get(fam_xref)
                     if target is not None and target.tag == "FAM":
+                        # One child can have a birth link and an adoption link to one family.
+                        kind = " ".join(link.values("PEDI")).casefold() or "birth"
+                        prior = seen_links.setdefault((fam_xref, kind), link)
+                        if prior is not link:
+                            reciprocity.append(
+                                f"{r.xref}: repeated {back} {fam_xref} (lines {prior.line_no} and {link.line_no})"
+                            )
                         if not any(r.xref in target.values(role) for role in roles):
                             reciprocity.append(
                                 f"{r.xref} {back} {fam_xref}: {fam_xref} is missing {r.xref} as {'/'.join(roles)}"
@@ -573,6 +856,8 @@ def analyze(path: Path, privacy_years: int) -> dict:
         )
     raw_lines = text.splitlines()
     julian_count = 0
+    # A CONC line can split the "://" of a link.
+    may_hold_links = "://" in text or " CONC " in text
     for r in roots:
         for n in r.walk():
             val = n.value
@@ -586,6 +871,39 @@ def analyze(path: Path, privacy_years: int) -> dict:
                         date(int(match[3]), MONTHS.index(match[2]) + 1, int(match[1]))
                     except ValueError:
                         format_warnings.append(f"line {n.line_no}: invalid Gregorian DATE")
+                elif not match and (day := _impossible_day(val)):
+                    format_warnings.append(
+                        f"line {n.line_no}: invalid DATE. The month has no day {day}. Check it against the source.")
+                named = NAMED_MONTH_RE.fullmatch(val.strip().upper())
+                if named and named[1] not in MONTHS:
+                    format_warnings.append(
+                        f"line {n.line_no}: unknown month code in DATE. Use JAN to DEC, or name the calendar."
+                    )
+            if n.tag == "DATE":
+                plain = re.sub(r"\([^)]*\)?", "", val.upper()) if "(" in val else val.upper()
+                if NUMERIC_DATE_RE.search(plain) and not OTHER_CALENDAR_RE.search(plain):
+                    format_warnings.append(
+                        f"line {n.line_no}: numeric DATE skips the date checks. "
+                        "Confirm the day and month in the source, then write it like 15 MAR 1879."
+                    )
+                plain = " ".join(plain.split())
+                if spelled := SPELLED_DATE_RE.match(plain):
+                    code = spelled.lastgroup
+                    form = "BET 1850 AND 1855" if code == "BET" else f"{code} 1850"
+                    format_warnings.append(
+                        f"line {n.line_no}: the qualifier in DATE is not standard, so the date checks skip it. "
+                        f"Write {code}, as in {form}.")
+                if MONTH_ORDER_RE.search(plain):
+                    format_warnings.append(
+                        f"line {n.line_no}: DATE is not in day, month, year form, so the date checks skip it. "
+                        "Write it like 12 MAR 1881.")
+                if _is_future(val):
+                    format_warnings.append(f"line {n.line_no}: DATE is later than today. Check it against the source.")
+            if may_hold_links and (n.children or "://" in val):
+                format_warnings.extend(
+                    f"line {line_no}: a link in {n.tag} holds a login or key. Replace it with a permanent link."
+                    for line_no in _login_link_lines(n)
+                )
             if is_v7:
                 if n.tag == "CONC":
                     format_warnings.append(f"line {n.line_no}: CONC is removed in GEDCOM 7")
@@ -615,8 +933,10 @@ def analyze(path: Path, privacy_years: int) -> dict:
 
     chronology_warnings = []
     for r in roots:
-        if r.tag == "INDI" and r.xref not in duplicate_ids:
+        if r.tag in {"INDI", "FAM"} and r.xref not in duplicate_ids:
             chronology_warnings.extend(_chronology_warnings(r))
+        if r.tag == "FAM" and r.xref not in duplicate_ids:
+            chronology_warnings.extend(_family_chronology_warnings(r, by_xref, duplicate_ids))
 
     # Unlinked individuals/families
     def has_link(record: Node, roles: tuple[str, ...]) -> bool:
@@ -636,11 +956,18 @@ def analyze(path: Path, privacy_years: int) -> dict:
             if n.tag not in CITEABLE_TAGS:
                 continue
             sources = n.find("SOUR")
-            if not sources:
+            if not sources and n.tag in MORE_CITEABLE_TAGS:
+                # These values can be an ID number or a faith, so give the line only.
+                uncited.append(f"line {n.line_no}: {_record_label(r)} {n.tag} without a SOUR")
+            elif not sources:
                 label = _record_label(r)
                 if r.tag == "INDI":
                     label += f" {name_of(r)}"
-                detail = n.first("DATE").value if n.first("DATE") else n.value
+                shown = n.first("DATE") or n
+                detail, text = shown.value, " ".join(flatten_conc(shown).split())
+                # A long line can split a login, so clean the joined text.
+                if "://" in text and (cleaned := _clean_url(text)) != text:
+                    detail = cleaned
                 uncited.append(f"{label}: {n.tag} {detail}".rstrip())
             elif not any(_has_source(source, by_xref, is_v7, duplicate_ids) for source in sources):
                 uncited.append(f"line {n.line_no}: {_record_label(r)} {n.tag} without a usable SOUR")
@@ -648,7 +975,8 @@ def analyze(path: Path, privacy_years: int) -> dict:
     # Possibly living
     today = date.today()
     cutoff = (today.year - privacy_years, today.month, today.day)
-    living = [notice for r in roots if r.tag == "INDI" and (notice := _privacy_notice(r, cutoff))]
+    living = [(r.xref, notice) for r in roots if r.tag == "INDI" and (notice := _privacy_notice(r, cutoff))]
+    unassessed = [r for r in roots if r.tag == "INDI" and _privacy_unassessed(r)]
 
     return {
         "file": str(path),
@@ -667,8 +995,15 @@ def analyze(path: Path, privacy_years: int) -> dict:
         "unlinked_individuals": unlinked_indi,
         "empty_families": unlinked_fam,
         "uncited_assertions": uncited,
-        "possibly_living": living,
+        "possibly_living": [notice for _, notice in living],
+        "privacy_not_assessed": [
+            f"line {r.line_no}: {_record_label(r)} has no usable birth date and no confirmed death. Review privacy."
+            for r in unassessed
+        ],
+        "_living": {xref for xref, _ in living if xref},
+        "_unassessed": {r.xref for r in unassessed if r.xref},
         "_roots": roots,
+        "_invalid_lines": invalid_lines,
     }
 
 
@@ -695,6 +1030,9 @@ def check_case_registers(roots: list[Node], case_dir: Path) -> tuple[list[str], 
                 id_fields = [field for field in reader.fieldnames if field in req and field.endswith("_id")]
                 rows: list[dict[str, str]] = []
                 for r in reader:
+                    # Spreadsheets leave rows of bare commas after the data.
+                    if not any(cell and cell.strip() for v in r.values() for cell in (v if isinstance(v, list) else [v])):
+                        continue
                     if None in r or any(v is None for v in r.values()):
                         errors.append(f"{name}: line {reader.line_num} has mismatched column count")
                         continue
@@ -822,6 +1160,199 @@ def check_case_registers(roots: list[Node], case_dir: Path) -> tuple[list[str], 
     return errors, warnings
 
 
+def _new_items(old: list[str], new: list[str]) -> list[str]:
+    """Return the messages that new holds more often than old, whatever their line numbers."""
+    def key(item: str) -> str:
+        return WARNING_COUNT_RE.sub("", LINE_NUMBER_RE.sub("line", item))
+
+    extra = Counter(map(key, new)) - Counter(map(key, old))
+    found = []
+    for item in reversed(new):
+        if extra[key(item)] > 0:
+            extra[key(item)] -= 1
+            found.append(item)
+    return sorted(found)
+
+
+def _new_format_warnings(old: dict, new: dict) -> list[str]:
+    """Match warnings within one record, so a repair in one record cannot hide a new problem in another."""
+    def placed(report: dict) -> list[str]:
+        roots = report["_roots"]
+        starts = [r.line_no for r in roots]
+        items = []
+        for item in report["format_warnings"]:
+            line = re.match(r"line (\d+)", item)
+            at = bisect_right(starts, int(line[1])) - 1 if line else -1
+            items.append(f"{roots[at].xref or roots[at].tag if at >= 0 else ''}\t{item}")
+        return items
+
+    return sorted(item.split("\t", 1)[1] for item in _new_items(placed(old), placed(new)))
+
+
+def _lost(before: list[Node], after: list[Node]) -> list[str]:
+    """Return one place per lost node. An edit beside the loss hides which of them went."""
+    lost = len(before) - len(after)
+    if lost <= 0:
+        return []
+    kept = Counter(n.fingerprint() for n in after)
+    missing = []
+    for n in before:
+        if kept[n.fingerprint()] > 0:
+            kept[n.fingerprint()] -= 1
+        else:
+            missing.append(n)
+    return [f" (baseline line {n.line_no})" for n in missing] if len(missing) == lost else [""] * lost
+
+
+def _lost_pages(before: list[Node], after: list[Node]) -> list[Node]:
+    """Pair the citations of one source and return the pages that the surviving ones lost."""
+    def pages(citation: Node) -> list[Node]:
+        return [p for p in citation.find("PAGE") if flatten_conc(p).strip()]
+
+    def details(citation: Node) -> tuple[str, ...]:
+        return tuple(n.fingerprint() for n in citation.children if n.tag != "PAGE")
+
+    if len(before) == len(after) == 1:
+        return pages(before[0])[len(pages(after[0])):]
+    left, right, lost = list(before), list(after), []
+    # Pair equal citations first, then equal pages, then equal details, then the rest in file order.
+    for key in (Node.fingerprint, lambda c: tuple(p.fingerprint() for p in pages(c)), details, lambda c: ("any",)):
+        waiting = defaultdict(list)
+        for citation in reversed(right):
+            waiting[key(citation)].append(citation)
+        unpaired = []
+        for citation in left:
+            if not (found := key(citation)) or not waiting[found]:
+                unpaired.append(citation)
+                continue
+            twin = waiting[found].pop()
+            right.remove(twin)
+            lost += pages(citation)[len(pages(twin)):]
+        left = unpaired
+    return sorted(lost, key=lambda p: p.line_no)
+
+
+def _removed_facts(old: Node, new: Node) -> list[str]:
+    """Name the events, notes, citations, pages and custom tags that a record lost. Edited text is no loss."""
+    def cited(nodes: list[Node]) -> dict[str, list[Node]]:
+        found = defaultdict(list)
+        for top in nodes:
+            for n in top.walk():
+                if n.tag == "SOUR":
+                    found[v if POINTER_RE.fullmatch(v := n.value.strip()) else "in plain text"].append(n)
+        return found
+
+    def lost_citations(before: list[Node], after: list[Node]) -> list[str]:
+        had, kept = cited(before), cited(after)
+        found = []
+        for source in sorted(had):
+            gone = max(len(had[source]) - len(kept[source]), 0)
+            found += [f"citation {source}"] * gone
+            # A lost citation takes its own page with it.
+            found += [f"citation {source} PAGE (baseline line {p.line_no})" for p in _lost_pages(had[source], kept[source])]
+        return found
+
+    def tops(record: Node) -> dict[str, list[Node]]:
+        """Group the lines under a record. GEDCOM 7 writes a shared note as SNOTE."""
+        found = defaultdict(list)
+        for n in record.children:
+            tag = "NOTE" if n.tag == "SNOTE" else n.tag
+            if tag != "NOTE" and not detailed or flatten_conc(n).strip() or n.children:
+                found[tag].append(n)
+        return found
+
+    def nested(nodes: list[Node]) -> dict[str, list[Node]]:
+        found = defaultdict(list)
+        for top in nodes:
+            for n in top.children:
+                if n.tag in {"NOTE", "SNOTE"} and flatten_conc(n).strip():
+                    found["NOTE"].append(n)
+            for n in top.walk():
+                if n is not top and n.tag.startswith("_"):
+                    found[n.tag].append(n)
+        return found
+
+    label = _record_label(old)
+    detailed = old.tag in {"SOUR", "REPO"}
+    personal = old.tag in {"INDI", "FAM"}
+    removed = []
+    kept_tops = tops(new)
+    for tag, before in sorted(tops(old).items()):
+        if tag in {"SOUR", "CHAN"}:
+            continue
+        after = kept_tops[tag]
+        if detailed:
+            removed += [f"{label}: {tag}"] * (len(before) - len(after))
+        elif tag == "NOTE" or tag.startswith("_") or (personal and tag in CITEABLE_TAGS):
+            removed += [f"{label}: {tag}{place}" for place in _lost(before, after)]
+        if len(before) <= len(after):
+            for part in ("DATE", "PLAC", "AGE", "CAUS") if personal and tag in CITEABLE_TAGS else ():
+                kept_parts, had = (sum(bool(v.strip()) for n in nodes for v in n.values(part)) for nodes in (after, before))
+                removed += [f"{label}: {tag} {part}"] * (had - kept_parts)
+            inner = nested(after)
+            for part, nodes in sorted(nested(before).items()):
+                removed += [f"{label}: {tag} {part}{place}" for place in _lost(nodes, inner[part])]
+        if after:
+            removed += [f"{label}: {tag} {item}" for item in lost_citations(before, after)]
+    return removed + [f"{label}: record {item}" for item in lost_citations(old.find("SOUR"), new.find("SOUR"))]
+
+
+def _lost_links(old: Node, new: Node, before: dict[str, Node], after: dict[str, Node]) -> list[str]:
+    """Name the family links that a person or family lost, and the families that the person joined."""
+    def links(record: Node) -> dict[tuple[str, str], list[Node]]:
+        found = defaultdict(list)
+        for n in record.children:
+            if n.tag in tags:
+                found[n.tag, n.value.strip()].append(n)
+        return found
+
+    tags = {"INDI": ("FAMC", "FAMS"), "FAM": ("HUSB", "WIFE", "CHIL")}.get(old.tag, ())
+    had, kept = links(old), links(new)
+    found = []
+    for (tag, target), nodes in had.items():
+        gone = len(nodes) - len(kept[tag, target])
+        if gone <= 0:
+            continue
+        back = tag if old.tag == "INDI" else "FAMC" if tag == "CHIL" else "FAMS"
+        person = old.xref if old.tag == "INDI" else target
+        joined = sorted(set(after[person].values(back)) - set(before[person].values(back))
+                        ) if person in before and person in after else []
+        now = f". Now {back} {', '.join(joined)}" if joined else ""
+        found += [f"{_record_label(old)}: {tag} {target} (baseline line {n.line_no}){now}" for n in nodes[-gone:]]
+    return found
+
+
+def _comparison_limits(old: dict, new: dict) -> list[str]:
+    """Say which records and lines the comparison cannot judge. A record without an ID has no counterpart."""
+    found = []
+    sides = [(side, [r for r in report["_roots"] if r.tag in RECORD_TAGS])
+             for side, report in (("baseline", old), ("current", new))]
+    if any(not r.xref for _, records in sides for r in records):
+        for side, records in sides:
+            unnamed = [r for r in records if not r.xref]
+            item = f"{side}: compared {len(records) - len(unnamed)} of {len(records)} records by ID"
+            if unnamed:
+                counts = ", ".join(f"{count} {tag}" for tag, count in sorted(Counter(r.tag for r in unnamed).items()))
+                item += f". No ID: {counts}, first at line {unnamed[0].line_no}. Compare them by hand"
+            found.append(item + ".")
+    for side, report in (("baseline", old), ("current", new)):
+        if bad := report["_invalid_lines"]:
+            found.append(f"{side}: {len(bad)} line(s) hold bytes that are not UTF-8, first at line {bad[0]}. "
+                         "Changes there can stay hidden. Restore the text first.")
+    return found
+
+
+def _names_differ(old: Node, new: Node) -> bool:
+    """Tell whether no name matches. An added or dropped name part still matches."""
+    before, after = ([set(v.replace("/", " ").casefold().split()) for v in r.values("NAME")] for r in (old, new))
+    return bool(before and after) and not any(a <= b or b <= a for a in before for b in after)
+
+
+def _births_differ(old: Node, new: Node) -> bool:
+    before, after = _event_bounds(old, "BIRT"), _event_bounds(new, "BIRT")
+    return bool(before and after and (before[1] < after[0] or after[1] < before[0]))
+
+
 def diff(old: dict, new: dict) -> dict:
     reasons = []
     for side, report in (("baseline", old), ("current", new)):
@@ -836,15 +1367,29 @@ def diff(old: dict, new: dict) -> dict:
     added = sorted(set(n) - set(o))
     removed = sorted(set(o) - set(n))
     changed = sorted(x for x in set(o) & set(n) if o[x].fingerprint() != n[x].fingerprint())
+    kept_people = [x for x in changed if o[x].tag == n[x].tag == "INDI"]
+    # An added person without dates is no edit to an earlier privacy answer.
+    exposed = (new["_living"] - old["_living"]) | (
+        new["_unassessed"] & set(kept_people)) - old["_unassessed"] - old["_living"]
     return {
         "added": [f"{x} {n[x].tag} {name_of(n[x]) if n[x].tag == 'INDI' else ''}".strip() for x in added],
         "removed": [f"{x} {o[x].tag} {name_of(o[x]) if o[x].tag == 'INDI' else ''}".strip() for x in removed],
         "changed": [f"{x} {n[x].tag} {name_of(n[x]) if n[x].tag == 'INDI' else ''}".strip() for x in changed],
-        "new_uncited": sorted(set(new["uncited_assertions"]) - set(old["uncited_assertions"])),
-        "new_dangling": sorted(set(new["dangling_references"]) - set(old["dangling_references"])),
-        "new_duplicate_xrefs": sorted(set(new["duplicate_xrefs"]) - set(old["duplicate_xrefs"])),
-        "new_pointer_type_mismatches": sorted(set(new["pointer_type_mismatches"]) - set(old["pointer_type_mismatches"])),
-        "new_reciprocity_issues": sorted(set(new["reciprocity_issues"]) - set(old["reciprocity_issues"])),
+        "new_uncited": _new_items(old["uncited_assertions"], new["uncited_assertions"]),
+        "new_dangling": _new_items(old["dangling_references"], new["dangling_references"]),
+        "new_duplicate_xrefs": _new_items(old["duplicate_xrefs"], new["duplicate_xrefs"]),
+        "new_pointer_type_mismatches": _new_items(old["pointer_type_mismatches"], new["pointer_type_mismatches"]),
+        "new_reciprocity_issues": _new_items(old["reciprocity_issues"], new["reciprocity_issues"]),
+        "id_reused": [
+            f"{x}: possible different person. Baseline: {name_of(o[x])}. Current: {name_of(n[x])}. Check who the ID names."
+            for x in kept_people if _names_differ(o[x], n[x]) and _births_differ(o[x], n[x])
+        ],
+        "removed_facts": [fact for x in changed if o[x].tag == n[x].tag
+                          for fact in _removed_facts(o[x], n[x]) + _lost_links(o[x], n[x], o, n)],
+        "new_privacy_review": sorted(exposed),
+        "new_format_warnings": _new_format_warnings(old, new),
+        "new_chronology_warnings": _new_items(old["chronology_warnings"], new["chronology_warnings"]),
+        "comparison_limits": _comparison_limits(old, new),
     }
 
 
@@ -873,6 +1418,7 @@ def print_report(rep: dict, d: dict | None) -> None:
     section("Families with no members", rep["empty_families"])
     section("Assertions without SOUR citation", rep["uncited_assertions"])
     section("Possibly living (recent birth, christening or baptism)", rep["possibly_living"])
+    section("Not assessed for privacy (no usable birth date, no confirmed death)", rep["privacy_not_assessed"])
     if "register_errors" in rep:
         section("Case register cross-check errors", rep["register_errors"])
         section("Case register cross-check warnings", rep["register_warnings"])
@@ -889,6 +1435,12 @@ def print_report(rep: dict, d: dict | None) -> None:
         section("New duplicate XREFs", d["new_duplicate_xrefs"])
         section("New pointer target-type mismatches", d["new_pointer_type_mismatches"])
         section("New reciprocity issues", d["new_reciprocity_issues"])
+        section("Possible different person under one ID", d["id_reused"])
+        section("New format warnings", d["new_format_warnings"])
+        section("New chronology warnings", d["new_chronology_warnings"])
+        section("Facts or citations removed", d["removed_facts"])
+        section("New people for privacy review", d["new_privacy_review"])
+        section("Limits of this comparison", d["comparison_limits"])
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -904,6 +1456,9 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if args.privacy_years <= 0:
         ap.error("--privacy-years must be positive")
+    unicode_out = codecs.lookup(getattr(sys.stdout, "encoding", None) or "utf-8").name.startswith("utf")
+    if not unicode_out and sys.stdout.errors == "strict" and hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
     if args.list_sources is not None:
         if args.baseline or args.case_dir:
             ap.error("--list-sources works alone")
@@ -914,7 +1469,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Cannot list sources: {exc}", file=sys.stderr)
             return 2
         if args.json:
-            print(json.dumps({"sources": sources, "parse_problems": problems}, indent=2, ensure_ascii=False))
+            print(json.dumps({"sources": sources, "parse_problems": problems}, indent=2, ensure_ascii=not unicode_out))
         else:
             print_sources(sources)
         for problem in problems:
@@ -938,7 +1493,7 @@ def main(argv: list[str] | None = None) -> int:
         out = {k: v for k, v in rep.items() if not k.startswith("_")}
         if d:
             out["diff"] = d
-        print(json.dumps(out, indent=2, ensure_ascii=False))
+        print(json.dumps(out, indent=2, ensure_ascii=not unicode_out))
     else:
         print_report(rep, d)
     has_errors = bool(

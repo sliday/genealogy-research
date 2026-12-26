@@ -46,7 +46,7 @@ For each claim, classify source (original, derivative, authored narrative), info
 
 Count copies, indexes, transcriptions, reprints and repeated readings once per `independence_group`. Identify shared originals before comparing readings. Check dependence per fact.
 
-Recheck critical names and dates on the original. Prefer human review over indexes and machine readings. Resolve disputed letters by visible strokes. Keep competing readings Possible.
+Recheck critical names and dates on the original. Prefer human review over indexes and machine readings. Resolve disputed letters by visible strokes. Mark each competing reading Possible and the value Unresolved.
 
 Verify each parent and generation separately. Never supply an unnamed parent from a surname or patronymic. Distinguish blank fields from explicit declarations. Separate biological, legal, step and household ties. Limit each path to its weakest necessary link. Never merge by name, age or village alone. See [identity, conflicts, DNA and privacy](references/evidence-and-identity-protocol.md).
 

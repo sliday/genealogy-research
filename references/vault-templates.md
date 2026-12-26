@@ -23,7 +23,7 @@ death_place: "[[Place Name]]"
 father: "[[Father Name]]"
 mother: "[[Mother Name (Maiden Name)]]"
 spouse: "[[Spouse Name]]"
-evidence_level: proven   # proven | probable | possible | unresolved | disproven
+evidence_level: probable   # proven | probable | possible | unresolved | disproven
 ---
 
 # Firstname Lastname
@@ -31,10 +31,12 @@ evidence_level: proven   # proven | probable | possible | unresolved | disproven
 ## Biographical Data
 | Field | Value | Source | Status |
 |-------|-------|--------|--------|
-| Birth | 1879-03-15, Korzeniówka | Geneteka index + register image, Dołubowo, act #28, 1879 | Proven |
-| Baptism | 1879-03-17 | same source | Proven |
-| Marriage | 1902-11-26 | SzukajWArchiwach, Boćki, act #39, 1902 | Proven |
+| Birth | 1879-03-15 (Julian), Korzeniówka | Geneteka index and register image, Dołubowo, act #28, 1879 | Probable |
+| Baptism | 1879-03-17 (Julian) | same act | Probable |
+| Marriage | 1902-11-26 (Julian) | SzukajWArchiwach, Boćki, act #39, 1902 | Probable |
 | Death | ~1945 | family oral history | Possible |
+
+An index and its register image are one source. Use Proven after a second independent record agrees. Name the calendar beside a converted or Julian date. In `event-register.csv`, `date_sorted` takes the Gregorian date, here 1879-03-27.
 
 ## Parents
 - Father: [[Father Name]]
@@ -167,7 +169,7 @@ evidence_level: probable
 ## Evidence
 | Claim | Source | Status |
 |-------|--------|--------|
-| Family left village X | Passenger manifest, ship Y, line 12 | Proven |
+| Family left village X | Passenger manifest, ship Y, line 12 | Probable |
 
 ## Effects on research
 - [Which parish/archive/jurisdiction to search after this event]
@@ -219,7 +221,8 @@ Maintain this file at the project root:
 ## Completed Actions
 ### [Date]: [Topic]
 - [x] Action — result (source)
-- [x] Action — 0 records found; coverage confirmed for years/parish/variants (NEGATIVE EVIDENCE — eliminates possibility X)
+- [x] Action — read each page of the births, parish Y, 1840–1860; no entry for X (negative evidence for this register only)
+- [x] Action — index gave 0 records for the variants tried; register pages unread (an index miss, not negative evidence)
 - [x] Action — 0 records found; coverage unknown (NOT negative evidence; check coverage table)
 
 ### [Date]: [Topic]
@@ -237,8 +240,8 @@ Maintain this file at the project root:
 ## Key Findings
 | Finding | Status | Source | Date Found |
 |---------|---------------|--------|------------|
-| X is son of Y | Proven | Birth record, act #N | 2026-03-22 |
-| A married B | Probable | Index only, no scan | 2026-03-22 |
+| X is son of Y | Proven | Birth act #N + Y's will, two independent records | 2026-03-22 |
+| A married B | Possible | Index only, no scan | 2026-03-22 |
 
 ## Unresolved Questions
 1. [Question] — what would resolve it, where to look
@@ -247,7 +250,7 @@ Maintain this file at the project root:
 ## Dead Ends
 | Question | Searched | Variants | Coverage | Result | Date |
 |----------|----------|----------|----------|--------|------|
-| Birth of X | Geneteka (parish Y, births 1840–1860) | X, Xa, Кс | Parish indexed 1840–1860 complete | 0 results — negative evidence | 2026-03-22 |
+| Birth of X | Geneteka (parish Y, births 1840–1860) | X, Xa, Кс | Index lists 1840–1860; register pages unread | 0 results — index miss; read the pages next | 2026-03-22 |
 | Birth of Z | Geneteka (parish Y, births 1870–1880) | Z | Not indexed after 1868 | 0 results — coverage gap, not negative | 2026-03-22 |
 ```
 
@@ -399,6 +402,13 @@ Before a repeat import, keep each snapshot with its original key and SHA-256. If
 - **`place-register.csv`** (optional):
   `place_id,name_as_written,period_jurisdiction,modern_name,latitude,longitude,precision,source,notes`
 
+Use one of these values for `result_status` in `search-log.csv`:
+
+- `found`: the search gave at least one lead or record. List its `artifact_ids`.
+- `not-found`: the search worked, and nothing matched in the scope you name in `query` and `filters`. It says nothing about pages that nobody read.
+- `partial`: you saw only part of the results or pages.
+- `blocked`: a login, CAPTCHA, restriction or fault stopped the search. Name it in `blocker`.
+
 Use the optional registers for a case with many scans, moves or events. Older cases stay valid without them.
 
 - **Regions** (`X-0001`): set `box` to fractions of the upright image, `x0,y0,x1,y1`. Give `image_path` relative to the case folder. `rotation` turns the image counterclockwise before the crop: `0`, `90`, `-90` or `180`. Name the `reader` of each reading.
@@ -406,3 +416,5 @@ Use the optional registers for a case with many scans, moves or events. Older ca
 - **Places** (`L-0001`): use one row for each period jurisdiction. Give decimal coordinates with a `precision` of building, settlement, parish, district or region, and cite the source. A modern map point cannot locate a vanished farm.
 
 The audit does not check region, event or place IDs in `final-report.md`. Cite artifact and claim IDs there.
+
+The audit compares each grade in `final-report.md` with its register. Use `[C-0001: Possible]`, or `[C-0001, C-0002: Possible]` for one shared grade. It also compares a heading such as `R-0001: P-0001 parent-of P-0002` with its register row.
