@@ -195,6 +195,19 @@ class Expanded(str):
     written: str
 
 
+class RegionLine(str):
+    """A line from one or more alternative readings of a region."""
+
+    region: ET.Element
+    readings: set[int]
+
+
+def _same_reading(first: str, second: str) -> bool:
+    """Reject two lines of one region that no single reading holds together."""
+    return not (isinstance(first, RegionLine) and isinstance(second, RegionLine) and first.region is second.region
+                and not first.readings & second.readings)
+
+
 def _written(text: str) -> str:
     return text.written if isinstance(text, Expanded) else text
 
@@ -230,8 +243,19 @@ def _region_lines(region: ET.Element) -> list[list[str]]:
             _page_readings(el) or _page_word_runs(el)
             for el in region.iter() if el is not region and _local(el.tag) in {"TextLine", "TextRegion"}):
         return []
-    rows = zip_longest(*(text.splitlines() for text in readings), fillvalue="")
-    return [variants for row in rows if (variants := list(dict.fromkeys(text for text in row if text.strip())))]
+    rows = []
+    for row in zip_longest(*(text.splitlines() for text in readings), fillvalue=""):
+        variants: dict[str, RegionLine] = {}
+        for number, text in enumerate(row):
+            if not text.strip():
+                continue
+            if text not in variants:
+                line = variants[text] = RegionLine(text)
+                line.region, line.readings = region, set()
+            variants[text].readings.add(number)
+        if variants:
+            rows.append(list(variants.values()))
+    return rows
 
 
 def _page_word_runs(line: ET.Element) -> list[str]:
@@ -469,7 +493,7 @@ def _located_lines(lines: list[list[str]], cyrillic: bool) -> Iterator[tuple[str
         opened = [entry for entry in second_line if LEADING_HYPHEN.match(entry[1])]
         for start, first in first_line:
             for end, second in second_line if first.rstrip().endswith(HYPHENS) else opened:
-                if _hyphen_wrap(first, second):
+                if _hyphen_wrap(first, second) and _same_reading(first, second):
                     yield start + end, _joined(first, second), (number, number + 1)
 
 
@@ -493,6 +517,8 @@ def _unmarked_wraps(lines: list[list[str]], cyrillic: bool) -> Iterator[tuple[st
             if len(start) < 2 or not _opens_with_capital(tail):
                 continue
             for second in filter(_written_text, second_line):
+                if not _same_reading(first, second):
+                    continue
                 head = second.split(None, 1)[0]
                 if (_opens_with_capital(head) and not (head.isupper() and tail.isupper())) or _hyphen_wrap(first, second) \
                         or is_cyrillic_term(tail) != is_cyrillic_term(head):

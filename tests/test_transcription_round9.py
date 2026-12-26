@@ -158,6 +158,19 @@ class TestRegions(Pages):
         self.assertEqual(self.lines(region(equiv("Jan\nAnna"), equiv("Jan\nHanna\nEwa"))), [["Jan"], ["Anna", "Hanna"], ["Ewa"]])
 
 
+    def test_two_readings_do_not_mix(self):
+        """Lines from different readings of a region make no name together"""
+        def matched(term, *readings):
+            page = self.write("p1.xml", page_xml(region(*map(equiv, readings))))
+            return self.report(page, "--term", term, "--max-edits", "0")[1]["pages_matched"]
+        for first, second in (("Anna Kowal-\nNowak", "Anna\nski"), ("Jan Kowal\nNowak", "Jan\nski")):
+            self.assertEqual(matched("Kowalski", first, second), 0)
+        self.assertEqual(matched("Kowalski", "Anna Kowal-\nski", "Anna Kowal-\nska"), 1)
+        self.assertEqual(matched("Kowalski", "Anna Kowal-\nNowak", "Anna Kowal-\nski"), 1)
+        page = self.write("p1.xml", page_xml(region(equiv("Anna Kowal-"), equiv("Anna")) + region(equiv("ski"), equiv("Nowak"))))
+        self.assertEqual(self.report(page, "--term", "Kowalski", "--max-edits", "0")[1]["pages_matched"], 1)
+
+
 class TestEncodings(Pages):
     RUSSIAN = "Иван Петров, крестьянин деревни Ольховка\n"
 
