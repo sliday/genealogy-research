@@ -683,8 +683,11 @@ def main(argv: list[str] | None = None) -> int:
     if metadata:
         # An export folder without its pages must not count as searched.
         skipped_paths = set(metadata)
-        with_pages = {parent for p in files if p not in skipped_paths for parent in p.parents}
-        for path in sorted({p.parent for p in metadata} - with_pages):
+        exports = {p.parent for p in metadata}
+        # Each page belongs to the nearest export above it.
+        with_pages = {next((parent for parent in folder.parents if parent in exports), None) if folder not in exports else folder
+                      for folder in {p.parent for p in files if p not in skipped_paths}}
+        for path in sorted(exports - with_pages):
             input_errors.append(f"{path}: Only export metadata found. Supply the folder with the page files.")
 
     hits = [entry[2] for entry in sorted(ranked, reverse=True)]

@@ -915,7 +915,7 @@ def audit_markdown_report(
                 grade = CELL_GRADE_RE.match(actual)
                 shown = grade[1].strip("_-") if grade else ""
                 # A list such as "Probable, Unresolved" gives each claim a grade. A remark such as "was Probable" does not.
-                words = {w.casefold() for w in re.findall(r"[\w-]+", re.sub(r"\([^()]*\)", " ", actual)) if w not in statuses}
+                words = {w.casefold() for w in re.findall(r"[\w-]+", re.sub(r"\([^()]*\)|<br\s*/?>", " ", actual, flags=re.I)) if w not in statuses}
                 listed = words if len(row_ids) > 1 and words <= {*valid_lower, "both", "all", "each", "and"} else set()
                 for row_id in row_ids:
                     expected = statuses[row_id].casefold()
