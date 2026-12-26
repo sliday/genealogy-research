@@ -137,4 +137,4 @@ class TestSavedFiles(unittest.TestCase):
                     redirect_stderr(io.StringIO()) as err, redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(hash_artifact.main([str(bundle), str(other), "--json"]), 2)
             self.assertIn(bundle.name, err.getvalue())
-            self.assertEqual(json.loads(out.getvalue())["sha256"], hashlib.sha256(other.read_bytes()).hexdigest())
+            self.assertEqual(json.loads(out.getvalue())[0]["sha256"], hashlib.sha256(other.read_bytes()).hexdigest())

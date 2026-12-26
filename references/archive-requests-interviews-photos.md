@@ -52,6 +52,8 @@ Run interview preparation in parallel with documentary research—do not block a
 
 8. **Keep one list of open questions.** Update it after each record and reply. Put first the questions that separate two candidates or unblock a search. Remove answered ones and keep the unanswered part of a partial reply. Do not ask again only because a document has yet to confirm the answer. Keep your hypotheses out of the relative's copy.
 
+9. **Ask twice: to record, and to publish.** Consent to record covers your private notes only. Before you quote a living person in a report, article or post, get their permission for that quotation and those readers. Until then, keep the recording and the quotation out of the public copy.
+
 ## 3. Historical Photograph Research, Identification, and Dating
 
 Search for photographs **during the main research pass**, not as an afterthought.

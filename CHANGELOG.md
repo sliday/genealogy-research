@@ -2,6 +2,45 @@
 
 This history covers changes to the skill since March 2026. You can read it offline. The links open the original reviews and commits on GitHub.
 
+## 2026-12-26
+
+We ranked 100 new ideas with the earlier ones and made the [top 73](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-6.md).
+
+### Family trees
+
+- The check now lists people with no usable birth date and no confirmed death. Nobody had assessed their privacy before.
+- It flags login keys inside links without printing them.
+- With a baseline, it names lost events and citations, people an edit exposes, and an ID that now names someone else.
+- More date checks: cremation, divorce, a child born before a parent or after the mother's death, life events after death, future dates and numeric dates.
+- A citation to an empty source record counts as uncited.
+
+### Case registers
+
+- `lead only` and `lead_only` now count as leads. They passed as checked evidence before.
+- `GARF-R1` with a long dash is the same source group as with a hyphen. A lone dash is no group.
+- The audit compares stored hashes with the files in your case folder and asks about groups that cite one locator.
+- It questions a grade above its support and a death before the same person's birth. With `--strict`, these new warnings can fail an old case.
+- A repeat import returns its search ID. An unknown capture date is marked as unknown.
+
+### Scans and transcriptions
+
+- Searches name the subfolders and file types they left out.
+- Contact sheets keep the tones of 16-bit scans and name missing frames.
+- The download check finds web pages saved as other files, and cut JPEG, PNG and PDF files.
+- A crop from a multipage TIFF asks for the page. A changed scan gives a warning.
+
+### Reports
+
+- The HTML check compares `[2, f. 14v]` with its source link and with the printed source number.
+- It finds missing linked scans, images that browsers cannot show, images without alt text and a grade in the wrong color. An old report can fail these checks. Each message gives the line or file.
+- In print, a photo caption stays on the page of its photo.
+
+### Guides
+
+- A clerk's copy does not show that a person could write.
+- A matching checksum does not show where a document came from.
+- Consent to record is not consent to publish.
+
 ## 2026-12-24
 
 - The eval runner now takes 15 more answers when five answers show a change, for better or worse. All 20 count. In a test on saved scores, chance alone marked about 3 of 25 cases worse with five answers, and 0.5 with the extra ones.

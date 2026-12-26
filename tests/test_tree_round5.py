@@ -43,7 +43,7 @@ class TestTreeReview(unittest.TestCase):
         self.assertEqual(self.review(body + "\n1 HUSB @A@\n1 WIFE @B@")["reciprocity_issues"], [])
 
     def test_citations_remain_local_to_each_estate_event(self):
-        body = "0 @S@ SOUR\n0 @I@ INDI\n1 DEAT\n2 SOUR @S@\n1 WILL\n1 PROB"
+        body = "0 @S@ SOUR\n1 TITL Register\n0 @I@ INDI\n1 DEAT\n2 SOUR @S@\n1 WILL\n1 PROB"
         self.assertEqual(self.review(body)["uncited_assertions"], ["@I@ (no name): WILL", "@I@ (no name): PROB"])
         cited = body.replace("1 WILL", "1 WILL\n2 SOUR @S@") + "\n2 SOUR @S@"
         self.assertEqual(self.review(cited)["uncited_assertions"], [])
