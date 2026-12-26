@@ -11,6 +11,7 @@
   HTML is the default deliverable. Export PDF only on explicit user request:
     python3 scripts/build_pdf.py --html <case-dir>/report.html --out <case-dir>/report.pdf
   Use the same status for each claim in the summary, text, tree and evidence rows.
+  Name each citation link by its source number, as in aria-label="Source [2]" for [2]. Translate "Source".
   Explain an unfamiliar term once in the family summary. Cite the source you saw.
   Start a case update with the change in status, its cause and its effect.
   Check links and card labels with python3 scripts/build_pdf.py --html <case-dir>/report.html --check-only
@@ -196,7 +197,7 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
          Use a span for a claim without a matching row. Omit the citation link if you lack a source. -->
     <p class="subtitle">
       <strong><Answer the family’s question in one plain sentence.></strong> <a class="tag" href="#relationship-parent-1"><Status></a><br>
-      <Say what you could verify in the source you checked.> <a href="#source-1">[1]</a><br>
+      <Say what you could verify in the source you checked.> <a href="#source-1" aria-label="Source [1]">[1]</a><br>
       <Explain any doubts.> <Name the next record to check, if needed.>
     </p>
     <dl class="report-meta">
@@ -297,7 +298,7 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
 <div class="table-wrap" tabindex="0" role="region" aria-label="Kinship evidence table"><table class="kinship">
   <thead><tr><th scope="col">Relationship</th><th scope="col">Evidence</th><th scope="col">Status</th></tr></thead>
   <tbody>
-    <tr id="relationship-parent-1"><td><Parent 1 → Subject></td><td><Sources and independence groups> <a href="#source-1">[1]</a></td><td class="t"><span class="tag"><Status></span></td></tr>
+    <tr id="relationship-parent-1"><td><Parent 1 → Subject></td><td><Sources and independence groups> <a href="#source-1" aria-label="Source [1]">[1]</a></td><td class="t"><span class="tag"><Status></span></td></tr>
     <tr id="relationship-parent-2"><td><Parent 2 → Subject></td><td><Sources and caveats></td><td class="t"><span class="tag"><Status></span></td></tr>
     <tr id="relationship-spouse"><td><Subject ↔ Spouse></td><td><Marriage act and corroboration></td><td class="t"><span class="tag"><Status></span></td></tr>
     <tr id="relationship-child"><td><Subject → Child></td><td><Sources and caveats></td><td class="t"><span class="tag"><Status></span></td></tr>
