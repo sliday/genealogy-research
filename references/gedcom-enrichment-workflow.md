@@ -220,9 +220,11 @@ python3 scripts/gedcom_check.py NEW.ged --baseline ORIGINAL.ged --case-dir CASE_
 
 Read these lists under `diff` before you deliver the file:
 
-- `removed_facts`: an event or citation that the edit lost. Restore it or explain the removal.
+- `removed_facts`: an event, note, family link, citation, page reference or custom tag that the edit lost. Restore it or explain the removal.
 - `id_reused`: an ID that may now name another person. Check it before you trust any other change to that record.
 - `new_privacy_review`: people whom the edit exposes. Review them before you share the file.
+- `new_format_warnings` and `new_chronology_warnings`: problems that the edit added. Correct them or explain them.
+- `comparison_limits`: records and lines that the comparison could not judge. Compare them by hand.
 
 If the user imports the file into an online tree, check the site after the import. Look for duplicate people, old profiles that stay public, and match decisions that the import reset. Report them and let the user delete.
 
