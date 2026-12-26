@@ -290,7 +290,7 @@ class TestImports(Folder):
                 self.assertEqual(url(other), "")
 
     def test_next_step_fits_the_result(self) -> None:
-        """Q637"""
+        """Q637, Q734"""
         item = [{"id": "1", "source_title": "Act 1"}]
         present = "Verify originals, disambiguate candidates, and assign independence_group."
         for extra, status, words in (
@@ -303,7 +303,10 @@ class TestImports(Folder):
                 self.assertEqual(row["result_status"], status)
                 self.assertRegex(row["next_step"], words)
                 self.assertNotIn("candidates", row["next_step"])
-                self.assertEqual(self.load(items=item, **extra)["next_step"], present)
+                # A lead from an incomplete search needs both steps (Q734).
+                both = self.load(items=item, **extra)
+                missing = both["result_status"] in {"partial", "blocked"}
+                self.assertEqual(both["next_step"], f"{present} {row['next_step']}" if missing else present)
 
     def test_second_import_after_a_long_transcription(self) -> None:
         """Q542"""
