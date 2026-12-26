@@ -25,6 +25,10 @@ Ask in your own words. You can [look up one entry or continue a case](#choose-th
 
 _https://x.com/dom_sipowicz FDE at Vercel, London/Kraków_
 
+<img width="289" height="369" alt="CleanShot 2026-12-26 at 20 35 01" src="https://github.com/user-attachments/assets/612e33c2-59b4-4599-a7e8-6fa71275a193" />
+
+_https://x.com/dofornop Global Commerce Leader, US_
+
 <img width="591" height="196" alt="CleanShot 2026-12-02 at 15 46 48" src="https://github.com/user-attachments/assets/3728cfbf-1c09-49e7-b24b-f1ae66c2755c" />
 
 _https://x.com/sklyarov_
