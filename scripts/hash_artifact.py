@@ -41,7 +41,8 @@ EXT_GROUPS = {
 HTML_SUFFIXES = {".html", ".htm", ".xhtml", ".xht", ".shtml", ".mhtml", ".mht", ".hocr", ".php", ".asp", ".aspx", ".jsp"}
 LEAD = rb"(?:\xef\xbb\xbf)?\s*(?:<!--(?:(?!-->).)*-->\s*)*"  # Byte order mark, then comments.
 LEAD_IN = re.compile(LEAD, re.S)
-HTML_START = re.compile(LEAD + rb"<(?:!doctype\s+html|html|head|body)(?=[\s>])", re.I | re.S)
+# An XHTML page may start with an XML declaration.
+HTML_START = re.compile(LEAD + rb"(?:<\?xml(?:(?!\?>).)*\?>\s*(?:<!--(?:(?!-->).)*-->\s*)*)*<(?:!doctype\s+html|html|head|body)(?=[\s>])", re.I | re.S)
 
 
 def detect_kind(header: bytes) -> str:
@@ -125,6 +126,9 @@ def inspect_file(path: Path) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Escape letters that a legacy console cannot print.
+    if hasattr(sys.stdout, "reconfigure") and sys.stdout.errors == "strict":
+        sys.stdout.reconfigure(errors="backslashreplace")
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("files", nargs="+", type=Path, help="Artifact file(s) to hash and check")
     ap.add_argument("--json", action="store_true", help="Emit JSON output")
@@ -157,7 +161,13 @@ def main(argv: list[str] | None = None) -> int:
             exit_code = max(exit_code, 1)
 
     if args.json:
-        print(json.dumps(records[0] if records and len(args.files) == 1 else records, indent=2, ensure_ascii=False))
+        shown = records[0] if records and len(args.files) == 1 else records
+        text = json.dumps(shown, indent=2, ensure_ascii=False)
+        try:
+            text.encode(getattr(sys.stdout, "encoding", None) or "utf-8")
+        except UnicodeEncodeError:  # Console escapes such as \U0001f600 are not valid JSON.
+            text = json.dumps(shown, indent=2)
+        print(text)
     else:
         for rec in records:
             line = f"{rec['sha256']}  {rec['size_bytes']}B  [{rec['detected_type']}]  {rec['file']}"
@@ -165,7 +175,7 @@ def main(argv: list[str] | None = None) -> int:
             if "duplicate_of" in rec:
                 print(f"  Same bytes as {rec['duplicate_of']}")
             if rec["warning"]:
-                print(f"  WARNING: {rec['warning']}", file=sys.stderr)
+                print(f"  WARNING: {rec['file']}: {rec['warning']}", file=sys.stderr)
     return exit_code
 
 

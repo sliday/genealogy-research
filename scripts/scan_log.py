@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import codecs
 import json
 import os
 import sys
@@ -18,6 +19,13 @@ def nonblank(value: str) -> str:
     if not value.strip():
         raise argparse.ArgumentTypeError("Supply a nonblank value.")
     return value.strip()
+
+
+class Once(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest) is not None:
+            raise argparse.ArgumentError(self, "Use this option once. Run one command per image.")
+        setattr(namespace, self.dest, values)
 
 
 def append_image(path: Path, entry: dict[str, str]) -> None:
@@ -124,7 +132,7 @@ def resume(path: Path, unit: str, bounds: tuple[int, int, int] | None = None, *,
     last = None
     pending = {}
     seen = set()
-    outside = {}
+    outside = {}  # True marks a label that may be wrong.
     for row in observations(path):
         if row["unit"] != unit:
             continue
@@ -136,7 +144,7 @@ def resume(path: Path, unit: str, bounds: tuple[int, int, int] | None = None, *,
             if frame is not None and start <= frame <= end and str(frame).zfill(width) == image:
                 seen.add(frame)
             else:
-                outside[image] = None
+                outside[image] = frame is None or start <= frame <= end
                 if summary:
                     continue
         if row["status"] == "read":
@@ -146,9 +154,13 @@ def resume(path: Path, unit: str, bounds: tuple[int, int, int] | None = None, *,
     if last is None:
         raise ValueError(f"No entries for {unit} in {path}.")
     if outside:
-        names = ", ".join(list(outside)[:3]) + (", ..." if len(outside) > 3 else "")
+        doubtful = [image for image, wrong in outside.items() if wrong]
+        advice = ""
+        if doubtful:
+            names = ", ".join(doubtful[:3]) + (", ..." if len(doubtful) > 3 else "")
+            advice = f" Check the label{'s' if len(doubtful) > 1 else ''} and zero padding of: {names}."
         noun = "image falls" if len(outside) == 1 else "images fall"
-        print(f"{len(outside)} logged {noun} outside --range: {names}. Check their labels and zero padding.", file=sys.stderr)
+        print(f"{len(outside)} logged {noun} outside --range.{advice}", file=sys.stderr)
     if summary and bounds:
         start, end, width = bounds
         planned = end - start + 1
@@ -168,6 +180,10 @@ def resume(path: Path, unit: str, bounds: tuple[int, int, int] | None = None, *,
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Escape letters that a legacy console cannot print. This form is also valid in JSON.
+    if hasattr(sys.stdout, "reconfigure") and sys.stdout.errors == "strict":
+        codecs.register_error("jsonescape", lambda exc: (json.dumps(exc.object[exc.start:exc.end])[1:-1], exc.end))
+        sys.stdout.reconfigure(errors="jsonescape")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case-dir", type=Path, required=True)
     scope = parser.add_mutually_exclusive_group(required=True)
@@ -178,10 +194,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="With --resume, list inclusive gaps in a numeric frame plan. Match the log's zero padding.")
     parser.add_argument("--summary", action="store_true",
                         help="With --resume and --range, show counts and the first missing and pending frames")
-    parser.add_argument("--image", type=nonblank, help="Viewer frame or stable image ID")
-    parser.add_argument("--status", choices=STATUSES)
-    parser.add_argument("--note", type=nonblank, help="Locator, finding or reason for a gap")
-    parser.add_argument("--next", type=nonblank, help="Next frame or action")
+    parser.add_argument("--image", type=nonblank, action=Once, help="Viewer frame or stable image ID")
+    parser.add_argument("--status", choices=STATUSES, action=Once)
+    parser.add_argument("--note", type=nonblank, action=Once, help="Locator, finding or reason for a gap")
+    parser.add_argument("--next", type=nonblank, action=Once, help="Next frame or action")
     args = parser.parse_args(argv)
     fields = (args.image, args.status, args.note, args.next)
     if args.list_units and (args.resume or any(fields)):

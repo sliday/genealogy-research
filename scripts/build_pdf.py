@@ -6,6 +6,7 @@ Security & quality checks run before printing:
   - Rejects active HTML tags (<script>, <iframe>, <form>, <link>, etc.) and event handlers (on*)
   - Rejects unfilled <placeholder> tags in visible text or attributes
   - Checks internal links, duplicate IDs and family card statuses against linked evidence rows
+  - Rejects a file without HTML content and an empty <title>
   - Checks citation numbers against the source list and grade labels against their colors
   - Rejects remote image URLs (only local files or data:image/ URIs allowed)
   - Verifies that local images and linked files exist, and that browsers can show the images
@@ -81,6 +82,36 @@ CSS_REMOTE_RE = re.compile(
 
 # [2] or [2, f. 14v]. A list of bare numbers such as [2, 3] names no single source.
 CITATION_RE = re.compile(r"\[([0-9]+)(?:\s*[,;:](?![0-9,;:\s]*\])[^\]]*)?\]")
+# A plain [7] is a citation unless it is a folio, a count, or the second date of 1 [13] January.
+PLAIN_CITATION_RE = re.compile(r"\[([0-9]{1,2})\](?!\w)")
+LOCATOR_BEFORE_RE = re.compile(
+    r"\b(?:pp?|ff?|fol|folios?|fo|ss?|str|kk?|karta|nr|no|act|akt|bl|blatt|seite|page|image|img|frame|entry|item|sheet|"
+    r"лл?|лист|сс?|стр|кадр|акт|зап|арк|спр)\b\.?\s*$|[№#]\s*$",
+    re.IGNORECASE,
+)
+COUNT_AFTER_RE = re.compile(
+    r"\s*(?:(?:pp?|str|s|k|лл?|с|стр|bl)\.|(?:years?|yrs?|months?|weeks?|days?|leaves|leaf|folios?|pages?|images?|children|"
+    r"lat|lata|rok\w*|miesi\w+|tygodni\w*|dni|kart\w*|ans|anni|años|рок\w+|"
+    r"лет|года?|месяц\w*|недел\w*|дн\w+|лист\w*|jahre?n?|monate?n?|wochen?|tagen?|blatt|seiten?)\b)",
+    re.IGNORECASE,
+)
+# [7] January and [7]-летняя supply a missing number. "May" is also a verb, so it needs a year.
+SUPPLIED_NUMBER_RE = re.compile(
+    r"-[^\W\d]|\.?\s+(?:(?:may|march|mars|mai|maj\w*)\s+[0-9]{4}\b|(?:januar|februar|martii|april|maii|jun[ei]|jul[yi]|august|"
+    r"septem|o[ck]to|novem|de[cz]em|märz|stycz|lut[ey]|mar[cz][ae]|kwie[ct]|czerw|lip(?:ca|iec)|sierp|wrze[sś]|pa[zź]dz|listopad|grud|"
+    r"январ|феврал|март|апрел|ма[йя]\b|июн|июл|август|сентябр|октябр|ноябр|декабр|"
+    r"січ[не]|лют|берез|квіт|трав|черв|лип[не]|серп|верес|жовт|груд)\w*)",
+    re.IGNORECASE,
+)
+DAY_BEFORE_RE = re.compile(r"\b([0-9]{1,2})\s*$")
+QUOTE_TAGS = {"blockquote", "q", "pre", "code"}
+
+
+def other_calendar_day(before: str, number: str, after: str) -> bool:
+    """Recognize 1 [13] January and January 1 [13], 1879, where the days differ by 10 to 13."""
+    day = DAY_BEFORE_RE.search(before)
+    return bool(day and max(int(day[1]), int(number)) <= 31 and 10 <= abs(int(day[1]) - int(number)) <= 13
+                and re.match(r"\s+[^\W\d]|,?\s+[0-9]{4}\b", after))
 
 
 class ReportInspector(html.parser.HTMLParser):
@@ -109,6 +140,12 @@ class ReportInspector(html.parser.HTMLParser):
         self.source_list = 0
         self.source_number = self.source_item = 1
         self.source_numbers: dict[str, int] = {}
+        self.last_source: int | None = None
+        self.plain_citations: list[tuple[str, int, str, str, int]] = []
+        self.in_link = False
+        self.quotes = 0
+        self.title: tuple[int, int, int] | None = None
+        self.has_elements = self.has_text = False
 
     def collect_links(self, tag: str, attrs: dict[str, str | None]) -> None:
         line = self.getpos()[0]
@@ -169,6 +206,7 @@ class ReportInspector(html.parser.HTMLParser):
             if re.fullmatch(r"-?[0-9]{1,9}", value):
                 self.source_number = int(value)
             self.source_item = self.source_number
+            self.last_source = max(self.source_item, self.last_source or self.source_item)
             self.source_number += 1
         if self.source_list and anchor and tag != "ol":
             self.source_numbers[anchor] = self.source_item
@@ -192,6 +230,16 @@ class ReportInspector(html.parser.HTMLParser):
                     f"citation [{number}] on line {line} opens #{target}, printed as number "
                     f"{self.source_numbers.pop(target)}. Put the source list in number order"
                 )
+        for number, line, before, after, chunk in self.plain_citations:
+            after = (after + "".join(self.chunks[chunk:chunk + 3]))[:20]
+            if self.last_source is not None and int(number) > self.last_source and not (
+                LOCATOR_BEFORE_RE.search(before) or COUNT_AFTER_RE.match(after) or SUPPLIED_NUMBER_RE.match(after)
+                or other_calendar_day(before, number, after)
+            ):
+                self.problems.append(
+                    f"citation [{number}] on line {line} has no source, because the source list ends at "
+                    f"{self.last_source}. Correct the number or add the source"
+                )
         checked = set()
         for fragment, grade, origin in self.grade_links:
             target = resolved[fragment]
@@ -214,6 +262,9 @@ class ReportInspector(html.parser.HTMLParser):
             checked.add(target)
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        # Markdown tables often hold <br>, so it does not make a file HTML.
+        if tag not in {"br", "title"}:
+            self.has_elements = True
         if tag in ACTIVE_TAGS:
             self.problems.append(f"active or external HTML tag is forbidden: <{tag}>")
         elif tag not in STATIC_TAGS:
@@ -227,6 +278,12 @@ class ReportInspector(html.parser.HTMLParser):
             )
             return
         attr_map = dict(attrs)
+        if tag == "title":
+            self.title = (len(self.chunks), len(self.problems), self.getpos()[0])
+        elif tag == "a":
+            self.in_link = "href" in attr_map
+        elif tag in QUOTE_TAGS:
+            self.quotes += 1
         self.collect_links(tag, attr_map)
         if tag == "meta" and (attr_map.get("http-equiv") or "").strip().lower() == "refresh":
             self.problems.append("meta refresh redirect is forbidden")
@@ -261,6 +318,16 @@ class ReportInspector(html.parser.HTMLParser):
                 )
 
     def handle_endtag(self, tag: str) -> None:
+        if tag == "title" and self.title:
+            start, found, line = self.title
+            # Older Python versions report a prompt here as a tag.
+            if not "".join(self.chunks[start:]).strip() and len(self.problems) == found:
+                self.problems.append(f"empty <title> on line {line}. Write the report title")
+            self.title = None
+        elif tag == "a":
+            self.in_link = False
+        elif tag in QUOTE_TAGS and self.quotes:
+            self.quotes -= 1
         if self.source_list and tag in {"ol", "ul", "menu"}:
             self.source_list -= 1
         if self.badge and tag == self.badge[0]:
@@ -306,7 +373,21 @@ class ReportInspector(html.parser.HTMLParser):
         if self.in_style and CSS_REMOTE_RE.search(data):
             self.problems.append("remote CSS @import or remote url(...) inside <style> is forbidden")
         if not self.skip:
+            if not self.title:
+                self.has_text = self.has_text or bool(data.strip())
+                if "[" in data and not (self.in_link or self.quotes or self.source_list):
+                    self.find_plain_citations(data)
             self.chunks.append(data)
+
+    def find_plain_citations(self, data: str) -> None:
+        previous = "".join(self.chunks[-3:])[-20:]
+        line, seen = self.getpos()[0], 0
+        for match in PLAIN_CITATION_RE.finditer(data):
+            start, end = match.span()
+            line += data.count("\n", seen, start)
+            seen = start
+            before = data[start - 20:start] if start >= 20 else previous + data[:start]
+            self.plain_citations.append((match[1], line, before, data[end:end + 20], len(self.chunks) + 1))
 
 
 def local_path(html_path: Path, target: SplitResult) -> Path:
@@ -314,11 +395,18 @@ def local_path(html_path: Path, target: SplitResult) -> Path:
     return html_path.parent / path
 
 
+IMAGE_SIGNATURES = (
+    b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n", b"GIF87a", b"GIF89a", b"BM", b"\0\0\1\0", b"\0\0\2\0",
+    b"\xff\x0a", b"\0\0\0\x0cJXL ",
+)
+SVG_START_RE = re.compile(rb"(?:\xef\xbb\xbf|\xff\xfe|\xfe\xff)?\s*<(?:[\w.-]+:)?(?:svg\b|[?!].*?<(?:[\w.-]+:)?svg\b)", re.I | re.S)
+
+
 def image_problem(path: Path) -> str:
     """Name a file that a browser cannot show as an image."""
     try:
         with path.open("rb") as src:
-            head = src.read(1024)
+            head = src.read(65536)
     except OSError as exc:
         return f"cannot be read ({exc.strerror})"
     if not head:
@@ -333,10 +421,14 @@ def image_problem(path: Path) -> str:
         kind = "HEIC"
     elif head.startswith(b"%PDF-"):
         kind = "PDF"
-    elif re.match(rb"(?:\xef\xbb\xbf)?\s*(?:<!--.*?-->\s*)*<(?:!doctype\s+html|html|head|body)\b", head, re.I | re.S):
+    elif re.match(rb"(?:\xef\xbb\xbf)?\s*(?:(?:<!--(?:(?!-->).)*--|<\?xml(?:(?!\?>).)*\?)>\s*)*<(?:!doctype\s+html|html|head|body)\b", head, re.I | re.S):
         return "is a web page. Download the scan again"
-    else:
+    elif head.startswith(IMAGE_SIGNATURES) or head[4:8] == b"ftyp" or (head[:4] == b"RIFF" and head[8:12] == b"WEBP"):
         return ""
+    elif SVG_START_RE.match(head.replace(b"\0", b"")):  # UTF-16 text has zero bytes.
+        return ""
+    else:
+        return "holds no image that this check knows. It may be a saved error message. Open the file to check, and download the scan again"
     return f"is {kind}, which most browsers cannot show. Convert a copy to JPEG or PNG and keep the original"
 
 
@@ -350,6 +442,8 @@ def inspect_html(source: str, html_path: Path, out_path: Path | None = None) -> 
     placeholders = sorted(set(PLACEHOLDER_RE.findall(text)))
     if placeholders:
         problems.append("unfilled <...> placeholder in text: " + ", ".join(placeholders[:10]))
+    if not parser.has_elements or not (parser.has_text or parser.images):
+        problems.append("no HTML content was found. Check that the file is the finished HTML report, not an empty or Markdown file")
 
     missing: list[str] = []
     for src in parser.images:
@@ -475,7 +569,7 @@ def render_png(pdf_path: Path, png_dir: Path) -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--html", required=True, type=Path, help="Input static HTML report")
-    ap.add_argument("--out", type=Path, help="Output PDF path (default: alongside HTML)")
+    ap.add_argument("--out", type=Path, help="Output file, ending in .pdf (default: alongside HTML)")
     ap.add_argument("--check-only", action="store_true", help="Validate HTML and images without printing PDF")
     ap.add_argument("--chrome", help="Path to Chrome/Chromium/Edge (or set CHROME_PATH)")
     ap.add_argument("--png-dir", type=Path, help="Optional directory to render PDF pages to PNG via pypdfium2")
@@ -499,12 +593,20 @@ def main(argv: list[str] | None = None) -> int:
         print("HTML validation passed.")
         return 0
 
+    out_path = (args.out.expanduser() if args.out else html_path.with_suffix(".pdf")).resolve()
+    if out_path.is_dir():
+        print(f"Error: the output path is a folder: {out_path}. Name a PDF file, such as {out_path / 'report.pdf'}", file=sys.stderr)
+        return 2
+    if out_path.suffix.lower() != ".pdf":
+        name = out_path.with_suffix(".pdf").name if out_path.suffix[1:].isalnum() else out_path.name + ".pdf"
+        print(f"Error: the output file must end in .pdf: {out_path}. Use a name such as {name}", file=sys.stderr)
+        return 2
+
     chrome = find_chrome(args.chrome)
     if not chrome:
         print("Error: Chrome, Chromium, or Edge not found. Pass --chrome or set CHROME_PATH.", file=sys.stderr)
         return 2
 
-    out_path = args.out.expanduser().resolve() if args.out else html_path.with_suffix(".pdf")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     rc = print_pdf(chrome, html_path, out_path)
     if rc:

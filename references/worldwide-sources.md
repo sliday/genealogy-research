@@ -116,7 +116,7 @@ normalization_status: hypothesis
 
 **Tips:**
 - Start with AncestryDNA (largest database) or MyHeritage (best for European roots)
-- Upload raw DNA to GEDmatch for cross-platform matching
+- GEDmatch compares kits from different companies. Upload raw DNA only after the tested person agrees to that site and its terms (see [DNA rules](evidence-and-identity-protocol.md#7-dna-evidence-protocol))
 - Y-DNA traces paternal line; mtDNA traces maternal line; autosomal covers all ancestors (fades after ~6 generations)
 
 ## Sparse-online jurisdictions

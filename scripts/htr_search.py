@@ -21,6 +21,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import codecs
 import csv
 import heapq
 import io
@@ -191,12 +192,20 @@ def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return fields
 
 
-def read_lines(path: Path, json_fields: list[str], text_encoding: str = "utf-8-sig") -> list[list[str]]:
+class ExportMetadata(ValueError):
+    """An XML file that describes a Transkribus or METS export and holds no page text."""
+
+
+def read_lines(
+    path: Path, json_fields: list[str], text_encoding: str = "utf-8-sig", multipage: list[str] | None = None
+) -> list[list[str]]:
     suffix = path.suffix.lower()
     if suffix == ".txt":
         text = path.read_text(encoding=text_encoding)
         if "\x00" in text:
             raise ValueError("Embedded NUL in text. Check the file encoding and specify --encoding.")
+        if multipage is not None and sum(bool(part.strip()) for part in text.split("\f")) > 1:
+            multipage.append(str(path))
         return [[line] for line in text.splitlines() if line.strip()]
     if suffix == ".json":
         data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique_fields)
@@ -239,6 +248,8 @@ def read_lines(path: Path, json_fields: list[str], text_encoding: str = "utf-8-s
         raise ValueError("Unsupported format; expected .xml, .json, or .txt")
     parser = ET.XMLParser(target=NoDoctypeTreeBuilder())
     root = ET.fromstring(path.read_bytes(), parser=parser)
+    if _local(root.tag) in {"mets", "trpDocMetadata"}:
+        raise ExportMetadata("Export metadata without page text")
     if _local(root.tag) not in {"PcGts", "alto"}:
         raise ValueError("Expected PAGE XML (PcGts) or ALTO XML (alto)")
     pages = [el for el in root.iter() if _local(el.tag) == "Page"]
@@ -328,6 +339,40 @@ def parse_terms(values: list[str]) -> list[Term]:
             groups[pattern] = value
         terms.append(Term(variants[0], patterns))
     return terms
+
+
+def term_notes(values: list[str]) -> list[str]:
+    """Explain characters that a query drops, and word order that it requires."""
+    dropped: dict[str, None] = {}
+    ordered: list[str] = []
+    split = ""
+    for value in values:
+        variants = [v.strip() for v in value.split("|")]
+        orders = Counter(tuple(sorted(v.casefold().split())) for v in dict.fromkeys(variants))
+        for v in variants:
+            cyr = is_cyrillic_term(v)
+            # The folds drop hard and soft signs and apostrophe letters on purpose.
+            lost = "".join(
+                ch if ch.isalnum() and unicodedata.category(ch) != "Lm" and ch not in "ъьЪЬ"
+                and not normalize_for_script(ch, cyr) else " " for ch in v)
+            for part in lost.split():
+                dropped[f"{part!r} in {v!r}"] = None
+            words = [w for w in v.split() if len(stem(normalize_for_script(w, cyr), cyr)) >= 3]
+            if len(words) > 1 and orders[tuple(sorted(v.casefold().split()))] == 1:
+                ordered.append(repr(v))
+                split = split or " ".join(f"--term {w.strip(',;')!r}" for w in dict.fromkeys(words))
+    notes = []
+    if dropped:
+        notes.append(f"Characters left out of the search: {_first(list(dropped))}. "
+                     "The search compares basic letters of one script, Latin or Cyrillic.")
+    if ordered:
+        notes.append(f"Word order counts in {_first(ordered)}. "
+                     f"If the words can stand in another order, use {split}.")
+    return notes
+
+
+def _first(names: list[str]) -> str:
+    return ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
 
 
 def _check_edit_limit(terms: list[Term], max_edits: int | None) -> None:
@@ -528,6 +573,10 @@ def check_known(
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Escape letters that a legacy console cannot print. This form is also valid in JSON.
+    if hasattr(sys.stdout, "reconfigure") and sys.stdout.errors == "strict":
+        codecs.register_error("jsonescape", lambda exc: (json.dumps(exc.object[exc.start:exc.end])[1:-1], exc.end))
+        sys.stdout.reconfigure(errors="jsonescape")
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("paths", nargs="+", type=Path, help="Files or directories with recognized page text")
     ap.add_argument("--term", action="append",
@@ -563,6 +612,9 @@ def main(argv: list[str] | None = None) -> int:
     except (LookupError, ValueError) as exc:
         ap.error(f"--encoding: {exc}")
 
+    for note in term_notes(args.term or []):
+        print(note, file=sys.stderr)
+
     files, input_errors = collect_files(args.paths, recursive=args.recursive)
 
     if args.known:
@@ -592,9 +644,14 @@ def main(argv: list[str] | None = None) -> int:
     with_text = matched = 0
     empty: list[str] = []
     failed: list[str] = []
+    multipage: list[str] = []
+    metadata: list[Path] = []
     for path in files:
         try:
-            lines = read_lines(path, args.json_fields or ["text"], text_encoding=args.encoding)
+            lines = read_lines(path, args.json_fields or ["text"], text_encoding=args.encoding, multipage=multipage)
+        except ExportMetadata:
+            metadata.append(path)
+            continue
         except (ET.ParseError, ValueError, LookupError, OSError) as exc:
             failed.append(f"{path}: {exc}")
             continue
@@ -623,15 +680,24 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 heapq.heappushpop(ranked, entry)
 
+    if metadata:
+        # An export folder without its pages must not count as searched.
+        skipped_paths = set(metadata)
+        with_pages = {parent for p in files if p not in skipped_paths for parent in p.parents}
+        for path in sorted({p.parent for p in metadata} - with_pages):
+            input_errors.append(f"{path}: Only export metadata found. Supply the folder with the page files.")
+
     hits = [entry[2] for entry in sorted(ranked, reverse=True)]
     summary = {
-        "pages_total": len(files),
+        "pages_total": len(files) - len(metadata),
         "pages_with_text": with_text,
         "pages_without_text": empty,
         "pages_failed": failed,
         "input_errors": input_errors,
         "unsearched_folders": unsearched,
         "skipped_files": skipped,
+        "metadata_files": [str(p) for p in metadata],
+        "multipage_files": multipage,
         "input_coverage_complete": not (input_errors or failed or empty or unsearched or skipped),
         "pages_matched": matched,
         "matches_shown": len(hits),
@@ -670,7 +736,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(summary, indent=2, ensure_ascii=False))
         return 1 if failed or input_errors else 0
 
-    print(f"Pages: {len(files)}, with text: {with_text}, matched (>={args.min_terms} terms): {matched}")
+    print(f"Pages: {len(files) - len(metadata)}, with text: {with_text}, matched (>={args.min_terms} terms): {matched}")
     if matched > len(hits):
         print(f"Matches shown: {len(hits)}, omitted: {matched - len(hits)}. Increase --top to show more.")
     if empty:
@@ -683,6 +749,19 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Files in other formats not searched: {len(skipped)} "
               f"({', '.join(f'{count} {kind}' for kind, count in sorted(kinds.items()))}). "
               "Convert them to .txt, or list them with --json.")
+    if metadata:
+        print(f"Export metadata files skipped: {len(metadata)}.")
+    if multipage:
+        print(f"Text files with several pages ({len(multipage)}): {', '.join(multipage[:20])}"
+              f"{' ...' if len(multipage) > 20 else ''}. Each counts as one page here. "
+              "Split them at the form feeds into one file per page.")
+    if args.max_edits is None:
+        # A second form in the same script shows that the user has added spellings.
+        exact = [t.label for t in terms if len({cyr for _, cyr in t.patterns}) == len(t.patterns)
+                 and not any(default_edits(p) for p, _ in t.patterns)]
+        if exact:
+            print(f"Exact spelling only, because the search stem is short: {_first(exact)}. "
+                  "Add other forms of the name, such as --term 'Anna|Anny'.")
     for err in input_errors + failed:
         print(f"Read error: {err}")
     if args.locations:

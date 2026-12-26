@@ -40,6 +40,13 @@ def load_rows(case_dir: Path) -> tuple[list[dict[str, str]], dict[str, dict[str,
     for name, table, field in ((REGISTER, rows, "region_id"), ("artifact-register.csv", artifacts, "artifact_id")):
         if duplicates := duplicate_ids(table, field):
             errors.append(f"{name}: duplicate IDs: {', '.join(duplicates)}")
+    by_name: dict[str, set[str]] = {}
+    for row in rows:
+        by_name.setdefault(row.get("region_id", "").casefold(), set()).add(row.get("region_id", ""))
+    for same in by_name.values():
+        if len(same) > 1:
+            errors.append(f"{REGISTER}: region IDs differ only in letter case: {', '.join(sorted(same))}. "
+                          "Their crops share one file name on Mac and Windows disks. Rename all but one")
     if errors:
         raise ValueError("; ".join(errors))
     return rows, {row["artifact_id"]: row for row in artifacts}

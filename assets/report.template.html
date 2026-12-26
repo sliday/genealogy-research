@@ -27,7 +27,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><Full Name> — <Short Research Summary></title>
 <style>
-@page { size:A4; margin:16mm 17mm; }
+/* Translate "Page" and "of" into the report language. */
+@page { size:A4; margin:16mm 17mm;
+ @bottom-right { content:"Page " counter(page) " of " counter(pages); color:#625d5a; font:8pt system-ui,"Segoe UI","Noto Sans",Arial,sans-serif; }
+}
 :root {
  --paper:#ffffff; --canvas:#eeeae6; --ink:#242323; --muted:#625d5a; --line:#d5cfca;
  --accent:#812f34; --accent-soft:#f8efed; --soft:#f6f3f0;
@@ -173,6 +176,7 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
  .evidence-guide { break-inside:avoid; font-size:8.5pt; }
  .legend { grid-template-columns:repeat(2,minmax(0,1fr)); }
  a { color:inherit; }
+ .src a[href^="http" i]::after { content:" (" attr(href) ")"; overflow-wrap:anywhere; }
  .person-card.subject { background:white; }
  .pb { break-before:page; }
  .tag { white-space:normal; }

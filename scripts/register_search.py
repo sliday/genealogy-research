@@ -37,7 +37,17 @@ MANUAL_TEXT_FIELDS = (
     "source_url_or_path", "repository_or_archive", "archival_reference",
     "record_date", "place_as_written", "names_as_written", "language_script", "summary",
 )
+MANUAL_KEYS = {"source", "source_or_domain", "query", "captured_at", "coverage", "blocked", "items"}
 MANUAL_ITEM_KEYS = {"id", "source_title", "snapshot", *MANUAL_TEXT_FIELDS}
+FS_ARK = re.compile(
+    r"(?:(?:(?:https?://)?(?:www\.)?familysearch\.org)?/?ark:/?61903/)?([0-9]+:[0-9]+:[A-Za-z0-9-]+(?:[?#/]\S*)?)",
+    re.IGNORECASE,
+)
+NEXT_STEPS = {
+    "not-found": "Check the coverage and the name variants, then try another source. No result is not proof of absence.",
+    "partial": "Complete the coverage at the gap, or add a missing query, then import the search again.",
+    "blocked": "Resolve the blocker and repeat the search, or try another source.",
+}
 
 
 class RegisterError(ValueError):
@@ -120,6 +130,7 @@ def atomic_write_bytes(target: Path, data: bytes) -> None:
 
 
 def read_register(path: Path, id_field: str) -> tuple[list[str], list[dict[str, str]]]:
+    csv.field_size_limit(2**31 - 1)  # A long transcription passes the csv default.
     with path.open("r", encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle, strict=True)
         try:
@@ -181,6 +192,10 @@ def snapshot_key(source: str, identity: str, snapshot) -> str:
 
 
 def manual_items(data: dict) -> list[dict]:
+    unknown = sorted(set(data) - MANUAL_KEYS)
+    if unknown:
+        raise RegisterError(f"manual input has unknown fields: {', '.join(unknown)}. "
+                            f"Accepted fields: {', '.join(sorted(MANUAL_KEYS))}")
     domain, query = data.get("source_or_domain"), data.get("query")
     if not isinstance(domain, str) or not domain.strip():
         raise RegisterError("manual input requires non-empty string 'source_or_domain'")
@@ -263,6 +278,8 @@ def fs_items(data: dict) -> list[dict]:
             url = record["browser_url"]
         elif ark.startswith("https://www.familysearch.org/"):
             url = ark
+        elif locator := FS_ARK.fullmatch(ark.strip()):
+            url = "https://www.familysearch.org/ark:/61903/" + locator[1]
         else:
             try:
                 scheme = urllib.parse.urlsplit(ark).scheme
@@ -478,6 +495,7 @@ def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
             "artifacts": artifact_ids, "goal": research_goal, "input": fingerprint(data),
         })
         log_marker = f"search_key={log_key}"
+        input_file = input_path.expanduser().resolve()
         search_id = next((r["search_id"] for r in logs if log_marker in r.get("filters", "")), "")
         new_log = not search_id
         if new_log:
@@ -493,13 +511,15 @@ def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
                 "filters": json.dumps({
                     "key": log_marker,
                     "coverage": coverage,
-                    "input": str(input_path.expanduser().resolve()),
+                    # A full path would show the user's name and folders in a shared case.
+                    "input": input_file.relative_to(case).as_posix() if input_file.is_relative_to(case) else input_file.name,
                     "sha256": hashlib.sha256(raw_bytes).hexdigest(),
                 }, ensure_ascii=False, sort_keys=True),
                 "result_status": result_status,
                 "artifact_ids": ";".join(artifact_ids),
                 "blocker": json.dumps(data["blocked"], ensure_ascii=False) if data.get("blocked") else "",
-                "next_step": "Verify originals, disambiguate candidates, and assign independence_group.",
+                "next_step": NEXT_STEPS[result_status] if not artifact_ids
+                else "Verify originals, disambiguate candidates, and assign independence_group.",
             })
             logs.append(lrow)
 

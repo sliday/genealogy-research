@@ -59,7 +59,7 @@ class TestFrameAudit(CaseFolder):
         self.assertEqual((report["missing"], report["duplicates"]), ([[2, 2]], {}))
 
     def test_full_range_passes_and_wide_range_stays_small(self) -> None:
-        (self.root / "5.jpg").write_bytes(b"")
+        (self.root / "5.jpg").write_bytes(b"x")
         self.assertEqual(self.audit("--first", 5, "--last", 5)[0], 0)
         self.assertEqual(self.audit("--first", 1, "--last", 10**12)[1]["missing"], [[1, 4], [6, 10**12]])
 
