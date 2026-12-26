@@ -327,18 +327,20 @@ def image_problem(path: Path) -> str:
         kind = "TIFF"
     elif head.startswith((b"\0\0\0\x0cjP  ", b"\xff\x4f\xff\x51")):
         kind = "JPEG 2000"
-    elif head[4:12] in (b"ftypheic", b"ftypheix"):
+    elif head[4:8] == b"ftyp" and (
+        head[8:12] in (b"heic", b"heix", b"hevc", b"hevx") or head[8:12] in (b"mif1", b"msf1") and b"avif" not in head[:64]
+    ):
         kind = "HEIC"
     elif head.startswith(b"%PDF-"):
         kind = "PDF"
-    elif re.match(rb"(?:\xef\xbb\xbf)?\s*(?:<!--.*?-->\s*)*<(?:!doctype\s+html|html)\b", head, re.I | re.S):
+    elif re.match(rb"(?:\xef\xbb\xbf)?\s*(?:<!--.*?-->\s*)*<(?:!doctype\s+html|html|head|body)\b", head, re.I | re.S):
         return "is a web page. Download the scan again"
     else:
         return ""
     return f"is {kind}, which most browsers cannot show. Convert a copy to JPEG or PNG and keep the original"
 
 
-def inspect_html(source: str, html_path: Path) -> tuple[list[str], list[str]]:
+def inspect_html(source: str, html_path: Path, out_path: Path | None = None) -> tuple[list[str], list[str]]:
     parser = ReportInspector()
     parser.feed(source)
     parser.close()
@@ -372,13 +374,14 @@ def inspect_html(source: str, html_path: Path) -> tuple[list[str], list[str]]:
     for href, line in parser.file_links:
         path = local_path(html_path, urlsplit(href))
         # The report may link to its own PDF before the first export.
-        if not os.path.exists(path) and path != html_path.with_suffix(".pdf"):
+        own_pdf = os.path.abspath(path) == os.path.abspath(out_path or html_path.with_suffix(".pdf"))
+        if not own_pdf and not os.path.exists(path):
             missing.append(f"{href} (link on line {line})")
     return problems, missing
 
 
-def check_html(html_path: Path) -> tuple[list[str], list[str]]:
-    return inspect_html(html_path.read_text(encoding="utf-8"), html_path)
+def check_html(html_path: Path, out_path: Path | None = None) -> tuple[list[str], list[str]]:
+    return inspect_html(html_path.read_text(encoding="utf-8"), html_path, out_path)
 
 
 def find_chrome(explicit: str | None) -> str | None:
@@ -405,7 +408,7 @@ def print_pdf(chrome: str, html_path: Path, out_path: Path) -> int:
         print("Error: input HTML and output PDF must be different files.", file=sys.stderr)
         return 2
     source = html_path.read_text(encoding="utf-8")
-    problems, missing = inspect_html(source, html_path)
+    problems, missing = inspect_html(source, html_path, out_path)
     if problems or missing:
         print("Error: HTML failed validation: " + "; ".join(problems + missing), file=sys.stderr)
         return 1
@@ -483,7 +486,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: file not found: {html_path}", file=sys.stderr)
         return 2
 
-    problems, missing = check_html(html_path)
+    problems, missing = check_html(html_path, args.out.expanduser().resolve() if args.out else None)
     if missing:
         print("Error: missing local file(s): " + ", ".join(missing), file=sys.stderr)
     if problems:

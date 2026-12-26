@@ -96,6 +96,11 @@ class TestLocalFiles(unittest.TestCase):
             '<a href="mailto:a@example.org">d</a><a href="?q=1">e</a><a href=".">f</a>'
             '<a href="report.pdf">this report as PDF</a>'), ([], []))
 
+        self.assertEqual(self.check('<a href="FILE:gone.jpg">x</a>')[1], ["FILE:gone.jpg (link on line 1)"])
+        source = '<a href="family.pdf">PDF</a>'
+        self.assertEqual(len(self.check(source)[1]), 1)
+        self.assertEqual(build_pdf.inspect_html(source, self.root / "report.html", self.root / "family.pdf"), ([], []))
+
     def test_missing_alt_text(self) -> None:
         """Q227"""
         (self.root / "a.png").write_bytes(b"\x89PNG\r\n\x1a\n")
@@ -109,7 +114,8 @@ class TestLocalFiles(unittest.TestCase):
         """Q559"""
         bad = {"a.tif": b"II*\0rest", "b.tif": b"MM\0*rest", "c.jp2": b"\0\0\0\x0cjP  \r\n\x87\n",
                "d.jpg": b"", "e.jpg": b"\xef\xbb\xbf\n<!-- x -->\n<!DOCTYPE HTML><html>",
-               "f.jpg": b"%PDF-1.4", "g.jpg": b"\0\0\0\x18ftypheic"}
+               "f.jpg": b"%PDF-1.4", "g.jpg": b"\0\0\0\x18ftypheic",
+               "h.jpg": b"\0\0\0\x18ftypmif1\0\0\0\0mif1heic", "i.jpg": b"<body>Login</body>"}
         for name, data in bad.items():
             with self.subTest(name=name):
                 (self.root / name).write_bytes(data)
@@ -118,7 +124,8 @@ class TestLocalFiles(unittest.TestCase):
                 self.assertIn(name, errors[0])
         self.assertIn("Convert a copy to JPEG or PNG", self.check('<img src="a.tif" alt="x">')[0][0])
         good = {"a.jpg": b"\xff\xd8\xff\xe0", "b.png": b"\x89PNG\r\n\x1a\n",
-                "c.svg": b'<?xml version="1.0"?><!-- <html> --><svg>', "d.webp": b"RIFF\0\0\0\0WEBP"}
+                "c.svg": b'<?xml version="1.0"?><!-- <html> --><svg>', "d.webp": b"RIFF\0\0\0\0WEBP",
+                "e.avif": b"\0\0\0\x18ftypmif1\0\0\0\0mif1avif"}
         for name, data in good.items():
             with self.subTest(name=name):
                 (self.root / name).write_bytes(data)
