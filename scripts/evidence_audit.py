@@ -736,9 +736,9 @@ BRACKET_STATUS_RE = re.compile(
 WEB_ADDRESS_RE = re.compile(r"https?://(?:\([^\s()<>]*\)|[^\s()<>\[\]|\"`])+", re.I)
 GRADE_RE = re.compile(r"(\*{1,3}|_{1,3}|`?)([\w-]+)\1")
 # A grade at the start of a table cell. A doubt or a second choice leaves it open.
-CELL_GRADE_RE = re.compile(r"([\w-]+)(?![\w`*-]*\s*(?:\(?\?|/|→|->|(?:or|to)\b))")
+CELL_GRADE_RE = re.compile(r"([\w-]+)(?![\w-])(?![\w`*-]*\s*(?:\(?\?|/|→|->|(?:or|to)\b))")
 ID_SEPARATOR_RE = re.compile(r"\s*(?:[,;/&\s]|<br\s*/?>|\band\b)\s*", re.I)
-KINSHIP_RE = re.compile(r"(?<![\w-])(?:(not)\s+(?:an?\s+|the\s+)?)?(parent|child|spouse)[\s_-]+of(?![\w-])", re.I)
+KINSHIP_RE = re.compile(r"(?<![\w-])(parent|child|spouse)[\s_-]+of(?![\w-])", re.I)
 REPORT_PROMPT_RE = re.compile(
     r"\[(?:Subject / Research Question|parent-of / spouse-of|Artifact ID or short citation, if available|"
     r"(?:Answer the family’s question|Say what you could verify|Explain any doubts|Name the next record|"
@@ -794,11 +794,12 @@ def _heading_mismatch(heading: str, relationships: dict[str, dict[str, str]], pe
         return ""
     rid, a, b = rids[0], pair[0][0], pair[1][0]
     kinds = list(KINSHIP_RE.finditer(heading, pair[0].end(), pair[1].start()))
-    if len(kinds) != 1 or kinds[0][1] or heading.rstrip("#*_ ").endswith("?"):
+    denied = re.search(r"\b(?:not|never)\b|n['’]t\b", heading[pair[0].end():pair[1].start()], re.I)
+    if len(kinds) != 1 or denied or heading.rstrip("#*_ ").endswith("?"):
         return ""
     row = relationships[rid]
     stored = row.get("person_a_id", ""), row.get("relationship_type", ""), row.get("person_b_id", "")
-    expected, kind = _kinship(*stored), f"{kinds[0][2]}-of".lower()
+    expected, kind = _kinship(*stored), f"{kinds[0][1]}-of".lower()
     if not expected or not stored[0] or not stored[2] or _kinship(a, kind, b) == expected:
         return ""
     return f"{rid} is {f'{a} {kind} {b}'!r} in report, but {' '.join(stored)!r} in register"

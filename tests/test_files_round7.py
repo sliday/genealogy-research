@@ -205,12 +205,15 @@ class TestExport(Folder):
         self.assertEqual(len(errors), 1)
         self.assertRegex(errors[0], r"\[7\] on line 2 .* ends at 1\b")
         for bad in ("Born <b>1879</b><sup>[2]</sup>", "Ur. 1879 [7] we wsi", "Родился в 1879 г. [7].",
-                    "Geboren 1879 [1][7]", "Жил [7] с женой", "Aged 22 [7] at the time"):
+                    "Geboren 1879 [1][7]", "Жил [7] с женой", "Aged 22 [7] at the time",
+                    "The text [7] may name Ada", "Запись [7] - отец"):
             with self.subTest(bad=bad):
                 self.assertEqual(len(problems(f"<p>{bad}</p>" + sources)), 1)
         for good in ("Born 1879 [1]", "Born [1879]", "Act [112]", "Died [18]79", "Fol. [7]", "л. [12] об.",
                      "k. [14]", "Bl. [23]", "1 [13] января 1879", "1 [13] stycznia 1879", "14 [2] Januar 1879",
-                     "January 1 [13], 1879", "w wieku [7] lat", "[7] лет", "[7] Jahre alt", "[12] л.", "[24] s.", "[sic]", "[2, 3]",
+                     "January 1 [13], 1879", "w wieku [7] lat", "[7] лет", "[7] Jahre alt", "[12] л.", "[24] s.",
+                     "[7] January 1879", "[7]. Januar 1879", "[7] May 1879", "[7] stycznia", "[7] мая", "[7]-летняя дочь",
+                     "[7] maii 1779", "1 [13] <i>stycznia</i> 1879", "Aged [7] <span>years</span>", "[sic]", "[2, 3]",
                      '<a href="https://example.org/">[7]</a>', "<blockquote>Line [7]</blockquote>"):
             with self.subTest(good=good):
                 self.assertEqual(problems(f"<p>{good}</p>" + sources), [])

@@ -178,6 +178,10 @@ class TestFiles(Pages):
                 code, report = self.report(*paths, "--term", "Kowalski")
                 self.assertEqual((code, len(report["input_errors"]), report["input_coverage_complete"]), (1, 1, False))
                 self.assertIn("metadata", report["input_errors"][0])
+        text = self.write("c/page.txt", "Jan Kowalski")
+        for paths in ((b / "mets.xml", text), (b, text)):
+            with self.subTest(paths=paths):
+                self.assertEqual(self.report(*paths, "--term", "Kowalski")[0], 1)
         for paths in ((a, a / "page"), (a / "mets.xml", a / "page/0001.xml")):
             self.assertEqual(self.report(*paths, "--term", "Kowalski")[1]["input_errors"], [])
 

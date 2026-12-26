@@ -95,6 +95,14 @@ COUNT_AFTER_RE = re.compile(
     r"лет|года?|месяц\w*|недел\w*|дн\w+|лист\w*|jahre?n?|monate?n?|wochen?|tagen?|blatt|seiten?)\b)",
     re.IGNORECASE,
 )
+# [7] January and [7]-летняя supply a missing number. "May" is also a verb, so it needs a year.
+SUPPLIED_NUMBER_RE = re.compile(
+    r"-[^\W\d]|\.?\s+(?:(?:may|march|mars|mai|maj\w*)\s+[0-9]{4}\b|(?:januar|februar|martii|april|maii|jun[ei]|jul[yi]|august|"
+    r"septem|o[ck]to|novem|de[cz]em|märz|stycz|lut[ey]|mar[cz][ae]|kwie[ct]|czerw|lip(?:ca|iec)|sierp|wrze[sś]|pa[zź]dz|listopad|grud|"
+    r"январ|феврал|март|апрел|ма[йя]\b|июн|июл|август|сентябр|октябр|ноябр|декабр|"
+    r"січ[не]|лют|берез|квіт|трав|черв|лип[не]|серп|верес|жовт|груд)\w*)",
+    re.IGNORECASE,
+)
 DAY_BEFORE_RE = re.compile(r"\b([0-9]{1,2})\s*$")
 QUOTE_TAGS = {"blockquote", "q", "pre", "code"}
 
@@ -133,7 +141,7 @@ class ReportInspector(html.parser.HTMLParser):
         self.source_number = self.source_item = 1
         self.source_numbers: dict[str, int] = {}
         self.last_source: int | None = None
-        self.plain_citations: list[tuple[str, int, str, str]] = []
+        self.plain_citations: list[tuple[str, int, str, str, int]] = []
         self.in_link = False
         self.quotes = 0
         self.title: tuple[int, int, int] | None = None
@@ -222,9 +230,10 @@ class ReportInspector(html.parser.HTMLParser):
                     f"citation [{number}] on line {line} opens #{target}, printed as number "
                     f"{self.source_numbers.pop(target)}. Put the source list in number order"
                 )
-        for number, line, before, after in self.plain_citations:
+        for number, line, before, after, chunk in self.plain_citations:
+            after = (after + "".join(self.chunks[chunk:chunk + 3]))[:20]
             if self.last_source is not None and int(number) > self.last_source and not (
-                LOCATOR_BEFORE_RE.search(before) or COUNT_AFTER_RE.match(after)
+                LOCATOR_BEFORE_RE.search(before) or COUNT_AFTER_RE.match(after) or SUPPLIED_NUMBER_RE.match(after)
                 or other_calendar_day(before, number, after)
             ):
                 self.problems.append(
@@ -378,7 +387,7 @@ class ReportInspector(html.parser.HTMLParser):
             line += data.count("\n", seen, start)
             seen = start
             before = data[start - 20:start] if start >= 20 else previous + data[:start]
-            self.plain_citations.append((match[1], line, before, data[end:end + 20]))
+            self.plain_citations.append((match[1], line, before, data[end:end + 20], len(self.chunks) + 1))
 
 
 def local_path(html_path: Path, target: SplitResult) -> Path:

@@ -685,7 +685,8 @@ def main(argv: list[str] | None = None) -> int:
         skipped_paths = set(metadata)
         with_pages = {parent for p in files if p not in skipped_paths for parent in p.parents}
         with_metadata = {parent for p in metadata for parent in p.parents}
-        bare = [p for p in args.paths if p in with_metadata and p not in with_pages]
+        bare = [p for p in args.paths if p in with_metadata and p not in with_pages
+                or p in skipped_paths and p.parent not in with_pages]
         for path in bare or (args.paths if len(metadata) == len(files) else []):
             input_errors.append(f"{path}: Only export metadata found. Supply the folder with the page files.")
 

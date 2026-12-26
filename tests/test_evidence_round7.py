@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -297,7 +298,8 @@ class TestReportFile(Case):
             ("R-1: P-2 child-of P-1", "parent-of"), ("R-1: P-2 spouse-of P-1", "spouse"),
             ("R-1: P-1 parent-of P-2", "father-of"), ("R-1: P-2 → P-1", "parent-of"),
             ("R-1: P-2 and P-1", "parent-of"), ("R-1: Is P-2 parent-of P-1?", "parent-of"),
-            ("R-1: P-2 is not a parent of P-1", "parent-of"), ("R-1: P-2 córka P-1", "parent-of"),
+            ("R-1: P-2 is not a parent of P-1", "parent-of"),
+            ("R-1: P-2 is not the biological parent of P-1", "parent-of"), ("R-1: P-2 was never parent of P-1", "parent-of"), ("R-1: P-2 córka P-1", "parent-of"),
             ("R-1: P-2 дочь P-1", "parent-of"), ("R-1: P-2 Tochter von P-1", "parent-of"),
             ("R-1: P-1 parent-of P-2 and P-3", "parent-of"),
         ):
@@ -316,6 +318,11 @@ class TestReportGrades(unittest.TestCase):
         self.assertEqual(self.errors(text), [
             f"final-report.md:{line}: {item} is {grade!r} in report, but {self.statuses[item]!r} in register"
             for line, item, grade in expected])
+
+    def test_long_table_cell_is_fast(self):
+        start = time.process_time()
+        self.assertEqual(len(self.errors(self.head + "| C-0001 | x | Probable" + "_" * 8000 + "? |")), 1)
+        self.assertLess(time.process_time() - start, 1)
 
     def test_table_error_names_both_grades(self):
         """Q656"""
