@@ -1204,6 +1204,34 @@ def _lost(before: list[Node], after: list[Node]) -> list[str]:
     return [f" (baseline line {n.line_no})" for n in missing] if len(missing) == lost else [""] * lost
 
 
+def _lost_pages(before: list[Node], after: list[Node]) -> list[Node]:
+    """Pair the citations of one source and return the pages that the surviving ones lost."""
+    def pages(citation: Node) -> list[Node]:
+        return [p for p in citation.find("PAGE") if flatten_conc(p).strip()]
+
+    def details(citation: Node) -> tuple[str, ...]:
+        return tuple(n.fingerprint() for n in citation.children if n.tag != "PAGE")
+
+    if len(before) == len(after) == 1:
+        return pages(before[0])[len(pages(after[0])):]
+    left, right, lost = list(before), list(after), []
+    # Pair equal citations first, then equal pages, then equal details, then the rest in file order.
+    for key in (Node.fingerprint, lambda c: tuple(p.fingerprint() for p in pages(c)), details, lambda c: ("any",)):
+        waiting = defaultdict(list)
+        for citation in reversed(right):
+            waiting[key(citation)].append(citation)
+        unpaired = []
+        for citation in left:
+            if not (found := key(citation)) or not waiting[found]:
+                unpaired.append(citation)
+                continue
+            twin = waiting[found].pop()
+            right.remove(twin)
+            lost += pages(citation)[len(pages(twin)):]
+        left = unpaired
+    return sorted(lost, key=lambda p: p.line_no)
+
+
 def _removed_facts(old: Node, new: Node) -> list[str]:
     """Name the events, notes, citations, pages and custom tags that a record lost. Edited text is no loss."""
     def cited(nodes: list[Node]) -> dict[str, list[Node]]:
@@ -1220,9 +1248,8 @@ def _removed_facts(old: Node, new: Node) -> list[str]:
         for source in sorted(had):
             gone = max(len(had[source]) - len(kept[source]), 0)
             found += [f"citation {source}"] * gone
-            pages = [[p for n in side[source] for p in n.find("PAGE") if flatten_conc(p).strip()] for side in (had, kept)]
             # A lost citation takes its own page with it.
-            found += [f"citation {source} PAGE{place}" for place in _lost(*pages)[gone:]]
+            found += [f"citation {source} PAGE (baseline line {p.line_no})" for p in _lost_pages(had[source], kept[source])]
         return found
 
     def tops(record: Node) -> dict[str, list[Node]]:

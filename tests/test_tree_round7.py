@@ -121,6 +121,21 @@ class TestTreeRound7(unittest.TestCase):
         self.assertEqual(self.compare(old, old.replace("\n2 SOUR @S1@\n3 PAGE act 14, f. 3", ""))["removed_facts"],
                          ["@I1@: BIRT citation @S1@"])
 
+    def test_a_lost_citation_does_not_hide_a_lost_page(self):
+        """Q605"""
+        old = ("0 @I1@ INDI\n1 BIRT\n2 SOUR @S1@\n3 QUAY 1\n2 SOUR @S1@\n3 PAGE act 14\n3 QUAY 3\n0 @S1@ SOUR\n1 TITL One")
+        first, page = "\n2 SOUR @S1@\n3 QUAY 1", "\n3 PAGE act 14"
+        citation = "@I1@: BIRT citation @S1@"
+        for new, lost in (
+            (old.replace(first, "").replace(page, ""), [citation, f"{citation} PAGE (baseline line 9)"]),
+            (old.replace(first, ""), [citation]),
+            (old.replace(first, "").replace("act 14", "act 15"), [citation]),
+            (old.replace("\n2 SOUR @S1@\n3 PAGE act 14\n3 QUAY 3", ""), [citation]),
+            (old.replace("QUAY 1", "QUAY 2").replace("QUAY 3", "QUAY 1"), []),
+        ):
+            with self.subTest(new=new):
+                self.assertEqual(self.compare(old, new)["removed_facts"], lost)
+
     def test_lost_notes_are_named_without_text(self):
         """Q606"""
         old = "0 @I1@ INDI\n1 BIRT\n2 NOTE The clerk wrote Rowe\n1 NOTE Emigrated twice\n2 CONT Then back\n1 NOTE @N1@\n0 @N1@ NOTE Shared"

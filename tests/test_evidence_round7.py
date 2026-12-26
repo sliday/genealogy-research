@@ -360,7 +360,11 @@ class TestReportGrades(unittest.TestCase):
         for cell in ("C-0001, C-0002", "[[C-0001]]; [[C-0002]]", "C-0001<br>C-0002", "C-0001 / C-0002", "**C-0001**, **C-0002**"):
             with self.subTest(cell=cell):
                 self.mismatches(self.head + f"| {cell} | t | Proven |", (3, "C-0001", "Proven"), (3, "C-0002", "Proven"))
-        for row in ("| C-0001, C-0002 | t | Probable, Unresolved |", "| C-0001 vs C-0002 | ages | Proven |",
+        for grade in ("Proven (was Probable, not Unresolved)", "Proven, was Probable and Unresolved"):
+            with self.subTest(grade=grade):
+                self.mismatches(self.head + f"| C-0001, C-0002 | t | {grade} |", (3, "C-0001", "Proven"), (3, "C-0002", "Proven"))
+        for row in ("| C-0001, C-0002 | t | Probable, Unresolved |", "| C-0001, C-0002 | t | Probable (one act) / Unresolved |",
+                    "| C-0001, C-0002 | t | C-0001 Probable; C-0002 Unresolved |", "| C-0001 vs C-0002 | ages | Proven |",
                     "| [birth](#C-0001) | t | Proven |", "| C-0001 and later acts | t | Proven |",
                     "| P-0001, A-0001 | t | Proven |"):
             with self.subTest(row=row):

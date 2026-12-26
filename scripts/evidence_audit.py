@@ -914,7 +914,9 @@ def audit_markdown_report(
                 row_ids = _cell_ids(cells[id_col], statuses) if id_col < len(cells) else []
                 grade = CELL_GRADE_RE.match(actual)
                 shown = grade[1].strip("_-") if grade else ""
-                listed = {word.casefold() for word in re.findall(r"[\w-]+", actual)} if len(row_ids) > 1 else set()
+                # A list such as "Probable, Unresolved" gives each claim a grade. A remark such as "was Probable" does not.
+                words = {w.casefold() for w in re.findall(r"[\w-]+", re.sub(r"\([^()]*\)", " ", actual)) if w not in statuses}
+                listed = words if len(row_ids) > 1 and words <= {*valid_lower, "both", "all", "each", "and"} else set()
                 for row_id in row_ids:
                     expected = statuses[row_id].casefold()
                     if actual.casefold() == expected or (expected and expected in listed):

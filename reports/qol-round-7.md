@@ -64,6 +64,12 @@ A second model from another company then read the tool changes. It reproduced ei
 - A heading that denies a biological parent counted as a claim of one.
 - A search counted an export file without pages as complete when another file held text.
 
+Automatic reviews of the pull request then found three more. We fixed them too:
+
+- A lost citation could hide a page lost from another citation of the same source.
+- A table row with two claims passed when an old grade stood in a remark, as in `Proven (was Probable)`.
+- In a search of several exports, one with pages hid another without any.
+
 One older fault stays open: the audit rejects `[C-0001: Probable; C-0002: Proven]`. Write one tag for each claim.
 
 We compared the first 15 guide changes with the previous version on 68 fictional scenarios. No scenario got worse, 67 stayed the same and one got better. The better one asks for a disputed kinship path. Three short notes on tool use came after that comparison. We checked the import example in them with the importer.
