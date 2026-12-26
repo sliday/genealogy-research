@@ -18,6 +18,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import codecs
 import hashlib
 import json
 import math
@@ -100,7 +101,12 @@ def select_frames(
         if last is not None and num > last:
             continue
         if num in frames:
-            raise ValueError(f"duplicate frame {num}: {frames[num].name} and {path.name}")
+            numbers = [n for p in directory.iterdir() if p.suffix.lower() in IMAGE_SUFFIXES
+                       and not p.name.startswith(".") and (n := frame_number(p)) is not None]
+            low = min(numbers) if first is None else max(0, first)
+            high = max(numbers) if last is None else last
+            raise ValueError(f"duplicate frame {num}: {frames[num].name} and {path.name}. "
+                             f"To list all duplicates, run --audit-only --first {low} --last {high}.")
         frames[num] = path
     return [frames[n] for n in sorted(frames)[::step]]
 
@@ -120,6 +126,8 @@ def audit_frames(directory: Path, first: int, last: int) -> dict:
     """Compare the numbers in image filenames with a planned range. Opens no image."""
     names: dict[int, list[str]] = {}
     unnumbered: list[str] = []
+    empty: list[str] = []
+    outside: list[int] = []
     for path in sorted(directory.iterdir()):
         if path.name.startswith(".") or not path.is_file() or path.suffix.lower() not in IMAGE_SUFFIXES:
             continue
@@ -128,6 +136,11 @@ def audit_frames(directory: Path, first: int, last: int) -> dict:
             unnumbered.append(path.name)
         elif first <= num <= last:
             names.setdefault(num, []).append(path.name)
+        else:
+            outside.append(num)
+            continue
+        if not path.stat().st_size:
+            empty.append(path.name)
     return {
         "first": first,
         "last": last,
@@ -136,6 +149,8 @@ def audit_frames(directory: Path, first: int, last: int) -> dict:
         "missing": missing_ranges(names, first, last),
         "duplicates": {str(num): found for num, found in sorted(names.items()) if len(found) > 1},
         "unnumbered": unnumbered,
+        "empty_files": empty,
+        "outside_range": {"count": len(outside), "lowest": min(outside, default=None), "highest": max(outside, default=None)},
     }
 
 
@@ -233,7 +248,8 @@ def build_spread(
 
     target = out_dir / f"spread-{frame_number(left):04d}-{frame_number(right):04d}.jpg"
     if target.exists() or target.is_symlink():
-        raise FileExistsError(f"output already exists (overwrite refused): {target}")
+        raise FileExistsError(f"output already exists (overwrite refused): {target}. "
+                              "To keep both sheets, use another --out folder.")
     bands = [make_strip(left, box, "none", rotate, width, contrast),
              make_strip(right, right_box, "none", rotate, width, contrast)]
     height = bands[0].height
@@ -294,7 +310,8 @@ def build_sheets(
     ]
     for target in targets:
         if target.exists() or target.is_symlink():
-            raise FileExistsError(f"output already exists (overwrite refused): {target}")
+            raise FileExistsError(f"output already exists (overwrite refused): {target}. "
+                                  "To keep both sheets, use another --prefix, such as test-, or another --out folder.")
 
     font = ImageFont.load_default()
     tokens = {path: frame_token(path) for path in frames}
@@ -332,6 +349,10 @@ def build_sheets(
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Escape letters that a legacy console cannot print. This form is also valid in JSON.
+    if hasattr(sys.stdout, "reconfigure") and sys.stdout.errors == "strict":
+        codecs.register_error("jsonescape", lambda exc: (json.dumps(exc.object[exc.start:exc.end])[1:-1], exc.end))
+        sys.stdout.reconfigure(errors="jsonescape")
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("directory", type=Path, help="Folder of scan images (frame number = last integer in stem, without a copy suffix such as ' (1)')")
     ap.add_argument("--out", type=Path, help="Output directory for contact-strip JPEGs")
@@ -340,7 +361,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="Place --box of two facing pages side by side, by frame number")
     ap.add_argument("--right-box", type=parse_box, help="Crop box of the same height for the right page of --spread (default: --box)")
     ap.add_argument("--audit-only", action="store_true",
-                    help="List missing, duplicate and unnumbered image files from --first to --last. Writes nothing.")
+                    help="List missing, duplicate, unnumbered and empty image files from --first to --last. "
+                         "Count numbered files outside that range. Writes nothing.")
     ap.add_argument("--first", type=int, help="First frame number to include")
     ap.add_argument("--last", type=int, help="Last frame number to include")
     ap.add_argument("--step", type=int, default=1, help="Sample every Nth frame (default: 1; e.g., 2 for title sweeps)")
@@ -377,7 +399,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Error: {exc}", file=sys.stderr)
             return 2
         print(json.dumps(report, ensure_ascii=False, indent=2))
-        return 1 if report["missing"] or report["duplicates"] or report["unnumbered"] else 0
+        return 1 if report["missing"] or report["duplicates"] or report["unnumbered"] or report["empty_files"] else 0
     if args.out is None or args.box is None:
         print("Error: --out and --box are required to build images.", file=sys.stderr)
         return 2
