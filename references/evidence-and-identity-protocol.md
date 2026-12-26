@@ -26,6 +26,7 @@ Record known provenance fields and explicitly mark unknowns rather than guessing
 3. **Contemporaneity & informant:** Who supplied each fact, when, and how could they know?
    - Distinguish the clerk, witness, signer and informant. Mark the informant as unknown if the record gives no attribution. Use `indeterminable` for information of unknown origin.
    - If someone signed on another person's behalf, name both roles. A proxy signature or a mark alone cannot establish literacy. Quote any stated reason separately.
+   - In a clerk's copy, the clerk wrote every name. The copy can show that the act was signed. It cannot show that the person could write.
    - Keep a blank parent field distinct from “father unknown” or an explicit denial. Quote the declaration as written. A blank tells you only that the field contains no entry. Neither establishes absence or identity. Keep surname and patronymic clues in the search notes until you find evidence for a specific parent.
    - A doctor can attest a death. The same form may give a birthplace without a named informant. Explain the difference in the claim rationale. Do not assign the birthplace to the doctor or a relative by assumption.
    - In family testimony, preserve exact wording on counts and order: *"five children total"* ≠ *"fifth child"*; *"I remember three"* does not establish how many existed or survived; not remembering a relative does not prove early death.

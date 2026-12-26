@@ -6,8 +6,9 @@ Security & quality checks run before printing:
   - Rejects active HTML tags (<script>, <iframe>, <form>, <link>, etc.) and event handlers (on*)
   - Rejects unfilled <placeholder> tags in visible text or attributes
   - Checks internal links, duplicate IDs and family card statuses against linked evidence rows
+  - Checks citation numbers against the source list and grade labels against their colors
   - Rejects remote image URLs (only local files or data:image/ URIs allowed)
-  - Verifies every local image file exists on disk
+  - Verifies that local images and linked files exist, and that browsers can show the images
   - Enforces strict Content-Security-Policy and disables browser networking
   - Uses atomic staging so a failed render never clobbers an existing PDF
 
@@ -28,7 +29,7 @@ import sys
 import tempfile
 import unicodedata
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import SplitResult, unquote, urlsplit
 from urllib.request import url2pathname
 
 PLACEHOLDER_RE = re.compile(r"<[^<>\n]+>")
@@ -58,6 +59,14 @@ ACTIVE_TAGS = {
     "portal", "fencedframe", "form", "input", "button", "select", "textarea",
     "base", "link",
 }
+# A valueless attribute outside this list is a word from a template prompt such as <Caption ...>.
+BARE_ATTRS = set(
+    "alt autofocus compact contenteditable download hidden inert ismap itemscope "
+    "noshade nowrap open popover reversed spellcheck translate".split()
+)
+GRADE_CLASSES = {
+    "proven": "ok", "probable": "ok", "possible": "maybe", "unresolved": "no", "disproven": "no",
+}
 PRINT_CSP = (
     "default-src 'none'; script-src 'none'; connect-src 'none'; "
     "frame-src 'none'; object-src 'none'; media-src 'none'; "
@@ -70,6 +79,9 @@ CSS_REMOTE_RE = re.compile(
     r"@import\b|url\(\s*['\"]?\s*(?:https?:|//|ftp:)", re.IGNORECASE
 )
 
+# [2] or [2, f. 14v]. A list of bare numbers such as [2, 3] names no single source.
+CITATION_RE = re.compile(r"\[([0-9]+)(?:\s*[,;:](?![0-9,;:\s]*\])[^\]]*)?\]")
+
 
 class ReportInspector(html.parser.HTMLParser):
     """Collect visible text and images while rejecting active HTML and unknown tags."""
@@ -80,6 +92,7 @@ class ReportInspector(html.parser.HTMLParser):
         self.in_style = False
         self.chunks: list[str] = []
         self.images: list[str] = []
+        self.file_links: list[tuple[str, int]] = []
         self.problems: list[str] = []
         self.ids: dict[str, int] = {}
         self.named_anchors: set[str] = set()
@@ -91,6 +104,11 @@ class ReportInspector(html.parser.HTMLParser):
         self.citation_numbers: list[tuple[str, str, int]] = []
         self.card = self.summary = self.row = self.label_tag = ""
         self.label_depth = self.label_start = 0
+        self.badge: tuple[str, str, int, int] | None = None
+        self.badge_depth = 0
+        self.source_list = 0
+        self.source_number = 1
+        self.source_numbers: dict[str, int] = {}
 
     def collect_links(self, tag: str, attrs: dict[str, str | None]) -> None:
         line = self.getpos()[0]
@@ -120,6 +138,14 @@ class ReportInspector(html.parser.HTMLParser):
             self.row = anchor if anchor.startswith("relationship-") else ""
             if self.row:
                 self.rows.setdefault(self.row, [])
+        self.count_sources(tag, attrs, anchor, classes)
+        if self.badge and self.badge[0] == tag:
+            self.badge_depth += 1
+        elif not self.badge and "tag" in classes:
+            colors = [c for c in classes if c in {"ok", "maybe", "no"}]
+            if len(colors) == 1:
+                self.badge = (tag, colors[0], len(self.chunks), line)
+                self.badge_depth = 1
         if self.label_tag == tag:
             self.label_depth += 1
         elif not self.label_tag and (
@@ -128,6 +154,22 @@ class ReportInspector(html.parser.HTMLParser):
             self.label_tag = tag
             self.label_depth = 1
             self.label_start = len(self.chunks)
+
+    def count_sources(self, tag: str, attrs: dict[str, str | None], anchor: str, classes: list[str]) -> None:
+        """Follow the numbers that a browser prints for the entries of <ol class="src">."""
+        if tag in {"ol", "ul", "menu"}:
+            if self.source_list:
+                self.source_list += 1
+            elif tag == "ol" and "src" in classes and "reversed" not in attrs:
+                self.source_list = 1
+                start = attrs.get("start") or ""
+                self.source_number = int(start) if re.fullmatch(r"-?[0-9]{1,9}", start) else 1
+        elif tag == "li" and self.source_list == 1:
+            value = attrs.get("value") or ""
+            if re.fullmatch(r"-?[0-9]{1,9}", value):
+                self.source_number = int(value)
+            self.source_numbers[anchor] = self.source_number
+            self.source_number += 1
 
     def check_links(self) -> None:
         # Resolve forward references after parsing, with literal targets before decoded ones.
@@ -143,6 +185,11 @@ class ReportInspector(html.parser.HTMLParser):
             target = resolved[fragment]
             if re.fullmatch(r"source-[0-9]+", target) and target != f"source-{number}":
                 self.problems.append(f"citation [{number}] links to #{target} on line {line}")
+            elif self.source_numbers.get(target, int(number)) != int(number):
+                self.problems.append(
+                    f"citation [{number}] on line {line} opens #{target}, printed as number "
+                    f"{self.source_numbers.pop(target)}. Put the source list in number order"
+                )
         checked = set()
         for fragment, grade, origin in self.grade_links:
             target = resolved[fragment]
@@ -172,6 +219,11 @@ class ReportInspector(html.parser.HTMLParser):
             self.problems.append(f"unfilled placeholder or unsupported tag: {raw}")
             # Avoid spurious attribute errors on English words inside <placeholder text>
             return
+        elif any(v is None and k not in BARE_ATTRS and not k.startswith("data-") for k, v in attrs):
+            self.problems.append(
+                f"unfilled placeholder or unknown attribute on line {self.getpos()[0]}: {self.get_starttag_text()}"
+            )
+            return
         attr_map = dict(attrs)
         self.collect_links(tag, attr_map)
         if tag == "meta" and (attr_map.get("http-equiv") or "").strip().lower() == "refresh":
@@ -191,14 +243,33 @@ class ReportInspector(html.parser.HTMLParser):
                     self.problems.append(f"unsafe link scheme: {value}")
                 elif (not target.scheme or target.scheme == "file") and target.netloc not in {"", "localhost"}:
                     self.problems.append(f"network file link is forbidden: {value}")
+                elif target.scheme in {"", "file"} and target.path and "<" not in value:
+                    self.file_links.append((value.strip(), self.getpos()[0]))
         if tag == "style":
             self.in_style = True
         if tag in ("style", "script"):
             self.skip += 1
         if tag == "img":
-            self.images.append(attr_map.get("src") or "")
+            src = attr_map.get("src") or ""
+            self.images.append(src)
+            if not attr_map.keys() & {"alt", "aria-label", "aria-labelledby"}:
+                self.problems.append(
+                    f"image without alt text on line {self.getpos()[0]}: {src[:80]}. "
+                    'Describe it, or use alt="" for decoration'
+                )
 
     def handle_endtag(self, tag: str) -> None:
+        if self.source_list and tag in {"ol", "ul", "menu"}:
+            self.source_list -= 1
+        if self.badge and tag == self.badge[0]:
+            self.badge_depth -= 1
+            if not self.badge_depth:
+                _, color, start, line = self.badge
+                label = " ".join("".join(self.chunks[start:]).split())
+                right = GRADE_CLASSES.get(label.casefold(), color)
+                if right != color:
+                    self.problems.append(f"grade {label!r} on line {line} has the color class {color!r}; use {right!r}")
+                self.badge = None
         if tag == self.label_tag:
             self.label_depth -= 1
             if not self.label_depth:
@@ -218,7 +289,7 @@ class ReportInspector(html.parser.HTMLParser):
             if self.citation:
                 fragment, start, line = self.citation
                 label = "".join(self.chunks[start:]).strip()
-                if number := re.fullmatch(r"\[([0-9]+)\]", label):
+                if number := CITATION_RE.fullmatch(label):
                     self.citation_numbers.append((fragment, number[1], line))
                 self.citation = None
             self.card = self.summary = ""
@@ -234,6 +305,35 @@ class ReportInspector(html.parser.HTMLParser):
             self.problems.append("remote CSS @import or remote url(...) inside <style> is forbidden")
         if not self.skip:
             self.chunks.append(data)
+
+
+def local_path(html_path: Path, target: SplitResult) -> Path:
+    path = Path(url2pathname(target.path)) if target.scheme else Path(unquote(target.path))
+    return html_path.parent / path
+
+
+def image_problem(path: Path) -> str:
+    """Name a file that a browser cannot show as an image."""
+    try:
+        with path.open("rb") as src:
+            head = src.read(1024)
+    except OSError as exc:
+        return f"cannot be read ({exc.strerror})"
+    if not head:
+        return "is empty. Download it again"
+    if head.startswith((b"II*\0", b"MM\0*", b"II+\0", b"MM\0+")):
+        kind = "TIFF"
+    elif head.startswith((b"\0\0\0\x0cjP  ", b"\xff\x4f\xff\x51")):
+        kind = "JPEG 2000"
+    elif head[4:12] in (b"ftypheic", b"ftypheix"):
+        kind = "HEIC"
+    elif head.startswith(b"%PDF-"):
+        kind = "PDF"
+    elif re.match(rb"(?:\xef\xbb\xbf)?\s*(?:<!--.*?-->\s*)*<(?:!doctype\s+html|html)\b", head, re.I | re.S):
+        return "is a web page. Download the scan again"
+    else:
+        return ""
+    return f"is {kind}, which most browsers cannot show. Convert a copy to JPEG or PNG and keep the original"
 
 
 def inspect_html(source: str, html_path: Path) -> tuple[list[str], list[str]]:
@@ -262,9 +362,16 @@ def inspect_html(source: str, html_path: Path) -> tuple[list[str], list[str]]:
         if target.scheme.lower() not in {"", "file"} or target.netloc not in {"", "localhost"}:
             problems.append(f"image must be a local file or data:image URI: {src}")
             continue
-        img_path = Path(url2pathname(target.path)) if target.scheme else Path(unquote(target.path))
-        if not (html_path.parent / img_path).is_file():
+        img_path = local_path(html_path, target)
+        if not img_path.is_file():
             missing.append(src)
+        elif problem := image_problem(img_path):
+            problems.append(f"image {src} {problem}")
+    for href, line in parser.file_links:
+        path = local_path(html_path, urlsplit(href))
+        # The report may link to its own PDF before the first export.
+        if not os.path.exists(path) and path != html_path.with_suffix(".pdf"):
+            missing.append(f"{href} (link on line {line})")
     return problems, missing
 
 
@@ -376,7 +483,7 @@ def main(argv: list[str] | None = None) -> int:
 
     problems, missing = check_html(html_path)
     if missing:
-        print("Error: missing local image(s): " + ", ".join(missing), file=sys.stderr)
+        print("Error: missing local file(s): " + ", ".join(missing), file=sys.stderr)
     if problems:
         print("Error: HTML validation failed:", file=sys.stderr)
         for p in problems:
