@@ -3,9 +3,12 @@
 
 Stdlib only. Validates referential integrity, malformed CSV rows, duplicate IDs,
 independence_group backing, GPS conclusion status discipline, stored hashes of
-local case files, birth and death order, and search-log linkage without declaring
+local case files, birth and death dates, and search-log linkage without declaring
 historical truth. Compares the grades and kinship headings in final-report.md with
-the registers and says when it found no such report.
+the registers and says when it found no such report. Compares grades beside claim
+and relationship IDs in report.html too. Lists the people a report names by ID whom
+the person register does not mark deceased. Counts uncited leads without a source
+group and says when a case has no search log.
 
 Also supports scaffolding a new case folder with --init (refuses to write inside
 this skill repository to keep private family data out of git checkouts).
@@ -28,6 +31,7 @@ import urllib.parse
 from collections import Counter
 from datetime import datetime, timezone
 from functools import lru_cache
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Iterable
 
@@ -112,6 +116,7 @@ VALID_STATUSES = {""} | GPS_STATUSES | COMPAT_STATUSES
 CORROBORATED_STATUSES = {"proven", "corroborated", "strongly-corroborated"}
 DIRECT_REQUIRED_STATUSES = {"proven", "strongly-corroborated"}
 SINGLE_CHAIN_STATUSES = {"probable", "single-source"}
+GRADE_RANK = {"possible": 1, "hypothesis": 1, "probable": 2, "single-source": 2} | dict.fromkeys(CORROBORATED_STATUSES, 3)
 VALID_CONFIDENCE = {"", "low", "moderate", "high"}
 DIRECT_ORIGINALS = {"original", "image-of-original", "official-extract"}
 PLACEHOLDERS = {"", "?", "-", "unknown", "unverified", "n/a", "none", "null", "tbd", "–", "—", "...", "…",
@@ -361,6 +366,22 @@ def support_warnings(
     return warnings
 
 
+OPEN_CONFLICT_RE = re.compile(
+    r"\bunresolved|\bnot (?:yet )?(?:resolved|explained)|\bnierozstrzyg|\bnierozwiązan|\bungeklärt|\bungelöst|\bnon résolu"
+    r"|\bне (?:разреш|реш|объясн|вирішен|поясн)|\bнеразреш|\bнерозв", re.I)
+
+
+def unnamed_contrary(rationale: str, contrary: Iterable[str]) -> list[str]:
+    """Return the contrary artifacts that the rationale leaves out. Bare IDs explain nothing."""
+    contrary = list(dict.fromkeys(contrary))
+    if OPEN_CONFLICT_RE.search(rationale):
+        return contrary
+    if not re.search(r"[^\W\d_]{3,}", re.sub(r"[\w-]*\d[\w-]*", " ", rationale)):
+        return contrary
+    folded = _id_key(rationale)
+    return [aid for aid in contrary if not re.search(rf"(?<![\w-]){re.escape(_id_key(aid))}(?!\w|-\w)", folded)]
+
+
 def unbacked_declared_groups(
     declared: str,
     valid_groups: set[str],
@@ -518,8 +539,10 @@ def audit_regions(
         if rotation not in ROTATIONS:
             errors.append(f"{rid}: rotation must be 0, 90, -90 or 180")
         image = row.get("image_path", "")
-        if not image or not (case_dir / image).is_file():
-            warnings.append(f"{rid}: image_path does not point to a local scan")
+        if not image:
+            warnings.append(f"{rid}: image_path is blank. Enter the path of the scan from the case folder")
+        elif not (case_dir / image).is_file():
+            warnings.append(f"{rid}: image_path does not point to a local scan: {image}. Folder searched: {(case_dir / image).parent}")
         if group_key(row.get("locator", "")) in PLACEHOLDERS:
             warnings.append(f"{rid}: missing locator (page, folio or entry)")
         if (row.get("reading") or row.get("translation")) and group_key(row.get("reader", "")) in PLACEHOLDERS:
@@ -571,6 +594,7 @@ def audit_events(
 ) -> tuple[list[str], list[str]]:
     errors, warnings = [], []
     vital: dict[str, dict[str, list[tuple[str, str]]]] = {}
+    established: dict[tuple[str, str], list[tuple[str, str]]] = {}
     for row in rows:
         eid = row.get("event_id") or "<no ID>"
         people = split_ids(row.get("person_ids", ""))
@@ -595,6 +619,8 @@ def audit_events(
                     row.get("status", "").casefold() not in {"disproven", "contradicted"}
                 ):
                     vital.setdefault(people[0], {"birth": [], "death": []})[kind].append((date_sorted, eid))
+                    if row.get("status", "").casefold() in CORROBORATED_STATUSES | SINGLE_CHAIN_STATUSES:
+                        established.setdefault((people[0], kind), []).append((date_sorted, eid))
             if not row.get("date_as_written"):
                 warnings.append(f"{eid}: date_sorted without date_as_written")
 
@@ -605,7 +631,9 @@ def audit_events(
         elif status not in VALID_STATUSES:
             warnings.append(f"{eid}: unrecognized status {status_raw!r}")
         backing = split_ids(row.get("artifact_ids", ""))
+        own_support = bool(backing)
         contrary: list[str] = []
+        claim_grades: list[tuple[int, str]] = []
         errors.extend(f"{eid}: unknown artifact_id {aid}" for aid in backing if aid not in artifact_by_id)
         for cid in split_ids(row.get("claim_ids", "")):
             claim = claim_by_id.get(cid)
@@ -614,6 +642,9 @@ def audit_events(
                 continue
             backing.extend(split_ids(claim.get("artifact_ids", "")))
             contrary.extend(split_ids(claim.get("contradicting_artifact_ids", "")))
+            claim_status = claim.get("status", "").casefold()
+            if claim_status not in {"disproven", "contradicted"} and not any(name.startswith(f"{cid} (") for _, name in claim_grades):
+                claim_grades.append((GRADE_RANK.get(claim_status, 0), f"{cid} ({claim.get('status') or 'blank status'})"))
             if status in CORROBORATED_STATUSES | SINGLE_CHAIN_STATUSES and (
                 claim.get("status", "").casefold() in {"disproven", "contradicted"}
             ):
@@ -623,8 +654,17 @@ def audit_events(
                 warnings.append(f"{eid}: status {status_raw!r} has no supporting artifacts")
             else:
                 warnings.extend(support_warnings(eid, status, backing, contrary, artifact_by_id, row.get("notes", "")))
+        ranks = [rank for rank, _ in claim_grades]
+        weak = ""
+        # Two Probable claims can prove an event together.
+        if not own_support and ranks and max(ranks) < GRADE_RANK.get(status, 0) and ranks.count(2) < 2:
+            weak = (f"rests only on {', '.join(name for _, name in claim_grades)}. "
+                    "Review the grades or cite the event's own artifacts in artifact_ids.")
         if status in CORROBORATED_STATUSES and contrary:
-            warnings.append(f"{eid}: status {status_raw!r} rests on a claim with contradicting artifacts; verify conflict resolution")
+            warnings.append(f"{eid}: status {status_raw!r} rests on a claim with contradicting artifacts; verify conflict resolution"
+                            + (f". It {weak}" if weak else ""))
+        elif weak:
+            warnings.append(f"{eid}: status {status_raw!r} {weak}")
         if status in CORROBORATED_STATUSES and backing and len(artifact_groups(backing, artifact_by_id)) < 2:
             warnings.append(f"{eid}: status {status_raw!r} has fewer than 2 independent chains")
         if status in DIRECT_REQUIRED_STATUSES and backing and not has_direct_provenanced_record(backing, artifact_by_id):
@@ -642,6 +682,14 @@ def audit_events(
                     "Review the dates and whether both rows describe one person."
                 )
                 break
+    for (pid, kind), dates in established.items():
+        fullest = max(dates, key=lambda d: len(d[0]))
+        # 1879 agrees with 1879-03.
+        others = [d for d in dates if not fullest[0].startswith(d[0])]
+        if others:
+            named = ", ".join(f"{eid} ({date})" for date, eid in dates if (date, eid) == fullest or (date, eid) in others)
+            warnings.append(f"{pid}: established {kind} events give different dates: {named}. "
+                            "Review the dates, the calendar and whether the rows describe one person.")
     return errors, warnings
 
 
@@ -729,10 +777,33 @@ REPORT_MARKERS = ("[illegible]", "[tentative", "[неразборчиво]", "[�
 HEADING_RE = re.compile(r"^#{2,6}\s")
 ID_LIST = rf"[\w{DASHES}-]+(?:\s*[,;]\s*[\w{DASHES}-]+)*"
 INLINE_STATUS_RE = re.compile(rf"\[\s*({ID_LIST})\s*:([^\[\]]*)\]")
-# (C-0001: Proven), [C-0001, Proven] and [C-0001 — Proven].
+MARKS = "[*_`]{0,3}"
+MARKED_ID = rf"{MARKS}[\w{DASHES}-]+{MARKS}"
+# (C-0001: Proven), [C-0001, Proven], [C-0001 — Proven], [**C-0001**: Proven] and [C-0001 Proven].
 BRACKET_STATUS_RE = re.compile(
-    rf"(?:\(\s*({ID_LIST})\s*:|[\[(]\s*({ID_LIST})\s*[,;{DASHES}-])\s*([*_`]{{0,3}}[A-Za-z-]{{3,24}}[*_`]{{0,3}})\s*[\])]"
+    rf"[\[(]\s*({MARKED_ID}(?:\s*[,;]\s*{MARKED_ID})*)(?:\s*([:,;{DASHES}-])\s*|\s+)({MARKS}[A-Za-z-]{{3,24}}{MARKS})\s*[\])]"
 )
+GPS_GRADE = rf"{MARKS}({'|'.join(sorted(GPS_STATUSES))}){MARKS}"
+# C-0001 (Proven), also with a linked ID. An arrow, "to" or "now" shows a change of grade.
+ID_GRADE_RE = re.compile(
+    rf"(?<![\w{DASHES}-])([\w{DASHES}-]+)[*`]{{0,3}}(?:\]{{1,2}}(?:\([^()\s]{{0,300}}\))?{MARKS})?\s{{0,3}}"
+    rf"\(\s*{GPS_GRADE}\s*\)(?!\s*(?:\?|→|->|,?\s?(?:to|now|obecnie|teraz|теперь|сейчас|ныне|тепер|зараз|jetzt|nun|maintenant|désormais)\b))", re.I
+)
+EARLIER_GRADE_RE = re.compile(
+    r"\b(?:old|previous(?:ly)?|formerly|earlier|poprzedni\w*|wcześniej\w*|dawn(?:iej|y)|прежн\w*|раньше|ранее|попередн\w*|раніше"
+    r"|früher\w*|vorher\w*|bisher\w*|ancien(?:ne)?(?:ment)?|précéd\w*)\b[^.;|]{0,20}$", re.I)
+HEADING_GRADE_RE = re.compile(
+    rf"(?:(?:(?<=\s)-|[{DASHES}]|(?<=\d){MARKS}:)\s*{GPS_GRADE}|[\[(]\s*{GPS_GRADE}\s*[\])])$", re.I
+)
+OLD_GRADE_RE = re.compile(r"\b(?:old|previous|prior|former|earlier|initial|candidate)\s+(?:status|grade)\b", re.I)
+STATUS_LABEL = r"(?:(?:current|new|final|evidence|gps|claim|relationship|proof)[ _]+)?(?:status|grade)"
+SECTION_STATUS_RE = re.compile(rf"{MARKS}({STATUS_LABEL}){MARKS}\s*:{MARKS}\s*(.*)", re.I)
+LIST_MARK_RE = re.compile(r"(?:[-*+]\s+|>\s*)+")
+# An archive can number a fond like a register ID: "fond R-9401, op. 1" or "R-9401/1/57".
+FOND_BEFORE_RE = re.compile(
+    r"\b(?:fonds?|fonda|fondu|bestand|zesp[oó][lł]\w{0,2}|фонд\w{0,3})[\s*_`.:№]*(?:n[or]\.?\s*)?$", re.I)
+FOND_AFTER_RE = re.compile(
+    r"[*_`]{0,3}\s{0,3}(?:[,;.]?\s{0,3}(?:(?:op|inv|оп)\.|opis|опись|опис)\s{0,3}\d|/\s?\d{1,5}\s?/\s?\d)", re.I)
 WEB_ADDRESS_RE = re.compile(r"https?://(?:\([^\s()<>]*\)|[^\s()<>\[\]|\"`])+", re.I)
 GRADE_RE = re.compile(r"(\*{1,3}|_{1,3}|`?)([\w-]+)\1")
 # A grade at the start of a table cell. A doubt or a second choice leaves it open.
@@ -812,30 +883,41 @@ def audit_markdown_report(
     warnings: list[str] | None = None,
     relationships: dict[str, dict[str, str]] | None = None,
     people: set[str] | None = None,
+    locate_missing: bool = False,
 ) -> tuple[list[str], dict[str, int]]:
     """Find unfinished template prompts and verify IDs and statuses against registers.
 
     Append odd ID spellings to `warnings` when the caller supplies a list.
     Compare kinship headings when the caller supplies `relationships` and `people`.
+    Give the first line of each unknown ID when `locate_missing` is set.
     """
     report_errors: list[str] = []
     prefixes = sorted(filter(None, known_ids))  # Bare numbers can also be years or page numbers.
     if prefixes:
         alternatives = "|".join(map(re.escape, prefixes))
-        missing: dict[str, set[str]] = {}
-        for match in re.finditer(rf"(?<![\w-])({alternatives})\d+(?!\w)", WEB_ADDRESS_RE.sub(" ", text)):
-            if match[0] not in known_ids[match[1]]:
-                missing.setdefault(match[1], set()).add(match[0])
+        missing: dict[str, dict[str, int]] = {}
+        plain, counted, line_no = WEB_ADDRESS_RE.sub(" ", text), 0, 1
+        for match in re.finditer(rf"(?<![\w-])({alternatives})\d+(?!\w)", plain):
+            if match[0] in known_ids[match[1]] or match[0] in missing.get(match[1], ()):
+                continue
+            if FOND_BEFORE_RE.search(plain[max(0, match.start() - 40):match.start()]) or FOND_AFTER_RE.match(plain, match.end()):
+                continue
+            line_no += plain.count("\n", counted, match.start())
+            counted = match.start()
+            missing.setdefault(match[1], {})[match[0]] = line_no
         for prefix in sorted(missing):
             for cited in sorted(missing[prefix]):
-                report_errors.append(f"final-report.md: cites {cited}, which does not exist in registers")
+                place = f"final-report.md:{missing[prefix][cited]}" if locate_missing else "final-report.md"
+                report_errors.append(f"{place}: cites {cited}, which does not exist in registers")
 
     valid_lower = VALID_STATUSES - {""}
     by_key: dict[str, list[str]] = {}
     odd_ids: set[str] = set()
     section_id = ""
     section_checked = False
+    other_item = False
     table_columns = None
+    old_columns: set[int] = set()
 
     def register_id(item: str) -> str:
         """Return the graded register ID that the report means, or an empty text."""
@@ -857,15 +939,19 @@ def audit_markdown_report(
 
     def compare(item: str, shown: str) -> None:
         if shown.casefold() != statuses[item].casefold():
-            report_errors.append(
+            message = (
                 f"final-report.md:{line_no}: {item} is {shown or '(blank)'!r} in report, "
                 f"but {statuses[item] or '(blank)'!r} in register"
             )
+            if message not in report_errors[line_start:]:  # Two patterns can read one grade.
+                report_errors.append(message)
 
     for line_no, line in enumerate(text.splitlines(), start=1):
         stripped = line.strip()
+        line_start = len(report_errors)
         if "|" not in stripped or HEADING_RE.match(stripped):
             table_columns = None
+            old_columns = set()
         for prompt in REPORT_PROMPT_RE.findall(stripped):
             report_errors.append(f"final-report.md:{line_no}: unfilled template prompt {prompt}")
         if STATUS_PROMPT_RE.match(stripped):
@@ -889,33 +975,48 @@ def audit_markdown_report(
         for marker in BRACKET_STATUS_RE.finditer(stripped):
             status = marker[3].strip("*_`")
             # After a comma or dash, "corroborated" can describe the evidence.
-            if status.casefold() in (valid_lower if marker[1] else GPS_STATUSES):
-                items = re.split(r"\s*[,;]\s*", marker[1] or marker[2])
+            if status.casefold() in (valid_lower if marker[2] == ":" else GPS_STATUSES):
+                items = [item.strip("*_`") for item in re.split(r"\s*[,;]\s*", marker[1])]
                 for item in dict.fromkeys(filter(None, map(register_id, items))):
                     compare(item, status)
+        for marker in ID_GRADE_RE.finditer(stripped):
+            if (item := register_id(marker[1].strip("_"))) and not EARLIER_GRADE_RE.search(stripped[max(0, marker.start() - 40):marker.start()]):
+                compare(item, marker[2])
         if HEADING_RE.match(stripped):
             words = re.findall(r"[\w-]+", stripped)
             section_id = next((w for w in words if w in statuses), "")
-            section_checked = False
+            section_checked = other_item = False
+            grade = HEADING_GRADE_RE.search(stripped.rstrip("#*_` "))
+            if grade and len(set(words) & statuses.keys()) == 1 and not OLD_GRADE_RE.search(stripped):
+                compare(section_id, grade[1] or grade[2])
             if relationships and people and (mismatch := _heading_mismatch(stripped, relationships, people)):
                 report_errors.append(f"final-report.md:{line_no}: {mismatch}")
             continue
         if "|" in stripped:
             cells = [c.strip().strip("`*_ ") for c in re.split(r"(?<!\\)\|", stripped.removeprefix("|").removesuffix("|"))]
             labels = [c.casefold().replace("_", " ") for c in cells]
-            if "status" in labels:
-                ids = [i for i, label in enumerate(labels) if label in {"id", "claim id", "relationship id"}]
-                if len(ids) == 1:
-                    table_columns = ids[0], labels.index("status")
+            ids = [i for i, label in enumerate(labels) if label in {"id", "claim id", "relationship id"}]
+            if len(ids) == 1:
+                graded = sorted((label not in {"status", "current status"}, i) for i, label in enumerate(labels)
+                                if re.fullmatch(STATUS_LABEL, label))
+                old = {i for i, label in enumerate(labels) if OLD_GRADE_RE.fullmatch(label)}
+                if "status" in labels:
+                    table_columns = ids[0], labels.index("status"), True
+                elif graded:
+                    table_columns = ids[0], graded[0][1], False
+                if graded or old:
+                    old_columns = old
                     continue
             if table_columns:
-                id_col, status_col = table_columns
+                id_col, status_col, exact = table_columns
                 actual = cells[status_col] if status_col < len(cells) else ""
                 row_ids = _cell_ids(cells[id_col], statuses) if id_col < len(cells) else []
                 grade = CELL_GRADE_RE.match(actual)
                 shown = grade[1].strip("_-") if grade else ""
+            # A looser header can stand over other words. Compare only its grades.
+            if table_columns and (exact or shown.casefold() in valid_lower):
                 # A list such as "Probable, Unresolved" gives each claim a grade. A remark such as "was Probable" does not.
-                words = {w.casefold() for w in re.findall(r"[\w-]+", re.sub(r"\([^()]*\)", " ", actual)) if w not in statuses}
+                words = {w.casefold() for w in re.findall(r"[\w-]+", re.sub(r"\([^()]*\)|<br\s*/?>", " ", actual, flags=re.I)) if w not in statuses}
                 listed = words if len(row_ids) > 1 and words <= {*valid_lower, "both", "all", "each", "and"} else set()
                 for row_id in row_ids:
                     expected = statuses[row_id].casefold()
@@ -930,7 +1031,7 @@ def audit_markdown_report(
                         )
                 continue
             if stripped.startswith("|"):
-                row_statuses = [c for c in cells[1:] if c.casefold() in valid_lower]
+                row_statuses = [c for i, c in enumerate(cells) if i and i not in old_columns and c.casefold() in valid_lower]
                 row_ids = _cell_ids(cells[0], statuses) if row_statuses else []
                 if row_ids != cells[:1] and any(c in statuses for c in cells[1:]):
                     continue  # The grade can belong to the item in the other cell.
@@ -963,9 +1064,199 @@ def audit_markdown_report(
                     f"final-report.md:{line_no}: {section_id} is {value!r} in report, "
                     f"but {expected or '(blank)'!r} in register"
                 )
+            continue
+        mark = LIST_MARK_RE.match(stripped)
+        entry = stripped[mark.end():] if mark else stripped
+        if mark:
+            if line[:1].isspace():
+                continue  # A nested line can grade the item above it.
+            first = re.match(r"[*_`\[(]*([\w-]+)", entry)
+            if first and (named := first[1].strip("_")) in statuses:
+                other_item = named != section_id
+        if (m := SECTION_STATUS_RE.match(entry)) and not (mark and other_item):
+            current = m[1].casefold() in {"status", "current status"}
+            grade = CELL_GRADE_RE.match(m[2].lstrip("*_` "))
+            value = grade[1].strip("_-") if grade else ""
+            if value.casefold() in valid_lower and (current or not section_checked):
+                section_checked = True
+                compare(section_id, value)
 
     markers = {m.strip("[]"): text.count(m) for m in REPORT_MARKERS if text.count(m)}
     return report_errors, markers
+
+
+class ReportText(HTMLParser):
+    """Rewrite an HTML report as Markdown lines for audit_markdown_report, with their source lines."""
+    HIDDEN = {"script", "style", "title", "template"}
+    HEADINGS = {f"h{n}" for n in range(2, 7)}
+    BLOCKS = HEADINGS | set(
+        "address article aside blockquote body caption dd details div dl dt figcaption figure footer form h1 header hr "
+        "li main nav ol p pre section summary table tbody tfoot thead ul".split())
+    GRADE_CLASSES = {"tag", "person-status"}  # assets/report.template.html marks each grade with one of them.
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.lines: list[str] = []
+        self.numbers: list[int] = []
+        self.parts: list[str] = []
+        self.number = 0
+        self.prefix = ""
+        self.hidden = 0
+        self.grade_tag = ""
+        self.nested = 0
+        self.row: list[str] | None = None
+        self.in_cell = False
+        self.span = 1, 1
+        self.carried: dict[int, tuple[int, str]] = {}  # Column: rows left and text of a cell with rowspan.
+
+    def take(self) -> str:
+        text = " ".join("".join(self.parts).split())
+        self.parts = []
+        # A grade right after an ID reads as "C-0001 (Proven)". Elsewhere it stays a plain word.
+        text = re.sub(r"([\[(][^\[\]()\x01]*)\x01([^\x01\x02]*)\x02", r"\1\2", text)
+        text = re.sub(r"(?<=\w)\s?[:\u2013\u2014-]?\s?\x01([^\x01\x02]*)\x02", r" (\1)", text)
+        return re.sub("[\x01\x02]", "", text).strip()
+
+    def add(self, text: str) -> None:
+        self.lines.append(text)
+        self.numbers.append(self.number or self.getpos()[0])
+        self.number = 0
+
+    def flush(self) -> None:
+        if text := self.take():
+            self.add(self.prefix + text)
+        self.prefix = ""
+
+    def carry(self) -> None:
+        while self.row is not None and (cell := self.carried.pop(len(self.row), None)):
+            left, text = cell
+            if left > 1:
+                self.carried[len(self.row)] = left - 1, text
+            self.row.append(text)
+
+    def end_cell(self) -> None:
+        if not self.in_cell:
+            return
+        self.in_cell = False
+        text, (columns, rows) = self.take().replace("|", "\\|"), self.span
+        # Leave tags out of a copy, so that the check reads each of them once.
+        copy = re.sub(r"\([^()]*\)|\[[^\[\]]*\]", "", text).strip()
+        for offset in range(columns):
+            if rows > 1:
+                self.carried[len(self.row)] = rows - 1, copy
+            self.row.append(copy if offset else text)
+
+    def end_row(self) -> None:
+        self.end_cell()
+        if self.row is not None:
+            self.carry()
+            self.add(f"| {' | '.join(self.row)} |")
+            self.row = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = dict(attrs)
+        if tag in self.HIDDEN:
+            self.hidden += 1
+        elif tag == "table":
+            self.end_row()
+            self.flush()
+            self.carried = {}
+            self.add("")
+        elif tag == "tr":
+            self.end_row()
+            self.flush()
+            self.row = []
+        elif tag in {"td", "th"}:
+            self.end_cell()
+            if self.row is None:
+                self.flush()
+                self.row = []
+            self.carry()
+            self.in_cell = True
+            self.span = tuple(
+                min(int(value), 1000) if re.fullmatch("0{0,9}[1-9][0-9]{0,6}", value := (values.get(name) or "").strip()) else 1
+                for name in ("colspan", "rowspan"))
+        elif tag == "br" and self.in_cell:
+            self.parts.append(" <br> ")
+        elif tag == "br" or tag in self.BLOCKS:
+            self.break_line()
+            self.prefix = "## " if tag in self.HEADINGS else ""
+        elif tag == self.grade_tag:
+            self.nested += 1
+        elif not self.grade_tag and self.GRADE_CLASSES & set((values.get("class") or "").split()):
+            self.grade_tag = tag
+            self.parts.append("\x01")
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag not in self.HIDDEN:
+            self.handle_starttag(tag, attrs)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in self.HIDDEN:
+            self.hidden = max(0, self.hidden - 1)
+        elif tag in {"td", "th"}:
+            self.end_cell()
+        elif tag in {"tr", "table"}:
+            self.end_row()
+            if tag == "table":
+                self.carried = {}
+                self.add("")
+        elif tag in self.BLOCKS:
+            self.break_line()
+        elif tag == self.grade_tag and self.nested:
+            self.nested -= 1
+        elif tag == self.grade_tag:
+            self.grade_tag = ""
+            self.parts.append("\x02")
+        elif tag == "a" and self.parts and self.parts[-1].rstrip().endswith("]"):
+            self.parts.append("(#)")  # As in Markdown, linked words in brackets can be a remark.
+
+    def break_line(self) -> None:
+        if self.in_cell:
+            self.parts.append(" ")
+        else:
+            self.flush()
+
+    def handle_data(self, data: str) -> None:
+        if self.hidden or (self.row is not None and not self.in_cell):
+            return
+        if not self.number and data.strip():
+            self.number = self.getpos()[0] + data[:len(data) - len(data.lstrip())].count("\n")
+        self.parts.append(re.sub("[\x01\x02]", "", data))
+
+    def finish(self) -> None:
+        self.close()
+        self.end_row()
+        self.flush()
+
+
+def named_ids(text: str, ids: Iterable[str]) -> set[str]:
+    """Return the IDs that a report names, also with another dash, letter or case."""
+    keys = {item: _id_key(item) for item in ids}
+    folded = _id_key(WEB_ADDRESS_RE.sub(" ", text))
+    prefixes = "|".join(map(re.escape, {_id_prefix(key) for key in keys.values() if _id_prefix(key) != key} - {""}))
+    named = {word.strip("_") for word in re.findall(r"[\w-]+", folded)}
+    if prefixes:
+        named.update(re.findall(rf"(?<![^\W_])(?:{prefixes})\d+", folded))  # Also both ends of C-1–C-3.
+    return {item for item, key in keys.items() if key in named}
+
+
+def possibly_living(person: dict[str, str]) -> str:
+    """Return the living status to review, or an empty text for the dead and for births over 110 years ago."""
+    status = group_key(person.get("living_status", ""))
+    if status == "deceased":
+        return ""
+    if status.startswith("living"):
+        return "living"
+    # "after 1801" sets no latest year.
+    born = re.fullmatch(r"\W*(?:(?:c|ca|circa|about|abt|est|ok|około|ок|около|близько|um)\W+)?(\d{4}(?:\W+\d{1,4}){0,2})\W*",
+                        person.get("birth_estimate", ""), re.I)
+    years = list(map(int, re.findall(r"\d{4}", born[1]))) if born else []
+    if born and (short := re.fullmatch(r"\d{4}\W+(\d{2})", born[1])):  # 1900-99 can be a range.
+        years.append(years[0] // 100 * 100 + int(short[1]))
+    if years and max(years) < datetime.now(timezone.utc).year - 110:
+        return ""
+    return "unknown" if status else "not recorded"
 
 
 def audit_case(case_dir: Path) -> dict:
@@ -1014,6 +1305,7 @@ def audit_case(case_dir: Path) -> dict:
                 errors.append(f"{row.get('person_id') or '<no ID>'}: unknown source_artifact_ids entry {aid}")
 
     malformed_groups: dict[str, set[str]] = {}
+    waiting: list[str] = []
     cited: dict[str, set[str]] = {}
     for aid, row in artifact_by_id.items():
         digest = row.get("sha256", "")
@@ -1022,6 +1314,8 @@ def audit_case(case_dir: Path) -> dict:
         group = row.get("independence_group", "")
         if names_no_group(group):
             warnings.append(f"{aid}: missing independence_group")
+            if is_lead(row) and label_key(row.get("status", "")) in {"", "lead-only"}:
+                waiting.append(aid)
         elif ";" in group or "," in group:
             malformed_groups[aid] = {source_group_key(p) for p in split_ids(group)}
             errors.append(
@@ -1080,9 +1374,10 @@ def audit_case(case_dir: Path) -> dict:
                 )
             if group_key(row.get("rationale", "")) in PLACEHOLDERS:
                 warnings.append(f"{cid}: status {status_raw!r} missing rationale")
-            if contradictory:
+            if unnamed := unnamed_contrary(row.get("rationale", ""), contradictory):
                 warnings.append(
-                    f"{cid}: status {status_raw!r} lists contradicting_artifact_ids; verify conflict resolution in rationale"
+                    f"{cid}: status {status_raw!r} lists contradicting_artifact_ids; verify conflict resolution in rationale. "
+                    f"Name {', '.join(unnamed)} there and say why the claim still holds."
                 )
         if status in SINGLE_CHAIN_STATUSES and not referenced:
             warnings.append(f"{cid}: status {status_raw!r} has no supporting artifact_ids")
@@ -1196,6 +1491,15 @@ def audit_case(case_dir: Path) -> dict:
     regions = optional["artifact-region.csv"]
     events = optional["event-register.csv"]
     places = optional["place-register.csv"]
+    if waiting:
+        used = {aid for rows, fields in (
+            (persons, ("source_artifact_ids",)), (claims, ("artifact_ids", "contradicting_artifact_ids")),
+            (relationships, ("supporting_artifact_ids", "contradicting_artifact_ids")),
+            (events, ("artifact_ids",)), (regions, ("artifact_id",)),
+        ) for r in rows for field in fields for aid in split_ids(r.get(field, ""))}
+        waiting = [aid for aid in waiting if aid not in used]
+        condensed = {f"{aid}: missing independence_group" for aid in waiting}
+        warnings = [w for w in warnings if w not in condensed]
     place_ids = {r["place_id"] for r in places if r.get("place_id")}
     for found_errors, found_warnings in (
         audit_regions(regions, case_dir, artifact_by_id, claim_by_id),
@@ -1208,7 +1512,13 @@ def audit_case(case_dir: Path) -> dict:
     # Cross-check final-report.md against registers if present
     report_markers: dict[str, int] = {}
     report_checked: str | None = None
+    html_checked: str | None = None
     open_items: list[str] = []
+    named_people: set[str] = set()
+    status_map = {cid: r.get("status", "") for cid, r in claim_by_id.items() if cid not in ambiguous}
+    for r in relationships:
+        if r.get("relationship_id") and r["relationship_id"] not in ambiguous:
+            status_map[r["relationship_id"]] = r.get("status", "")
     report_path = case_dir / "final-report.md"
     if report_path.is_file():
         known_ids: dict[str, set[str]] = {p: set() for p in ("P-", "A-", "C-", "R-")}
@@ -1222,10 +1532,6 @@ def audit_case(case_dir: Path) -> dict:
                 val = r.get(field, "")
                 if val and _id_prefix(val) != val:
                     known_ids.setdefault(_id_prefix(val), set()).add(val)
-        status_map = {cid: r.get("status", "") for cid, r in claim_by_id.items() if cid not in ambiguous}
-        for r in relationships:
-            if r.get("relationship_id") and r["relationship_id"] not in ambiguous:
-                status_map[r["relationship_id"]] = r.get("status", "")
         try:
             report_text = report_path.read_text(encoding="utf-8-sig")
         except UnicodeError:
@@ -1236,18 +1542,45 @@ def audit_case(case_dir: Path) -> dict:
             rep_errors, report_markers = audit_markdown_report(
                 report_text, known_ids, status_map, warnings,
                 {r["relationship_id"]: r for r in relationships if r.get("relationship_id") in status_map}, person_ids,
+                locate_missing=True,
             )
             errors.extend(rep_errors)
             report_checked = report_path.name
-            folded = _id_key(WEB_ADDRESS_RE.sub(" ", report_text))
-            prefixes = "|".join(map(re.escape, {_id_key(_id_prefix(i)) for i in status_map if _id_prefix(i) != i} - {""}))
-            named = {word.strip("_") for word in re.findall(r"[\w-]+", folded)}
-            if prefixes:
-                named.update(re.findall(rf"(?<![^\W_])(?:{prefixes})\d+", folded))  # Also both ends of C-1–C-3.
+            named = named_ids(report_text, [*status_map, *person_ids])
             open_items = [
                 f"{item} ({status})" for item, status in status_map.items()
-                if status.casefold() in {"unresolved", "disproven", "contradicted"} and _id_key(item) not in named
+                if status.casefold() in {"unresolved", "disproven", "contradicted"} and item not in named
             ]
+            named_people = named & person_ids
+
+    html_path = case_dir / "report.html"
+    if html_path.is_file():
+        page = ReportText()
+        try:
+            page.feed(html_path.read_text(encoding="utf-8-sig"))
+        except UnicodeError:
+            warnings.append("report.html: not in UTF-8, so the audit did not check its grades. Save it as UTF-8.")
+        except OSError:
+            warnings.append("report.html: cannot read the report, so the audit did not check its grades. Check file access.")
+        else:
+            page.finish()
+            page_text = "\n".join(page.lines)
+            named = named_ids(page_text, [*status_map, *person_ids])
+            named_people |= named & person_ids
+            if named & status_map.keys():
+                html_checked = html_path.name
+                html_warnings: list[str] = []
+                found, _ = audit_markdown_report(
+                    page_text, {}, status_map, html_warnings,
+                    {r["relationship_id"]: r for r in relationships if r.get("relationship_id") in status_map}, person_ids,
+                )
+
+                def in_page(message: str) -> str:
+                    return re.sub(r"^final-report\.md:(\d+)", lambda m: f"report.html:{page.numbers[int(m[1]) - 1]}", message)
+
+                # An HTML report can give grades in the user's language. Report only a different grade.
+                errors.extend(in_page(e) for e in found if " in report, but " in e)
+                warnings.extend(map(in_page, html_warnings))
 
     search_rows: list[dict[str, str]] = []
     unlinked_artifacts: list[str] | None = None
@@ -1292,6 +1625,13 @@ def audit_case(case_dir: Path) -> dict:
         "report_markers": report_markers,
         "report_checked": report_checked,
         "open_items_not_in_report": open_items,
+        "html_report_checked": html_checked,
+        "people_to_review_in_report": [
+            f"{r['person_id']} ({living})" for r in persons
+            if r.get("person_id") in named_people and (living := possibly_living(r))
+        ],
+        "uncited_leads_without_group": waiting,
+        "search_log_checked": search_log.name if search_log.is_file() else None,
     }
     if unlinked_artifacts is not None:
         summary["artifacts_without_search_rows"] = unlinked_artifacts
@@ -1357,10 +1697,16 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Report checked: {result['summary']['report_checked']}")
         elif (case_dir / "final-report.md").is_file():
             print("Report check: no report was checked. The audit could not read final-report.md. See Errors.")
-        else:
+        elif not result["summary"]["html_report_checked"]:
             others = sorted(p.name for p in case_dir.glob("*.md") if "report" in p.name.casefold() and p.is_file())
-            print("Report check: no report was checked. The audit reads only final-report.md in the case folder."
+            print("Report check: no report was checked. The audit reads final-report.md in the case folder, "
+                  "and report.html if it names claim or relationship IDs."
                   + (f" Found {', '.join(others)}. Give the current one that name." if others else ""))
+        if result["summary"]["html_report_checked"]:
+            print("Report checked: report.html (only the grades beside register IDs)")
+        if people := result["summary"]["people_to_review_in_report"]:
+            print("People whom the report names and the register does not mark deceased: " + ", ".join(people)
+                  + ". Review their privacy before you share the report.")
         if open_items := result["summary"]["open_items_not_in_report"]:
             print("Unresolved or disproven items that the report does not name: " + ", ".join(open_items)
                   + ". Add them, or say in the report what you left out.")
@@ -1370,6 +1716,13 @@ def main(argv: list[str] | None = None) -> int:
         unlinked = result["summary"].get("artifacts_without_search_rows")
         if unlinked:
             print("Artifacts without search-log link (may include user-supplied items): " + ", ".join(unlinked))
+        if waiting := result["summary"]["uncited_leads_without_group"]:
+            print(f"Uncited leads without independence_group: {len(waiting)} ({', '.join(waiting[:5])}"
+                  + (f" and {len(waiting) - 5} more" if len(waiting) > 5 else "")
+                  + "). Assign the group when you check the original.")
+        if not result["summary"]["search_log_checked"]:
+            print("Search log: no search-log.csv in the case folder, so the search checks did not run. "
+                  "Run this script with --init to add an empty log. It keeps your other files.")
         if result["errors"]:
             print(f"\nErrors ({len(result['errors'])}):")
             for item in result["errors"]:

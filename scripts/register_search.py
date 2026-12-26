@@ -9,7 +9,8 @@ Stdlib only. Supports JSON inputs with:
 Saves raw JSON snapshots with SHA-256 checksums under <case-dir>/sources/<source>/,
 appends deduplicated rows to artifact-register.csv and search-log.csv atomically,
 and strictly marks imported items as `lead-only` with blank `independence_group`
-(never creating persons, claims, or relationships automatically).
+(never creating persons, claims, or relationships automatically). A new lead never
+takes the ID of a deleted one that a register, report, request or crop still names.
 
 Usage:
   python3 scripts/register_search.py --case-dir ~/family-cases/my-case --input search.json --research-goal "Check parish births 1875-1882"
@@ -17,6 +18,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import codecs
 import csv
 import hashlib
 import io
@@ -48,6 +50,11 @@ NEXT_STEPS = {
     "partial": "Complete the coverage at the gap, or add a missing query, then import the search again.",
     "blocked": "Resolve the blocker and repeat the search, or try another source.",
 }
+
+
+CASE_TEXTS = ("*.csv", "*.md", "*.html", "requests/*.md", "crops/*.json")
+# Reports can show an ID with a typographic dash or a Cyrillic letter.
+ARTIFACT_MENTION = re.compile(r"(?<!\w)[AaАа][\u2010-\u2015\u2212\ufe58\ufe63\uff0d-](\d+)(?!\d)")
 
 
 class RegisterError(ValueError):
@@ -164,7 +171,11 @@ def save_register(path: Path, fields: list[str], rows: list[dict[str, str]]) -> 
     writer = csv.DictWriter(buf, fieldnames=fields)
     writer.writeheader()
     writer.writerows(rows)
-    atomic_write_bytes(path, buf.getvalue().encode("utf-8"))
+    marked = False
+    if path.is_file():
+        with path.open("rb") as handle:
+            marked = handle.read(3) == codecs.BOM_UTF8  # Some spreadsheets need it to read UTF-8.
+    atomic_write_bytes(path, buf.getvalue().encode("utf-8-sig" if marked else "utf-8"))
 
 
 def next_number(rows: list[dict[str, str]], field: str, prefix: str) -> int:
@@ -174,6 +185,16 @@ def next_number(rows: list[dict[str, str]], field: str, prefix: str) -> int:
 
 def next_id(rows: list[dict[str, str]], field: str, prefix: str) -> str:
     return f"{prefix}{next_number(rows, field, prefix):04d}"
+
+
+def mentioned_numbers(case: Path) -> set[int]:
+    """Return the artifact numbers that any text of the case still names."""
+    return {
+        int(number)
+        for pattern in CASE_TEXTS for path in case.glob(pattern) if path.is_file()
+        for number in ARTIFACT_MENTION.findall(path.read_text(encoding="utf-8", errors="replace"))
+        if len(number) < 19
+    }
 
 
 def strip_capture_ts(value):
@@ -427,7 +448,8 @@ def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
                 raise RegisterError(f"{artifact['artifact_id']}: missing or linked snapshot {path.name}. Check the original.")
             if hashlib.sha256(path.read_bytes()).hexdigest() != artifact["sha256"].strip().lower():
                 raise RegisterError(f"{artifact['artifact_id']}: snapshot {path.name} differs from its stored SHA-256.")
-        first_number = next_number(artifacts, "artifact_id", "A-")
+        number = next_number(artifacts, "artifact_id", "A-")
+        taken = mentioned_numbers(case) if len(prior) < len(keyed_items) else set()
         artifact_ids: list[str] = []
         added = 0
 
@@ -459,7 +481,10 @@ def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
             else:
                 atomic_write_bytes(snap_path, snap_bytes)
 
-            aid = f"A-{first_number + added:04d}"
+            while number in taken:
+                number += 1
+            aid = f"A-{number:04d}"
+            number += 1
             captured_at = item["captured_at"] if str(item["captured_at"] or "").strip() else ""
             row = {f: "" for f in artifact_fields}
             row.update({k: v for k, v in item.items() if k in row})
@@ -518,8 +543,9 @@ def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
                 "result_status": result_status,
                 "artifact_ids": ";".join(artifact_ids),
                 "blocker": json.dumps(data["blocked"], ensure_ascii=False) if data.get("blocked") else "",
-                "next_step": NEXT_STEPS[result_status] if not artifact_ids
-                else "Verify originals, disambiguate candidates, and assign independence_group.",
+                "next_step": " ".join(filter(None, (
+                    "Verify originals, disambiguate candidates, and assign independence_group." if artifact_ids else "",
+                    NEXT_STEPS.get(result_status)))),
             })
             logs.append(lrow)
 

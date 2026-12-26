@@ -60,6 +60,8 @@ Use a smaller supported size if the full image exceeds the limits. Check the who
 | Right page with overlap | `pct:45,0,55,100` | `0.45,0,1,1` |
 | Headings | `pct:0,0,100,20` | `0,0,1,0.2` |
 
+IIIF turns an image clockwise: `/90/` in the URL. The local tools turn it counterclockwise, so the same view needs `--rotate -90` in `scan_montage.py` and `-90` in the `rotation` column.
+
 To keep a crop of a local scan with its source, [mark the region](unindexed-scans-and-paleography.md#mark-and-crop-evidence). Its box uses the same values as `--box`.
 
 Adjust the crop when the layout changes. Verify each candidate against the full entry, margins and opposite page. Cite the item, canvas, image, folio and region. A crop alone cannot establish absence.

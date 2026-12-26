@@ -171,6 +171,7 @@ Produce a human-reviewable proposal first:
 Unless the user explicitly authorizes automatic application, stop at the proposal for relationship changes, merges, and deletions.
 
 When applying:
+- **check a saved proposal against the current file:** read the current entry before you apply each row. If someone changed it after you wrote the proposal, keep the newer correction and show both versions to the user;
 - **find before create:** search the tree for an existing `REPO`, `SOUR`, place form, and person before adding one; show possible person matches to the user instead of creating a second record;
 - **enter in dependency order:** repository, then source, then citation, then event, then the people in it with their roles, then the family link the event evidences;
 - **keep the link type:** mark an adoptive or foster tie on the child's family link, with `2 PEDI adopted` or `2 PEDI foster` under `1 FAMC`, so an importer does not read it as a birth tie. `PEDI` has no value for a step tie. In 5.5.1, leave `PEDI` out and write `2 NOTE Stepchild of the husband`. In 7.0, write `2 PEDI OTHER` with `3 PHRASE Stepchild of the husband`;
@@ -215,16 +216,26 @@ After mutation:
 For steps 2 to 9, run one command:
 
 ```bash
-python3 scripts/gedcom_check.py NEW.ged --baseline ORIGINAL.ged --case-dir CASE_DIR --json
+python3 scripts/gedcom_check.py NEW.ged --baseline ORIGINAL.ged --case-dir CASE_DIR --privacy-years 110 --json
 ```
+
+Leave out `--case-dir CASE_DIR` if the case has no registers. The 110 years include people whom the default of 100 leaves out.
 
 Read these lists under `diff` before you deliver the file:
 
-- `removed_facts`: an event, note, family link, citation, page reference or custom tag that the edit lost. Restore it or explain the removal.
+- `removed_facts`: an event, note, family link, adoption mark, associate, register ID, privacy mark, date qualifier, citation, page reference or custom tag that the edit lost. Restore it or explain the removal.
 - `id_reused`: an ID that may now name another person. Check it before you trust any other change to that record.
+- `new_uncited`: names, events or family links without a citation that the original did not list. Add the source or remove the assertion.
 - `new_privacy_review`: people whom the edit exposes. Review them before you share the file.
 - `new_format_warnings` and `new_chronology_warnings`: problems that the edit added. Correct them or explain them.
 - `comparison_limits`: records and lines that the comparison could not judge. Compare them by hand.
+
+Read these lists at the top level too:
+
+- `identical_files`: both paths hold the same bytes, so you compared the wrong file.
+- `possible_duplicates`: people with one name and one full birth date. They can still be two people. Compare parents and sources before you propose a merge.
+- `uncited_child_links`: a child with no citation on the link, the family or the birth.
+- `contact_details`: lines with a phone, an email address or an identity number. The list leaves out the value. Remove such lines from a shared copy.
 
 If the user imports the file into an online tree, check the site after the import. Look for duplicate people, old profiles that stay public, and match decisions that the import reset. Report them and let the user delete.
 

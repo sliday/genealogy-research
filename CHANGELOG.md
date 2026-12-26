@@ -4,9 +4,45 @@ This history covers changes to the skill since March 2026. You can read it offli
 
 ## 2026-12-26
 
-We ranked ideas in two rounds today. The [later round](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-7.md) made these 78 changes.
+We ranked ideas in three rounds today. The [third round](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-8.md) made these 82 changes.
 
-### Family trees, later round
+### Family trees, third round
+
+- A comparison names lost associates, register IDs, privacy marks, adoption marks and words such as `ABT` or `BEF`.
+- It warns when both files hold the same bytes.
+- The check lists possible duplicate people, two birth families for one child, and child links without a source.
+- It lists contact details and identity numbers before you share a tree.
+- It warns about names with wrong letters, date text it cannot read, and a marriage outside a spouse's life.
+- A dated execution or shooting counts as a death. A child's christening helps to find living people.
+
+### Case registers and reports, third round
+
+- The audit reads more grade forms, and it compares the grades in `report.html` with the claims.
+- It compares an event's status with its claims. It accepts a resolved conflict when the rationale names the contrary artifact.
+- An import never gives the ID of a deleted lead to another record.
+- The export keeps a finished PDF when the browser does not close. It refuses to replace a PDF from another program.
+- A plain `[7]` beyond the source list gives a `Note:` line and no longer stops the export. The report check also notes comments and paths that work on one computer only.
+- The PDF shows text from closed sections. Source links have spoken names in new reports.
+
+### Scans and transcriptions, third round
+
+- A search finds a name split across two lines without a hyphen. It marks this guess and ranks it last.
+- It finds Latin names with Cyrillic lookalike letters. It reads UTF-8 pages in a folder with an older encoding.
+- The scan tools say why a folder gives no frames and which left pages a sheet leaves out.
+- A crop names the missing scan and explains a PDF, HEIC or damaged file.
+- 12-bit scans stay visible on sheets and crops.
+
+### Guides, third round
+
+- The date of a record decides its calendar. The empire alone does not.
+- The final tree comparison uses the 110-year privacy window.
+- Keep deleted text apart from its replacement, and a declined question apart from a gap in memory.
+- Keep a withdrawn identification out of new family text.
+- Translated reports keep the English grade words in their tags.
+
+The [second round](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-7.md) made these 78 changes.
+
+### Family trees, second round
 
 - A comparison names lost notes, page references, custom tags, source details and family links. It says which family a moved child joined.
 - It lists the format and date warnings that your edit added, and the records it could not compare.
@@ -14,7 +50,7 @@ We ranked ideas in two rounds today. The [later round](https://github.com/sliday
 - A death field that says `living` keeps the person under privacy review. A dated death with a known cause, such as `Heart failure`, counts as a death. Other text keeps the review.
 - The check warns when the declared character set does not match the file.
 
-### Case registers and reports, later round
+### Case registers and reports, second round
 
 - The audit reads more grade forms: `(C-0001: Proven)`, `[C-0001, C-0002: Proven]`, a linked ID in a table and a grade with a note.
 - It compares a heading such as `R-0001: P-0001 parent-of P-0002` with the register.
@@ -24,14 +60,14 @@ We ranked ideas in two rounds today. The [later round](https://github.com/sliday
 - The report check finds a plain `[7]` with no source 7, an empty title, a file without HTML and an error message saved as an image.
 - PDF pages have page numbers and show source addresses. The output file must end in `.pdf`.
 
-### Scans and transcriptions, later round
+### Scans and transcriptions, second round
 
 - The scan audit lists empty images and images outside the planned range. It exits with 1 for an empty image.
 - A search says when a short name allows no spelling difference, when word order counts and which letters it left out.
 - It skips the metadata files of a Transkribus export and names text files that hold several pages.
 - The scan tools print Cyrillic names on older consoles without a crash.
 
-### Guides, later round
+### Guides, second round
 
 - The Julian calendar table gives the exact change dates.
 - The vault templates no longer mark a fact from one act as Proven.

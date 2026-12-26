@@ -24,7 +24,7 @@ def nonblank(value: str) -> str:
 class Once(argparse.Action):
     def __call__(self, parser, namespace, values, option_string=None):
         if getattr(namespace, self.dest) is not None:
-            raise argparse.ArgumentError(self, "Use this option once. Run one command per image.")
+            raise argparse.ArgumentError(self, f"Use this option once. Run one command per {'unit' if self.dest == 'unit' else 'image'}.")
         setattr(namespace, self.dest, values)
 
 
@@ -187,7 +187,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case-dir", type=Path, required=True)
     scope = parser.add_mutually_exclusive_group(required=True)
-    scope.add_argument("--unit", type=nonblank, help="Stable source, volume and search scope")
+    scope.add_argument("--unit", type=nonblank, action=Once, help="Stable source, volume and search scope")
     scope.add_argument("--list-units", action="store_true", help="List unit labels and counts without notes")
     parser.add_argument("--resume", action="store_true", help="Show the last entry and images still open")
     parser.add_argument("--range", nargs=2, metavar=("FIRST", "LAST"),

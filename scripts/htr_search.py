@@ -6,9 +6,11 @@ UTF-8 TXT (one file per page) and ranks candidate pages for manual image review.
 
 Handles:
   - Latin diacritics (e.g., Ł→l, ą→a, ę→e, ü→u, ß→ss, ș→s, ț→t)
-  - Pre-reform & modern Cyrillic (ѣ→е, і/ї→и, є→е, ѳ→ф, ё→е, ґ→г, ѵ→и, drops ъ/ь)
+  - Pre-reform & modern Cyrillic (ѣ→е, і/ї→и, є→е, ѳ→ф, ё→е, ґ→г, ѵ→и, ѡ→о, ѧ→я, drops ъ/ь)
   - Mixed Latin/Cyrillic homoglyphs when searching Cyrillic terms
-  - Hyphenated end-of-line word wraps
+  - Cyrillic lookalike letters inside Latin words when searching Latin terms
+  - Hyphenated word wraps, with the hyphen at the line end or the next line start
+  - Word wraps without a hyphen (marked, exact spelling only, ranked below other hits)
   - Slavic adjectival surname endings (-ski/-ska/-ский/-ская/-ского/...)
   - Configurable edit-distance tolerance
 
@@ -27,6 +29,7 @@ import heapq
 import io
 import json
 import re
+import shlex
 import sys
 import unicodedata
 import xml.etree.ElementTree as ET
@@ -38,6 +41,7 @@ from pathlib import Path
 
 SUFFIXES = {".xml", ".json", ".txt"}
 HYPHENS = ("-", "‐", "—", "–", "¬", "=", "\u00ad", "\u2011", "\u2e17")
+LEADING_HYPHEN = re.compile(rf"\s*[{re.escape(''.join(HYPHENS))}]([^\W\d_])")
 IMAGE_SUFFIXES = {
     ".jpg", ".jpeg", ".jfif", ".png", ".tif", ".tiff", ".webp", ".jp2", ".gif", ".bmp", ".heic", ".heif", ".avif", ".djvu",
 }
@@ -46,24 +50,39 @@ LATIN_TO_CYRILLIC = str.maketrans({
     "a": "а", "e": "е", "o": "о", "p": "р", "c": "с", "x": "х", "y": "у",
     "k": "к", "m": "м", "t": "т", "h": "н", "b": "в", "i": "и", "u": "и", "n": "п",
 })
+# Letters that look the same in both scripts. Text recognition mixes them within one word.
+CYRILLIC_TO_LATIN = str.maketrans("АВЕКМНОРСТУХІЈЅаекморстухіјѕ", "ABEKMHOPCTYXIJSaekmopctyxijs")
+MIXED_SCRIPT = re.compile(r"[a-zß-ɏ][а-яѐ-ӿ]|[а-яѐ-ӿ][a-zß-ɏ]", re.I)
+MIXED_WORD = re.compile(r"[^\W\d_]+")
+CYRILLIC_ONLY_SHAPE = re.compile(r"[\u0400-\u04ff]")
+OLD_VOWELS = re.compile("[ѡѧ]", re.I)
+LATIN_ONLY_SHAPE = re.compile(r"[dfgilnqrvwzß-ɏ]", re.I)
 CYRILLIC_FOLD = (
     ("ѣ", "е"), ("і", "и"), ("ї", "и"), ("є", "е"), ("ѳ", "ф"), ("ё", "е"),
     ("й", "и"), ("ґ", "г"), ("ы", "и"), ("ъ", ""), ("ь", ""),
-    ("ѵ", "и"), ("ѷ", "и"),
+    ("ѵ", "и"), ("ѷ", "и"), ("ѡ", "о"), ("ѧ", "я"),
 )
 LATIN_EXTRA = (
     ("ł", "l"), ("ß", "ss"), ("ø", "o"), ("đ", "d"), ("æ", "ae"),
     ("œ", "oe"), ("ı", "i"), ("þ", "th"), ("ð", "d"),
 )
-CYRILLIC_RE = re.compile(r"[а-яѣієїѳґёѵѷ]")
+CYRILLIC_RE = re.compile(r"[а-яѣієїѳґёѵѷѡѧ]")
 CYRILLIC_ADJ = re.compile(r"(ск|цк)(ии|ая|ого|аго|ои|ою|ую|ие|их|ими|ому|ее|еи|а|и|е|о)$")
 LATIN_ADJ = re.compile(r"(sk|ck)(iego|iej|ich|imi|im|ie|i|a|e|o)$")
 
 
+def _read_as_latin(match: re.Match[str]) -> str:
+    """Replace Cyrillic lookalikes in a word that only Latin can spell. Leave a doubtful word as it is."""
+    word = match[0].translate(CYRILLIC_TO_LATIN)
+    return word if LATIN_ONLY_SHAPE.search(match[0]) and not CYRILLIC_ONLY_SHAPE.search(word) else match[0]
+
+
 def fold_latin(text: str) -> str:
-    text = text.casefold()
     if text.isascii():
-        return re.sub(r"[^a-z]", "", text)
+        return re.sub(r"[^a-z]", "", text.casefold())
+    if MIXED_SCRIPT.search(text):
+        text = MIXED_WORD.sub(_read_as_latin, text)
+    text = text.casefold()
     for old, new in LATIN_EXTRA:
         text = text.replace(old, new)
     decomposed = unicodedata.normalize("NFKD", text)
@@ -196,12 +215,51 @@ class ExportMetadata(ValueError):
     """An XML file that describes a Transkribus or METS export and holds no page text."""
 
 
+@lru_cache(maxsize=8)
+def _single_byte(encoding: str) -> bool:
+    if codecs.lookup(encoding).name.startswith("utf"):
+        return False
+    return len(bytes(range(256)).decode(encoding, "replace")) == 256
+
+
+def _utf8_text(data: bytes) -> str | None:
+    """Decode a page that holds UTF-8 although the user named an older encoding."""
+    if data.isascii():
+        return None
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return None
+    # 'ß»' and 'Ü»' in cp1252 also form valid UTF-8, but of scripts that this search does not read.
+    return None if re.search(r"[\u0590-\u07ff]", text) else text
+
+
+def _missing_fields(row: int, item: dict, data: list, fields: list[str]) -> str:
+    message = f"JSON row {row}: missing requested text fields ({fields})."
+    if not item:
+        return f"{message} The row holds no fields."
+    message += f" Fields found: {', '.join(map(repr, list(item)[:10]))}{', ...' if len(item) > 10 else ''}."
+    texts = [k for k, v in item.items() if isinstance(v, str) and v.strip()]
+    if texts:
+        # The longest text is the likeliest reading. Other rows may still need the fields asked for.
+        used = [k for k in fields if any(isinstance(other, dict) and k in other for other in data)]
+        likely = max(texts, key=lambda k: len(item[k]))
+        options = " ".join(f"--json-field {shlex.quote(k)}" for k in [*used, likely])
+        message += f" If {likely!r} holds the text, use {options}."
+    return message
+
+
 def read_lines(
-    path: Path, json_fields: list[str], text_encoding: str = "utf-8-sig", multipage: list[str] | None = None
+    path: Path, json_fields: list[str], text_encoding: str = "utf-8-sig", multipage: list[str] | None = None,
+    utf8_files: list[str] | None = None, image_names: dict[Path, str] | None = None,
 ) -> list[list[str]]:
     suffix = path.suffix.lower()
     if suffix == ".txt":
-        text = path.read_text(encoding=text_encoding)
+        text = _utf8_text(path.read_bytes()) if _single_byte(text_encoding) else None
+        if text is None:
+            text = path.read_text(encoding=text_encoding)
+        elif utf8_files is not None:
+            utf8_files.append(str(path))
         if "\x00" in text:
             raise ValueError("Embedded NUL in text. Check the file encoding and specify --encoding.")
         if multipage is not None and sum(bool(part.strip()) for part in text.split("\f")) > 1:
@@ -222,7 +280,7 @@ def read_lines(
                 variants = [item] if item.strip() else []
             elif isinstance(item, dict):
                 if not any(k in item for k in fields):
-                    raise ValueError(f"JSON row {row}: missing requested text fields ({fields})")
+                    raise ValueError(_missing_fields(row, item, data, fields))
                 variants = []
                 for key in fields:
                     val = item.get(key)
@@ -255,6 +313,9 @@ def read_lines(
     pages = [el for el in root.iter() if _local(el.tag) == "Page"]
     if len(pages) != 1:
         raise ValueError("XML file must describe exactly one Page")
+    image_name = pages[0].get("imageFilename", "").strip()
+    if image_names is not None and image_name and _local(root.tag) == "PcGts":
+        image_names[path] = image_name
     lines = []
     for el in pages[0].iter():
         if _local(el.tag) == "TextLine":
@@ -271,16 +332,61 @@ def read_lines(
     return lines
 
 
+def _hyphen_wrap(first: str, second: str) -> bool:
+    """Tell whether a hyphen joins two lines. List items with a hyphen before each capital stay apart."""
+    if first.rstrip().endswith(HYPHENS):
+        return True
+    if not (opening := LEADING_HYPHEN.match(second)):
+        return False
+    item = LEADING_HYPHEN.match(first)
+    return not (item and item[1].isupper() and opening[1].isupper())
+
+
+def _folds(raw: str, cyrillic: bool) -> Iterator[tuple[str, str]]:
+    """Fold a line. Where a doubtful letter was replaced, add the fold without it, so no match depends on the guess."""
+    folded = normalize_for_script(raw, cyrillic)
+    yield folded, raw
+    if raw.isascii() or not (OLD_VOWELS if cyrillic else MIXED_SCRIPT).search(raw):
+        return
+    without = normalize_for_script((OLD_VOWELS if cyrillic else CYRILLIC_ONLY_SHAPE).sub("", raw), cyrillic)
+    if without != folded:
+        yield without, raw
+
+
 def _located_lines(lines: list[list[str]], cyrillic: bool) -> Iterator[tuple[str, str, tuple[int, ...]]]:
-    folded = [[(normalize_for_script(raw, cyrillic), raw) for raw in variants if raw] for variants in lines]
+    folded = [[fold for raw in variants if raw for fold in _folds(raw, cyrillic)] for variants in lines]
     for number, variants in enumerate(folded, 1):
         for normalized, raw in variants:
             yield normalized, raw, (number,)
     for number, (first_line, second_line) in enumerate(zip(folded, folded[1:]), 1):
+        opened = [entry for entry in second_line if LEADING_HYPHEN.match(entry[1])]
         for start, first in first_line:
-            if first.rstrip().endswith(HYPHENS):
-                for end, second in second_line:
+            for end, second in second_line if first.rstrip().endswith(HYPHENS) else opened:
+                if _hyphen_wrap(first, second):
                     yield start + end, f"{first.strip()} | {second.strip()}", (number, number + 1)
+
+
+def _opens_with_capital(word: str) -> bool:
+    return next((ch.isupper() for ch in word if ch.isalpha()), False)
+
+
+def _unmarked_wraps(lines: list[list[str]], cyrillic: bool) -> Iterator[tuple[str, str, tuple[int, ...]]]:
+    """Join the last word of a line to the first word of the next one where both can be parts of one word."""
+    for number, (first_line, second_line) in enumerate(zip(lines, lines[1:]), 1):
+        for first in filter(str.strip, first_line):
+            tail = first.rsplit(None, 1)[-1]
+            if tail.casefold().endswith((",", ";", ".", "!", "?", "ъ")):  # The hard sign closes an old Russian word.
+                continue
+            start = normalize_for_script(tail, cyrillic)
+            # A name starts with a capital. A lowercase word such as 'na' or 'деревни' stands alone.
+            if len(start) < 2 or not _opens_with_capital(tail):
+                continue
+            for second in filter(str.strip, second_line):
+                head = second.split(None, 1)[0]
+                if (_opens_with_capital(head) and not (head.isupper() and tail.isupper())) or _hyphen_wrap(first, second) \
+                        or is_cyrillic_term(tail) != is_cyrillic_term(head):
+                    continue
+                yield start + normalize_for_script(head, cyrillic), f"{first.strip()} | {second.strip()}", (number, number + 1)
 
 
 def searchable(lines: list[list[str]], cyrillic: bool) -> list[tuple[str, str]]:
@@ -300,10 +406,13 @@ class PageResult:
     terms: dict[str, tuple[int, str]] = field(default_factory=dict)
     locations: dict[str, tuple[int, ...]] = field(default_factory=dict, init=False, repr=False, compare=False)
     other_lines: dict[str, int] = field(default_factory=dict, init=False, repr=False, compare=False)
+    unmarked: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
+    image_file: str = field(default="", init=False, repr=False, compare=False)
 
     @property
     def score(self) -> tuple[int, int]:
-        return (len(self.terms), -sum(d for d, _ in self.terms.values()))
+        # A join without a hyphen is a guess, so it ranks below a hit at any edit distance.
+        return (len(self.terms), -sum(d for d, _ in self.terms.values()) - 1000 * len(self.unmarked))
 
 
 def parse_terms(values: list[str]) -> list[Term]:
@@ -341,13 +450,24 @@ def parse_terms(values: list[str]) -> list[Term]:
     return terms
 
 
+def _stemmed(text: str) -> str:
+    cyr = is_cyrillic_term(text)
+    return stem(normalize_for_script(text, cyr), cyr)
+
+
 def term_notes(values: list[str]) -> list[str]:
     """Explain characters that a query drops, and word order that it requires."""
     dropped: dict[str, None] = {}
     ordered: list[str] = []
+    joined: list[str] = []
     split = ""
     for value in values:
         variants = [v.strip() for v in value.split("|")]
+        parts = {v: [p.strip() for p in re.split("[/,;]", v) if len(_stemmed(p)) >= 3] for v in variants}
+        listed = [v for v in variants if len(parts[v]) > 1]
+        if listed:
+            spellings = "|".join(dict.fromkeys(p for v in variants for p in (parts[v] if v in listed else [v])))
+            joined.append(f"{_first([repr(v) for v in listed])} (use --term {spellings!r})")
         orders = Counter(tuple(sorted(v.casefold().split())) for v in dict.fromkeys(variants))
         for v in variants:
             cyr = is_cyrillic_term(v)
@@ -358,10 +478,13 @@ def term_notes(values: list[str]) -> list[str]:
             for part in lost.split():
                 dropped[f"{part!r} in {v!r}"] = None
             words = [w for w in v.split() if len(stem(normalize_for_script(w, cyr), cyr)) >= 3]
-            if len(words) > 1 and orders[tuple(sorted(v.casefold().split()))] == 1:
+            if v not in listed and len(words) > 1 and orders[tuple(sorted(v.casefold().split()))] == 1:
                 ordered.append(repr(v))
                 split = split or " ".join(f"--term {w.strip(',;')!r}" for w in dict.fromkeys(words))
     notes = []
+    if joined:
+        notes.append(f"Only '|' separates spellings, so the search reads each of these as one name: {_first(joined)}. "
+                     "For different names, use one --term each.")
     if dropped:
         notes.append(f"Characters left out of the search: {_first(list(dropped))}. "
                      "The search compares basic letters of one script, Latin or Cyrillic.")
@@ -390,14 +513,19 @@ def _check_edit_limit(terms: list[Term], max_edits: int | None) -> None:
 
 def _best_hit(
     term: Term, lines: list[list[str]], max_edits: int | None,
-    cache: dict[bool, list[tuple[str, str, tuple[int, ...]]]],
+    cache: dict[bool, list[tuple[str, str, tuple[int, ...]]]], page_text: dict[bool, str | None],
 ) -> tuple[int, str, tuple[int, ...]] | None:
     # Keep the original pattern and line order for ties in both passes.
     for pattern, cyr in term.patterns:
         if cyr not in cache:
             unique = {}
+            in_order = []
             for entry in _located_lines(lines, cyr):
                 unique.setdefault(entry[0], entry)
+                if len(entry[2]) == 1:
+                    in_order.append(entry[0])
+            # With several readings per line, no single text holds all neighbors.
+            page_text[cyr] = "".join(in_order) if len(in_order) == len(lines) else None
             cache[cyr] = list(unique.values())
         for normalized, raw, location in cache[cyr]:
             if pattern in normalized:
@@ -420,6 +548,16 @@ def _best_hit(
     return best
 
 
+def _unmarked_hits(term: Term, lines: list[list[str]]) -> Iterator[tuple[str, tuple[int, ...]]]:
+    for cyr in dict.fromkeys(cyr for _, cyr in term.patterns):
+        patterns = [p for p, script in term.patterns if script == cyr and len(p) >= 6]
+        if patterns:
+            for normalized, raw, location in _unmarked_wraps(lines, cyr):
+                # A case ending is short. A longer rest, as in 'Kowal' and 'skarżył', is another word.
+                if any(p in normalized and len(normalized.partition(p)[2]) <= 4 for p in patterns):
+                    yield raw, location
+
+
 def count_other_lines(term: Term, lines: list[list[str]], max_edits: int | None, shown: tuple[int, ...]) -> int:
     """Count matching lines besides the one shown. A name wrapped over two lines counts once."""
     checked: dict[tuple[str, bool], bool] = {}
@@ -437,6 +575,8 @@ def count_other_lines(term: Term, lines: list[list[str]], max_edits: int | None,
             if checked[key]:
                 found.add(location)
                 exact[location] = max(exact[location], sum(normalized.count(p) for p in patterns))
+    if shown not in found:  # No line matches in full, so the hit shown is a join without a hyphen.
+        return len({location for _, location in _unmarked_hits(term, lines)} - {shown})
     single = {place for place in found | {shown} if len(place) == 1}
     return sum(
         place != shown and (place[0] not in shown if len(place) == 1 else (
@@ -452,8 +592,16 @@ def search_page(
     _check_edit_limit(terms, max_edits)
     result = PageResult(page)
     cache: dict[bool, list[tuple[str, str, tuple[int, ...]]]] = {}
+    page_text: dict[bool, str | None] = {}
     for term in terms:
-        hit = _best_hit(term, lines, max_edits, cache)
+        hit = _best_hit(term, lines, max_edits, cache, page_text)
+        # The whole page as one string rules out nearly all pages at little cost.
+        if hit is None and max_edits != 0 and any(
+                len(p) >= 6 and (page_text[cyr] is None or p in page_text[cyr])
+                for p, cyr in term.patterns):
+            if (wrap := next(_unmarked_hits(term, lines), None)) is not None:
+                hit = (0, *wrap)
+                result.unmarked.add(term.label)
         if hit is not None:
             dist, raw, location = hit
             result.terms[term.label] = (dist, raw)
@@ -544,6 +692,7 @@ def check_known(
     found: list[dict] = []
     missed: list[dict] = []
     unchecked: list[dict] = []
+    utf8_files: list[str] = []
     seen: set[tuple] = set()
     for name, value in rows:
         entry = {"file": name, "term": value}
@@ -556,7 +705,7 @@ def check_known(
             if key in seen:
                 continue
             seen.add(key)
-            lines = read_lines(matches[0], json_fields, text_encoding=encoding)
+            lines = read_lines(matches[0], json_fields, text_encoding=encoding, utf8_files=utf8_files)
             if not any(fold_latin(raw) or fold_cyrillic(raw) for variants in lines for raw in variants):
                 raise ValueError("no searchable Latin or Cyrillic text on this page")
             result = search_page(matches[0].stem, lines, terms, max_edits)
@@ -567,9 +716,19 @@ def check_known(
         if hit is None:
             missed.append(entry)
         else:
-            found.append({**entry, "edits": hit[0], "matched_text": hit[1]})
+            found.append({**entry, "edits": hit[0], "matched_text": hit[1],
+                          **({"joined_without_hyphen": True} if result.unmarked else {})})
     return {"known_total": len(found) + len(missed) + len(unchecked), "found_count": len(found), "missed_count": len(missed),
-            "unchecked_count": len(unchecked), "found": found, "missed": missed, "unchecked": unchecked}
+            "unchecked_count": len(unchecked), "found": found, "missed": missed, "unchecked": unchecked,
+            "read_as_utf8": list(dict.fromkeys(utf8_files))}
+
+
+def _utf8_note(names: list[str], encoding: str) -> str:
+    return (f"Text files read as UTF-8 instead of {encoding} ({len(names)}): {', '.join(names[:20])}"
+            f"{' ...' if len(names) > 20 else ''}. Check that their text looks right.")
+
+
+UNMARKED_NOTE = "joined without a hyphen, check the image"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -584,11 +743,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--known", type=Path, metavar="CSV",
                     help="Test the search on names you verified on the image. Columns: file, term. Use without --term.")
     ap.add_argument("--min-terms", type=int, default=1, help="Minimum distinct terms required per page")
-    ap.add_argument("--max-edits", type=int, help="Set tolerance below each pattern length (default: 0 for <=4 chars, else len//4)")
+    ap.add_argument("--max-edits", type=int, help="Set tolerance below each pattern length (default: 0 for <=4 chars, else len//4). "
+                    "An explicit 0 also turns off joins of a name split across lines without a hyphen.")
     ap.add_argument("--json-field", action="append", dest="json_fields",
                     help="JSON line text field(s) to read (default: text)")
     ap.add_argument("-r", "--recursive", action="store_true", help="Recursively scan subdirectories")
-    ap.add_argument("--encoding", default="utf-8-sig", help="Encoding for .txt files (default: utf-8-sig; e.g., cp1251)")
+    ap.add_argument("--encoding", default="utf-8-sig", help="Encoding for .txt files (default: utf-8-sig; e.g., cp1251). "
+                    "With a single-byte encoding, files that hold valid UTF-8 are read as UTF-8 and named.")
     ap.add_argument("--top", type=int, default=50, help="Maximum ranked pages to return (default: 50)")
     ap.add_argument("--locations", action="store_true", help="Count nonempty transcription lines from 1 for each hit")
     ap.add_argument("--json", action="store_true", help="Emit JSON output")
@@ -630,11 +791,14 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(f"Known names found: {report['found_count']} of {report['known_total']}")
             for entry in report["found"]:
-                print(f"  found   {entry['file']}: {entry['term']} -> {entry['matched_text']} ({entry['edits']} edits)")
+                print(f"  found   {entry['file']}: {entry['term']} -> {entry['matched_text']} ({entry['edits']} edits"
+                      f"{f', {UNMARKED_NOTE}' if entry.get('joined_without_hyphen') else ''})")
             for entry in report["missed"]:
                 print(f"  missed  {entry['file']}: {entry['term']}")
             for entry in report["unchecked"]:
                 print(f"  unchecked  {entry['file']}: {entry['term']} ({entry['reason']})")
+            if report["read_as_utf8"]:
+                print(_utf8_note(report["read_as_utf8"], args.encoding))
             for error in input_errors:
                 print(f"  input error  {error}")
         return 1 if report["unchecked"] or input_errors else 0
@@ -645,10 +809,13 @@ def main(argv: list[str] | None = None) -> int:
     empty: list[str] = []
     failed: list[str] = []
     multipage: list[str] = []
+    utf8_files: list[str] = []
+    image_names: dict[Path, str] = {}
     metadata: list[Path] = []
     for path in files:
         try:
-            lines = read_lines(path, args.json_fields or ["text"], text_encoding=args.encoding, multipage=multipage)
+            lines = read_lines(path, args.json_fields or ["text"], text_encoding=args.encoding, multipage=multipage,
+                               utf8_files=utf8_files, image_names=image_names)
         except ExportMetadata:
             metadata.append(path)
             continue
@@ -668,6 +835,7 @@ def main(argv: list[str] | None = None) -> int:
         matched += 1
         if args.top:
             res.source_file = str(path)
+            res.image_file = image_names.get(path, "")
             if len(ranked) < args.top or res.score > ranked[0][0]:
                 for term in terms:
                     if term.label in res.terms:
@@ -683,8 +851,11 @@ def main(argv: list[str] | None = None) -> int:
     if metadata:
         # An export folder without its pages must not count as searched.
         skipped_paths = set(metadata)
-        with_pages = {parent for p in files if p not in skipped_paths for parent in p.parents}
-        for path in sorted({p.parent for p in metadata} - with_pages):
+        exports = {p.parent for p in metadata}
+        # Each page belongs to the nearest export above it.
+        with_pages = {next((parent for parent in folder.parents if parent in exports), None) if folder not in exports else folder
+                      for folder in {p.parent for p in files if p not in skipped_paths}}
+        for path in sorted(exports - with_pages):
             input_errors.append(f"{path}: Only export metadata found. Supply the folder with the page files.")
 
     hits = [entry[2] for entry in sorted(ranked, reverse=True)]
@@ -698,6 +869,7 @@ def main(argv: list[str] | None = None) -> int:
         "skipped_files": skipped,
         "metadata_files": [str(p) for p in metadata],
         "multipage_files": multipage,
+        "read_as_utf8": utf8_files,
         "input_coverage_complete": not (input_errors or failed or empty or unsearched or skipped),
         "pages_matched": matched,
         "matches_shown": len(hits),
@@ -727,11 +899,14 @@ def main(argv: list[str] | None = None) -> int:
             details = {}
             for label, (edits, raw) in r.terms.items():
                 details[label] = {"edits": edits, "line": raw}
+                if label in r.unmarked:
+                    details[label]["joined_without_hyphen"] = True
                 if r.other_lines[label]:
                     details[label]["other_matching_lines"] = r.other_lines[label]
                 if args.locations:
                     details[label]["transcription_lines"] = r.locations[label]
-            matches.append({"page": r.page, "source_file": r.source_file, "terms": details})
+            matches.append({"page": r.page, "source_file": r.source_file,
+                            **({"image_file": r.image_file} if r.image_file else {}), "terms": details})
         summary["matches"] = matches
         print(json.dumps(summary, indent=2, ensure_ascii=False))
         return 1 if failed or input_errors else 0
@@ -755,6 +930,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Text files with several pages ({len(multipage)}): {', '.join(multipage[:20])}"
               f"{' ...' if len(multipage) > 20 else ''}. Each counts as one page here. "
               "Split them at the form feeds into one file per page.")
+    if utf8_files:
+        print(_utf8_note(utf8_files, args.encoding))
     if args.max_edits is None:
         # A second form in the same script shows that the user has added spellings.
         exact = [t.label for t in terms if len({cyr for _, cyr in t.patterns}) == len(t.patterns)
@@ -774,9 +951,11 @@ def main(argv: list[str] | None = None) -> int:
                 lines_note = f" [lines={'-'.join(map(str, r.locations[label]))}]"
             others = r.other_lines[label]
             more = f" (+{others} more line{'s' if others > 1 else ''})" if others else ""
-            entries.append(f"{label} [edits={edits}]{lines_note} {raw!r}{more}")
+            guess = f" [{UNMARKED_NOTE}]" if label in r.unmarked else ""
+            entries.append(f"{label} [edits={edits}]{guess}{lines_note} {raw!r}{more}")
         found = "; ".join(entries)
-        print(f"{r.source_file}\t{len(r.terms)}/{len(terms)}\t{found}")
+        print(f"{r.source_file}\t{len(r.terms)}/{len(terms)}\t{found}"
+              f"{f'{chr(9)}image: {r.image_file}' if r.image_file else ''}")
     print("Verify candidate pages on the original scan image. Zero matches never proves absence.")
     return 1 if failed or input_errors else 0
 

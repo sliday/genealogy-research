@@ -26,7 +26,7 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 | **Romanian National Archives** — https://arhivelenationale.ro/ | National/county archive guidance, civil/church, census, military and property holdings | Official/manual; online name-level coverage is limited and county-dependent. |
 | **Arhivele Naționale portal** — https://descopera.arhivelenationale.ro/ | Romanian archival descriptions and digitized material where available | Official catalog/manual. |
 | **[Genealogica (Romania)](https://genealogica.ro/en/search)** | Collaborative name index of parish and civil records, fiscal censuses and other historical documents, with source references and [recent additions](https://genealogica.ro/recente) | Manual; locality, record-type and year coverage varies. Try literal name variants, then follow the cited source to the register or archive. |
-| **Croatian State Archives** — https://www.arhiv.hr/ | National and regional archive network, registers and archival catalogs | Official/manual; Matricula/FamilySearch coverage varies. |
+| **Croatian State Archives** — https://www.arhiv.hr/ | National and regional archive network, registers and archival catalogs | Official/manual; Matricula/FamilySearch coverage varies. Matricula's terms ban scripts and AI agents: ask the user to open it. |
 | **Croatian register search** — https://www.arhiv.hr/hr-hr/Pretraga-mati%C4%8Dnih-knjiga | State Archives routing/search for surviving digitized or described parish/civil registers | Official/manual; record archive, parish, denomination, volume and dates. |
 | **Slovenian archival portal SIRAnet** — https://vac.sjas.gov.si/ | Slovenian public archive descriptions and selected digital material | Official/manual catalog. |
 | **Archives of Serbia** — https://arhivsrbije.rs/ | Serbian national collections and research guidance | Official/manual; civil/church material often local/regional. |
@@ -40,7 +40,7 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 | **Ottoman Archives / Turkish State Archives** — https://www.devletarsivleri.gov.tr/ | Ottoman and Republican government records, population and administrative collections | Registration/catalog/request; Ottoman Turkish expertise required. Not a simple vital-record index. |
 | **Turkish State Archives catalog** — https://katalog.devletarsivleri.gov.tr/ | Searchable Ottoman and Republican catalog | Official/account/manual; catalog hits are archival finding aids. |
 | **Hrant Dink Foundation archive / Houshamadyan** — https://archive.hrantdink.org/?l=en ; https://www.houshamadyan.org/ | Armenian community, place, school, family, testimony, photograph and memory collections from former Ottoman localities | Institutional/community sources; preserve collection provenance and distinguish testimony from civil/parish evidence. |
-| **Matricula** — https://data.matricula-online.eu/ | Church-register images from participating archives | Free/manual. Check the listed countries and dioceses. |
+| **Matricula** — https://data.matricula-online.eu/ | Church-register images from participating archives | Free/manual. Check the listed countries and dioceses. Its terms ban scripts and AI agents: ask the user to open it. |
 | **FamilySearch Slovakia** — familysearch.org | Slovak church books (images) | Free/manual |
 
 ## Find the right Czech village

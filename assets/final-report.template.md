@@ -5,6 +5,7 @@ Start an update with the change in status, its cause and its effect. Explain unf
 Name the material you saw. Put each shareable conclusion, grade and locator in one sentence.
 Use a short key with a locator after the first full citation.
 Keep each status with its claim in prose, the summary and tables. Use inline tags such as [C-0001: Possible] or [R-0001: Unresolved] with registers.
+Keep the grade inside a tag in English in a report in another language: [C-0001: Possible]. Translate the grade in the sentence around it.
 Remove this comment and all examples. Run python3 scripts/evidence_audit.py --case-dir CASE_DIR --strict to check the tags against the registers. -->
 
 ## 1. Family summary

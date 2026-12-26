@@ -122,6 +122,12 @@ living-person-privatiser → subtree-extractor → gedcom-validator
 ```
 Privatiser before extractor. An extract of unredacted records is still unredacted.
 
+**After each sequence that writes a file**
+```bash
+python3 scripts/gedcom_check.py NEW.ged --baseline ORIGINAL.ged --privacy-years 110 --json
+```
+Run it on your own computer before you use the new file. Read `removed_facts`, `id_reused` and `comparison_limits` under `diff`. A tool that reports success can still drop a note, a citation or a custom tag. [Phase 8](gedcom-enrichment-workflow.md#phase-8-validate-and-reconcile) explains each list.
+
 **Planning the next research**
 ```
 tree-health-score → research-gap-planner → citation-parser → note-structurer
@@ -133,12 +139,13 @@ This sequence produces questions, not answers. Answering means going to the arch
 Maps to Phase 7 of [gedcom-enrichment-workflow.md](gedcom-enrichment-workflow.md).
 
 **May be applied without asking** — these change form, not meaning:
-- encoding repair, corrupted-file recovery, format conversion, validator findings that are purely structural.
+- encoding repair, corrupted-file recovery, validator findings that are purely structural.
 
 **Must stop and show the person** — these change who someone was:
 - any merge (Merge Workbench, Merge Arbitration);
 - any change to a FAMC, FAMS, HUSB, WIFE, or CHIL pointer (Broken Link Repair);
 - any deleted or quarantined record;
+- any format conversion whose report lists constructs that the target cannot hold;
 - any rewritten date (Date Normaliser, Impossible Fact Fixer);
 - any determination accepted back into the file (Note Structurer, Determination Ledger).
 

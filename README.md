@@ -222,14 +222,14 @@ Start by analyzing the documents and building a research plan.
 - Check the informant for each fact. Grade a path through the family tree apart from facts about each person.
 - Compare conflicting statements and amendments with their exact locators. Keep age estimates apart from recorded dates.
 - For a Markdown report with registers, use tags such as `[C-0001: Possible]`. Run `python3 scripts/evidence_audit.py --case-dir DIR --strict`. Check the line numbers for unfinished prompts in `final-report.md`.
-- Run `python3 scripts/build_pdf.py --html DIR/report.html --check-only` before you share a report. Match each numbered citation to its source link. Give each linked summary grade one matching grade in its evidence row. Keep linked scans beside the report. Review the prose by hand.
+- Run `python3 scripts/build_pdf.py --html DIR/report.html --check-only` before you share a report. Correct each error. Read each `Note:` line and decide: it does not stop the export. Match each numbered citation to its source link. Give each linked summary grade one matching grade in its evidence row. Keep linked scans beside the report. Review the prose by hand.
 - Inspect `chronology_warnings` in the JSON output of `gedcom_check.py` for events out of order, including baptism before birth. Verify the record before any edit.
 
 ## Maintenance
 
 Update the [changelog](CHANGELOG.md) before you rebuild the skill. The package includes a copy for offline use.
 
-We ranked [700 ideas by RICE](reports/qol-rice.csv) and implemented 383 across seven reviews. See the [latest 78 changes](reports/qol-round-7.md) and their checks.
+We ranked [800 ideas by RICE](reports/qol-rice.csv) and implemented 465 across eight reviews. See the [latest 82 changes](reports/qol-round-8.md) and their checks.
 
 We compare each change to the skill with the version on `main` by [running the evals](evals/README.md#compare-two-versions). A change needs a better result and no worse case. We exclude maintenance tools and reports from the distributed skill.
 

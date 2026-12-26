@@ -31,12 +31,20 @@ SIGNATURES: list[tuple[bytes, str]] = [
     (b"PK\x03\x04", "zip/docx"),
     (b"PK\x05\x06", "zip/docx"),
     (b"\x1f\x8b", "gzip"),
+    (b"\0\0\0\x0cjP  \r\n\x87\n", "jpeg2000"),
+    (b"\xff\x4f\xff\x51", "jpeg2000"),
+    (b"AT&TFORM", "djvu"),
 ]
 EXT_GROUPS = {
     ".jpg": "jpeg", ".jpeg": "jpeg", ".png": "png", ".pdf": "pdf",
     ".tif": "tiff", ".tiff": "tiff", ".gif": "gif", ".webp": "webp",
     ".zip": "zip/docx", ".docx": "zip/docx", ".xlsx": "zip/docx",
     ".heic": "heif", ".heif": "heif", ".avif": "heif", ".svg": "svg",
+}
+# These extensions keep the more specific warning about a saved web page.
+SCAN_GROUPS = {
+    ".jfif": "jpeg", ".jp2": "jpeg2000", ".jpx": "jpeg2000", ".jpf": "jpeg2000", ".j2k": "jpeg2000",
+    ".j2c": "jpeg2000", ".djvu": "djvu", ".djv": "djvu",
 }
 HTML_SUFFIXES = {".html", ".htm", ".xhtml", ".xht", ".shtml", ".mhtml", ".mht", ".hocr", ".php", ".asp", ".aspx", ".jsp"}
 LEAD = rb"(?:\xef\xbb\xbf)?\s*(?:<!--(?:(?!-->).)*-->\s*)*"  # Byte order mark, then comments.
@@ -66,7 +74,7 @@ def detect_kind(header: bytes) -> str:
 END_MARKERS = {"jpeg": b"\xff\xd9", "pdf": b"%%EOF"}
 
 
-def _missing_end(handle, kind: str) -> bool:
+def missing_end(handle, kind: str) -> bool:
     """Report a JPEG, PNG or PDF without its end marker. Bytes after the marker are fine."""
     try:
         data = mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ)
@@ -104,15 +112,16 @@ def inspect_file(path: Path) -> dict:
             size += len(chunk)
         detected = detect_kind(header)
         # A few bytes hold a signature alone, and their size already shows the problem.
-        cut = detected in {"jpeg", "png", "pdf"} and size > 16 and _missing_end(handle, detected)
+        cut = detected in {"jpeg", "png", "pdf"} and size > 16 and missing_end(handle, detected)
     suffix = path.suffix.lower()
-    expected = EXT_GROUPS.get(suffix)
+    expected = EXT_GROUPS.get(suffix) or SCAN_GROUPS.get(suffix)
+    page = suffix and suffix not in HTML_SUFFIXES and HTML_START.match(header)
     warning = None
     if size == 0:
         warning = "file is empty (0 bytes)"
-    elif expected and detected != expected:
+    elif expected and detected != expected and not (page and suffix in SCAN_GROUPS):
         warning = f"extension {suffix} expects {expected}, but bytes look like {detected}"
-    elif suffix and suffix not in HTML_SUFFIXES and HTML_START.match(header):
+    elif page:
         warning = f"The {suffix} file starts with HTML. Check the export for a login or error page."
     elif cut:
         warning = f"The {detected} end marker is missing, so the download may be incomplete. Open the file to check."
