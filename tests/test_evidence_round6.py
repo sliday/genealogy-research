@@ -127,6 +127,11 @@ class TestAudit(Case):
         self.assertEqual(self.check(), ([], []))
         self.second["repository_or_archive"] = "RGIA"
         self.one(question)
+        self.first["repository_or_archive"], self.second["repository_or_archive"] = "Mill Archive", "Hill Archive"
+        for ref in ("f. 1 op. 2 d. 3", "фонд 1, опись 2, дело 3", "vol. 1 page 2 entry 3"):
+            with self.subTest(ref=ref):  # Each archive has a fonds 1.
+                self.first["archival_reference"] = self.second["archival_reference"] = ref
+                self.assertEqual(self.check(), ([], []))
         self.first["archival_reference"] = self.second["archival_reference"] = "Parish book"
         self.assertEqual(self.check(), ([], []))
 
@@ -158,6 +163,18 @@ class TestAudit(Case):
         self.second.update(archival_reference="", independence_group="x")
         self.claim["status"] = "Probable"
         self.assertEqual(self.check(), ([], []))
+
+    def test_import_that_points_to_a_local_file(self):
+        """Q531: the stored hash of an import belongs to its snapshot."""
+        (self.case / "sources/act.txt").write_text("Birth 1880", encoding="utf-8")
+        lead = self.case / "lead.json"
+        lead.write_text(json.dumps({"source": "manual", "source_or_domain": "Mill Archive", "query": "Ada", "items": [
+            {"id": "1", "source_title": "Act", "source_url_or_path": "sources/act.txt"}]}), encoding="utf-8")
+        leads.register(self.case, lead, "Find Ada")
+        found = audit.audit_case(self.case)["warnings"]
+        self.assertFalse([w for w in found if "SHA-256" in w], found)
+        next(self.case.glob("sources/**/*.json")).write_text("{}", encoding="utf-8")
+        self.assertTrue([w for w in audit.audit_case(self.case)["warnings"] if "differs from its stored SHA-256" in w])
 
     def test_linked_artifact_that_the_claim_never_cites(self):
         """Q532"""

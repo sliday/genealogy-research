@@ -215,7 +215,8 @@ class TestTreeRound6(unittest.TestCase):
                        {"child": "1879/80"}, {"child": "@#DJULIAN@ 1850"}, {"child": "1850", "parent": "AFT 1880"},
                        {"child": "1850", "link": "\n2 STAT challenged"}, {"child": "1850", "link": "\n2 STAT disproven"},
                        {"child": "1850", "link": "\n2 PEDI adopted"}, {"child": "1892", "link": "\n2 PEDI foster"},
-                       {"child": "1850", "link": "\n1 ADOP\n2 FAMC @F@"}, {"child": "1850", "chil": "\n2 _MREL Step"}):
+                       {"child": "1850", "link": "\n1 ADOP\n2 FAMC @F@"}, {"child": "1850", "chil": "\n2 _MREL Step"},
+                       {"child": "1850", "link": "\n2 _MREL step"}):
             with self.subTest(change=change):
                 self.assertEqual(self.chronology(self.family(**change)), [])
         self.assertEqual(len(self.chronology(self.family("1850", link="\n2 PEDI birth", chil="\n2 _MREL Natural"))), 1)
@@ -349,6 +350,27 @@ class TestTreeRound6(unittest.TestCase):
         self.assertEqual(self.compare(homes, homes.replace("\n2 SOUR Private text", ""))["removed_facts"],
                          ["@I1@: RESI citation in plain text"])
 
+
+    def test_unusable_dates_leave_privacy_open(self):
+        """Q501"""
+        for body in ("1 BIRT\n2 DATE 0000", f"1 DEAT\n2 DATE {date.today().year + 70}\n2 PLAC Mill"):
+            with self.subTest(body=body):
+                self.assertEqual(len(self.review(f"0 @I1@ INDI\n{body}")["privacy_not_assessed"]), 1)
+        report = self.review(f"0 @I1@ INDI\n1 BIRT\n2 DATE 2000\n1 DEAT\n2 PLAC Mill\n2 DATE {date.today().year + 70}")
+        self.assertEqual(len(report["possibly_living"]), 1)
+
+    def test_details_lost_from_a_kept_event(self):
+        """Q502"""
+        old = "0 @I1@ INDI\n1 BIRT\n2 DATE 1800\n2 PLAC Mill\n1 DEAT Y"
+        self.assertEqual(self.compare(old, old.replace("2 DATE 1800\n", ""))["removed_facts"], ["@I1@: BIRT DATE"])
+        self.assertEqual(self.compare(old, old.replace("PLAC Mill", "PLAC"))["removed_facts"], ["@I1@: BIRT PLAC"])
+        self.assertEqual(self.compare(old, old.replace("1800", "ABT 1801"))["removed_facts"], [])
+
+    def test_long_notes_stay_fast(self):
+        """Q504"""
+        note = gedcom_check.Node(1, None, "NOTE", "https://example.org/?token=", 1)
+        note.children = [gedcom_check.Node(2, None, "CONC", "x" * 200, n) for n in range(2, 6000)]
+        self.assertEqual(gedcom_check._login_link_lines(note), [1])
 
     def test_an_empty_source_record_covers_nothing(self):
         """Q513"""

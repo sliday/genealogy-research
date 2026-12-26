@@ -118,6 +118,12 @@ DASHES = "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe58\ufe63\uff0d"
 DASH_FOLD = str.maketrans(dict.fromkeys(DASHES, "-"))
 # Cyrillic letters that look like Latin ones, after casefold.
 LOOKALIKE_FOLD = str.maketrans("авекмнорстухіјѕ", "abekmhopctyxijs")
+# Words that name a level of a reference. Any other word can name the archive.
+LEVEL_WORDS = set(
+    "fond fonds fonda op opis inventory delo unit file folio fol leaf list ob act akt aktu page pp volume vol no nr "
+    "series ser item box roll film image frame entry record book sygn poz str "
+    "фонд опись оп дело ед хр лист об акт стр том кн книга спр справа арк".split()
+)
 SHA256_RE = re.compile(r"[0-9a-f]{64}")
 ROTATIONS = {"", "0", "90", "-90", "180"}
 PLACE_PRECISIONS = {"building", "settlement", "parish", "district", "region"}
@@ -240,7 +246,8 @@ def shared_locators(supporting: Iterable[str], artifact_by_id: dict[str, dict[st
         # "Act 12" recurs in every archive. A fuller signature can match across portals.
         numbers = len(re.findall(r"\d+", ref))
         if numbers:
-            holder = chain_key(artifact.get("repository_or_archive", "")) if numbers < 3 else ""
+            named = any(word not in LEVEL_WORDS for word in re.findall(r"[^\W\d_]{2,}", ref))
+            holder = "" if named and numbers >= 3 else chain_key(artifact.get("repository_or_archive", ""))
             by_ref.setdefault((ref, holder), {})[aid] = group
         if group_key(url) not in PLACEHOLDERS:
             by_url.setdefault(url, {})[aid] = group
@@ -390,6 +397,9 @@ def file_warnings(artifact_by_id: dict[str, dict[str, str]], case_dir: Path) -> 
     digests: dict[Path, str] = {}
     for aid, row in artifact_by_id.items():
         expected, source = row.get("sha256", "").lower(), row.get("source_url_or_path", "")
+        # An import hashes its snapshot, not the file that the lead names.
+        if snapshot := re.search(r"(?:^|;)\s*snapshot=([^;]+)", row.get("access_notes", "")):
+            source = snapshot[1].strip()
         if "://" in source or group_key(source) in PLACEHOLDERS or not SHA256_RE.fullmatch(expected):
             continue
         try:

@@ -36,6 +36,8 @@ class TestCitations(unittest.TestCase):
         self.assertEqual(problems(link + wrong), [
             "citation [2] on line 1 opens #source-2, printed as number 3. "
             "Put the source list in number order"])
+        inside = '<ol class="src"><li><span id="source-2">B</span></li><li>C</li></ol>'
+        self.assertIn("printed as number 1", problems(link + inside)[0])
         for good in (
             '<ol class="src"><li id="source-1">A<ul><li>note<li>note</ul><li id="source-2">B</ol>',
             '<ol class="src" start="2"><li id="source-2">B</ol>',

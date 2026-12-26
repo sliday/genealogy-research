@@ -107,7 +107,7 @@ class ReportInspector(html.parser.HTMLParser):
         self.badge: tuple[str, str, int, int] | None = None
         self.badge_depth = 0
         self.source_list = 0
-        self.source_number = 1
+        self.source_number = self.source_item = 1
         self.source_numbers: dict[str, int] = {}
 
     def collect_links(self, tag: str, attrs: dict[str, str | None]) -> None:
@@ -168,8 +168,10 @@ class ReportInspector(html.parser.HTMLParser):
             value = attrs.get("value") or ""
             if re.fullmatch(r"-?[0-9]{1,9}", value):
                 self.source_number = int(value)
-            self.source_numbers[anchor] = self.source_number
+            self.source_item = self.source_number
             self.source_number += 1
+        if self.source_list and anchor and tag != "ol":
+            self.source_numbers[anchor] = self.source_item
 
     def check_links(self) -> None:
         # Resolve forward references after parsing, with literal targets before decoded ones.

@@ -254,8 +254,10 @@ def _affirms_death(event: Node) -> bool:
     marker = event.value.strip().upper()
     if marker:
         return marker == "Y"
+    if any(_is_future(when.value) for when in event.find("DATE")):
+        return False
     return any(child.tag in {"DATE", "PLAC", "ADDR", "AGE", "CAUS"} and child.value.strip()
-               and not (child.tag == "DATE" and _is_future(child.value)) for child in event.children)
+               for child in event.children)
 
 
 def _privacy_unassessed(person: Node) -> bool:
@@ -264,8 +266,8 @@ def _privacy_unassessed(person: Node) -> bool:
     conflict = {"Y", "N"} <= {event.value.strip().upper() for event in deaths}
     if not conflict and any(_affirms_death(event) for event in deaths + person.find("BURI")):
         return False
-    return not any(YEAR_RE.search(when.value) for tag in ("BIRT", "CHR", "BAPM")
-                   for event in person.find(tag) for when in event.find("DATE"))
+    return not any(int(year) for tag in ("BIRT", "CHR", "BAPM")
+                   for event in person.find(tag) for when in event.find("DATE") for year in YEAR_RE.findall(when.value))
 
 
 def _privacy_notice(person: Node, cutoff: tuple[int, int, int]) -> str | None:
@@ -401,7 +403,7 @@ def _family_chronology_warnings(family: Node, by_xref: dict[str, Node], duplicat
             continue
         for parent, role, born, died in parents:
             # Some programs export the link to each parent as _FREL and _MREL.
-            ties = link.values("_FREL" if role == "HUSB" else "_MREL")
+            ties = [v for node in (link, *links) for v in node.values("_FREL" if role == "HUSB" else "_MREL")]
             if any(v.casefold() not in {"natural", "biological", "birth"} for v in ties):
                 continue
             if born and birth[1] < born[0]:
@@ -452,14 +454,15 @@ def _login_link_lines(node: Node) -> list[int]:
     """Return the first line of each text line whose web link holds a login or key."""
     if node.tag in {"CONC", "CONT"}:
         return []
-    texts = [[node.line_no, node.value]]
+    texts = [(node.line_no, [node.value])]
     for child in node.children:
         if child.tag == "CONC":
-            texts[-1][1] += child.value
+            texts[-1][1].append(child.value)
         elif child.tag == "CONT":
-            texts.append([child.line_no, child.value])
+            texts.append((child.line_no, [child.value]))
     lines = []
-    for line_no, text in texts:
+    for line_no, parts in texts:
+        text = "".join(parts)
         if "://" not in text:
             continue
         links = [EMPTY_URL_FIELD_RE.sub("", url.rstrip(".,;)")) for url in URL_RE.findall(text)]
@@ -1041,6 +1044,10 @@ def _removed_facts(old: Node, new: Node) -> list[str]:
             # An edit beside the loss hides which of the events went.
             removed += [f"{label}: {tag} (baseline line {n.line_no})" for n in missing] if len(missing) == lost else (
                 [f"{label}: {tag}"] * lost)
+        if lost <= 0:
+            for part in ("DATE", "PLAC", "AGE", "CAUS"):
+                kept_parts, had = (sum(bool(v.strip()) for n in nodes for v in n.values(part)) for nodes in (after, before))
+                removed += [f"{label}: {tag} {part}"] * (had - kept_parts)
         if after:
             gone = citations(before) - citations(after)
             removed += [f"{label}: {tag} citation {source}" for source in sorted(gone.elements())]
