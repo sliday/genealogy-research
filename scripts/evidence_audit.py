@@ -366,9 +366,16 @@ def support_warnings(
     return warnings
 
 
+OPEN_CONFLICT_RE = re.compile(
+    r"\bunresolved|\bnot (?:yet )?(?:resolved|explained)|\bnierozstrzyg|\bnierozwiązan|\bungeklärt|\bungelöst|\bnon résolu"
+    r"|\bне (?:разреш|реш|объясн|вирішен|поясн)|\bнеразреш|\bнерозв", re.I)
+
+
 def unnamed_contrary(rationale: str, contrary: Iterable[str]) -> list[str]:
     """Return the contrary artifacts that the rationale leaves out. Bare IDs explain nothing."""
     contrary = list(dict.fromkeys(contrary))
+    if OPEN_CONFLICT_RE.search(rationale):
+        return contrary
     if not re.search(r"[^\W\d_]{3,}", re.sub(r"[\w-]*\d[\w-]*", " ", rationale)):
         return contrary
     folded = _id_key(rationale)
@@ -634,7 +641,7 @@ def audit_events(
             backing.extend(split_ids(claim.get("artifact_ids", "")))
             contrary.extend(split_ids(claim.get("contradicting_artifact_ids", "")))
             claim_status = claim.get("status", "").casefold()
-            if claim_status not in {"disproven", "contradicted"}:
+            if claim_status not in {"disproven", "contradicted"} and not any(name.startswith(f"{cid} (") for _, name in claim_grades):
                 claim_grades.append((GRADE_RANK.get(claim_status, 0), f"{cid} ({claim.get('status') or 'blank status'})"))
             if status in CORROBORATED_STATUSES | SINGLE_CHAIN_STATUSES and (
                 claim.get("status", "").casefold() in {"disproven", "contradicted"}
@@ -778,8 +785,11 @@ GPS_GRADE = rf"{MARKS}({'|'.join(sorted(GPS_STATUSES))}){MARKS}"
 # C-0001 (Proven), also with a linked ID. An arrow, "to" or "now" shows a change of grade.
 ID_GRADE_RE = re.compile(
     rf"(?<![\w{DASHES}-])([\w{DASHES}-]+)[*`]{{0,3}}(?:\]{{1,2}}(?:\([^()\s]{{0,300}}\))?{MARKS})?\s{{0,3}}"
-    rf"\(\s*{GPS_GRADE}\s*\)(?!\s*(?:\?|→|->|,?\s?(?:to|now)\b))", re.I
+    rf"\(\s*{GPS_GRADE}\s*\)(?!\s*(?:\?|→|->|,?\s?(?:to|now|obecnie|teraz|теперь|сейчас|ныне|тепер|зараз|jetzt|nun|maintenant|désormais)\b))", re.I
 )
+EARLIER_GRADE_RE = re.compile(
+    r"\b(?:old|previous(?:ly)?|formerly|earlier|poprzedni\w*|wcześniej\w*|dawn(?:iej|y)|прежн\w*|раньше|ранее|попередн\w*|раніше"
+    r"|früher\w*|vorher\w*|bisher\w*|ancien(?:ne)?(?:ment)?|précéd\w*)\b[^.;|]{0,20}$", re.I)
 HEADING_GRADE_RE = re.compile(
     rf"(?:(?:(?<=\s)-|[{DASHES}]|(?<=\d){MARKS}:)\s*{GPS_GRADE}|[\[(]\s*{GPS_GRADE}\s*[\])])$", re.I
 )
@@ -968,7 +978,7 @@ def audit_markdown_report(
                 for item in dict.fromkeys(filter(None, map(register_id, items))):
                     compare(item, status)
         for marker in ID_GRADE_RE.finditer(stripped):
-            if item := register_id(marker[1].strip("_")):
+            if (item := register_id(marker[1].strip("_"))) and not EARLIER_GRADE_RE.search(stripped[max(0, marker.start() - 40):marker.start()]):
                 compare(item, marker[2])
         if HEADING_RE.match(stripped):
             words = re.findall(r"[\w-]+", stripped)
@@ -1091,6 +1101,7 @@ class ReportText(HTMLParser):
         self.prefix = ""
         self.hidden = 0
         self.grade_tag = ""
+        self.nested = 0
         self.row: list[str] | None = None
         self.in_cell = False
         self.span = 1, 1
@@ -1161,13 +1172,15 @@ class ReportText(HTMLParser):
             self.carry()
             self.in_cell = True
             self.span = tuple(
-                min(int(value), 1000) if (value := (values.get(name) or "").strip()).isdecimal() and int(value) else 1
+                min(int(value), 1000) if re.fullmatch("0{0,9}[1-9][0-9]{0,6}", value := (values.get(name) or "").strip()) else 1
                 for name in ("colspan", "rowspan"))
         elif tag == "br" and self.in_cell:
             self.parts.append(" <br> ")
         elif tag == "br" or tag in self.BLOCKS:
             self.break_line()
             self.prefix = "## " if tag in self.HEADINGS else ""
+        elif tag == self.grade_tag:
+            self.nested += 1
         elif not self.grade_tag and self.GRADE_CLASSES & set((values.get("class") or "").split()):
             self.grade_tag = tag
             self.parts.append("\x01")
@@ -1188,6 +1201,8 @@ class ReportText(HTMLParser):
                 self.add("")
         elif tag in self.BLOCKS:
             self.break_line()
+        elif tag == self.grade_tag and self.nested:
+            self.nested -= 1
         elif tag == self.grade_tag:
             self.grade_tag = ""
             self.parts.append("\x02")
@@ -1234,7 +1249,10 @@ def possibly_living(person: dict[str, str]) -> str:
     # "after 1801" sets no latest year.
     born = re.fullmatch(r"\W*(?:(?:c|ca|circa|about|abt|est|ok|około|ок|около|близько|um)\W+)?(\d{4}(?:\W+\d{1,4}){0,2})\W*",
                         person.get("birth_estimate", ""), re.I)
-    if born and max(map(int, re.findall(r"\d{4}", born[1]))) < datetime.now(timezone.utc).year - 110:
+    years = list(map(int, re.findall(r"\d{4}", born[1]))) if born else []
+    if born and (short := re.fullmatch(r"\d{4}\W+(\d{2})", born[1])):  # 1900-99 can be a range.
+        years.append(years[0] // 100 * 100 + int(short[1]))
+    if years and max(years) < datetime.now(timezone.utc).year - 110:
         return ""
     return "unknown" if status else "not recorded"
 

@@ -387,6 +387,40 @@ class TestTreeRound8(unittest.TestCase):
         self.assertEqual(self.review(mixed.format("M", "F"))["possible_duplicates"], [])
         self.assertEqual(len(self.review(mixed.format("M", "U"))["possible_duplicates"]), 1)
 
+    # Faults that a second reviewer found
+
+    def test_uncertain_execution_keeps_the_privacy_review(self):
+        for text in ("stracony kontakt", "Hinrichtung ausgesetzt", "казнь отложена", "расстрел отсрочен", "execution postponed"):
+            with self.subTest(text=text):
+                found = self.review(f"0 @I@ INDI\n1 BIRT\n2 DATE 1980\n1 DEAT {text}\n2 DATE 2020")
+                self.assertTrue(found["possibly_living"])
+        for text in ("расстрел, Бутово", "Execution by firing squad", "Hinrichtung in Berlin", "расстрел (ВМН)"):
+            with self.subTest(text=text):
+                found = self.review(f"0 @I@ INDI\n1 BIRT\n2 DATE 1980\n1 DEAT {text}\n2 DATE 2020")
+                self.assertEqual(found["possibly_living"], [])
+
+    def test_calendar_advice_keeps_private_text_out(self):
+        for text in ("email=alice@example.invalid", "Alice Smith", "+48 600700800"):
+            with self.subTest(text=text):
+                found = self.review(f"0 @I@ INDI\n1 BIRT\n2 DATE @#DGREGORIAN@ 1 JAN 2000 {text}", version="7.0")
+                advice = " ".join(found["format_warnings"])
+                self.assertIn("Write GREGORIAN before the date", advice)
+                self.assertNotIn(text, advice)
+
+    def test_empty_mark_keeps_its_notes(self):
+        body = "0 @I@ INDI\n1 SEX\n2 PHRASE unclear"
+        self.assertEqual(self.removed(body + "\n2 NOTE Two readings", body, version="7.0"), ["@I@: SEX NOTE (baseline line 7)"])
+
+    def test_two_families_marked_as_birth(self):
+        body = ("0 @I@ INDI\n1 FAMC @F@\n2 PEDI birth\n1 FAMC @G@\n2 PEDI {}\n0 @F@ FAM\n1 CHIL @I@\n0 @G@ FAM\n1 CHIL @I@")
+        self.assertIn("more than one birth family", " ".join(self.review(body.format("birth"))["format_warnings"]))
+        self.assertNotIn("birth family", " ".join(self.review(body.format("adopted"))["format_warnings"]))
+
+    def test_reversed_range_with_two_double_years(self):
+        self.assertIn("ends before", " ".join(self.date_warnings("BET 10 FEB 1700/01 AND 5 FEB 1700/01")))
+        for value in ("BET 5 FEB 1700/01 AND 10 FEB 1700/01", "BET 10 DEC 1700 AND 5 FEB 1700/01", "BET 10 FEB 1700/01 AND 1700"):
+            self.assertEqual(self.date_warnings(value), [], value)
+
     def test_long_values_stay_fast(self):
         """Q514, Q516, Q619, Q702 and Q703"""
         rows = []

@@ -54,7 +54,7 @@ NEXT_STEPS = {
 
 CASE_TEXTS = ("*.csv", "*.md", "*.html", "requests/*.md", "crops/*.json")
 # Reports can show an ID with a typographic dash or a Cyrillic letter.
-ARTIFACT_MENTION = re.compile(r"(?<!\w)[AaАа][\u2010-\u2015\u2212-](\d+)(?!\d)")
+ARTIFACT_MENTION = re.compile(r"(?<!\w)[AaАа][\u2010-\u2015\u2212\ufe58\ufe63\uff0d-](\d+)(?!\d)")
 
 
 class RegisterError(ValueError):

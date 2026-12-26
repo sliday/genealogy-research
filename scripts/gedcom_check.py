@@ -112,6 +112,8 @@ FOREIGN_QUALIFIER_RE = re.compile(
     r"|(?P<AFT>PO|NACH|APRÈS|ПОСЛЕ|ПІСЛЯ))(?![^\W\d_])\.? ?")
 OLD_CALENDAR_RE = re.compile(r"@#D([A-Z ]{1,20})@", re.I)
 CALENDAR_WORDS = {"GREGORIAN": "GREGORIAN", "JULIAN": "JULIAN", "HEBREW": "HEBREW", "FRENCH R": "FRENCH_R"}
+# Repeat a date in advice only if it holds nothing but date words.
+PLAIN_DATE_RE = re.compile(r"(?:(?:[0-9]{1,4}(?:/[0-9]{2,4})?|[A-Z]{3}|VEND|BRUM|FRIM|NIVO|PLUV|VENT|GERM|FLOR|PRAI|MESS|THER|FRUC|GREGORIAN|JULIAN|HEBREW|FRENCH_R|FROM|TO|COMP|BCE|B\.C\.)(?: |$))+")
 BIRTH_TIES = {"natural", "biological", "birth"}
 MARK_TAGS = {"ASSO", "REFN", "RESN", "ALIA", "SEX"}
 CONTACT_TAGS = {"PHON", "PHONE", "EMAIL", "EMAI", "FAX", "SSN", "IDNO"}
@@ -136,11 +138,11 @@ LIVING_RE = re.compile(
 DEATH_TEXT_RE = re.compile(
     r"\b(?:died|dead\b|death|deceased|killed|drown|murder|suicid|accident|injur|wound|fever|heart|cardiac|stroke|cancer|tumou?r|pneumon"
     r"|influenza|bronch|(?<!to be )(?:executed|shot|hanged)\b|natural causes|kia\b"
-    # A sentence is no death, so the bare noun counts only at the start.
-    r"|\A(?:execution|расстрел|розстріл|казнь|rozstrzelanie|hinrichtung)\b(?! (?:stayed|commuted|cancel|замен|отмен|замін|скасов|zamien))"
+    # A sentence is no death, so the bare noun counts only at the start, alone or before a date, a place or a method.
+    r"|\A(?:execution|расстрел|розстріл|казнь|rozstrzelanie|hinrichtung)(?=\W*(?:\Z|\d|(?:in|at|by|on|near|am|bei|durch|w|we|przez|в|во|у|под|через|бутов\w*|вмн)\b))"
     r"|tubercul|consumption|cholera|typh|smallpox|plague|dysenter|diphther|scarlet|measles|whooping|diabet|kidney|liver"
     r"|sepsis|covid|old age|childbirth|starv|infect|disease|illness"
-    r"|rozstrzelan[aoy]\b|(?<!kontakt )(?<!ślad )stracon[ay]\b|zmar[łl]|zgon|zgin[ąęa]|poleg|uton[ąęa]|zawa[łl]|serc|rak(?:a|iem)?\b|gru[źz]lic|tyfus|osp[aęy]\b|zapaleni|udar|staro[śs][ćc]|wypad|nowotw"
+    r"|rozstrzelan[aoy]\b|(?<!kontakt )(?<!ślad )stracon[ay]\b(?! (?:kontakt|ślad))|zmar[łl]|zgon|zgin[ąęa]|poleg|uton[ąęa]|zawa[łl]|serc|rak(?:a|iem)?\b|gru[źz]lic|tyfus|osp[aęy]\b|zapaleni|udar|staro[śs][ćc]|wypad|nowotw"
     r"|hingerichtet|erschossen|gestorben|verstorben|tod\b|gefallen|ermordet|ertrunken|herz|schlaganfall|krebs|lungen|fieber|schwindsucht|altersschw|unfall|pocken|krankheit"
     r"|расстрелян|розстрілян|казн[её]н|страчен|умер|помер|погиб|загин|убит|вбит|тиф|холер|чахотк|туберкул|сердц|серц|[иі]нфаркт|[иі]нсульт|рак\b|воспалени|запаленн|осп[аы]\b"
     r"|старост|пневмон|утонул|голод|болезн|хвороб)", re.I,
@@ -538,7 +540,7 @@ def _reversed_range(value: str) -> bool:
     if not all(ends) or len({end[1] or "GREGORIAN" for end in ends}) > 1:
         return False
     start, end = ends
-    first = (int(start[4]), MONTHS.index(start[3]) if start[3] else 0, int(start[2] or 0))
+    first = (int(start[4]) + bool(start[5] and end[5]), MONTHS.index(start[3]) if start[3] else 0, int(start[2] or 0))
     # 5 FEB 1700/01 is in 1701 by the new style.
     last = (int(end[4]) + bool(end[5]), MONTHS.index(end[3]) if end[3] else 12, int(end[2] or 31))
     return last < first
@@ -719,11 +721,15 @@ def _birth_family_warning(person: Node, by_xref: dict[str, Node]) -> str | None:
     for link in person.find("FAMC"):
         xref = link.value.strip()
         family = by_xref.get(xref)
-        if family is None or family.tag != "FAM" or xref in adopted or link.values("PEDI") or _is_unasserted_famc(link):
+        if family is None or family.tag != "FAM" or xref in adopted or _is_unasserted_famc(link) or (
+                any(v.casefold() != "birth" for v in link.values("PEDI"))):
             continue
         sides = [link, *(chil for chil in family.find("CHIL") if chil.value.strip() == person.xref)]
         if all(v.casefold() in BIRTH_TIES for side in sides for tag in ("_FREL", "_MREL") for v in side.values(tag)):
             links.setdefault(xref, link)
+    # A link marked as birth explains an unmarked one beside it.
+    if marked := {xref: link for xref, link in links.items() if link.values("PEDI")}:
+        links = marked
     if len(links) < 2:
         return None
     named = " and ".join(f"{xref} (line {link.line_no})" for xref, link in links.items())
@@ -1193,7 +1199,7 @@ def analyze(path: Path, privacy_years: int) -> dict:
                     known = all(name.upper() in CALENDAR_WORDS for name in OLD_CALENDAR_RE.findall(val))
                     form = OLD_CALENDAR_RE.sub(lambda m: CALENDAR_WORDS.get(m[1].upper(), m[1]), val.strip())
                     advice = "Move the date text to PHRASE" if not known else (
-                        f"Write {form}" if "(" not in val else f"Write {CALENDAR_WORDS[old_calendar[1].upper()]} before the date")
+                        f"Write {form}" if PLAIN_DATE_RE.fullmatch(form.upper()) else f"Write {CALENDAR_WORDS[old_calendar[1].upper()]} before the date")
                     format_warnings.append(f"line {n.line_no}: GEDCOM 7 has no {old_calendar[0]} calendar escape. {advice}.")
                 elif val.startswith("@") and not is_ptr and not val.startswith("@@"):
                     format_warnings.append(f"line {n.line_no}: GEDCOM 7 requires doubling a leading '@' ('@@')")
@@ -1574,7 +1580,7 @@ def _removed_facts(old: Node, new: Node) -> list[str]:
         """Group the lines under a record. GEDCOM 7 writes a shared note as SNOTE."""
         found = defaultdict(list)
         for n in record.children:
-            if personal and n.tag in MARK_TAGS and not n.value.strip():
+            if personal and n.tag in MARK_TAGS and not n.value.strip() and not n.children:
                 continue
             tag = "NOTE" if n.tag == "SNOTE" else n.tag
             if tag != "NOTE" and not detailed or flatten_conc(n).strip() or n.children:

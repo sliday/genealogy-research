@@ -139,6 +139,13 @@ class TestReportGrades(unittest.TestCase):
         self.passes("[**C-1**: two acts]", "[C-1 proven by two acts]", "[`C-1`: dwa akty]", "[**C-1**: два акта]",
                     "[C-1 zwei Akten]", "[C-1 дві справи]", "(C-1 corroborated)", "[**Lee**: Proven]", "[1880 Proven]")
 
+    def test_earlier_grade_in_other_languages(self):
+        """A second reviewer found these false alarms."""
+        self.passes("C-1 (Possible), obecnie Probable.", "C-1 (Possible), теперь Probable.", "C-1 (Possible), jetzt Probable.",
+                    "Ancien statut : C-1 (Possible) ; statut actuel : Probable.", "Previously C-1 (Possible).",
+                    "Poprzednio C-1 (Possible).", "Раньше C-1 (Possible).")
+        self.fails("We hold C-1 (Possible), jetztzeit.", (1, "C-1", "Possible"))
+
     def test_new_patterns_are_fast(self):
         long = 20_000
         texts = [c * long for c in ("a", "-", "*", "_", "`", "(", "[", " ", "> ", "- ", "C-1 ", "(C-1", "a,", "—", "|", "[a ")]
@@ -230,6 +237,15 @@ class TestReportIds(Case):
         self.assertEqual(self.check(probable), ([], []))
         self.assertEqual(errors("<p>[C-1: Proven]</p>", "draft.html"), [])
 
+    def test_html_badge_with_an_icon_and_a_huge_span(self):
+        """A second reviewer found a hidden grade and a crash."""
+        self.check(dict(self.claim, status="Probable"))
+        for body in ('<p>C-1 <span class="tag"><span class="icon"></span>Proven</span></p>',
+                     '<table><tr><td colspan="' + "9" * 4301 + '">C-1</td></tr></table><p>[C-1: Proven]</p>'):
+            (self.case / "report.html").write_text(body, encoding="utf-8")
+            errors = json.loads(self.run_text("--json")[1])["errors"]
+            self.assertEqual(len([e for e in errors if "'Proven' in report" in e]), 1, body[:60])
+
     def test_html_is_fast_and_survives_bad_input(self):
         for text in ("<" * 20_000, "<td>" * 20_000, "<p>" * 20_000, "<table><tr>" * 5_000, '<td colspan="999999999">C-1' * 50,
                      '<table><tr><td rowspan="99999">C-1</td></tr>' + "<tr><td>a</td></tr>" * 5_000, "</td></tr></table></a>",
@@ -314,6 +330,10 @@ class TestRegisters(Case):
         found = self.events(dict(status="Proven", claim_ids="C-2;C-6"))
         self.assertEqual(len(found), 2)
 
+    def test_repeated_claim_counts_once(self):
+        found = self.events(dict(status="Proven", claim_ids="C-3;C-3"))
+        self.assertIn("rests only on C-3 (Probable). ", " ".join(found))
+
     def test_event_that_rests_on_a_disputed_weak_claim(self):
         """Q632: one warning names both faults."""
         self.write("event-register.csv", dict(event_id="E-1", person_ids="P-1", event_type="birth",
@@ -371,6 +391,12 @@ class TestRegisters(Case):
         warnings = self.check()[1]
         self.assertEqual(len(warnings), 1)
         self.assertIn("Name A-4", warnings[0])
+
+    def test_open_conflict_keeps_its_warning(self):
+        for text in ("A-3 contradicts this conclusion; conflict unresolved.", "A-3 nie zgadza się, konflikt nierozstrzygnięty.",
+                     "Противоречие с A-3 не разрешено."):
+            warnings = self.check(dict(self.claim, contradicting_artifact_ids="A-3", rationale=text))[1]
+            self.assertIn("verify conflict resolution", " ".join(warnings), text)
 
     def test_uncited_leads_without_a_group(self):
         """Q547"""
@@ -462,6 +488,10 @@ class TestImports(Case):
                 self.write("search-log.csv")
                 path.write_bytes(before) if before is not None else path.unlink()
 
+    def test_id_with_a_wide_dash_is_not_reused(self):
+        for dash in audit.DASHES:
+            self.assertTrue(leads.ARTIFACT_MENTION.search(f"A{dash}0001"), ascii(dash))
+
     def test_other_numbers_do_not_move_the_next_id(self):
         """Q728"""
         self.load("1")
@@ -488,6 +518,13 @@ class TestImports(Case):
         self.load("3")
         self.assertFalse((self.case / names[0]).read_bytes().startswith(marker))
         self.assertTrue((self.case / names[1]).read_bytes().startswith(marker))
+
+
+
+class TestLiving(unittest.TestCase):
+    def test_short_birth_range_keeps_the_review(self):
+        for value, expected in (("1900–99", "unknown"), ("1890/99", ""), ("1850-03", ""), ("1850-03-15", ""), ("1910/20", "unknown")):
+            self.assertEqual(audit.possibly_living({"living_status": "unknown", "birth_estimate": value}), expected, value)
 
 
 if __name__ == "__main__":
