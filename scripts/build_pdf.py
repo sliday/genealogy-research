@@ -123,6 +123,7 @@ LOCATOR_INSIDE_RE = re.compile(
 LOCATOR_BEFORE_RE = re.compile(rf"(?:\b{LOCATOR_WORDS}|[№#])\s*$", re.IGNORECASE)
 # A spoken label such as "Source [2]" or "Source [2, f. 14v]" names one source. A year has four digits.
 SPOKEN_SOURCE_RE = re.compile(r"[^\d\[\]]*\[([0-9]{1,3})(?:\s*[,;:][^\[\]]*)?\]\W*")
+SPOKEN_LIST_RE = re.compile(r"\[([0-9]{1,3}(?:\s*[,;]\s*[0-9]{1,3})+)\]")
 SPOKEN_NUMBER_RE = re.compile(r"\[([0-9]{1,3})(?=(?:\s*[,;:][^\[\]]{0,200})?\])")
 COUNT_AFTER_RE = re.compile(
     r"\s*(?:(?:pp?|str|s|k|лл?|с|стр|bl)\.|(?:years?|yrs?|months?|weeks?|days?|leaves|leaf|folios?|pages?|images?|children|"
@@ -174,6 +175,7 @@ class ReportInspector(html.parser.HTMLParser):
         self.rows: dict[str, list[str]] = {}
         self.citation: tuple[str, int, int, str] | None = None
         self.superscripts: list[int] = []
+        self.superscript_link: tuple[int, str] | None = None
         self.citation_numbers: list[tuple[str, str, int]] = []
         self.card = self.summary = self.row = self.label_tag = ""
         self.label_depth = self.label_start = 0
@@ -433,10 +435,16 @@ class ReportInspector(html.parser.HTMLParser):
                 label = "".join(self.chunks[start:]).strip()
                 number = CITATION_RE.fullmatch(label)
                 if not number and self.superscripts and re.fullmatch("[0-9]+", label):
-                    # In [1, 14] and p. 14 the number is a page.
-                    before = self.chunks[start - 1] if start > self.superscripts[-1] else ""
-                    if not (LOCATOR_BEFORE_RE.search(before[-20:]) or re.search(r"(?:[0-9]\s*[,;]|:)\s*$", before[-20:])):
+                    # In [1, 14] and p. 14 the number is a page. A second link to the same source holds a page too.
+                    opened = self.superscripts[-1]
+                    before = "".join(self.chunks[max(opened, start - 4):start])[-20:]
+                    last = self.chunks[start - 1] if start > opened else ""
+                    listed = before if self.superscript_link == (opened, fragment) else last[-20:]
+                    if not (LOCATOR_BEFORE_RE.search(before) or re.search(r":\s*$", before)
+                            or re.search(r"[0-9]\s*[,;]\s*$", listed)):
                         number = re.match("([0-9]+)", label)
+                if self.superscripts:
+                    self.superscript_link = (self.superscripts[-1], fragment)
                 if number:
                     self.citation_numbers.append((fragment, number[1], line))
                     self.check_spoken(number[1], spoken, line)
@@ -451,8 +459,11 @@ class ReportInspector(html.parser.HTMLParser):
 
     def check_spoken(self, number: str, spoken: str, line: int) -> None:
         """Compare the number that a screen reader says with the visible number."""
-        source = SPOKEN_SOURCE_RE.fullmatch(spoken)
+        several = SPOKEN_LIST_RE.search(spoken)  # In [2, 3] the second number is a source or a page.
+        source = None if several else SPOKEN_SOURCE_RE.fullmatch(spoken)
         said = [source[1]] if source else SPOKEN_NUMBER_RE.findall(spoken)
+        if several:
+            said += re.findall("[0-9]+", " ".join(SPOKEN_LIST_RE.findall(spoken)))
         if not said or int(number) in map(int, said):
             return
         if source and not LOCATOR_BEFORE_RE.search(spoken[:source.start(1) - 1]):

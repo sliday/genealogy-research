@@ -129,10 +129,19 @@ def missing_end(handle, kind: str) -> bool:
             return at + 12 > len(data)
         if kind == "tiff":
             return tiff_passes_end(data)
-        if kind == "webp":  # Some writers count a last padding byte that they leave out.
-            return 8 + int.from_bytes(data[4:8], "little") > len(data) + 1
+        if kind == "webp":
+            short = 8 + int.from_bytes(data[4:8], "little") - len(data)
+            if short != 1:
+                return short > 0
+            # Some writers count a last padding byte that they leave out. It follows a chunk of odd length.
+            at = 12
+            while at < len(data):
+                length = int.from_bytes(data[at + 4:at + 8], "little")
+                at += 8 + length + length % 2
+            return at != len(data) + 1 or not length % 2
         if kind == "zip/docx":  # A comment of up to 65535 bytes can follow the 22 bytes of the end record.
-            return data.rfind(b"PK\x05\x06", max(0, len(data) - 65557)) < 0
+            at = data.rfind(b"PK\x05\x06", max(0, len(data) - 65557))
+            return at < 0 or at + 22 + int.from_bytes(data[at + 20:at + 22], "little") > len(data)
         if kind == "pdf":
             # A PDF saved for the web has an early end marker, but records its full length.
             web = re.search(rb"/Linearized\b[^>]*?/L\s+(\d+)", data[:1024])

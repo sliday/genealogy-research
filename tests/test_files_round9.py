@@ -54,7 +54,8 @@ class TestReportChecks(Folder):
             '<sup><a href="#source-2">стр. 1</a></sup>', '<sup><a href="#source-1">14v</a></sup>',
             'In <a href="#source-1">1879</a>', '<sup>s. <a href="#source-1">14</a></sup>', '<sup>[1, <a href="#source-1">14</a>]</sup>',
             '<sup>1:<a href="#source-1">14</a></sup>', 'r. 18<sup>79</sup> <a href="#source-1">12</a>',
-            '<sup><a href="https://example.org/#source-2">1</a></sup>')))
+            '<sup><a href="https://example.org/#source-2">1</a></sup>',
+            '<sup>[<a href="#source-1">1</a>, <a href="#source-1">14</a>]</sup>', '<sup><i>p.</i> <a href="#source-1">14</a></sup>')))
 
     def test_grade_without_a_color(self) -> None:
         """Q861"""
@@ -88,6 +89,13 @@ class TestReportChecks(Folder):
         self.quiet(*(link.format(label, "[1]") for label in (
             "Source [1]", "Источник [1]", "Джерело [1]", "Quelle [1]", "Źródło", "Source 1", "Birth record [1879]", "[sic]",
             "Source [1], folio [12]", "")), link.format("Source [2]", "register"))
+
+    def test_spoken_list_of_sources(self) -> None:
+        """A spoken label that names several sources"""
+        body = '<a href="#source-1" aria-label="Sources [%s]">[1]</a>' + SOURCES
+        self.quiet(*(body % said for said in ("2, 1", "3; 2, 1", "1, 2", "2 , 1")))
+        self.assertEqual(len(self.notes(body % "2, 3")), 1)
+        self.fails(body % "2, f. 1", "names another source")
 
     def test_links_that_lead_nowhere(self) -> None:
         """Q863"""
@@ -265,11 +273,15 @@ class TestDownloads(Folder):
             for name in ("scans.zip", "letter.docx"):
                 with self.subTest(name=name, comment=len(comment)):
                     self.assertEqual(self.scan(name, data), (0, ""))
-                    self.assertRegex(self.scan(name, data[:4000])[1], "zip/docx .*may be incomplete")
+                    for cut in (4000, len(data) - 10, len(data) - 1):
+                        self.assertRegex(self.scan(name, data[:cut])[1], "zip/docx .*may be incomplete")
         self.assertEqual(self.scan("empty.zip", b"PK\5\6" + bytes(18)), (0, ""))
-        webp = b"RIFF" + struct.pack("<I", 4 + 8 + 900) + b"WEBPVP8 " + struct.pack("<I", 900) + bytes(900)
+        webp = b"RIFF" + struct.pack("<I", 4 + 8 + 900) + b"WEBPVP8 " + struct.pack("<I", 899) + bytes(900)
         for data in (webp, webp + b"\0trailer", webp[:-1]):  # Some writers leave out the last padding byte.
             self.assertEqual(self.scan("a.webp", data), (0, ""))
+        even = webp[:16] + struct.pack("<I", 900) + webp[20:]
+        self.assertEqual(self.scan("a.webp", even), (0, ""))
+        self.assertRegex(self.scan("a.webp", even[:-1])[1], "webp .*may be incomplete")
         code, err = self.scan("a.webp", webp[:len(webp) // 2])
         self.assertEqual(code, 1)
         self.assertRegex(err, "webp .*may be incomplete")
