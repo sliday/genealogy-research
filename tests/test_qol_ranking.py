@@ -40,13 +40,14 @@ class TestRanking(unittest.TestCase):
         self.assertEqual(len([r for r in rows if r["round_5_score"]]), 500)
         self.assertEqual(len([r for r in rows if r["round_6_score"]]), 600)
         self.assertEqual(len([r for r in rows if r["round_7_score"]]), 700)
+        self.assertEqual(len([r for r in rows if r["round_8_score"]]), 800)
         self.assertEqual(shortlist([]), [])
 
     def test_reviews_account_for_each_selected_idea_once(self):
         with BACKLOG.open(encoding="utf-8", newline="") as src:
             rows = list(csv.DictReader(src))
         ids = {row["id"] for row in rows}
-        self.assertEqual({f"Q{i:03}" for i in range(1, 801)}, ids)
+        self.assertEqual({f"Q{i:03}" for i in range(1, 901)}, ids)
         for number in ("3", "4", "5", "6", "7", "8"):
             review = BACKLOG.with_name(f"qol-round-{number}.md").read_text(encoding="utf-8")
             changes = review.split("## Changes and checks", 1)[1].split("\n## ", 1)[0]
