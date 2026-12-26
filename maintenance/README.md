@@ -10,6 +10,6 @@
 
 ## Rank ideas
 
-The [backlog](../reports/qol-rice.csv) holds 500 ideas from five reviews. See the [fifth review](../reports/qol-round-5.md) for the method.
+The [backlog](../reports/qol-rice.csv) holds 600 ideas from six reviews. See the [sixth review](../reports/qol-round-6.md) for the method.
 
-Run `python3 maintenance/rank_qol.py` to preview the full order. Save the output to a temporary file before you replace the CSV. Run `python3 maintenance/rank_qol.py --next` to preview the top fifth of deferred rows. Never replace the full CSV with that subset. Keep the historical columns. Update `status` and `completed_round` after verification.
+Run `python3 maintenance/rank_qol.py` to preview the full order. Save the output to a temporary file before you replace the CSV. Run `python3 maintenance/rank_qol.py --next` to preview the top fifth of deferred rows. Never replace the full CSV with that subset. Keep the historical columns. Update `status` and `completed_round` after verification. Use the status `covered` for an idea that the current code already solves.
