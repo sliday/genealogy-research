@@ -152,6 +152,11 @@ class TestMatchCounts(Pages):
         hit = self.first_hit("Jan Kowal-\nski, Anna Kowal-\nska", "Kowalski")[0]["terms"]["Kowalski"]
         self.assertEqual(hit["other_matching_lines"], 1)
 
+    def test_a_wrap_before_a_complete_name_counts(self):
+        """Q577"""
+        hit = self.first_hit("Jan Kowal-\nski, Anna Kowalski", "Kowalski")[0]["terms"]["Kowalski"]
+        self.assertEqual((hit["line"], hit["other_matching_lines"]), ("ski, Anna Kowalski", 1))
+
     def test_each_variant_is_normalized_once(self):
         """Q405"""
         lines = [["Kol-", "Kal-"], ["ner", "", "nar-"], ["Kol-"], ["ner"]]

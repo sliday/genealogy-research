@@ -66,7 +66,7 @@ We tested the open ideas again. Q200, Q337 and Q357 already work, so we marked t
 
 We wrote a failing test for each tool change first. We changed four older tests. Three used an empty source record or an outdated grade color as filler. One expected a single JSON object from a batch with a missing file.
 
-A second model from another company then read the tree, case and report changes. It reproduced eight defects, and we fixed them:
+A second model from another company then read the tool changes. It reproduced 14 problems. We fixed these 12:
 
 - A future death with a place closed the privacy review. So did a birth year of `0000`.
 - A comparison missed a date removed from an event that stayed.
@@ -75,6 +75,12 @@ A second model from another company then read the tree, case and report changes.
 - The check ignored a step-parent link on the child's side.
 - Equal fonds and file numbers in two archives looked like one source.
 - The report check missed a source ID inside a list item.
+- A damaged later page of a TIFF stopped the contact sheet.
+- A JPEG or PDF cut at an early end marker passed as complete.
+- A PNG passed when its notes held the word `IEND`.
+- A wrapped name went uncounted beside a complete one.
+
+We left two as they are. A lone file such as `Mill 1850 (1)` could be a copy or the first of a series, so we read it as a copy. The scan log reads its earlier lines before each save to spot a new unit label.
 
 We compared the three new guide rules with the previous version on 68 fictional scenarios. No scenario got worse, 67 stayed the same and one got better. The better one covers a mother named in a census. No new rule addresses it, so chance may explain the gain.
 

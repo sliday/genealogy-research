@@ -62,7 +62,7 @@ def detect_kind(header: bytes) -> str:
     return "other"
 
 
-END_MARKERS = {"jpeg": b"\xff\xd9", "png": b"IEND", "pdf": b"%%EOF"}
+END_MARKERS = {"jpeg": b"\xff\xd9", "pdf": b"%%EOF"}
 
 
 def _missing_end(handle, kind: str) -> bool:
@@ -73,7 +73,10 @@ def _missing_end(handle, kind: str) -> bool:
         return False
     with data:
         if kind == "png":
-            return data.rfind(END_MARKERS[kind]) < 0
+            at = 8
+            while data[at + 4:at + 8] not in (b"IEND", b""):
+                at += 12 + int.from_bytes(data[at:at + 4], "big")
+            return at + 12 > len(data)
         if kind == "pdf":
             # A PDF saved for the web has an early end marker, but records its full length.
             web = re.search(rb"/Linearized\b[^>]*?/L\s+(\d+)", data[:1024])
@@ -91,18 +94,16 @@ def _missing_end(handle, kind: str) -> bool:
 def inspect_file(path: Path) -> dict:
     h = hashlib.sha256()
     size = 0
-    header = tail = b""
+    header = b""
     with path.open("rb") as handle:
         while chunk := handle.read(65536):
             if not header:
                 header = chunk[:4096]
             h.update(chunk)
             size += len(chunk)
-            tail = (tail + chunk[-32:])[-32:]
         detected = detect_kind(header)
         # A few bytes hold a signature alone, and their size already shows the problem.
-        marker = END_MARKERS.get(detected)
-        cut = marker is not None and size > 16 and marker not in tail and _missing_end(handle, detected)
+        cut = detected in {"jpeg", "png", "pdf"} and size > 16 and _missing_end(handle, detected)
     suffix = path.suffix.lower()
     expected = EXT_GROUPS.get(suffix)
     warning = None

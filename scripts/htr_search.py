@@ -379,6 +379,7 @@ def count_other_lines(term: Term, lines: list[list[str]], max_edits: int | None,
     """Count matching lines besides the one shown. A name wrapped over two lines counts once."""
     checked: dict[tuple[str, bool], bool] = {}
     found: set[tuple[int, ...]] = set()
+    exact: Counter[tuple[int, ...]] = Counter()
     for cyr in dict.fromkeys(cyr for _, cyr in term.patterns):
         patterns = [p for p, script in term.patterns if script == cyr]
         for normalized, _, location in _located_lines(lines, cyr):
@@ -390,9 +391,12 @@ def count_other_lines(term: Term, lines: list[list[str]], max_edits: int | None,
                 )
             if checked[key]:
                 found.add(location)
+                exact[location] = max(exact[location], sum(normalized.count(p) for p in patterns))
     single = {place for place in found | {shown} if len(place) == 1}
     return sum(
-        place != shown and (place[0] not in shown if len(place) == 1 else not any((n,) in single for n in place))
+        place != shown and (place[0] not in shown if len(place) == 1 else (
+            # A complete name beside the wrap must not hide the wrapped one.
+            not any((n,) in single for n in place) or exact[place] > sum(exact[(n,)] for n in place)))
         for place in found
     )
 

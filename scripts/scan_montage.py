@@ -137,15 +137,17 @@ def tiff_pages(path: Path) -> int:
     """Count the pages of a TIFF. Smaller copies and masks of a page do not count."""
     from PIL import Image
 
-    pages = 0
+    pages = previews = 0
     with Image.open(path) as image:
         if image.format != "TIFF":
             return 1
         try:
-            for frame in range(image.n_frames):
-                image.seek(frame)
-                pages += not image.tag_v2.get(254, 0) & 0b101
-        except (OSError, EOFError, SyntaxError, ValueError):
+            while True:
+                image.seek(image.tell() + 1 if pages or previews else 0)
+                preview = bool(image.tag_v2.get(254, 0) & 0b101)
+                previews += preview
+                pages += not preview
+        except (OSError, EOFError, SyntaxError, ValueError, TypeError, KeyError):
             pass  # A damaged later page must not hide the first one.
     return max(1, pages)
 

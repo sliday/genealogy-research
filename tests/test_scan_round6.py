@@ -82,7 +82,8 @@ class TestDownloads(Folder):
         for data in (whole, self.jpeg(whole), whole + b"\0" * 200_000, whole + whole):
             self.assertIsNone(self.warning("x.jpg", data))
         thumbed = self.jpeg(whole)
-        for data in (whole[:len(whole) // 2], thumbed[:-300], thumbed[:len(whole) // 2]):
+        thumb_end = thumbed.index(b"\xff\xd9") + 2
+        for data in (whole[:len(whole) // 2], thumbed[:-300], thumbed[:len(whole) // 2], thumbed[:thumb_end]):
             self.assertIn("may be incomplete", self.warning("x.jpg", data))
 
     def test_truncated_png(self):
@@ -94,6 +95,10 @@ class TestDownloads(Folder):
         self.assertIsNone(self.warning("x.png", whole))
         self.assertIsNone(self.warning("x.png", whole + b"\0" * 200_000))
         self.assertIn("may be incomplete", self.warning("x.png", whole[:len(whole) // 2]))
+        noted = whole[:33] + chunk(b"tEXt", b"Comment\0IEND") + whole[33:]
+        self.assertIsNone(self.warning("x.png", noted))
+        for cut in (58, 70, len(noted) - 12):
+            self.assertIn("may be incomplete", self.warning("x.png", noted[:cut]))
 
     def test_truncated_pdf(self):
         """Q596"""
@@ -108,7 +113,8 @@ class TestDownloads(Folder):
         self.assertEqual(len(web), 600)
         self.assertIsNone(self.warning("x.pdf", web))
         self.assertIsNone(self.warning("x.pdf", web + b"2 0 obj\nendobj\n%%EOF\n"))
-        self.assertIn("may be incomplete", self.warning("x.pdf", web[:300]))
+        for cut in (300, web.index(b"%%EOF") + 6):
+            self.assertIn("may be incomplete", self.warning("x.pdf", web[:cut]))
 
     def test_truncation_sets_exit_code(self):
         """Q596"""
@@ -266,6 +272,20 @@ class TestSheets(Images):
         self.assertEqual(code, 0)
         self.assertIn("v1.tif holds 3 pages", err)
         self.assertEqual(err.count("holds"), 1)
+
+    def test_a_damaged_later_page_does_not_stop_the_sheet(self):
+        """Q417"""
+        self.tiff("v1.tif", 50, 120, 200)
+        path = self.root / "v1.tif"
+        data = path.read_bytes()
+        at = struct.unpack("<I", data[4:8])[0]
+        for _ in range(2):  # Follow the page chain to page 3 and empty its directory.
+            entries = struct.unpack("<H", data[at:at + 2])[0]
+            at = struct.unpack("<I", data[at + 2 + entries * 12:][:4])[0]
+        path.write_bytes(data[:at] + b"\0" * 6)
+        code, _, err = self.build()
+        self.assertEqual(code, 0, err)
+        self.assertIn("v1.tif holds 2 pages", err)
 
     def test_single_page_and_pyramid_tiffs_stay_quiet(self):
         """Q417"""
