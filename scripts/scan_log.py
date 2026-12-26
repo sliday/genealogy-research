@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import argparse
 import codecs
+import difflib
 import json
 import os
 import sys
+import unicodedata
 from collections.abc import Iterator
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,6 +21,19 @@ def nonblank(value: str) -> str:
     if not value.strip():
         raise argparse.ArgumentTypeError("Supply a nonblank value.")
     return value.strip()
+
+
+def case_folder(value: str) -> Path:
+    # Path("") is the current folder, so an unset $CASE would log there.
+    if not value.strip():
+        raise argparse.ArgumentTypeError("The case folder is blank. Set the path, such as ~/family-cases/my-case. "
+                                         "Use . for the current folder.")
+    return Path(value)
+
+
+def composed(label: str) -> str:
+    """Give one form to a label that a Mac file name spells with separate accents."""
+    return unicodedata.normalize("NFC", label)
 
 
 class Once(argparse.Action):
@@ -100,25 +115,28 @@ def starts_new_unit(path: Path, unit: str) -> bool:
     """Tell whether a log has entries, but none for this unit. Leaves line checks to the readers."""
     if not path.is_file():
         return False
-    label = json.dumps(unit, ensure_ascii=False).encode("utf-8")
+    unit = composed(unit)
+    label = json.dumps(unit, ensure_ascii=False)
     entries = False
     with path.open("rb") as log:
         for line in log:
             entries = entries or bool(line.strip())
-            if label in line or b"\\" in line:
+            if b"\\" in line or label in composed(line.decode("utf-8", "replace")):
                 try:
                     row = json.loads(line.decode("utf-8-sig"))
                 except ValueError:
                     continue
-                if isinstance(row, dict) and row.get("unit") == unit:
+                if isinstance(row, dict) and isinstance(row.get("unit"), str) and composed(row["unit"]) == unit:
                     return False
     return entries
 
 
 def list_units(path: Path) -> dict:
     latest: dict[str, dict[str, bool]] = {}
+    labels: dict[str, str] = {}  # Show the spelling that came first.
     for row in observations(path):
-        latest.setdefault(row["unit"], {})[row["image"]] = row["status"] == "read"
+        unit = labels.setdefault(composed(row["unit"]), row["unit"])
+        latest.setdefault(unit, {})[composed(row["image"])] = row["status"] == "read"
     units = []
     for unit, images in sorted(latest.items()):
         read = sum(images.values())
@@ -133,11 +151,15 @@ def resume(path: Path, unit: str, bounds: tuple[int, int, int] | None = None, *,
     pending = {}
     seen = set()
     outside = {}  # True marks a label that may be wrong.
+    units: dict[str, str] = {}
+    images: dict[str, str] = {}
     for row in observations(path):
-        if row["unit"] != unit:
+        label = composed(row["unit"])
+        if label != composed(unit):
+            units.setdefault(label, row["unit"])
             continue
         last = row
-        image = row["image"]
+        image = images.setdefault(composed(row["image"]), row["image"])
         if bounds:
             start, end, width = bounds
             frame = int(image) if image.isascii() and image.isdigit() else None
@@ -152,7 +174,13 @@ def resume(path: Path, unit: str, bounds: tuple[int, int, int] | None = None, *,
         else:
             pending[image] = row["status"]
     if last is None:
-        raise ValueError(f"No entries for {unit} in {path}.")
+        advice = ""
+        if units:
+            folded = {label.casefold(): saved for label, saved in units.items()}
+            if close := difflib.get_close_matches(composed(unit).casefold(), folded, 1):
+                advice = f" The closest logged label is {folded[close[0]]!r}. Check that it names the same source."
+            advice += " Use --list-units to see all labels."
+        raise ValueError(f"No entries for {unit} in {path}.{advice}")
     if outside:
         doubtful = [image for image, wrong in outside.items() if wrong]
         advice = ""
@@ -185,7 +213,7 @@ def main(argv: list[str] | None = None) -> int:
         codecs.register_error("jsonescape", lambda exc: (json.dumps(exc.object[exc.start:exc.end])[1:-1], exc.end))
         sys.stdout.reconfigure(errors="jsonescape")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case-dir", type=Path, required=True)
+    parser.add_argument("--case-dir", type=case_folder, required=True)
     scope = parser.add_mutually_exclusive_group(required=True)
     scope.add_argument("--unit", type=nonblank, action=Once, help="Stable source, volume and search scope")
     scope.add_argument("--list-units", action="store_true", help="List unit labels and counts without notes")

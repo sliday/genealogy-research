@@ -4,7 +4,8 @@
 Reads artifact-region.csv in a case folder. For each region, saves:
   crops/REGION.png       the box plus a margin, at full resolution
   crops/REGION-page.jpg  the whole page with the box outlined
-  crops/REGION.json      artifact, locator, scan path, SHA-256 and pixel box
+  crops/REGION.json      artifact, locator, scan path, SHA-256 and pixel box.
+                         Login values in the source link become [hidden].
 
 Boxes hold fractions of the upright image (after EXIF rotation, then `rotation`):
 x0,y0,x1,y1 from the upper left. Originals stay unchanged. Existing crops stay
@@ -26,8 +27,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from evidence_audit import OPTIONAL_COLUMNS, ROTATIONS, duplicate_ids, parse_region_box, read_csv  # noqa: E402
-from scan_montage import tiff_pages, to_gray  # noqa: E402
+from evidence_audit import OPTIONAL_COLUMNS, ROTATIONS, SHA256_RE, case_path, duplicate_ids, parse_region_box, read_csv  # noqa: E402
+from gedcom_check import _clean_url  # noqa: E402
+from scan_montage import on_white, tiff_pages, to_gray  # noqa: E402
 
 REGISTER = "artifact-region.csv"
 PAGE_SIZE = 1600
@@ -66,6 +68,22 @@ def open_advice(source: Path, exc: Exception) -> str:
     return f"It may be cut or damaged ({exc}). Download or copy the scan again."
 
 
+def matches_artifact(case_dir: Path, artifact: dict[str, str], digest: str) -> bool | None:
+    """Compare a scan with the stored SHA-256. Return None if that is no hash or describes the imported search record."""
+    recorded = artifact.get("sha256", "").lower()
+    if digest == recorded:
+        return True
+    if not SHA256_RE.fullmatch(recorded):
+        return None
+    if snapshot := re.search(r"(?:^|;)\s*snapshot=([^;]+)", artifact.get("access_notes", "")):
+        try:
+            if hashlib.sha256(case_path(case_dir, snapshot[1].strip()).read_bytes()).hexdigest() == recorded:
+                return None
+        except (OSError, ValueError):
+            pass  # Without the record, the hash may describe the scan.
+    return False
+
+
 def crop_region(
     case_dir: Path, row: dict[str, str], artifacts: dict[str, dict[str, str]],
     margin: float = 0.03, replace: bool = False,
@@ -81,7 +99,7 @@ def crop_region(
     if row.get("rotation", "") not in ROTATIONS:
         raise ValueError("rotation must be 0, 90, -90 or 180")
     rotation = int(row.get("rotation") or 0)
-    source = case_dir / row["image_path"]
+    source = case_path(case_dir, row["image_path"])
     if not row["image_path"]:
         raise ValueError("image_path is blank. Enter the path of the scan from the case folder")
     if not source.is_file():
@@ -100,7 +118,7 @@ def crop_region(
             page = ImageOps.exif_transpose(opened)
             if page.mode.startswith("I"):
                 page = to_gray(page)
-            page = page.convert("RGB")
+            page = on_white(page).convert("RGB")
     except (OSError, SyntaxError) as exc:  # Pillow raises SyntaxError for some broken PNG files.
         if getattr(exc, "errno", None):
             raise
@@ -119,13 +137,12 @@ def crop_region(
     ImageDraw.Draw(overview).rectangle([round(v * scale) for v in marked], outline=(200, 30, 30), width=4)
 
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
-    recorded = artifacts[artifact_id].get("sha256", "").lower()
     note = {
         "region_id": region, "artifact_id": artifact_id, "locator": row.get("locator", ""),
-        "archival_reference": artifacts[artifact_id].get("archival_reference", ""),
-        "source_url_or_path": artifacts[artifact_id].get("source_url_or_path", ""),
+        "archival_reference": _clean_url(artifacts[artifact_id].get("archival_reference", "")),
+        "source_url_or_path": _clean_url(artifacts[artifact_id].get("source_url_or_path", "")),
         "image_path": row["image_path"], "image_sha256": digest,
-        "matches_artifact_sha256": digest == recorded if recorded else None,
+        "matches_artifact_sha256": matches_artifact(case_dir, artifacts[artifact_id], digest),
         "image_size": [width, height], "rotation": rotation, "box": list(box),
         "box_pixels": list(marked), "crop_pixels": list(cut),
     }
@@ -139,12 +156,20 @@ def crop_region(
     return crop_path
 
 
+def case_folder(value: str) -> Path:
+    # Path("") is the current folder, so an unset $CASE would write crops there.
+    if not value.strip():
+        raise argparse.ArgumentTypeError("The case folder is blank. Set the path, such as ~/family-cases/my-case. "
+                                         "Use . for the current folder.")
+    return Path(value)
+
+
 def main(argv: list[str] | None = None) -> int:
     # Escape letters that a legacy console cannot print.
     if hasattr(sys.stdout, "reconfigure") and sys.stdout.errors == "strict":
         sys.stdout.reconfigure(errors="backslashreplace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--case-dir", required=True, type=Path, help="Case folder with artifact-region.csv")
+    ap.add_argument("--case-dir", required=True, type=case_folder, help="Case folder with artifact-region.csv")
     ap.add_argument("--region", action="append", help="Region ID to cut (repeatable; default: all)")
     ap.add_argument("--margin", type=float, default=0.03, help="Margin as a fraction of the page (default: 0.03)")
     ap.add_argument("--replace", action="store_true", help="Replace saved crops after you change a region")

@@ -7,7 +7,8 @@ local case files, birth and death dates, and search-log linkage without declarin
 historical truth. Compares the grades and kinship headings in final-report.md with
 the registers and says when it found no such report. Compares grades beside claim
 and relationship IDs in report.html too. Lists the people a report names by ID whom
-the person register does not mark deceased. Counts uncited leads without a source
+the person register does not mark deceased, and those marked living whom it names in
+full. Counts uncited leads without a source
 group and says when a case has no search log.
 
 Also supports scaffolding a new case folder with --init (refuses to write inside
@@ -29,11 +30,11 @@ import sys
 import unicodedata
 import urllib.parse
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Iterable
+from typing import Callable, Iterable
 
 REGISTER_SCHEMAS: dict[str, list[str]] = {
     "person-register.csv": [
@@ -142,6 +143,22 @@ PLACE_PRECISIONS = {"building", "settlement", "parish", "district", "region"}
 SORTED_DATE_RE = re.compile(r"\d{4}(?:-\d{2}(?:-\d{2})?)?")
 MAX_FIELD_CHARS = 2**31 - 1  # A long transcription passes the csv default. Windows accepts no higher limit.
 UNVERIFIED_MARK = "original unverified"  # register_search.py writes it for each lead.
+TREE_NOUNS = set("tree trees drzewo drzewa древо древа дерево stammbaum stammbäume arbre arbres".split())
+# A label made only of these words names a user tree. "Register image found through a user tree" does not.
+TREE_WORDS = TREE_NOUNS | set(
+    "a an the of on by from and my online web website internet site page user users member members public private shared "
+    "family genealogy genealogical genealogic contributed submitted uploaded collaborative compiled derivative unsourced "
+    "ancestry com org myheritage heritage geni wikitree familysearch geneanet findmypast gedmatch gedcom copy "
+    "genealogiczne rodzinne internetowe użytkownika семейное родословное генеалогическое онлайн пользователя интернет "
+    "пользовательское родинне сімейне генеалогічне родовідне користувача familien généalogique famille en ligne".split())
+SNAPSHOT_RE = re.compile(r"(?:^|;)\s*snapshot=([^;]+)")
+MULTIPAGE_RE = re.compile(r"\.(?:pdf|djvu?|tiff?|zip|cbz)(?!\w)", re.I)
+EXPORTED_RE = re.compile("export|eksport|экспорт|експорт", re.I)
+JULIAN_RE = re.compile(
+    r"\W*(?:(?:@#d)?julian|juliań|julien|юлиан|юліан|old style\b|o\. ?s\.|stary styl\b|старый стиль\b|старий стиль\b|alter stil\b)")
+LIFE_EVENTS = {
+    "marriage", "wedding", "divorce", "census", "residence", "occupation", "immigration", "emigration", "naturalization", "naturalisation"}
+MIN_PARENT_AGE = 14  # references/dating-estimation-and-kin-terms.md
 
 
 def split_ids(value: str) -> list[str]:
@@ -257,14 +274,30 @@ def is_lead(artifact: dict[str, str]) -> bool:
     return any(label_key(artifact.get(field, "")) == "lead-only" for field in ("status", "directness"))
 
 
+def is_user_tree(artifact: dict[str, str]) -> bool:
+    """Say whether the source type or provenance names only a family tree. A scan attached to a tree is a record."""
+    if label_key(artifact.get("originality", "")) in DIRECT_ORIGINALS - {"original"}:
+        return False
+    kind, provenance = (set(re.findall(r"[^\W\d_]+", group_key(artifact.get(field, ""))))
+                        for field in ("source_type", "provenance_level"))
+    if kind and not kind <= TREE_WORDS and group_key(artifact.get("source_type", "")) not in PLACEHOLDERS:
+        return False
+    return any(words <= TREE_WORDS and words & TREE_NOUNS for words in (kind, provenance))
+
+
 def address_key(url: str) -> str:
-    """Reduce a web address to host, path and query. Keep the case of the path."""
+    """Reduce a web address to host, path and query. Keep the case of the path.
+
+    A FamilySearch ark alone names its record or image. Its language and browsing parts do not.
+    """
     try:
         parts = urllib.parse.urlsplit(url)
     except ValueError:
         return url
     if parts.scheme not in {"http", "https"}:
         return url
+    if ark := re.search(r"/ark:/?(61903/\d+:\d+:[\w-]+)", parts.path):
+        parts = parts._replace(path=f"/ark:/{ark[1]}", query="", fragment="")
     return parts._replace(
         scheme="", netloc=parts.netloc.lower().removeprefix("www."), path=parts.path.removesuffix("/")).geturl()
 
@@ -336,10 +369,20 @@ def support_warnings(
     if supporting and (status in CORROBORATED_STATUSES or status in SINGLE_CHAIN_STATUSES):
         records = [aid for aid in supporting if not is_lead(artifact_by_id.get(aid, {}))]
         if not records:
-            warnings.append(f"{owner}: all supporting artifacts are lead-only. Verify the original records.")
+            named = [f"{aid} ({', '.join(f for f in ('status', 'directness') if label_key(artifact_by_id[aid].get(f, '')) == 'lead-only')})"
+                     for aid in dict.fromkeys(supporting)]
+            warnings.append(
+                f"{owner}: all supporting artifacts are lead-only. Verify the original records. Then update status and directness. "
+                f"Fields that still say lead-only: {', '.join(named[:5])}" + (f" and {len(named) - 5} more" if len(named) > 5 else "") + "."
+            )
         elif (status in CORROBORATED_STATUSES and len(records) < len(supporting)
               and len(artifact_groups(records, artifact_by_id)) < 2 <= len(artifact_groups(supporting, artifact_by_id))):
             warnings.append(f"{owner}: fewer than 2 independent chains without lead-only artifacts. Verify the originals.")
+        if records and all(is_user_tree(artifact_by_id.get(aid, {})) for aid in records):
+            warnings.append(
+                f"{owner}: rests only on {', '.join(dict.fromkeys(records))}, which the register describes as a family tree. "
+                "Find the record that the tree copies, or review the grade."
+            )
     if status not in CORROBORATED_STATUSES:
         return warnings
 
@@ -401,12 +444,22 @@ def is_unverified(artifact: dict[str, str]) -> bool:
     return UNVERIFIED_MARK in chain_key(artifact.get("provenance_level", ""))
 
 
+def is_unreadable(artifact: dict[str, str]) -> bool:
+    return label_key(artifact.get("legibility", "")) in {"unreadable", "illegible"}
+
+
 def unverified_note(artifact_ids: Iterable[str], artifact_by_id: dict[str, dict[str, str]]) -> str:
-    stale = [aid for aid in dict.fromkeys(artifact_ids) if is_unverified(artifact_by_id.get(aid, {}))]
-    if not stale:
-        return ""
-    return (f". {', '.join(stale)}: provenance_level still says {UNVERIFIED_MARK!r}. "
-            "Update it if you inspected the original.")
+    ids = list(dict.fromkeys(artifact_ids))
+    stale = [aid for aid in ids if is_unverified(artifact_by_id.get(aid, {}))]
+    unread = [aid for aid in ids if is_unreadable(artifact_by_id.get(aid, {}))]
+    note = ""
+    if stale:
+        note = (f". {', '.join(stale)}: provenance_level still says {UNVERIFIED_MARK!r}. "
+                "Update it if you inspected the original.")
+    if unread:
+        note = (f"{note or '.'} {', '.join(unread)}: legibility says that nobody can read the record. "
+                "Find a readable copy or review the grade.")
+    return note
 
 
 def has_direct_provenanced_record(
@@ -418,7 +471,8 @@ def has_direct_provenanced_record(
         if (
             row.get("directness", "").casefold() == "direct"
             and not is_lead(row)
-            and row.get("originality", "").casefold() in DIRECT_ORIGINALS
+            and label_key(row.get("originality", "")) in DIRECT_ORIGINALS
+            and not is_unreadable(row)
             and provenance not in PLACEHOLDERS
             and not is_unverified(row)
             and (
@@ -433,6 +487,8 @@ def has_direct_provenanced_record(
 def relationship_warnings(rows: list[dict[str, str]], people: set[str]) -> list[str]:
     warnings = []
     seen: dict[tuple[str, str, str, str, bool], str] = {}
+    first: dict[tuple[str, str, str, str], tuple[str, int]] = {}
+    parents: dict[str, dict[str, str]] = {}
     for row in rows:
         rid = row.get("relationship_id", "")
         a, b = row.get("person_a_id", ""), row.get("person_b_id", "")
@@ -441,22 +497,42 @@ def relationship_warnings(rows: list[dict[str, str]], people: set[str]) -> list[
         kind = label_key(row.get("relationship_type", ""))
         status = row.get("status", "").casefold()
         established = status in CORROBORATED_STATUSES or status in SINGLE_CHAIN_STATUSES
-        if not established and status not in {"disproven", "contradicted"}:
+        rank = GRADE_RANK.get(status, {"unresolved": 0, "disproven": -1, "contradicted": -1}.get(status))
+        if rank is None:
             continue
+        stored_role = group_key(row.get("biological_legal_household", ""))
         if kind in {"spouse-of", "spouse"}:
             kind = "spouse-of"
             a, b = sorted((a, b))
             role = ""
         elif kind == "parent-of":
-            role = group_key(row.get("biological_legal_household", ""))
+            role = stored_role
+            if established and role == "biological":
+                parents.setdefault(b, {}).setdefault(a, rid)
             if established and (other := seen.get((kind, b, a, role, True))):
                 warnings.append(f"{rid} and {other}: each person is the other's parent. Check the direction.")
         else:
             continue
-        if other := seen.get((kind, a, b, role, not established)):
+        other = seen.get((kind, a, b, role, not established)) if established or rank < 0 else None
+        earlier, grade = first.setdefault((kind, a, b, stored_role), (rid, rank))
+        if other or grade != rank:
+            other = other or earlier
             warnings.append(f"{rid} and {other}: conflicting grades for the same {kind} relationship. Review both rows.")
-        seen.setdefault((kind, a, b, role, established), rid)
+        if established or rank < 0:
+            seen.setdefault((kind, a, b, role, established), rid)
+    for child, by_parent in parents.items():
+        if len(by_parent) > 2:
+            warnings.append(f"{', '.join(by_parent.values())}: {child} has {len(by_parent)} established biological parents "
+                            f"({', '.join(by_parent)}). Review the identities, the roles and the grades.")
     return warnings
+
+
+def case_path(base: Path, text: str) -> Path:
+    """Locate a register path in the case folder, also one written on Windows."""
+    path = base / text
+    if "\\" in text and not path.exists():
+        path = base / text.replace("\\", "/")
+    return path
 
 
 def file_warnings(artifact_by_id: dict[str, dict[str, str]], case_dir: Path) -> list[str]:
@@ -470,9 +546,9 @@ def file_warnings(artifact_by_id: dict[str, dict[str, str]], case_dir: Path) -> 
         if "://" in source or group_key(source) in PLACEHOLDERS:
             return None
         try:
-            path = (base / source).resolve()
+            path = case_path(base, source).resolve()
             if not path.is_file() and "#" in source:
-                path = (base / source.partition("#")[0]).resolve()
+                path = case_path(base, source.partition("#")[0]).resolve()
             if not path.is_relative_to(base) or path.is_dir():
                 return None
             if not path.is_file():
@@ -500,7 +576,7 @@ def file_warnings(artifact_by_id: dict[str, dict[str, str]], case_dir: Path) -> 
             continue
         sources = [row.get("source_url_or_path", "")]
         # An import hashes its snapshot. The user can replace that hash with the hash of a scan.
-        if snapshot := re.search(r"(?:^|;)\s*snapshot=([^;]+)", row.get("access_notes", "")):
+        if snapshot := SNAPSHOT_RE.search(row.get("access_notes", "")):
             sources.insert(0 if is_lead(row) else 1, snapshot[1].strip())
         found = []
         for source in sources:
@@ -512,6 +588,21 @@ def file_warnings(artifact_by_id: dict[str, dict[str, str]], case_dir: Path) -> 
             if text := next(filter(None, found), None):
                 warnings.append(f"{aid}: {text}")
     return warnings
+
+
+def names_other_file(artifact: dict[str, str], region: dict[str, str], scan_hash: str, case_dir: Path) -> bool:
+    """Say whether the artifact's sha256 rules out the cropped scan. Pages of a larger file have their own hash."""
+    recorded = artifact.get("sha256", "").lower()
+    if not SHA256_RE.fullmatch(recorded) or recorded == scan_hash or MULTIPAGE_RE.search(artifact.get("source_url_or_path", "")):
+        return False
+    notes = " ".join((region.get("notes", ""), artifact.get("access_notes", ""), artifact.get("reliability_notes", "")))
+    if EXPORTED_RE.search(notes) or re.split(r"[/\\]", region.get("image_path", ""))[-1] in notes:
+        return False
+    snapshot = SNAPSHOT_RE.search(artifact.get("access_notes", ""))
+    try:
+        return not snapshot or hashlib.sha256(case_path(case_dir, snapshot[1].strip()).read_bytes()).hexdigest() != recorded
+    except (OSError, ValueError):
+        return True
 
 
 def audit_regions(
@@ -539,10 +630,11 @@ def audit_regions(
         if rotation not in ROTATIONS:
             errors.append(f"{rid}: rotation must be 0, 90, -90 or 180")
         image = row.get("image_path", "")
+        scan = case_path(case_dir, image)
         if not image:
             warnings.append(f"{rid}: image_path is blank. Enter the path of the scan from the case folder")
-        elif not (case_dir / image).is_file():
-            warnings.append(f"{rid}: image_path does not point to a local scan: {image}. Folder searched: {(case_dir / image).parent}")
+        elif not scan.is_file():
+            warnings.append(f"{rid}: image_path does not point to a local scan: {image}. Folder searched: {scan.parent}")
         if group_key(row.get("locator", "")) in PLACEHOLDERS:
             warnings.append(f"{rid}: missing locator (page, folio or entry)")
         if (row.get("reading") or row.get("translation")) and group_key(row.get("reader", "")) in PLACEHOLDERS:
@@ -560,8 +652,11 @@ def audit_regions(
             else:
                 if current != (aid, image, list(box), int(rotation or 0) if rotation in ROTATIONS else None, row.get("locator", "")):
                     warnings.append(f"{rid}: the saved crop differs from the register. Make a new crop.")
-                elif (case_dir / image).is_file() and hashlib.sha256((case_dir / image).read_bytes()).hexdigest() != scan_hash:
+                elif scan.is_file() and hashlib.sha256(scan.read_bytes()).hexdigest() != scan_hash:
                     warnings.append(f"{rid}: the scan changed after you made the crop. Check it and make a new crop.")
+                elif names_other_file(artifact_by_id.get(aid, {}), row, scan_hash, case_dir):
+                    warnings.append(f"{rid}: the cropped scan does not match the sha256 of {aid}. Check that image_path is that artifact. "
+                                    "If someone exported the page from it, say so in notes.")
     return errors, warnings
 
 
@@ -588,13 +683,29 @@ def audit_places(rows: list[dict[str, str]]) -> tuple[list[str], list[str]]:
     return errors, warnings
 
 
+def julian_day_repeated(calendar: str, written: str, date_sorted: str) -> str:
+    """Return the Gregorian date if date_sorted repeats the day of a Julian date, or an empty text."""
+    calendar = group_key(calendar)
+    if len(date_sorted) != 10 or not JULIAN_RE.match(calendar) or re.search("greg|григ|new style", calendar):
+        return ""
+    year, month, day = map(int, date_sorted.split("-"))
+    numbers = sorted(int(n) for n in re.findall(r"\d{1,4}", written))
+    # The shift never keeps the day of the month, so the month can be a word in any language.
+    if not 1000 <= year < 9999 or numbers not in (sorted((year, day)), sorted((year, month, day))):
+        return ""
+    century = (year - (month <= 2)) // 100
+    return (datetime(year, month, day) + timedelta(days=century - century // 4 - 2)).strftime("%Y-%m-%d")
+
+
 def audit_events(
     rows: list[dict[str, str]], person_ids: set[str], place_ids: set[str],
     artifact_by_id: dict[str, dict[str, str]], claim_by_id: dict[str, dict[str, str]],
+    relationships: Iterable[dict[str, str]] = (),
 ) -> tuple[list[str], list[str]]:
     errors, warnings = [], []
     vital: dict[str, dict[str, list[tuple[str, str]]]] = {}
     established: dict[tuple[str, str], list[tuple[str, str]]] = {}
+    in_life: dict[tuple[str, str], str] = {}
     for row in rows:
         eid = row.get("event_id") or "<no ID>"
         people = split_ids(row.get("person_ids", ""))
@@ -613,6 +724,9 @@ def audit_events(
             except ValueError:
                 errors.append(f"{eid}: date_sorted must be a real date as YYYY, YYYY-MM or YYYY-MM-DD")
             else:
+                if converted := julian_day_repeated(row.get("calendar", ""), row.get("date_as_written", ""), date_sorted):
+                    warnings.append(f"{eid}: calendar is Julian, but date_sorted {date_sorted} repeats the day in date_as_written. "
+                                    f"Put the Gregorian date in date_sorted, here {converted}.")
                 kind = group_key(row.get("event_type", ""))
                 # With several people, the row does not say who was born or died.
                 if kind in {"birth", "death"} and len(set(people)) == 1 and (
@@ -621,6 +735,8 @@ def audit_events(
                     vital.setdefault(people[0], {"birth": [], "death": []})[kind].append((date_sorted, eid))
                     if row.get("status", "").casefold() in CORROBORATED_STATUSES | SINGLE_CHAIN_STATUSES:
                         established.setdefault((people[0], kind), []).append((date_sorted, eid))
+                elif kind in LIFE_EVENTS and row.get("status", "").casefold() not in {"disproven", "contradicted"}:
+                    in_life.update(((pid, eid), date_sorted) for pid in people)
             if not row.get("date_as_written"):
                 warnings.append(f"{eid}: date_sorted without date_as_written")
 
@@ -690,6 +806,37 @@ def audit_events(
             named = ", ".join(f"{eid} ({date})" for date, eid in dates if (date, eid) == fullest or (date, eid) in others)
             warnings.append(f"{pid}: established {kind} events give different dates: {named}. "
                             "Review the dates, the calendar and whether the rows describe one person.")
+
+    def recorded(pid: str, kind: str) -> list[tuple[str, str]]:
+        return established.get((pid, kind)) or vital.get(pid, {}).get(kind, [])
+
+    def births(pid: str) -> list[tuple[str, str]]:
+        return recorded(pid, "birth")
+
+    for (pid, eid), day in in_life.items():
+        # Each recorded date must exclude the event, at the precision that both dates share.
+        for kind, order, outside in (("birth", "before", lambda a, b: a < b), ("death", "after", lambda a, b: a > b)):
+            dates = recorded(pid, kind)
+            if dates and all(outside(day[:len(d)], d[:len(day)]) for d, _ in dates):
+                warnings.append(f"{pid}: event {eid} ({day}) comes {order} {kind} event {dates[0][1]} ({dates[0][0]}). "
+                                "Review the dates and whether one row describes a namesake.")
+    compared: set[tuple[str, str]] = set()
+    for row in relationships:
+        parent, child = row.get("person_a_id", ""), row.get("person_b_id", "")
+        if (label_key(row.get("relationship_type", "")) != "parent-of" or parent == child or (parent, child) in compared
+                or group_key(row.get("biological_legal_household", "")) != "biological"
+                or row.get("status", "").casefold() not in CORROBORATED_STATUSES | SINGLE_CHAIN_STATUSES
+                or not births(parent) or not births(child)):
+            continue
+        compared.add((parent, child))
+        # Take the greatest age that the dates allow.
+        first, last = min(births(parent)), max(births(child), key=lambda d: d[0] + "-12-31"[len(d[0]) - 4:])
+        earliest, latest = first[0] + "-01-01"[len(first[0]) - 4:], last[0] + "-12-31"[len(last[0]) - 4:]
+        if latest < f"{int(earliest[:4]) + MIN_PARENT_AGE:04d}{earliest[4:]}":
+            fault = "was born after the child" if latest < earliest else f"was under {MIN_PARENT_AGE}"
+            warnings.append(f"{row.get('relationship_id') or '<no ID>'}: birth events give {parent} as born {first[0]} ({first[1]}) and "
+                            f"{child} as born {last[0]} ({last[1]}), so the parent {fault}. "
+                            "Review the dates, the link and whether the parent is a namesake.")
     return errors, warnings
 
 
@@ -765,11 +912,19 @@ def init_case(
             encoding="utf-8",
         )
         created.append("case-intake.yaml")
+    ignored = []
+    if "case-intake.yaml" not in created:
+        kept = intake_file.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+        ignored = [field for field, value in (("research_question", research_question), ("subject_label", subject_label))
+                   if value.strip() and not {f"{field}: {_yaml_quote(value)}", f"{field}: {value}", f"{field}: '{value}'"} & set(kept)]
     print(f"Initialized case directory: {resolved}")
     if created:
         print("Created: " + ", ".join(created))
     else:
         print("All register files already existed; nothing overwritten.")
+    if ignored:
+        print(f"case-intake.yaml was kept, so the {' and the '.join(f.replace('_', ' ') for f in ignored)} "
+              f"{'were' if len(ignored) > 1 else 'was'} not saved. Edit {' and '.join(ignored)} in {intake_file}.")
     return 0
 
 
@@ -792,6 +947,18 @@ ID_GRADE_RE = re.compile(
 EARLIER_GRADE_RE = re.compile(
     r"\b(?:old|previous(?:ly)?|formerly|earlier|poprzedni\w*|wcześniej\w*|dawn(?:iej|y)|прежн\w*|раньше|ранее|попередн\w*|раніше"
     r"|früher\w*|vorher\w*|bisher\w*|ancien(?:ne)?(?:ment)?|précéd\w*)\b[^.;|]{0,20}$", re.I)
+# The open end of a tag that an editor wrapped, after its bracket.
+OPEN_TAG_RE = re.compile(rf"\s*{MARKED_ID}(?:\s*[,;]\s*{MARKED_ID})*\s*[:,;]?")
+ID_WORD_RE = re.compile(rf"[\w{DASHES}-]+")
+# "Event and status" in the template. These other columns hold no grade of a claim.
+OTHER_STATUS_RE = re.compile(
+    r"\b(?:living|life|marital|family|civil|legal|social|search|result|request|access|privacy|scan|image|index|review|research|before|until)\b")
+# A grade that stands apart in such a cell: "born, Proven (C-0001)". "A possible address" is no grade.
+EVENT_GRADE_RE = re.compile(
+    rf"(?:^|[,;:.(\[{DASHES}]|\s-|<br\s*/?>|(?<=\s)(?=[*_`]{{0,3}}(?-i:[A-Z])))\s*{GPS_GRADE}\s*"
+    rf"(?=$|[,;.()\[\]{DASHES}]|<br|[*_`]{{0,3}}[^\W\d_]{{1,4}}-\d)", re.I)
+GPS_WORD_RE = re.compile(rf"(?<![\w-])(?:{'|'.join(sorted(GPS_STATUSES))})(?![\w-])", re.I)
+DENIED_RE = re.compile(r"\b(?:not|never|no longer|nie|не|nicht)(?:\s+[^\W\d_]+){0,2}[\s*_`]*$", re.I)
 HEADING_GRADE_RE = re.compile(
     rf"(?:(?:(?<=\s)-|[{DASHES}]|(?<=\d){MARKS}:)\s*{GPS_GRADE}|[\[(]\s*{GPS_GRADE}\s*[\])])$", re.I
 )
@@ -804,6 +971,10 @@ FOND_BEFORE_RE = re.compile(
     r"\b(?:fonds?|fonda|fondu|bestand|zesp[oó][lł]\w{0,2}|фонд\w{0,3})[\s*_`.:№]*(?:n[or]\.?\s*)?$", re.I)
 FOND_AFTER_RE = re.compile(
     r"[*_`]{0,3}\s{0,3}(?:[,;.]?\s{0,3}(?:(?:op|inv|оп)\.|opis|опись|опис)\s{0,3}\d|/\s?\d{1,5}\s?/\s?\d)", re.I)
+# Films and shelfmarks can look like a search ID: "microfilm S-1234".
+CALL_NUMBER_BEFORE_RE = re.compile(
+    r"(?:\b(?:reels?|rolls?|films?|microfilms?|shelfmark|call n(?:o|umber)|signatur\w{0,3}|sygn\w{0,6}|rolk\w{1,3}|mikrofilm\w{0,3}|cote)"
+    r"|микрофильм\w{0,3}|мікрофільм\w{0,3}|пл[её]нк\w{1,3}|плівк\w{1,3}|шифр\w{0,3}|сигнатур\w{0,3})[\s*_`.:№]*(?:n[or]\.?\s*)?$", re.I)
 WEB_ADDRESS_RE = re.compile(r"https?://(?:\([^\s()<>]*\)|[^\s()<>\[\]|\"`])+", re.I)
 GRADE_RE = re.compile(r"(\*{1,3}|_{1,3}|`?)([\w-]+)\1")
 # A grade at the start of a table cell. A doubt or a second choice leaves it open.
@@ -828,8 +999,8 @@ def _id_key(value: str) -> str:
     return value.translate(DASH_FOLD).casefold().translate(LOOKALIKE_FOLD)
 
 
-def _cell_ids(cell: str, statuses: dict[str, str]) -> list[str]:
-    """Return the graded IDs of a table cell that holds only IDs, plain or linked."""
+def _cell_ids(cell: str, statuses: dict[str, str], resolve: Callable[[str], str]) -> list[str]:
+    """Return the graded IDs of a table cell that holds only IDs, plain or linked. `resolve` reads odd spellings."""
     if cell in statuses:
         return [cell]
 
@@ -841,9 +1012,9 @@ def _cell_ids(cell: str, statuses: dict[str, str]) -> list[str]:
     cell = re.sub(r"\[\[([^\[\]]*)\]\]", wikilink, cell)
     cell = re.sub(r"\[([^\[\]]*)\]\([^()]*\)", r"\1", cell)
     items = [item.strip("`*_") for item in ID_SEPARATOR_RE.split(re.sub(r"\s\([^()]*\)$", "", cell))]
-    if not all(re.fullmatch(r"[\w-]*\d", item) for item in items if item):
+    if not all(re.fullmatch(rf"[\w{DASHES}-]*\d", item) for item in items if item):
         return []
-    return [item for item in dict.fromkeys(items) if item in statuses]
+    return list(dict.fromkeys(filter(None, map(resolve, items))))
 
 
 def _kinship(a: str, kind: str, b: str) -> tuple[str, str, str] | None:
@@ -884,12 +1055,14 @@ def audit_markdown_report(
     relationships: dict[str, dict[str, str]] | None = None,
     people: set[str] | None = None,
     locate_missing: bool = False,
+    search_prefix: str = "",
 ) -> tuple[list[str], dict[str, int]]:
     """Find unfinished template prompts and verify IDs and statuses against registers.
 
     Append odd ID spellings to `warnings` when the caller supplies a list.
     Compare kinship headings when the caller supplies `relationships` and `people`.
     Give the first line of each unknown ID when `locate_missing` is set.
+    Skip film numbers and shelfmarks that begin like `search_prefix`.
     """
     report_errors: list[str] = []
     prefixes = sorted(filter(None, known_ids))  # Bare numbers can also be years or page numbers.
@@ -901,6 +1074,9 @@ def audit_markdown_report(
             if match[0] in known_ids[match[1]] or match[0] in missing.get(match[1], ()):
                 continue
             if FOND_BEFORE_RE.search(plain[max(0, match.start() - 40):match.start()]) or FOND_AFTER_RE.match(plain, match.end()):
+                continue
+            if match[1] == search_prefix and (CALL_NUMBER_BEFORE_RE.search(plain[max(0, match.start() - 40):match.start()])
+                                              or re.match(r"[-/.]\d", plain[match.end():match.end() + 2])):
                 continue
             line_no += plain.count("\n", counted, match.start())
             counted = match.start()
@@ -918,6 +1094,8 @@ def audit_markdown_report(
     other_item = False
     table_columns = None
     old_columns: set[int] = set()
+    in_table = False
+    event_column: int | None = None
 
     def register_id(item: str) -> str:
         """Return the graded register ID that the report means, or an empty text."""
@@ -937,6 +1115,21 @@ def audit_markdown_report(
         odd_ids.add(item)
         return candidates[0]
 
+    def spelled_id(item: str) -> str:
+        """Resolve a word outside a tag. Without a digit it can be an ordinary word."""
+        return item if item in statuses else register_id(item) if re.search(r"\d", item) else ""
+
+    def ids_in(part: str) -> list[str]:
+        """Return the graded IDs in running text, also those with a typographic dash."""
+        found: list[str] = []
+        for match in ID_WORD_RE.finditer(part):
+            fond = match[0] not in statuses and FOND_BEFORE_RE.search(part[max(0, match.start() - 40):match.start()])
+            if item := "" if fond else spelled_id(match[0]):
+                found.append(item)
+            else:
+                found.extend(word for word in re.findall(r"[\w-]+", match[0]) if word in statuses)
+        return found
+
     def compare(item: str, shown: str) -> None:
         if shown.casefold() != statuses[item].casefold():
             message = (
@@ -946,19 +1139,28 @@ def audit_markdown_report(
             if message not in report_errors[line_start:]:  # Two patterns can read one grade.
                 report_errors.append(message)
 
-    for line_no, line in enumerate(text.splitlines(), start=1):
+    lines = text.splitlines()
+    for line_no, line in enumerate(lines, start=1):
         stripped = line.strip()
         line_start = len(report_errors)
         if "|" not in stripped or HEADING_RE.match(stripped):
-            table_columns = None
+            table_columns = event_column = None
             old_columns = set()
+            in_table = False
         for prompt in REPORT_PROMPT_RE.findall(stripped):
             report_errors.append(f"final-report.md:{line_no}: unfilled template prompt {prompt}")
         if STATUS_PROMPT_RE.match(stripped):
             report_errors.append(f"final-report.md:{line_no}: unfilled template prompt [Status]")
         if stripped.startswith("<!-- Remove unused sections. Mark unknowns."):
             report_errors.append(f"final-report.md:{line_no}: remove the template instructions")
-        for marker in INLINE_STATUS_RE.finditer(stripped):
+        wrapped = ""
+        opening = max(stripped.rfind("["), stripped.rfind("("))
+        if opening >= 0 and line_no < len(lines) and "|" not in stripped and not HEADING_RE.match(stripped) and (
+                OPEN_TAG_RE.fullmatch(stripped, opening + 1)):
+            following = re.sub(r"^(?:>\s*)+", "", lines[line_no].strip())
+            if following and not following.startswith("|") and not HEADING_RE.match(following):
+                wrapped = f"{stripped[opening:]} {following}"
+        for marker in filter(None, (*INLINE_STATUS_RE.finditer(stripped), INLINE_STATUS_RE.match(wrapped))):
             items, raw = re.split(r"\s*[,;]\s*", marker[1]), marker[2]
             grade = GRADE_RE.fullmatch(raw.strip())
             status = grade.group(2) if grade else ""
@@ -966,13 +1168,13 @@ def audit_markdown_report(
                 # Several IDs before a colon can also introduce a remark.
                 if len(items) > 1 or not (item := register_id(items[0])):
                     continue
-                if stripped.startswith("(", marker.end()) and len(raw.split()) > 1:
+                if marker.string.startswith("(", marker.end()) and len(raw.split()) > 1:
                     continue
                 report_errors.append(f"final-report.md:{line_no}: {item} has an unrecognized inline status")
                 continue
             for item in dict.fromkeys(filter(None, map(register_id, items))):
                 compare(item, status)
-        for marker in BRACKET_STATUS_RE.finditer(stripped):
+        for marker in filter(None, (*BRACKET_STATUS_RE.finditer(stripped), BRACKET_STATUS_RE.match(wrapped))):
             status = marker[3].strip("*_`")
             # After a comma or dash, "corroborated" can describe the evidence.
             if status.casefold() in (valid_lower if marker[2] == ":" else GPS_STATUSES):
@@ -983,11 +1185,11 @@ def audit_markdown_report(
             if (item := register_id(marker[1].strip("_"))) and not EARLIER_GRADE_RE.search(stripped[max(0, marker.start() - 40):marker.start()]):
                 compare(item, marker[2])
         if HEADING_RE.match(stripped):
-            words = re.findall(r"[\w-]+", stripped)
-            section_id = next((w for w in words if w in statuses), "")
+            heading_ids = ids_in(stripped)
+            section_id = heading_ids[0] if heading_ids else ""
             section_checked = other_item = False
             grade = HEADING_GRADE_RE.search(stripped.rstrip("#*_` "))
-            if grade and len(set(words) & statuses.keys()) == 1 and not OLD_GRADE_RE.search(stripped):
+            if grade and len(set(heading_ids)) == 1 and not OLD_GRADE_RE.search(stripped):
                 compare(section_id, grade[1] or grade[2])
             if relationships and people and (mismatch := _heading_mismatch(stripped, relationships, people)):
                 report_errors.append(f"final-report.md:{line_no}: {mismatch}")
@@ -1007,10 +1209,14 @@ def audit_markdown_report(
                 if graded or old:
                     old_columns = old
                     continue
+            if not in_table and not table_columns:
+                event_column = next((i for i, label in enumerate(labels) if re.search(r"\bstatus\b|\bстатус\b", label) and not (
+                    re.fullmatch(STATUS_LABEL, label) or OLD_GRADE_RE.search(label) or OTHER_STATUS_RE.search(label))), None)
+            in_table = True
             if table_columns:
                 id_col, status_col, exact = table_columns
                 actual = cells[status_col] if status_col < len(cells) else ""
-                row_ids = _cell_ids(cells[id_col], statuses) if id_col < len(cells) else []
+                row_ids = _cell_ids(cells[id_col], statuses, spelled_id) if id_col < len(cells) else []
                 grade = CELL_GRADE_RE.match(actual)
                 shown = grade[1].strip("_-") if grade else ""
             # A looser header can stand over other words. Compare only its grades.
@@ -1030,10 +1236,18 @@ def audit_markdown_report(
                             f"but {statuses[row_id] or '(blank)'!r} in register"
                         )
                 continue
+            if event_column is not None and event_column < len(cells):
+                cell = cells[event_column]
+                grade = EVENT_GRADE_RE.search(cell)
+                if grade and len(GPS_WORD_RE.findall(cell)) == 1 and len(row_ids := set(ids_in(stripped))) == 1:
+                    before = cell[:grade.start(1)]
+                    remark = grade[1].islower() and re.match(r"[*_`]*\s*[,;.]", cell[grade.end(1):])  # "possible, see C-0001"
+                    if not remark and not DENIED_RE.search(before) and not EARLIER_GRADE_RE.search(before[-40:]):
+                        compare(row_ids.pop(), grade[1])
             if stripped.startswith("|"):
                 row_statuses = [c for i, c in enumerate(cells) if i and i not in old_columns and c.casefold() in valid_lower]
-                row_ids = _cell_ids(cells[0], statuses) if row_statuses else []
-                if row_ids != cells[:1] and any(c in statuses for c in cells[1:]):
+                row_ids = _cell_ids(cells[0], statuses, spelled_id) if row_statuses else []
+                if row_ids and row_ids != [spelled_id(cells[0])] and any(c in statuses for c in cells[1:]):
                     continue  # The grade can belong to the item in the other cell.
                 for row_id in row_ids:
                     if statuses[row_id].casefold() not in {s.casefold() for s in row_statuses}:
@@ -1239,6 +1453,36 @@ def named_ids(text: str, ids: Iterable[str]) -> set[str]:
     if prefixes:
         named.update(re.findall(rf"(?<![^\W_])(?:{prefixes})\d+", folded))  # Also both ends of C-1–C-3.
     return {item for item, key in keys.items() if key in named}
+
+
+# A label such as "Living Mill" already hides the name.
+HIDDEN_NAME_WORDS = set(
+    "living private redacted withheld anonymous unnamed unknown żyjąca żyjący живой живая живущий живущая живий жива "
+    "lebend lebende lebender".split())
+
+
+def _name_words(text: str) -> list[str]:
+    """Split text into words and marks. A blank line or an address stands between two names."""
+    text = re.sub(r"\n\s*\n|[\u2014\u2015]", " | ", WEB_ADDRESS_RE.sub(" | ", text))
+    text = re.sub(r"[*`]|(?<!\w)_+|_+(?!\w)", "", text).translate(DASH_FOLD)
+    return re.findall(r"[\w-]+|[^\w\s]", unicodedata.normalize("NFC", unicodedata.normalize("NFC", text).casefold()))
+
+
+def named_labels(text: str, people: Iterable[dict[str, str]]) -> set[str]:
+    """Return the IDs of the people whose full preferred_label, of two words or more, stands in the text."""
+    labels: dict[str, dict[int, dict[tuple[str, ...], list[str]]]] = {}
+    for person in people:
+        words = tuple(_name_words(re.sub(r"\([^()]*\)\s*$", "", person.get("preferred_label", ""))))
+        if (len(words) <= 40 and sum(any(c.isalpha() for c in word) for word in words) > 1
+                and not HIDDEN_NAME_WORDS & set(words)):
+            labels.setdefault(words[0], {}).setdefault(len(words), {}).setdefault(words, []).append(person["person_id"])
+    found: set[str] = set()
+    if labels:
+        report = _name_words(text)
+        for start, word in enumerate(report):
+            for size, names in labels.get(word, {}).items():
+                found.update(names.get(tuple(report[start:start + size]), ()))
+    return found
 
 
 def possibly_living(person: dict[str, str]) -> str:
@@ -1504,7 +1748,7 @@ def audit_case(case_dir: Path) -> dict:
     for found_errors, found_warnings in (
         audit_regions(regions, case_dir, artifact_by_id, claim_by_id),
         audit_places(places),
-        audit_events(events, person_ids, place_ids, artifact_by_id, claim_by_id),
+        audit_events(events, person_ids, place_ids, artifact_by_id, claim_by_id, relationships),
     ):
         errors.extend(found_errors)
         warnings.extend(found_warnings)
@@ -1515,6 +1759,12 @@ def audit_case(case_dir: Path) -> dict:
     html_checked: str | None = None
     open_items: list[str] = []
     named_people: set[str] = set()
+    living = [r for r in persons if r.get("person_id") and possibly_living(r) == "living"]
+    search_rows: list[dict[str, str]] = []
+    search_errors: list[str] = []
+    search_log = case_dir / "search-log.csv"
+    if search_log.is_file():
+        search_rows, search_errors = read_csv(search_log, {"search_id", "result_status", "artifact_ids"})
     status_map = {cid: r.get("status", "") for cid, r in claim_by_id.items() if cid not in ambiguous}
     for r in relationships:
         if r.get("relationship_id") and r["relationship_id"] not in ambiguous:
@@ -1532,6 +1782,12 @@ def audit_case(case_dir: Path) -> dict:
                 val = r.get(field, "")
                 if val and _id_prefix(val) != val:
                     known_ids.setdefault(_id_prefix(val), set()).add(val)
+        # Another numbering in the log leaves "S-" to other things. A damaged log can lack rows.
+        search_ids = {r.get("search_id", "") for r in search_rows} - {""}
+        check_searches = search_log.is_file() and not search_errors and (not search_ids or any(s.startswith("S-") for s in search_ids))
+        search_prefix = "S-" if check_searches and "S-" not in known_ids else ""
+        if check_searches:
+            known_ids.setdefault("S-", set()).update(search_ids)
         try:
             report_text = report_path.read_text(encoding="utf-8-sig")
         except UnicodeError:
@@ -1542,7 +1798,7 @@ def audit_case(case_dir: Path) -> dict:
             rep_errors, report_markers = audit_markdown_report(
                 report_text, known_ids, status_map, warnings,
                 {r["relationship_id"]: r for r in relationships if r.get("relationship_id") in status_map}, person_ids,
-                locate_missing=True,
+                locate_missing=True, search_prefix=search_prefix,
             )
             errors.extend(rep_errors)
             report_checked = report_path.name
@@ -1551,7 +1807,7 @@ def audit_case(case_dir: Path) -> dict:
                 f"{item} ({status})" for item, status in status_map.items()
                 if status.casefold() in {"unresolved", "disproven", "contradicted"} and item not in named
             ]
-            named_people = named & person_ids
+            named_people = named & person_ids | named_labels(report_text, living)
 
     html_path = case_dir / "report.html"
     if html_path.is_file():
@@ -1566,7 +1822,7 @@ def audit_case(case_dir: Path) -> dict:
             page.finish()
             page_text = "\n".join(page.lines)
             named = named_ids(page_text, [*status_map, *person_ids])
-            named_people |= named & person_ids
+            named_people |= named & person_ids | named_labels("\n\n".join(page.lines), living)
             if named & status_map.keys():
                 html_checked = html_path.name
                 html_warnings: list[str] = []
@@ -1582,11 +1838,8 @@ def audit_case(case_dir: Path) -> dict:
                 errors.extend(in_page(e) for e in found if " in report, but " in e)
                 warnings.extend(map(in_page, html_warnings))
 
-    search_rows: list[dict[str, str]] = []
     unlinked_artifacts: list[str] | None = None
-    search_log = case_dir / "search-log.csv"
     if search_log.is_file():
-        search_rows, search_errors = read_csv(search_log, {"search_id", "result_status", "artifact_ids"})
         errors.extend(search_errors)
         duplicates = duplicate_ids(search_rows, "search_id")
         if duplicates:
@@ -1616,6 +1869,9 @@ def audit_case(case_dir: Path) -> dict:
                 warnings.append(f"{sid or '<no ID>'}: result_status={outcome} with artifact_ids. Review coverage.")
             if absent and group_key(row.get("blocker", "")) not in PLACEHOLDERS:
                 warnings.append(f"{sid or '<no ID>'}: result_status={outcome} with a blocker. Review coverage.")
+            if outcome == "blocked" and group_key(row.get("blocker", "")) in PLACEHOLDERS:
+                warnings.append(f"{sid or '<no ID>'}: result_status=blocked without a blocker. "
+                                "Name what stopped the search, such as a login, a fee or a fault.")
         if not search_errors:
             unlinked_artifacts = sorted(artifact_by_id.keys() - searched_aids)
 
@@ -1654,15 +1910,23 @@ def audit_case(case_dir: Path) -> dict:
     }
 
 
+def case_folder(value: str) -> Path:
+    # Path("") is the current folder, so an unset $CASE would work there.
+    if not value.strip():
+        raise argparse.ArgumentTypeError("The case folder is blank. Set the path, such as ~/family-cases/my-case. "
+                                         "Use . for the current folder.")
+    return Path(value)
+
+
 def main(argv: list[str] | None = None) -> int:
     # Escape letters that a legacy console cannot print.
     if hasattr(sys.stdout, "reconfigure") and sys.stdout.errors == "strict":
         sys.stdout.reconfigure(errors="backslashreplace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--case-dir", required=True, type=Path, help="Path to the case directory")
+    ap.add_argument("--case-dir", required=True, type=case_folder, help="Path to the case directory")
     ap.add_argument("--init", action="store_true", help="Scaffold empty CSV registers, case-intake.yaml, and research-state.md")
-    ap.add_argument("--research-question", default="", help="Initial research question (used with --init)")
-    ap.add_argument("--subject-label", default="", help="Primary subject label (used with --init)")
+    ap.add_argument("--research-question", default="", help="Initial research question (used with --init; an existing case-intake.yaml stays as it is)")
+    ap.add_argument("--subject-label", default="", help="Primary subject label (used with --init; an existing case-intake.yaml stays as it is)")
     ap.add_argument("--json", action="store_true", help="Emit JSON output")
     ap.add_argument("--strict", action="store_true", help="Exit 1 on warnings as well as errors")
     args = ap.parse_args(argv)

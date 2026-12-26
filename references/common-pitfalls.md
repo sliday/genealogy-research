@@ -151,7 +151,7 @@ Reviewed: 2026-12-01.
 
 ### Estimated Dates
 - Ages in documents are often approximate (± 2–5 years common)
-- "Age 60" in a death record from 1909 means born ~1847–1851, not exactly 1849
+- "Age 60" in a death record from 1909 gives a birth in 1848–1849. Search 1846–1851, because stated ages drift. See the [birth year table](dating-estimation-and-kin-terms.md)
 - Cross-reference multiple documents to narrow birth year range (estimation windows, feast-day dating, and letter numerals: [dating-estimation-and-kin-terms.md](dating-estimation-and-kin-terms.md))
 - **Birth vs. Baptism vs. Name Day vs. Registration Date:** A later document's "birth date" may actually reflect baptism, saint's name day (*именины*), or delayed civil registration. Keep event date, baptism date, and registration date separate; verify `DD/MM` vs. `MM/DD` on international/wartime forms before normalizing
 - **Falsified Soviet death certificates (1955 KGB directive):** Soviet ZAGS death certificates issued for relatives arrested and executed extrajudicially often carry fabricated death dates (within 10 years of arrest) and invented causes of death—verify against investigative/rehabilitation files (see [ex-ussr-sources-and-regions.md](ex-ussr-sources-and-regions.md))
@@ -210,7 +210,7 @@ Reviewed: 2026-12-01.
 
 ### Single-Source Reliance
 - One index entry is a lead, not a conclusion
-- "Proven" has no mechanical source-count minimum: it requires reasonably exhaustive research, complete citations, analysis/correlation, conflict resolution, and a sound written conclusion
+- "Proven" needs two independent chains with a direct record, or a rigorous indirect proof in writing. It also needs reasonably exhaustive research, complete citations and resolved conflicts. Many copies of one record are still one chain. See the [status table](evidence-and-identity-protocol.md)
 - Even original documents can contain errors (scribe mistakes, informant inaccuracies); evaluate each information item and informant
 - Multiple databases may repeat the same underlying record and are not independent corroboration
 

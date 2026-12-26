@@ -18,7 +18,7 @@ tags:
   - generation/3
 birth_year: 1879
 birth_place: "[[Place Name]]"
-death_year: 1945
+death_year: "about 1945"   # an estimate keeps its word
 death_place: "[[Place Name]]"
 living_status: deceased   # living | deceased | unknown
 father: "[[Father Name]]"
@@ -407,12 +407,25 @@ Before a repeat import, keep each snapshot with its original key and SHA-256. If
 - **`place-register.csv`** (optional):
   `place_id,name_as_written,period_jurisdiction,modern_name,latitude,longitude,precision,source,notes`
 
+When a lead becomes a verified record, change these fields in `artifact-register.csv` after you read the original image:
+
+1. `status`: replace `lead-only`, for example with `verified`.
+2. `directness`: `direct` if the record states the fact itself.
+3. `originality`: `original`, `image-of-original` or `official-extract`.
+4. `provenance_level`: say where the record comes from. Fill in `archival_reference` too.
+5. `independence_group`: use one label for all copies and indexes of the same record.
+6. `sha256`: the hash of the scan that you saved. An imported lead can hold the hash of its search snapshot instead.
+
+Then grade the claim again. A verified record does not make a claim Proven by itself.
+
 The tools read these values:
 
+- `source_type`: write `user-tree` for a page from an online family tree. The audit warns if a Proven or Probable grade rests on nothing else.
+- `legibility`: `clear`, `partial`, `poor` or `unreadable`. An unreadable record cannot support a Proven grade on its own.
 - `living_status`: `living`, `deceased` or `unknown`. The tree check asks for a privacy review of anyone not marked `deceased`.
 - `relationship_type`: `parent-of`, `spouse-of`. The first person in a `parent-of` row is the parent. The audit does not compare other types.
 - `confidence`: `low`, `moderate`, `high`. Leave it blank if you use only the status.
-- `event_type`: `birth`, `death`. Any other type is free text, such as marriage or residence. The audit compares dates only for these two, so do not write “born” or “died”.
+- `event_type`: `birth`, `death`. Any other type is free text, such as marriage or residence. Do not write “born” or “died”, because the audit compares the dates of these two. It also flags a `marriage`, `divorce`, `census`, `residence`, `occupation`, `immigration`, `emigration` or `naturalization` outside the person's life.
 
 Use one of these values for `result_status` in `search-log.csv`:
 
@@ -423,10 +436,10 @@ Use one of these values for `result_status` in `search-log.csv`:
 
 Use the optional registers for a case with many scans, moves or events. Older cases stay valid without them.
 
-- **Regions** (`X-0001`): set `box` to fractions of the upright image, `x0,y0,x1,y1`. Give `image_path` relative to the case folder. `rotation` turns the image counterclockwise before the crop: `0`, `90`, `-90` or `180`. Name the `reader` of each reading.
-- **Events** (`E-0001`): keep `date_as_written`. Put `YYYY`, `YYYY-MM` or `YYYY-MM-DD` in `date_sorted`, in the Gregorian calendar. Note the original `calendar`. Leave `date_sorted` blank for a range or an undated event. Use the same grades as claims.
+- **Regions** (`X-0001`): set `box` to fractions of the upright image, `x0,y0,x1,y1`. Give `image_path` relative to the case folder. `rotation` turns the image counterclockwise before the crop: `0`, `90`, `-90` or `180`. Name the `reader` of each reading. If you exported the scan from a PDF or another file, write “exported from” and the file name in `notes`. Without that, the audit asks why the hashes differ.
+- **Events** (`E-0001`): keep `date_as_written`. Put `YYYY`, `YYYY-MM` or `YYYY-MM-DD` in `date_sorted`, in the Gregorian calendar. Note the original `calendar`. Leave `date_sorted` blank for a range or an undated event. The audit warns if it repeats the day of a Julian date. It also compares the birth events of a biological parent and child, and flags a parent under 14. Use the same grades as claims.
 - **Places** (`L-0001`): use one row for each period jurisdiction. Give decimal coordinates with a `precision` of building, settlement, parish, district or region, and cite the source. A modern map point cannot locate a vanished farm.
 
 The audit does not check region, event or place IDs in `final-report.md`. Cite artifact and claim IDs there.
 
-The audit compares each grade in `final-report.md` with its register. Use `[C-0001: Possible]`, or `[C-0001, C-0002: Possible]` for one shared grade. It also reads `C-0001 (Possible)`, a grade at the end of a heading, a `**Status:**` line under a heading and a grade column in a table. In `report.html` it compares only the grades beside register IDs. It also compares a heading such as `R-0001: P-0001 parent-of P-0002` with its register row.
+The audit compares each grade in `final-report.md` with its register. Use `[C-0001: Possible]`, or `[C-0001, C-0002: Possible]` for one shared grade. It also reads `C-0001 (Possible)`, a grade at the end of a heading, a `**Status:**` line under a heading, and a grade column or an “Event and status” column in a table. It checks that each `S-` ID is in `search-log.csv`. In `report.html` it compares only the grades beside register IDs. It also compares a heading such as `R-0001: P-0001 parent-of P-0002` with its register row.

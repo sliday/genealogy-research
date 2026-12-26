@@ -223,12 +223,17 @@ Leave out `--case-dir CASE_DIR` if the case has no registers. The 110 years incl
 
 Read these lists under `diff` before you deliver the file:
 
-- `removed_facts`: an event, note, family link, adoption mark, associate, register ID, privacy mark, date qualifier, citation, page reference or custom tag that the edit lost. Restore it or explain the removal.
+- `removed_facts`: an event, note, picture, family link, adoption mark, associate, register ID, privacy mark, date qualifier, citation, page reference or custom tag that the edit lost, or a text that the edit cut short. Restore it or explain the removal.
+- `changed_dates`: a birth, marriage or death date that another date replaced. Check the source and keep a conflicting date in a note.
+- `lost_sources`: citations that went with a removed person or family and that no other record holds. Move them to the person who stays.
+- `header_changes`: a new GEDCOM version or character set. Check names with special letters.
 - `id_reused`: an ID that may now name another person. Check it before you trust any other change to that record.
 - `new_uncited`: names, events or family links without a citation that the original did not list. Add the source or remove the assertion.
 - `new_privacy_review`: people whom the edit exposes. Review them before you share the file.
-- `new_format_warnings` and `new_chronology_warnings`: problems that the edit added. Correct them or explain them.
+- `new_format_warnings`, `new_chronology_warnings` and `new_parent_age_review`: problems that the edit added. Correct them or explain them.
 - `comparison_limits`: records and lines that the comparison could not judge. Compare them by hand.
+
+`restamped` lists records with only a new change date. They need no review.
 
 Read these lists at the top level too:
 
@@ -236,6 +241,9 @@ Read these lists at the top level too:
 - `possible_duplicates`: people with one name and one full birth date. They can still be two people. Compare parents and sources before you propose a merge.
 - `uncited_child_links`: a child with no citation on the link, the family or the birth.
 - `contact_details`: lines with a phone, an email address or an identity number. The list leaves out the value. Remove such lines from a shared copy.
+- `restricted_records` and `full_file_paths`: records that someone marked confidential or private, and media paths that can show a user name. Settle both before you share the file.
+- `tree_only_facts` and `citations_without_page`: facts that rest on another family tree, and citations that name no page or entry. Look for the record itself.
+- `associates_only`: people whom only a godparent or witness link joins to the tree. Do not delete them as unlinked.
 
 If the user imports the file into an online tree, check the site after the import. Look for duplicate people, old profiles that stay public, and match decisions that the import reset. Report them and let the user delete.
 

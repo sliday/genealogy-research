@@ -14,6 +14,7 @@ If a FamilySearch MCP server is already configured in the environment, use it wi
 
 ### Reading vs. writing & read-back verification
 - **Tree profiles, hints, and attached sources are leads (`Possible`):** Always evaluate underlying record images, source independence, and identity correlation under [evidence-and-identity-protocol.md](evidence-and-identity-protocol.md). A Memory or source title is not a substitute for reading the document.
+- **Read the history of a shared profile:** Before you accept or reject the parents of a deceased person, open the Details tab, then **Latest Changes** and **Show All**. Note each parent, spouse or source that someone removed, with the date and the reason. Treat each one as a lead: another user may have removed a correct link. Restore nothing without the user's request.
 - **Before any authorized tree edit:** Read the current target profile first; preserve citations and reasoning; never silently overwrite another researcher's sourced facts; never add a spouse as a child's second parent solely because of marriage.
 - **Scope fidelity:** If the tool cannot express a hypothesis or target a private/Family Group Tree properly, keep the finding in local registers instead of writing into the wrong scope. Never fabricate a living status just to satisfy a required field.
 - **Read-back after every write or merge:** Re-read the modified profile/relationship, save the remote FamilySearch PID/ARK alongside your local ID, and on timeout or ambiguous error **read before retrying** to avoid duplicate non-idempotent writes.

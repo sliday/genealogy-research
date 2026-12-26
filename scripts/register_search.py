@@ -90,7 +90,20 @@ def finite_number(token: str) -> float:
     return value
 
 
-def load_json(payload: bytes) -> dict:
+def load_json(payload: bytes, name: str) -> dict:
+    """Parse an export or snapshot. Each error starts with the file name."""
+    try:
+        return parse_json(payload)
+    except UnicodeDecodeError as exc:
+        raise RegisterError(f"{name}: not UTF-8 text at byte {exc.start + 1}. Save the file as UTF-8 and repeat the import.") from None
+    except RegisterError as exc:
+        raise RegisterError(f"{name}: {exc}") from None
+    except ValueError as exc:
+        reason = f"invalid JSON: {exc}" if payload.strip() else "the file is empty"
+        raise RegisterError(f"{name}: {reason}. Check the original export.") from None
+
+
+def parse_json(payload: bytes) -> dict:
     record = json.loads(payload.decode("utf-8-sig"), object_pairs_hook=unique_fields,
                         parse_float=finite_number, parse_constant=finite_number)
     if not isinstance(record, dict):
@@ -143,9 +156,9 @@ def read_register(path: Path, id_field: str) -> tuple[list[str], list[dict[str, 
         try:
             fields = list(reader.fieldnames or [])
             # Spreadsheets leave rows of bare commas after the data.
-            numbered = [(number, row) for number, row in enumerate(reader, 2)
+            numbered = [(number, reader.line_num, row) for number, row in enumerate(reader, 2)
                         if any(any(v) if isinstance(v, list) else v for v in row.values())]
-            rows = [row for _, row in numbered]
+            rows = [row for _, _, row in numbered]
         except csv.Error as exc:
             raise RegisterError(f"Malformed CSV in {path.name}: {exc}") from exc
         if not fields or id_field not in fields:
@@ -153,12 +166,22 @@ def read_register(path: Path, id_field: str) -> tuple[list[str], list[dict[str, 
         headers = [field.strip() for field in fields]
         if "" in headers or len(headers) != len(set(headers)):
             raise RegisterError(f"Blank or duplicate CSV column in {path.name}")
-    if any(None in r or any(v is None for v in r.values()) for r in rows):
-        raise RegisterError(f"Malformed CSV row in {path.name}")
+    damaged = [f"line {line} has {sum(v is not None for k, v in r.items() if k is not None) + len(r.get(None, ()))} of {len(fields)} fields"
+               for _, line, r in numbered if None in r or any(v is None for v in r.values())]
+    if damaged:
+        raise RegisterError(f"Malformed CSV row in {path.name}: {'; '.join(damaged[:5])}. "
+                            + (f"{len(damaged) - 5} more rows have the same fault. " if len(damaged) > 5 else "")
+                            + "Check for a missing or an unquoted comma.")
     ids = [r[id_field] for r in rows]
     if any(not v for v in ids) or len(set(ids)) != len(ids):
-        raise RegisterError(f"Blank or duplicate {id_field} in {path.name}")
-    for (number, _), value in zip(numbered, ids):
+        lines: dict[str, list[str]] = {}
+        for (_, line, _), value in zip(numbered, ids):
+            lines.setdefault(value, []).append(str(line))
+        named = [f"{value or 'blank'} (line{'s' if len(at) > 1 else ''} {', '.join(at)})"
+                 for value, at in lines.items() if not value or len(at) > 1]
+        raise RegisterError(f"Blank or duplicate {id_field} in {path.name}: {'; '.join(named[:5])}"
+                            + (f"; {len(named) - 5} more" if len(named) > 5 else "") + ". Give each row its own ID.")
+    for (number, _, _), value in zip(numbered, ids):
         if value != value.strip():
             raise RegisterError(f"{path.name}: row {number} has outer whitespace in {id_field}")
         if "," in value or ";" in value:
@@ -210,6 +233,15 @@ def snapshot_key(source: str, identity: str, snapshot) -> str:
     if source == "gwar" and isinstance(cleaned, dict):
         cleaned = {k: v for k, v in cleaned.items() if k not in ("_score", "sort", "_explanation")}
     return fingerprint({"source": source, "id": identity, "snapshot": cleaned})
+
+
+def holds_record(payload: bytes, name: str, source: str, key: str) -> bool:
+    """Say whether a saved snapshot still holds the record that its key names."""
+    try:
+        saved = load_json(payload, name)
+    except RegisterError:
+        return False
+    return saved.get("source") == source and snapshot_key(source, saved.get("source_record_id"), saved.get("record")) == key
 
 
 def manual_items(data: dict) -> list[dict]:
@@ -383,7 +415,7 @@ def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
         raise RegisterError("Supply a nonblank research goal.")
     case = ensure_outside_skill(case_dir)
     raw_bytes = input_path.expanduser().read_bytes()
-    data = load_json(raw_bytes)
+    data = load_json(raw_bytes, input_path.name)
     source = data.get("source")
     if source not in ("manual", "familysearch", "gwar"):
         raise RegisterError("Input JSON must declare 'source' as 'manual', 'familysearch', or 'gwar'")
@@ -446,7 +478,11 @@ def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
             path = source_dir / f"{key}.json"
             if path.is_symlink() or not path.is_file():
                 raise RegisterError(f"{artifact['artifact_id']}: missing or linked snapshot {path.name}. Check the original.")
-            if hashlib.sha256(path.read_bytes()).hexdigest() != artifact["sha256"].strip().lower():
+            saved = path.read_bytes()
+            # After a check, sha256 can hold the hash of the scan. The key still proves the record.
+            lead = all(artifact[field].strip().casefold() == "lead-only" for field in ("status", "directness"))
+            if (hashlib.sha256(saved).hexdigest() != artifact["sha256"].strip().lower()
+                    and (lead or not holds_record(saved, path.name, source, key))):
                 raise RegisterError(f"{artifact['artifact_id']}: snapshot {path.name} differs from its stored SHA-256.")
         number = next_number(artifacts, "artifact_id", "A-")
         taken = mentioned_numbers(case) if len(prior) < len(keyed_items) else set()
@@ -472,7 +508,7 @@ def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
             snap_bytes = (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
             if snap_path.exists():
                 snap_bytes = snap_path.read_bytes()
-                existing_snap = load_json(snap_bytes)
+                existing_snap = load_json(snap_bytes, snap_path.name)
                 if (
                     existing_snap.get("source_record_id") != item["id"]
                     or strip_capture_ts(existing_snap.get("record")) != strip_capture_ts(item["snapshot"])
@@ -499,7 +535,7 @@ def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
                 "provenance_level": (
                     "manual-lead; original unverified" if source == "manual" else "index-located; original unverified"
                 ),
-                "access_notes": f"{marker}; snapshot={snap_path.relative_to(case)}",
+                "access_notes": f"{marker}; snapshot={snap_path.relative_to(case).as_posix()}",
                 "sha256": hashlib.sha256(snap_bytes).hexdigest(),
                 "reliability_notes": "Unverified lead; inspect original record and assign independence_group."
                 + ("" if captured_at else " Capture date not supplied; captured_at is the import time"),
@@ -565,9 +601,17 @@ def register(case_dir: Path, input_path: Path, research_goal: str) -> dict:
         }
 
 
+def case_folder(value: str) -> Path:
+    # Path("") is the current folder, so an unset $CASE would write there.
+    if not value.strip():
+        raise argparse.ArgumentTypeError("The case folder is blank. Set the path, such as ~/family-cases/my-case. "
+                                         "Use . for the current folder.")
+    return Path(value)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--case-dir", required=True, type=Path, help="Existing initialized case directory")
+    ap.add_argument("--case-dir", required=True, type=case_folder, help="Existing initialized case directory")
     ap.add_argument("--input", required=True, type=Path, help="Search JSON (source: manual | familysearch | gwar)")
     ap.add_argument("--research-goal", required=True, help="Research question addressed by this search")
     args = ap.parse_args(argv)
