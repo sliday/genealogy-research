@@ -29,7 +29,16 @@ from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from hash_artifact import HTML_START  # noqa: E402
+
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".jfif", ".png", ".tif", ".tiff", ".webp", ".jp2"}
+# Formats that can hold a scan but do not open here. Text and tables beside the scans need no warning.
+UNREAD_SUFFIXES = {
+    ".heic", ".heif", ".avif", ".jxl", ".gif", ".bmp", ".pdf", ".djvu", ".djv", ".jpx", ".jpf", ".j2k", ".j2c", ".psd",
+    ".dng", ".cr2", ".cr3", ".nef", ".arw", ".raf", ".orf", ".rw2",
+}
+SYSTEM_FILES = {"thumbs.db", "desktop.ini"}
 COPY_SUFFIX = re.compile(r"(.*\d.*)( \(\d+\)| copy \d+)")
 
 
@@ -136,12 +145,31 @@ def list_ranges(numbers) -> str:
     return ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in ranges[:10]) + more
 
 
+def list_kinds(kinds: dict[str, int]) -> str:
+    return ", ".join(f"{count} {kind}" for kind, count in sorted(kinds.items())[:10])
+
+
+def unread_scans(directory: Path, first: int | None, last: int | None, present: set[int]) -> str:
+    """Name files in the range that can hold scans but do not open here. Skip a frame that has a readable copy."""
+    kinds: Counter = Counter()
+    for path in directory.iterdir():
+        if path.name.startswith(".") or path.suffix.lower() not in UNREAD_SUFFIXES or not path.is_file():
+            continue
+        num = frame_number(path)
+        if num is None or num not in present and (first is None or num >= first) and (last is None or num <= last):
+            kinds[path.suffix.lower()] += 1
+    if not kinds:
+        return ""
+    return f"Files in formats that this script does not read: {list_kinds(kinds)}. If they hold scans, export them as JPEG, PNG or TIFF."
+
+
 def explain_no_frames(directory: Path) -> str:
     """Say what a folder holds instead of the requested frames."""
     files = [p for p in directory.iterdir() if not p.name.startswith(".") and p.is_file()]
     images = [p for p in files if p.suffix.lower() in IMAGE_SUFFIXES]
     if numbers := {num for p in images if (num := frame_number(p)) is not None}:
-        return f" Frame numbers present: {list_ranges(numbers)}."
+        unread = unread_scans(directory, None, None, numbers)
+        return f" Frame numbers present: {list_ranges(numbers)}.{f' {unread}' if unread else ''}"
     if images:
         return " No image name here holds a frame number. Add one to each name, such as f_0001.jpg."
     folders: list[str] = []
@@ -155,8 +183,7 @@ def explain_no_frames(directory: Path) -> str:
         more = ", ..." if len(folders) > 3 else ""
         return f" Subfolders with scans: {', '.join(folders[:3])}{more}. Run the command on one of them."
     if kinds := Counter(p.suffix.lower() or "without extension" for p in files):
-        listed = ", ".join(f"{count} {kind}" for kind, count in sorted(kinds.items())[:10])
-        return f" The folder holds no supported image, only: {listed}. Export or save the scans as JPEG, PNG or TIFF."
+        return f" The folder holds no supported image, only: {list_kinds(kinds)}. Export or save the scans as JPEG, PNG or TIFF."
     return " The folder holds no files."
 
 
@@ -182,13 +209,19 @@ def step_shifts(numbers: list[int], step: int) -> str:
 
 
 def audit_frames(directory: Path, first: int, last: int) -> dict:
-    """Compare the numbers in image filenames with a planned range. Opens no image."""
+    """Compare the numbers in image filenames with a planned range. Decodes no image."""
     names: dict[int, list[str]] = {}
     unnumbered: list[str] = []
     empty: list[str] = []
+    web_pages: list[str] = []
+    unsupported: Counter = Counter()
     outside: list[int] = []
     for path in sorted(directory.iterdir()):
-        if path.name.startswith(".") or not path.is_file() or path.suffix.lower() not in IMAGE_SUFFIXES:
+        if path.name.startswith(".") or not path.is_file():
+            continue
+        if path.suffix.lower() not in IMAGE_SUFFIXES:
+            if path.name.lower() not in SYSTEM_FILES:
+                unsupported[path.suffix.lower() or "without extension"] += 1
             continue
         num = frame_number(path)
         if num is None:
@@ -200,6 +233,13 @@ def audit_frames(directory: Path, first: int, last: int) -> dict:
             continue
         if not path.stat().st_size:
             empty.append(path.name)
+            continue
+        try:
+            with path.open("rb") as handle:
+                if HTML_START.match(handle.read(4096)):
+                    web_pages.append(path.name)
+        except OSError as exc:
+            print(f"Could not check the content of {path.name}: {exc.strerror or exc}. Check file access.", file=sys.stderr)
     return {
         "first": first,
         "last": last,
@@ -209,6 +249,8 @@ def audit_frames(directory: Path, first: int, last: int) -> dict:
         "duplicates": {str(num): found for num, found in sorted(names.items()) if len(found) > 1},
         "unnumbered": unnumbered,
         "empty_files": empty,
+        "web_pages": web_pages,
+        "unsupported_files": dict(sorted(unsupported.items())),
         "outside_range": {"count": len(outside), "lowest": min(outside, default=None), "highest": max(outside, default=None)},
     }
 
@@ -256,6 +298,24 @@ def to_gray(image):
     return image.convert("L")
 
 
+def on_white(image):
+    """Put a transparent scan on white paper. A plain conversion shows clear areas in their hidden color, often black."""
+    from PIL import Image
+
+    if image.mode not in {"RGBA", "LA", "PA"} and not (
+            "transparency" in image.info and image.mode in {"1", "L", "P", "RGB"}):
+        return image
+    colors = image.convert("RGBA")
+    alpha = colors.getchannel("A")
+    lowest, highest = alpha.getextrema()
+    # An export that marks the whole page as clear still holds the scan.
+    if lowest == 255 or highest == 0:
+        return image
+    paper = Image.new("RGB", image.size, "white")
+    paper.paste(colors, mask=alpha)
+    return paper
+
+
 def make_strip(
     path: Path,
     box: tuple[float, float, float, float],
@@ -267,10 +327,12 @@ def make_strip(
     from PIL import Image, ImageEnhance, ImageOps
 
     with Image.open(path) as source:
-        img = to_gray(ImageOps.exif_transpose(source))
+        img = to_gray(on_white(ImageOps.exif_transpose(source)))
     if (pages := tiff_pages(path)) > 1:
         print(f"{path.name} holds {pages} pages. The sheet shows page 1. Export the other pages to their own files.",
               file=sys.stderr)
+    if rotate:
+        img = img.rotate(rotate, expand=True)
     w, h = img.size
     if half == "auto":
         half = "right" if w > h else "none"
@@ -278,8 +340,6 @@ def make_strip(
         img = img.crop((w // 2, 0, w, h))
     elif half == "left":
         img = img.crop((0, 0, w // 2, h))
-    if rotate:
-        img = img.rotate(rotate, expand=True)
     w, h = img.size
     x0, y0, x1, y1 = box
     px = (int(w * x0), int(h * y0), int(w * x1), int(h * y1))
@@ -423,18 +483,20 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("directory", type=Path, help="Folder of scan images (frame number = last integer in stem, without a copy suffix such as ' (1)' or ' copy 2')")
     ap.add_argument("--out", type=Path, help="Output directory for contact-strip JPEGs")
-    ap.add_argument("--box", type=parse_box, help="Fractional crop box after rotation: x0,y0,x1,y1")
+    ap.add_argument("--box", type=parse_box, help="Fractional crop box after rotation: x0,y0,x1,y1. With --half, measure the box on the chosen half: "
+                         "0.6,0.1,0.9,0.3 of the whole spread is 0.2,0.1,0.8,0.3 with --half right")
     ap.add_argument("--spread", nargs=2, type=int, metavar=("LEFT", "RIGHT"),
                     help="Place --box of two facing pages side by side, by frame number")
     ap.add_argument("--right-box", type=parse_box, help="Crop box of the same height for the right page of --spread (default: --box)")
     ap.add_argument("--audit-only", action="store_true",
-                    help="List missing, duplicate, unnumbered and empty image files from --first to --last. "
-                         "Count numbered files outside that range. Writes nothing.")
+                    help="List missing, duplicate, unnumbered and empty image files, and web pages saved as images, "
+                         "from --first to --last. Count numbered files outside that range and files in other formats. "
+                         "Writes nothing.")
     ap.add_argument("--first", type=int, help="First frame number to include")
     ap.add_argument("--last", type=int, help="Last frame number to include")
     ap.add_argument("--step", type=int, default=1, help="Sample every Nth frame (default: 1; e.g., 2 for title sweeps)")
     ap.add_argument("--half", choices=["none", "left", "right", "auto"], default="none",
-                    help="Half of spread to crop; 'auto' takes right half on landscape images")
+                    help="Half of spread to crop after rotation; 'auto' takes right half on landscape images")
     ap.add_argument("--rotate", type=int, choices=[0, 90, -90, 180], default=0, help="Rotation in degrees before crop. A positive value turns the scan counterclockwise")
     ap.add_argument("--per-sheet", type=int, default=12, help="Frames stacked per strip sheet (default: 12)")
     ap.add_argument("--width", type=int, default=1000, help="Strip width in pixels (default: 1000)")
@@ -466,7 +528,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Error: {exc}", file=sys.stderr)
             return 2
         print(json.dumps(report, ensure_ascii=False, indent=2))
-        return 1 if report["missing"] or report["duplicates"] or report["unnumbered"] or report["empty_files"] else 0
+        return 1 if any(report[key] for key in ("missing", "duplicates", "unnumbered", "empty_files", "web_pages")) else 0
     if args.out is None or args.box is None:
         print("Error: --out and --box are required to build images.", file=sys.stderr)
         return 2
@@ -550,6 +612,8 @@ def main(argv: list[str] | None = None) -> int:
                   file=sys.stderr)
     elif shifts := step_shifts([frame_number(p) for p in present], args.step):
         print(shifts, file=sys.stderr)
+    if unread := unread_scans(directory, args.first, args.last, {frame_number(p) for p in present}):
+        print(unread, file=sys.stderr)
     if args.half == "auto" and (left := sides["right"]):
         portrait = " Leave portrait frames out of that run, because it cuts them too." if sides["full"] else ""
         print(f"--half auto leaves out {left} left page{'s' if left > 1 else ''}. "
