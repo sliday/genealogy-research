@@ -45,6 +45,19 @@ class TestTreeRound6(unittest.TestCase):
 
     # Privacy
 
+    def test_a_split_login_stays_out_of_the_uncited_list(self):
+        for body in ("see https://user:pa\n2 CONC ss@example.org/x", "see https://user:pass\n2 CONC @example.org/x",
+                     "see https:\n2 CONC //user:pass@example.org/x", "a\n2 CONT https://example.org/x?tok\n2 CONC en=pass"):
+            with self.subTest(body=body):
+                found = self.review(f"0 @I1@ INDI\n1 NAME Ada /Test/\n1 EVEN {body}")["uncited_assertions"]
+                self.assertNotRegex(" ".join(found) + self.text, "user:|:pa|=pass")
+        found = self.review("0 @I1@ INDI\n1 EVEN Moved to M\n2 CONC ill")["uncited_assertions"]
+        self.assertEqual(found, ["@I1@ (no name): EVEN Moved to M"])
+
+    def test_a_cremation_confirms_a_death(self):
+        year = date.today().year - 40
+        self.assertEqual(self.review(f"0 @I1@ INDI\n1 BIRT\n2 DATE {year}\n1 CREM\n2 DATE {year + 9}")["possibly_living"], [])
+
     def test_people_without_a_birth_date_are_listed_as_not_assessed(self):
         """Q501"""
         report = self.review(
@@ -59,7 +72,7 @@ class TestTreeRound6(unittest.TestCase):
         self.assertNotIn("Private", str(listed))
         self.assertEqual(report["possibly_living"], ["@I3@ Mother Roe b. 1960"])
         self.assertIn("Not assessed for privacy", self.text)
-        for events in ("1 DEAT Y", "1 BURI\n2 DATE 1800", "1 BIRT\n2 DATE 1700", "1 CHR\n2 DATE ABT 1700",
+        for events in ("1 DEAT Y", "1 BURI\n2 DATE 1800", "1 CREM\n2 DATE 1800", "1 BIRT\n2 DATE 1700", "1 CHR\n2 DATE ABT 1700",
                        "1 BIRT\n1 BIRT\n2 DATE BEF 1700", "1 BIRT\n2 DATE 2015"):
             with self.subTest(events=events):
                 self.assertEqual(self.review(f"0 @I@ INDI\n{events}")["privacy_not_assessed"], [])

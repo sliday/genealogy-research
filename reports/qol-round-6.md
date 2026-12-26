@@ -80,6 +80,14 @@ A second model from another company then read the tool changes. It reproduced 14
 - A PNG passed when its notes held the word `IEND`.
 - A wrapped name went uncounted beside a complete one.
 
+A last review of the finished change found four more faults and one older one. We fixed all five:
+
+- Equal references with plural sheet words, such as `лл. 4`, looked like one source in two archives.
+- A contact sheet stopped when a browser had numbered separate pages that share one name.
+- A person with a dated cremation was listed as having no confirmed death.
+- A case with `—` for an unknown source group failed the audit.
+- The list of uncited facts could print part of a password when a long line split the link. The previous version did this too.
+
 We left two as they are. A lone file such as `Mill 1850 (1)` could be a copy or the first of a series, so we read it as a copy. The scan log reads its earlier lines before each save to spot a new unit label.
 
 We compared the three new guide rules with the previous version on 68 fictional scenarios. No scenario got worse, 67 stayed the same and one got better. The better one covers a mother named in a census. No new rule addresses it, so chance may explain the gain.

@@ -18,6 +18,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import re
@@ -31,13 +32,31 @@ COPY_SUFFIX = re.compile(r"(.*\d.*) \((\d+)\)")
 
 @lru_cache(maxsize=8)
 def _numbered_series(directory: Path, modified: int) -> set[str]:
-    """Find stems that a batch rename numbered: 'Mill 1850 (1)', 'Mill 1850 (2)', no 'Mill 1850'."""
-    stems = {p.stem for p in directory.iterdir() if p.suffix.lower() in IMAGE_SUFFIXES}
-    numbers: dict[str, set[str]] = {}
-    for stem in stems:
+    """Find stems with two or more numbers, as in 'Mill 1850 (1)' and 'Mill 1850 (2)'.
+
+    A batch rename leaves no 'Mill 1850'. A browser does, so then no two files may be equal.
+    """
+    paths: dict[str, list[Path]] = {}
+    for path in directory.iterdir():
+        if path.suffix.lower() in IMAGE_SUFFIXES:
+            paths.setdefault(path.stem, []).append(path)
+    numbered: dict[str, list[str]] = {}
+    for stem in paths:
         if match := COPY_SUFFIX.fullmatch(stem):
-            numbers.setdefault(match[1], set()).add(match[2])
-    return {stem for stem, found in numbers.items() if len(found) > 1 and stem not in stems}
+            numbered.setdefault(match[1], []).append(stem)
+    return {stem for stem, found in numbered.items()
+            if len(found) > 1 and (stem not in paths or _all_differ([p for s in (stem, *found) for p in paths[s]]))}
+
+
+def _all_differ(paths: list[Path]) -> bool:
+    by_size: dict[int, list[Path]] = {}
+    for path in paths:
+        if path.is_file():  # Skip a broken link.
+            by_size.setdefault(path.stat().st_size, []).append(path)
+    for same_size in by_size.values():
+        if len(same_size) > 1 and len({hashlib.sha256(p.read_bytes()).digest() for p in same_size}) < len(same_size):
+            return False
+    return True
 
 
 def frame_token(path: Path) -> str | None:

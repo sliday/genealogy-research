@@ -122,7 +122,12 @@ LOOKALIKE_FOLD = str.maketrans("авекмнорстухіјѕ", "abekmhopctyxij
 LEVEL_WORDS = set(
     "fond fonds fonda op opis inventory delo unit file folio fol leaf list ob act akt aktu page pp volume vol no nr "
     "series ser item box roll film image frame entry record book sygn poz str "
-    "фонд опись оп дело ед хр лист об акт стр том кн книга спр справа арк".split()
+    "fols folios ff leaves sheet sheets acts pages vols volumes nos numbers items boxes rolls films images frames "
+    "entries records books files units "
+    "bd band bestand bl blatt seite akte karta strona teczka zespół liasse registre feuille acte vue busta foglio atto "
+    "legajo libro foja byla lapas "
+    "фонд фонда опись описи оп дело дела дд ед хр лист листа листы листов лл об акт акта акты стр страница страницы "
+    "том тома кн книга книги запись записи спр справа справи арк аркуш аркуші".split()
 )
 SHA256_RE = re.compile(r"[0-9a-f]{64}")
 ROTATIONS = {"", "0", "90", "-90", "180"}
@@ -334,6 +339,8 @@ def unbacked_declared_groups(
     artifact_ids: Iterable[str],
     malformed: dict[str, set[str]],
 ) -> list[str]:
+    if chain_key(declared) in PLACEHOLDERS:
+        return []  # A lone mark names no group. In a list it poses as one more.
     already_reported = {
         g for aid in artifact_ids for g in malformed.get(aid, ())
     }

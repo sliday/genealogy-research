@@ -238,6 +238,22 @@ class TestSheets(Images):
         self.save("f_0034.png")
         self.assertIn("duplicate frame 34", self.build("--prefix", "b-")[2])
 
+    def test_browser_numbers_separate_pages(self):
+        """Q584: a portal can give every page one name."""
+        for level, name in enumerate(("image1850.png", "image1850 (1).png", "image1850 (2).png")):
+            self.save(name, 40 * level)
+        frames = scan_montage.select_frames(self.root, None, None)
+        self.assertEqual([scan_montage.frame_number(p) for p in frames], [1, 2, 1850])
+        (self.root / "image1850 (9).png").symlink_to(self.root / "gone.png")
+        self.assertEqual(len(scan_montage.select_frames(self.root, None, None)), 3)
+        self.save("image1850.jpg")
+        with self.assertRaisesRegex(ValueError, "duplicate frame 1850: image1850.jpg and image1850.png"):
+            scan_montage.select_frames(self.root, None, None)
+        (self.root / "image1850.jpg").unlink()
+        self.save("image1850 (3).png", 40)  # One page downloaded twice.
+        with self.assertRaisesRegex(ValueError, "duplicate frame 1850"):
+            scan_montage.select_frames(self.root, None, None)
+
     def test_numbers_in_parentheses_stay_frames(self):
         """Q584: a batch rename in Windows numbers a series this way."""
         for n in (1, 2, 4):

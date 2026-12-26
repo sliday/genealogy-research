@@ -264,7 +264,7 @@ def _privacy_unassessed(person: Node) -> bool:
     """Report a person with neither a confirmed death nor a year for birth, christening or baptism."""
     deaths = person.find("DEAT")
     conflict = {"Y", "N"} <= {event.value.strip().upper() for event in deaths}
-    if not conflict and any(_affirms_death(event) for event in deaths + person.find("BURI")):
+    if not conflict and any(_affirms_death(event) for event in deaths + person.find("BURI") + person.find("CREM")):
         return False
     return not any(int(year) for tag in ("BIRT", "CHR", "BAPM")
                    for event in person.find(tag) for when in event.find("DATE") for year in YEAR_RE.findall(when.value))
@@ -272,7 +272,7 @@ def _privacy_unassessed(person: Node) -> bool:
 
 def _privacy_notice(person: Node, cutoff: tuple[int, int, int]) -> str | None:
     deaths = person.find("DEAT")
-    endings = deaths + person.find("BURI")
+    endings = deaths + person.find("BURI") + person.find("CREM")
     markers = {event.value.strip().upper(): event.line_no for event in deaths}
     conflict = "Y" in markers and "N" in markers
     if not conflict and any(_affirms_death(event) for event in endings):
@@ -817,9 +817,11 @@ def analyze(path: Path, privacy_years: int) -> dict:
                 label = _record_label(r)
                 if r.tag == "INDI":
                     label += f" {name_of(r)}"
-                detail = n.first("DATE").value if n.first("DATE") else n.value
-                if "://" in detail:
-                    detail = _clean_url(detail)
+                shown = n.first("DATE") or n
+                detail, text = shown.value, " ".join(flatten_conc(shown).split())
+                # A long line can split a login, so clean the joined text.
+                if "://" in text and (cleaned := _clean_url(text)) != text:
+                    detail = cleaned
                 uncited.append(f"{label}: {n.tag} {detail}".rstrip())
             elif not any(_has_source(source, by_xref, is_v7, duplicate_ids) for source in sources):
                 uncited.append(f"line {n.line_no}: {_record_label(r)} {n.tag} without a usable SOUR")

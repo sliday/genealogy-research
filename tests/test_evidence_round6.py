@@ -80,6 +80,20 @@ class TestAudit(Case):
         self.second["independence_group"] = "Y—2"
         self.assertEqual(self.check(), ([], []))
 
+    def test_unknown_group_in_a_claim_names_no_group(self):
+        """Q528"""
+        self.claim["status"] = "Possible"
+        for mark in ("—", "...", "?", "unknown"):
+            with self.subTest(mark=mark):
+                self.first["independence_group"] = self.second["independence_group"] = mark
+                self.claim["supporting_independence_groups"] = mark
+                self.write("relationship-register.csv", dict(
+                    relationship_id="R-1", person_a_id="P-1", person_b_id="P-2", relationship_type="parent", claim_ids="C-1",
+                    supporting_artifact_ids="A-1;A-2", independence_groups=mark, status="Possible"))
+                self.assertEqual(self.check()[0], [])
+        self.first["independence_group"], self.claim["supporting_independence_groups"] = "X", "X;—"
+        self.assertRegex(self.check()[0][0], "'—' is not backed")
+
     def test_negative_search_spellings(self):
         """Q534"""
         self.check()
@@ -128,7 +142,8 @@ class TestAudit(Case):
         self.second["repository_or_archive"] = "RGIA"
         self.one(question)
         self.first["repository_or_archive"], self.second["repository_or_archive"] = "Mill Archive", "Hill Archive"
-        for ref in ("f. 1 op. 2 d. 3", "фонд 1, опись 2, дело 3", "vol. 1 page 2 entry 3"):
+        for ref in ("f. 1 op. 2 d. 3", "фонд 1, опись 2, дело 3", "vol. 1 page 2 entry 3", "ф. 1, оп. 2, д. 3, лл. 4",
+                    "ф. 1, оп. 2, д. 3, листы 4–5", "f. 1 op. 2 d. 3 ff. 4–5", "Bd. 1, Nr. 2, Blatt 3", "vols. 1 pages 2–3"):
             with self.subTest(ref=ref):  # Each archive has a fonds 1.
                 self.first["archival_reference"] = self.second["archival_reference"] = ref
                 self.assertEqual(self.check(), ([], []))
