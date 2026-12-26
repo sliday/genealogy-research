@@ -212,7 +212,7 @@ Start by analyzing the documents and building a research plan.
 | `scripts/scan_log.py` | Save each image result. Find a unit with `--list-units`. Use `--unit LABEL --resume --range 006 010 --summary` for counts and gaps. |
 | `scripts/scan_montage.py` | Column-strip contact-sheet builder for fast visual triage of uniform archival scans (optional `Pillow`). `--spread` puts one band of two facing pages side by side. `--audit-only` lists missing frame numbers. |
 | `scripts/evidence_crop.py` | Cut boxes from `artifact-region.csv` with a margin, a marked page view and a source note (needs `Pillow`) |
-| `scripts/hash_artifact.py` | Check file types and SHA-256 hashes. Look for `duplicate_of` in batch JSON before counting downloads. |
+| `scripts/hash_artifact.py` | Check file types and SHA-256 hashes. A warning names a file that looks incomplete. Look for `duplicate_of` in batch JSON before counting downloads. |
 | `tests/` | Automated `unittest` suite covering all helper scripts (`python3 -m unittest discover -s tests`) |
 | `evals/` | Scenario prompts with pass/fail criteria for testing agent behavior |
 | [Browser tests](evals/e2e/README.md) | Check the report on desktop and phone layouts. Compare how agents judge a disputed family link. |
@@ -222,7 +222,7 @@ Start by analyzing the documents and building a research plan.
 - Check the informant for each fact. Grade a path through the family tree apart from facts about each person.
 - Compare conflicting statements and amendments with their exact locators. Keep age estimates apart from recorded dates.
 - For a Markdown report with registers, use tags such as `[C-0001: Possible]`. Run `python3 scripts/evidence_audit.py --case-dir DIR --strict`. Check the line numbers for unfinished prompts in `final-report.md`.
-- Run `python3 scripts/build_pdf.py --html DIR/report.html --check-only` before you share a report. Correct each error. Read each `Note:` line and decide: it does not stop the export. Match each numbered citation to its source link. Give each linked summary grade one matching grade in its evidence row. Keep linked scans beside the report. Review the prose by hand.
+- Run `python3 scripts/build_pdf.py --html DIR/report.html --check-only` before you share a report. Correct each error. Read each `Note:` line and decide: it does not stop the export. Match each numbered citation to its source link. Give each linked summary grade one matching grade in its evidence row. Send the files that the check lists together with the HTML. The PDF leaves out links to local scans, because they would show your folder names. Review the prose by hand.
 - Inspect `chronology_warnings` in the JSON output of `gedcom_check.py` for events out of order, including baptism before birth. Verify the record before any edit.
 
 ## Maintenance

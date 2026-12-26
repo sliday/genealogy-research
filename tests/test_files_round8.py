@@ -45,7 +45,7 @@ class Folder(unittest.TestCase):
         """Give the exit code and the messages of --check-only."""
         self.html.write_text(body, encoding="utf-8")
         code, out, err = self.run_tool(build_pdf, "--html", self.html, "--check-only")
-        self.assertEqual(out, "" if code else "HTML validation passed.\n")
+        self.assertEqual(out.partition("Send these files")[0], "" if code else "HTML validation passed.\n")
         return code, err
 
     def quiet(self, *bodies: str) -> None:

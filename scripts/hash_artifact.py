@@ -3,8 +3,8 @@
 
 Stdlib only. Helps preserve provenance for downloaded scans, PDFs, exports,
 and photos—and catches silent failures where an archive returned an HTML login,
-CAPTCHA, or error page saved under another file extension, or where a JPEG, PNG
-or PDF download stopped early.
+CAPTCHA, or error page saved under another file extension, or where a JPEG, PNG,
+PDF, TIFF, WebP or ZIP download stopped early.
 
 Usage:
   python3 scripts/hash_artifact.py sources/birth-1879.jpg
@@ -17,6 +17,7 @@ import hashlib
 import json
 import mmap
 import re
+import struct
 import sys
 from pathlib import Path
 
@@ -72,10 +73,50 @@ def detect_kind(header: bytes) -> str:
 
 
 END_MARKERS = {"jpeg": b"\xff\xd9", "pdf": b"%%EOF"}
+CUT_REASONS = {"tiff": "The tiff image data goes past the end of the file", "webp": "The webp file is shorter than its header says"}
+
+
+def tiff_passes_end(data) -> bool:
+    """Report a TIFF directory, strip or tile that goes past the end of the file."""
+    size, order = len(data), "<" if data[:2] == b"II" else ">"
+    todo, seen, budget = [struct.unpack_from(order + "I", data, 4)[0]], set(), size
+    while todo:
+        at = todo.pop()
+        if not at or at in seen:
+            continue
+        seen.add(at)
+        if at + 2 > size:
+            return True
+        count = struct.unpack_from(order + "H", data, at)[0]
+        end = at + 2 + 12 * count
+        if end > size:
+            return True
+        lists = {}
+        budget -= 12 * count
+        for entry in range(at + 2, end, 12):
+            if budget < 0:  # Directories that overlap are damaged in another way. Claim nothing then.
+                return False
+            tag, kind, length = struct.unpack_from(order + "HHI", data, entry)
+            # Strip offsets and lengths, tile offsets and lengths, and further directories.
+            if tag not in {273, 279, 324, 325, 330} or kind not in {3, 4, 13}:
+                continue
+            width = 2 if kind == 3 else 4
+            start = entry + 8 if width * length <= 4 else struct.unpack_from(order + "I", data, entry + 8)[0]
+            if start + width * length > size:
+                return True
+            budget -= width * length
+            lists[tag] = struct.unpack_from(f"{order}{length}{'H' if kind == 3 else 'I'}", data, start)
+        for offsets, lengths in ((273, 279), (324, 325)):
+            if any(a + b > size for a, b in zip(lists.get(offsets, ()), lists.get(lengths, ()))):
+                return True
+        todo += lists.get(330, ())
+        if end + 4 <= size:
+            todo.append(struct.unpack_from(order + "I", data, end)[0])
+    return False
 
 
 def missing_end(handle, kind: str) -> bool:
-    """Report a JPEG, PNG or PDF without its end marker. Bytes after the marker are fine."""
+    """Report a file that stops before its end. Bytes after the end are fine."""
     try:
         data = mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ)
     except (OSError, ValueError):  # Some network drives refuse this. Claim nothing then.
@@ -86,6 +127,12 @@ def missing_end(handle, kind: str) -> bool:
             while data[at + 4:at + 8] not in (b"IEND", b""):
                 at += 12 + int.from_bytes(data[at:at + 4], "big")
             return at + 12 > len(data)
+        if kind == "tiff":
+            return tiff_passes_end(data)
+        if kind == "webp":  # Some writers count a last padding byte that they leave out.
+            return 8 + int.from_bytes(data[4:8], "little") > len(data) + 1
+        if kind == "zip/docx":  # A comment of up to 65535 bytes can follow the 22 bytes of the end record.
+            return data.rfind(b"PK\x05\x06", max(0, len(data) - 65557)) < 0
         if kind == "pdf":
             # A PDF saved for the web has an early end marker, but records its full length.
             web = re.search(rb"/Linearized\b[^>]*?/L\s+(\d+)", data[:1024])
@@ -112,7 +159,7 @@ def inspect_file(path: Path) -> dict:
             size += len(chunk)
         detected = detect_kind(header)
         # A few bytes hold a signature alone, and their size already shows the problem.
-        cut = detected in {"jpeg", "png", "pdf"} and size > 16 and missing_end(handle, detected)
+        cut = detected in {"jpeg", "png", "pdf", "tiff", "webp", "zip/docx"} and size > 16 and missing_end(handle, detected)
     suffix = path.suffix.lower()
     expected = EXT_GROUPS.get(suffix) or SCAN_GROUPS.get(suffix)
     page = suffix and suffix not in HTML_SUFFIXES and HTML_START.match(header)
@@ -124,7 +171,8 @@ def inspect_file(path: Path) -> dict:
     elif page:
         warning = f"The {suffix} file starts with HTML. Check the export for a login or error page."
     elif cut:
-        warning = f"The {detected} end marker is missing, so the download may be incomplete. Open the file to check."
+        reason = CUT_REASONS.get(detected, f"The {detected} end marker is missing")
+        warning = f"{reason}, so the download may be incomplete. Open the file to check."
     return {
         "file": str(path),
         "size_bytes": size,
