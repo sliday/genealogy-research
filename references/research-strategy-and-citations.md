@@ -40,7 +40,7 @@ Distinguish a stop for time or cost from a complete search. Record the limit, th
 
 Work down the list; cheaper steps come first.
 
-1. **Re-read what you hold.** Witnesses, godparents, sureties, marginal notes, house numbers, *"son of the late"*, widow status, estate, occupation. Check earlier readings against the scan again.
+1. **Re-read what you hold.** Witnesses, godparents, sureties, marginal notes, house numbers, *"son of the late"*, widow status, estate, occupation. Check earlier readings against the scan again. Look at the reverse side and the full margin of a copy that you already have before you pay for another one.
 2. **Build a dated timeline** of every claim for the person and household. Look for long gaps, overlaps that cannot belong to one person (two namesakes merged), and unexplained changes of place.
 3. **Follow family, associates, and neighbors (FAN).** Trace the people who recur around the subject: godparents, witnesses, sureties, co-signers, heirs, adjoining landholders, fellow recruits, travel companions. Their records often name the origin village or a relationship the subject's own records omit. Repeated witnesses across several acts mark a kin cluster.
 4. **Work collateral lines.** A sibling's marriage or death record may name the parents or birthplace when the ancestor's own does not. Check siblings born after a record reform, siblings who emigrated, second marriages, and the spouse's family.

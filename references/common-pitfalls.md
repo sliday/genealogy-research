@@ -136,8 +136,8 @@ Reviewed: 2026-12-01.
 - Russia used Julian calendar until **February 14, 1918** (= Feb 1 Julian)
 - Days to add to a Julian date: +10 until February 1700, +11 from 1 March 1700, +12 from 1 March 1800, +13 from 1 March 1900. The change comes on 1 March of the Julian year, not on 1 January
 - Example: 20 January 1900 Julian is 1 February 1900 Gregorian (+12)
-- Church records in Russian Empire: Julian dates
-- Civil records in Austrian Empire: Gregorian dates
+- First guess only: Julian for church registers in the Russian Empire, Gregorian for civil and Roman Catholic registers in the Habsburg lands. Greek Catholic and Orthodox books in Habsburg lands can differ, and civil registers in Russian Poland often give both dates
+- Confirm the calendar in the register's header or a double date. The empire alone does not settle it. See the notes for [Galicia and Bukovina](ex-ussr-sources-and-regions.md#4-habsburg-galicia--bukovina)
 - **When converting, note which calendar in your records**
 
 ### Hebrew Calendar

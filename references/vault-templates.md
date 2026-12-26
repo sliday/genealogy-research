@@ -20,6 +20,7 @@ birth_year: 1879
 birth_place: "[[Place Name]]"
 death_year: 1945
 death_place: "[[Place Name]]"
+living_status: deceased   # living | deceased | unknown
 father: "[[Father Name]]"
 mother: "[[Mother Name (Maiden Name)]]"
 spouse: "[[Spouse Name]]"
@@ -35,6 +36,8 @@ evidence_level: probable   # proven | probable | possible | unresolved | disprov
 | Baptism | 1879-03-17 (Julian) | same act | Probable |
 | Marriage | 1902-11-26 (Julian) | SzukajWArchiwach, Boćki, act #39, 1902 | Probable |
 | Death | ~1945 | family oral history | Possible |
+
+Use `living_status: unknown` when no record shows the death. Check it before you share a note. See [privacy](evidence-and-identity-protocol.md#9-privacy-living-people-and-sensitive-findings).
 
 An index and its register image are one source. Use Proven after a second independent record agrees. Name the calendar beside a converted or Julian date. In `event-register.csv`, `date_sorted` takes the Gregorian date, here 1879-03-27.
 
@@ -401,6 +404,13 @@ Before a repeat import, keep each snapshot with its original key and SHA-256. If
   `event_id,person_ids,event_type,date_as_written,calendar,date_sorted,place_id,claim_ids,artifact_ids,status,notes`
 - **`place-register.csv`** (optional):
   `place_id,name_as_written,period_jurisdiction,modern_name,latitude,longitude,precision,source,notes`
+
+The tools read these values:
+
+- `living_status`: `living`, `deceased` or `unknown`. The tree check asks for a privacy review of anyone not marked `deceased`.
+- `relationship_type`: `parent-of`, `spouse-of`. The first person in a `parent-of` row is the parent. The audit does not compare other types.
+- `confidence`: `low`, `moderate`, `high`. Leave it blank if you use only the status.
+- `event_type`: `birth`, `death`. Any other type is free text, such as marriage or residence. The audit compares dates only for these two, so do not write “born” or “died”.
 
 Use one of these values for `result_status` in `search-log.csv`:
 

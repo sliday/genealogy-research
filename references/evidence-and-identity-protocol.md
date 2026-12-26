@@ -47,6 +47,8 @@ For registered cases, run `python3 scripts/evidence_audit.py --case-dir DIR --st
 
 Use distinct IDs for claims and relationships. Review a Proven or Probable relationship if it cites a Disproven claim. Check the role of that claim before you change the grade.
 
+If you ask someone to review a conclusion, give them the question and the evidence first. Record their answer before you show the draft verdict. If they saw it earlier, say so in the note.
+
 Explain contrary evidence for a Probable conclusion. For a Disproven claim, cite the contrary evidence or explain the rejection. Compare opposing readings of one source before you count the evidence.
 
 Verify leads before you rely on them. Give direct records a traceable origin and a usable locator. Supply all 64 hexadecimal digits of a SHA-256 digest or leave it blank.
@@ -55,7 +57,7 @@ Count equivalent Unicode forms of one group name once. Exclude placeholders such
 
 Before adding an artifact, check the existing case for its archive, series, volume, act or page and date. Compare stable IDs, URLs and filenames as clues. Check earlier exclusions and the reasons for them. A new URL or a name match alone cannot identify a document or a person.
 
-For the same entry, link the new view and its locator to the prior decision. Keep distinct versions and their provenance. For a rejected match, state which new detail warrants a second look. Otherwise preserve the exclusion. For weak OCR, inspect the original and adjacent entries before repeating the same query.
+For the same entry, link the new view and its locator to the prior decision. Keep distinct versions and their provenance. For a rejected match, state which new detail warrants a second look. Otherwise preserve the exclusion. Keep a rejected match in your private notes with the reason, and leave that person out of a new family story or descendant list. For weak OCR, inspect the original and adjacent entries before repeating the same query.
 
 Never treat copies, mirrors, indexes, transcriptions, reprints, or derivative trees of one underlying record as independent confirmations.
 

@@ -121,7 +121,7 @@ Run these as review flags. Each one asks for a second look at the record; none p
 | Very long life | over 105 years |
 | Possible duplicate | same name tokens and birth years within 2 |
 
-A flagged pair of same-name children is often a necronym, and a flagged "parent" is often a namesake of the previous generation. `scripts/gedcom_check.py` checks structure and citations, not ages, so apply these by reading or with the tree program's own checker.
+A flagged pair of same-name children is often a necronym, and a flagged "parent" is often a namesake of the previous generation. `scripts/gedcom_check.py` checks the first three flags. It also reports a child born before a parent, a baptism before birth, and other events before birth or after death. Read its `chronology_warnings`. It sets no age limits, so check the other flags by reading or with the tree program's own checker.
 
 ## 5. Shared cM and Relationship Ranges
 

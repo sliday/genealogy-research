@@ -110,7 +110,7 @@ If two readers disagree, lead with the single shared original. Pair each reading
 
 > Vale act 7, line 3. Jo read “1852” on frame 18. Kit read “1857” on the rescan, frame 24. The year remains Unresolved.
 
-For a diplomatic transcription, keep the line breaks, spelling, punctuation and abbreviations. Use line numbers or table cells to locate changes. Mark deletions, insertions and changes of hand where visible. Keep stamps and later notes distinct from the original text. Explain editorial brackets if the source also uses brackets.
+For a diplomatic transcription, keep the line breaks, spelling, punctuation and abbreviations. Use line numbers or table cells to locate changes. Mark deletions, insertions and changes of hand where visible. Give a crossed-out name and the name written above it each its own bracket, such as `[crossed out: Anna] [above: Hanna]`. Do not join them into one name, and do not treat the crossed-out one as an alias. Keep stamps and later notes distinct from the original text. Explain editorial brackets if the source also uses brackets.
 
 In this fictional letter, brackets mark line numbers and editorial notes.
 
