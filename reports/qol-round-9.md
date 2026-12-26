@@ -79,6 +79,8 @@ A second model from another company read all tool changes. It reproduced ten pro
 - A deleted note about a change counted as a new change date only.
 - Two death dates with two fitting ages gave a false age warning.
 
+A review of the pull request then found two more, which we fixed too. A page number after a linked `[1]` failed the report check. The crop tool did not read register paths written on Windows.
+
 Limits that remain:
 
 - With the default window of 100 years, a birth written `1924-30` counts as 1924, so the person can stay out of both privacy lists. Write such a range as `BET 1924 AND 1930`, or use `--privacy-years 110`. The idea stays on the open list.

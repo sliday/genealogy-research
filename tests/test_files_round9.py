@@ -48,6 +48,8 @@ class TestReportChecks(Folder):
         two = '<ol class="src"><li id="source-1">A</li><li id="source-2">B</li></ol>'
         err = self.fails('<sup><a href="#source-1">9</a>, <a href="#source-2"> 1 </a></sup>' + two)
         self.assertEqual(re.findall(r"citation \[(\d)\] links to #source-(\d)", err), [("9", "1"), ("1", "2")])
+        self.fails('<a href="#source-1">[1]</a> Born at the mill.<sup><a href="#source-1">2</a></sup>' + two, "[2] links to #source-1")
+        self.fails('<p>Sources:<sup><a href="#source-2">1</a></sup></p>' + two, "[1] links to #source-2")
         self.fails('<p>Born 1879,<sup>[<a href="#source-2">1</a>]</sup></p>' + two, "[1] links to #source-2")
         self.quiet(*(body + two for body in (
             '<sup><a href="#source-1">1</a>, <a href="#source-2">2</a></sup>', '<sup><a href="#source-2">register 1</a></sup>',
@@ -55,6 +57,9 @@ class TestReportChecks(Folder):
             'In <a href="#source-1">1879</a>', '<sup>s. <a href="#source-1">14</a></sup>', '<sup>[1, <a href="#source-1">14</a>]</sup>',
             '<sup>1:<a href="#source-1">14</a></sup>', 'r. 18<sup>79</sup> <a href="#source-1">12</a>',
             '<sup><a href="https://example.org/#source-2">1</a></sup>',
+            '<sup><a href="#source-1">[1]</a>, <a href="#source-1">14</a></sup>', '<sup><a href="#source-1">[1]</a> <a href="#source-1">14</a></sup>',
+            '<a href="#source-1">[1]</a><sup><a href="#source-1">14</a></sup>', '<sup>[1], <a href="#source-1">14</a></sup>',
+            'p. <sup><a href="#source-1">14</a></sup>', 'стр.<sup><a href="#source-1">14</a></sup>',
             '<sup>[<a href="#source-1">1</a>, <a href="#source-1">14</a>]</sup>', '<sup><i>p.</i> <a href="#source-1">14</a></sup>')))
 
     def test_grade_without_a_color(self) -> None:

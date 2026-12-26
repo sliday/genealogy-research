@@ -175,7 +175,7 @@ class ReportInspector(html.parser.HTMLParser):
         self.rows: dict[str, list[str]] = {}
         self.citation: tuple[str, int, int, str] | None = None
         self.superscripts: list[int] = []
-        self.superscript_link: tuple[int, str] | None = None
+        self.last_link = ("", 0)
         self.citation_numbers: list[tuple[str, str, int]] = []
         self.card = self.summary = self.row = self.label_tag = ""
         self.label_depth = self.label_start = 0
@@ -436,15 +436,13 @@ class ReportInspector(html.parser.HTMLParser):
                 number = CITATION_RE.fullmatch(label)
                 if not number and self.superscripts and re.fullmatch("[0-9]+", label):
                     # In [1, 14] and p. 14 the number is a page. A second link to the same source holds a page too.
-                    opened = self.superscripts[-1]
-                    before = "".join(self.chunks[max(opened, start - 4):start])[-20:]
-                    last = self.chunks[start - 1] if start > opened else ""
-                    listed = before if self.superscript_link == (opened, fragment) else last[-20:]
-                    if not (LOCATOR_BEFORE_RE.search(before) or re.search(r":\s*$", before)
-                            or re.search(r"[0-9]\s*[,;]\s*$", listed)):
+                    before = "".join(self.chunks[max(0, start - 4):start])[-20:]
+                    inside = self.chunks[start - 1][-20:] if start > self.superscripts[-1] else ""
+                    source, end = self.last_link
+                    again = source == fragment and start - end < 5 and not re.search(r"[^\s,;:\[\]()]", "".join(self.chunks[end:start]))
+                    if not (again or LOCATOR_BEFORE_RE.search(before) or re.search(r"(?:[0-9]\]?\s*[,;]|:)\s*$", inside)):
                         number = re.match("([0-9]+)", label)
-                if self.superscripts:
-                    self.superscript_link = (self.superscripts[-1], fragment)
+                self.last_link = (fragment, len(self.chunks))
                 if number:
                     self.citation_numbers.append((fragment, number[1], line))
                     self.check_spoken(number[1], spoken, line)

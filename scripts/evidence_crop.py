@@ -27,7 +27,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from evidence_audit import OPTIONAL_COLUMNS, ROTATIONS, SHA256_RE, duplicate_ids, parse_region_box, read_csv  # noqa: E402
+from evidence_audit import OPTIONAL_COLUMNS, ROTATIONS, SHA256_RE, case_path, duplicate_ids, parse_region_box, read_csv  # noqa: E402
 from gedcom_check import _clean_url  # noqa: E402
 from scan_montage import on_white, tiff_pages, to_gray  # noqa: E402
 
@@ -77,7 +77,7 @@ def matches_artifact(case_dir: Path, artifact: dict[str, str], digest: str) -> b
         return None
     if snapshot := re.search(r"(?:^|;)\s*snapshot=([^;]+)", artifact.get("access_notes", "")):
         try:
-            if hashlib.sha256((case_dir / snapshot[1].strip()).read_bytes()).hexdigest() == recorded:
+            if hashlib.sha256(case_path(case_dir, snapshot[1].strip()).read_bytes()).hexdigest() == recorded:
                 return None
         except (OSError, ValueError):
             pass  # Without the record, the hash may describe the scan.
@@ -99,7 +99,7 @@ def crop_region(
     if row.get("rotation", "") not in ROTATIONS:
         raise ValueError("rotation must be 0, 90, -90 or 180")
     rotation = int(row.get("rotation") or 0)
-    source = case_dir / row["image_path"]
+    source = case_path(case_dir, row["image_path"])
     if not row["image_path"]:
         raise ValueError("image_path is blank. Enter the path of the scan from the case folder")
     if not source.is_file():

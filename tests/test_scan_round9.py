@@ -290,13 +290,15 @@ class TestLog(Folder):
 
 @unittest.skipIf(Image is None, "Pillow is not installed")
 class TestCrops(Folder):
-    def crop(self, *, link="album", digest="", notes="", image=None):
-        (image or Image.new("RGB", (100, 80), "white")).save(self.root / "act7.png")
+    def crop(self, *, link="album", digest="", notes="", image=None, path="act7.png"):
+        target = self.root / path.replace("\\", "/")
+        target.parent.mkdir(exist_ok=True)
+        (image or Image.new("RGB", (100, 80), "white")).save(target)
         for name, row in (
             ("artifact-register.csv", {"artifact_id": "A-0001", "source_url_or_path": link, "archival_reference": link,
                                        "sha256": digest, "access_notes": notes}),
             ("artifact-region.csv", {**dict.fromkeys(evidence_crop.OPTIONAL_COLUMNS["artifact-region.csv"], ""),
-                                     "region_id": "X-0001", "artifact_id": "A-0001", "image_path": "act7.png",
+                                     "region_id": "X-0001", "artifact_id": "A-0001", "image_path": path,
                                      "box": "0.1,0.1,0.9,0.9"}),
         ):
             with (self.root / name).open("w", encoding="utf-8", newline="") as handle:
@@ -317,6 +319,14 @@ class TestCrops(Folder):
             note, err = self.crop(digest=digest, notes=notes)
             self.assertIsNone(note["matches_artifact_sha256"])
             self.assertNotIn("Warning", err)
+
+    def test_windows_paths(self):
+        """A register written on Windows names the scan and the search record with backslashes"""
+        (self.root / "sources").mkdir()
+        (self.root / "sources/47.json").write_bytes(b"{}")
+        note, err = self.crop(path="scans\\act7.png", digest=hashlib.sha256(b"{}").hexdigest(), notes="snapshot=sources\\47.json")
+        self.assertIsNone(note["matches_artifact_sha256"])
+        self.assertNotIn("Warning", err)
 
     def test_placeholder_hash(self):
         """Q773"""
