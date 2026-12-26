@@ -66,4 +66,6 @@ Respect [FamilySearch Terms of Use](https://www.familysearch.org/en/legal/terms)
   ```
 
   Set `complete` to `true` only after you saw every result of the query. The import keeps the whole `record` in its snapshot.
+
+  For another site, use `"source": "manual"` with `source_or_domain`, `query` and `items`. You can add `captured_at`, `coverage` and `blocked`. Give each item an `id` and a `source_title`. The import refuses other top-level fields, so put notes in an item's `summary`.
 - Always download images only via the viewer's lawful Download button when enabled (never screenshot around contractual download restrictions), verify the downloaded file with `scripts/hash_artifact.py`, and read unindexed films using [unindexed-scans-and-paleography.md](unindexed-scans-and-paleography.md).

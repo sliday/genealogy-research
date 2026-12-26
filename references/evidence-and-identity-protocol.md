@@ -43,7 +43,7 @@ Mark inferred map coordinates and relationship labels in the same way. Recalcula
 
 ## 3. Source Independence (`independence_group`)
 
-For registered cases, run `python3 scripts/evidence_audit.py --case-dir DIR --strict`. Review identical SHA-256 values across groups on a corroborated claim. A page can contain separate entries. Check the entry numbers before you merge groups. Review sources on both sides of a claim and Probable relationships that lack supporting artifacts. Follow linked claims as well as direct citations.
+For registered cases, run `python3 scripts/evidence_audit.py --case-dir DIR --strict`. Review identical SHA-256 values across groups on a corroborated claim. A page can contain separate entries. Check the entry numbers before you merge groups. Review sources on both sides of a claim and Probable relationships that lack supporting artifacts. Follow linked claims as well as direct citations. After you inspect an original, replace `original unverified` in `provenance_level`. The audit does not count that row as an original until you do.
 
 Use distinct IDs for claims and relationships. Review a Proven or Probable relationship if it cites a Disproven claim. Check the role of that claim before you change the grade.
 

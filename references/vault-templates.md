@@ -416,3 +416,5 @@ Use the optional registers for a case with many scans, moves or events. Older ca
 - **Places** (`L-0001`): use one row for each period jurisdiction. Give decimal coordinates with a `precision` of building, settlement, parish, district or region, and cite the source. A modern map point cannot locate a vanished farm.
 
 The audit does not check region, event or place IDs in `final-report.md`. Cite artifact and claim IDs there.
+
+The audit compares each grade in `final-report.md` with its register. Use `[C-0001: Possible]`, or `[C-0001, C-0002: Possible]` for one shared grade. It also compares a heading such as `R-0001: P-0001 parent-of P-0002` with its register row.

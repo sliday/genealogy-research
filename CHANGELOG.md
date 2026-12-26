@@ -4,7 +4,42 @@ This history covers changes to the skill since March 2026. You can read it offli
 
 ## 2026-12-26
 
-We ranked 100 new ideas with the earlier ones and made the [top 73](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-6.md).
+We ranked ideas in two rounds today. The [later round](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-7.md) made these 78 changes.
+
+### Family trees, later round
+
+- A comparison names lost notes, page references, custom tags, source details and family links. It says which family a moved child joined.
+- It lists the format and date warnings that your edit added, and the records it could not compare.
+- New date checks: life events before birth, a child born over a year after the father's death, impossible days in ranges and Julian dates, and forms such as `about 1850` or `March 12, 1881`.
+- A death field that says `living` keeps the person under privacy review. A dated death with a known cause, such as `Heart failure`, counts as a death. Other text keeps the review.
+- The check warns when the declared character set does not match the file.
+
+### Case registers and reports, later round
+
+- The audit reads more grade forms: `(C-0001: Proven)`, `[C-0001, C-0002: Proven]`, a linked ID in a table and a grade with a note.
+- It compares a heading such as `R-0001: P-0001 parent-of P-0002` with the register.
+- It names the report it checked and lists open claims that the report leaves out.
+- Source groups typed with Latin or Cyrillic lookalike letters count as one. `??`, `tbc` or `неизвестно` is no group.
+- An import refuses unknown top-level fields and no longer stores your home folder path. A search with no result gets a next step that fits.
+- The report check finds a plain `[7]` with no source 7, an empty title, a file without HTML and an error message saved as an image.
+- PDF pages have page numbers and show source addresses. The output file must end in `.pdf`.
+
+### Scans and transcriptions, later round
+
+- The scan audit lists empty images and images outside the planned range. It exits with 1 for an empty image.
+- A search says when a short name allows no spelling difference, when word order counts and which letters it left out.
+- It skips the metadata files of a Transkribus export and names text files that hold several pages.
+- The scan tools print Cyrillic names on older consoles without a crash.
+
+### Guides, later round
+
+- The Julian calendar table gives the exact change dates.
+- The vault templates no longer mark a fact from one act as Proven.
+- Two rival readings of one record follow one rule in all guides.
+- A DNA upload needs the consent of the person tested.
+- The FamilySearch guide shows a complete lead file that the importer accepts.
+
+The [earlier round](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-6.md) made these 73 changes.
 
 ### Family trees
 
