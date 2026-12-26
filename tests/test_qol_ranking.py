@@ -21,7 +21,7 @@ class TestRanking(unittest.TestCase):
         self.assertEqual(sorted(int(row["first_rank"]) for row in first), list(range(1, 101)))
         self.assertTrue(all(row["first_score"] for row in first))
         self.assertEqual(sum(row["completed_round"] == "1" for row in first), 20)
-        for number, total, count in ((2, 180, 36), (3, 244, 49), (4, 295, 59), (5, 336, 68), (6, 365, 73), (7, 387, 78), (8, 409, 82)):
+        for number, total, count in ((2, 180, 36), (3, 244, 49), (4, 295, 59), (5, 336, 68), (6, 365, 73), (7, 387, 78), (8, 409, 82), (9, 427, 86)):
             field = f"round_{number}_rank"
             eligible = sorted((r for r in rows if r[field]), key=lambda r: int(r[field]))
             self.assertEqual([int(r[field]) for r in eligible], list(range(1, total + 1)))
@@ -48,7 +48,7 @@ class TestRanking(unittest.TestCase):
             rows = list(csv.DictReader(src))
         ids = {row["id"] for row in rows}
         self.assertEqual({f"Q{i:03}" for i in range(1, 901)}, ids)
-        for number in ("3", "4", "5", "6", "7", "8"):
+        for number in ("3", "4", "5", "6", "7", "8", "9"):
             review = BACKLOG.with_name(f"qol-round-{number}.md").read_text(encoding="utf-8")
             changes = review.split("## Changes and checks", 1)[1].split("\n## ", 1)[0]
             self.assertCountEqual(

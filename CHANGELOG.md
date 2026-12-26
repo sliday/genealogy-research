@@ -2,9 +2,46 @@
 
 This history covers changes to the skill since March 2026. You can read it offline. The links open the original reviews and commits on GitHub.
 
+## 2026-12-27
+
+We ranked another 100 ideas, and 12 of the chosen ones came from a study of other genealogy tools. The [ninth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-9.md) made these 86 changes.
+
+### Family trees
+
+- A comparison names replaced dates, texts cut short, lost pictures and sources that went with a removed person. It says when an export renumbered the whole tree.
+- The check lists parents under 14 or unusually old at a birth, and a stated age at death that does not fit the dates.
+- It lists facts that rest only on another family tree, and citations without a page.
+- Before you share a tree, it finds email addresses in notes, records marked confidential and file paths that show a user name.
+- Godparents stay out of the list of unlinked people. Step and adoptive rows in the register count.
+
+### Case registers and reports
+
+- The audit questions a grade that rests only on an online family tree or on a record that nobody can read.
+- It flags an event outside a person's life, a parent under 14 and a Julian date that nobody converted.
+- It names living people whom a report mentions by full name.
+- It reads grades in the chronology table and in tags that wrap onto the next line.
+- A repeat import accepts a checked lead that holds the hash of its scan. Import errors name the damaged row or file.
+- The report check gives line numbers, checks the source numbers that a screen reader says, and lists the files to send with the report.
+- The PDF leaves out links to local scans, which showed your folder names.
+
+### Scans and transcriptions
+
+- The frame check names login pages saved as images and scans in formats it cannot read.
+- `--half` cuts the page after `--rotate`, so sideways spreads work.
+- A search reads the full forms that Transkribus stores for abbreviated words. It names the likely encoding of a file it cannot read.
+- The download check finds TIFF, ZIP and WebP files that lost their end.
+- A blank case folder is an error, so nothing lands in the current folder by mistake.
+
+### Guides
+
+- The guide says which British and Irish censuses are lost or closed, and how to use census counts of children.
+- One rule now covers corroboration for the grade Proven.
+- The Poland guide no longer advises automating Skanoteka.
+- New checks cover shared online trees after an edit and machine transcripts of interviews.
+
 ## 2026-12-26
 
-We ranked ideas in three rounds today. The [third round](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-8.md) made these 82 changes.
+We ranked ideas in three rounds. The [third round](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-8.md) made these 82 changes.
 
 ### Family trees, third round
 
