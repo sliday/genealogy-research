@@ -5,6 +5,7 @@ This history covers changes to the skill since March 2026. You can read it offli
 ## 2026-12-24
 
 - The eval report now shows tokens, time, turns, cost and opened files per answer. The verdict does not use them. Answers saved before this change still count, without these values.
+- The eval report now names the exact models and the effort, and `--effort` sets it. In a reading test, `sonnet` opened Sonnet 5 on one computer. It found 25 of 41 facts in six old records. Sonnet 5.6 found 39.
 - The eval runner now takes 15 more answers when five answers show a change, for better or worse. All 20 count. In a test on saved scores, chance alone marked about 3 of 25 cases worse with five answers, and 0.5 with the extra ones.
 - Use `--always` to give every answer to the case you work on. A lucky first answer can no longer hide a change there.
 - A drop of exactly 10 points now counts as worse.

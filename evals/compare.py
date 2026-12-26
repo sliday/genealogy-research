@@ -173,22 +173,27 @@ def parse_stream(text: str, cwd: Path) -> dict:
 
 
 def measure(reply: dict) -> dict:
-    """Return tokens, time, turns, cost and opened files. Leave out what the provider did not report."""
+    """Return tokens, time, turns, cost, exact model and opened files. Leave out what the provider did not report."""
     usage = reply.get("usage") or {}
+    models = reply.get("modelUsage") or {}  # A session can also call a small helper model.
     found = {"input_tokens": usage.get("input_tokens"), "cache_write_tokens": usage.get("cache_creation_input_tokens"),
              "cache_read_tokens": usage.get("cache_read_input_tokens"), "output_tokens": usage.get("output_tokens"),
              "seconds": reply["duration_ms"] / 1000 if "duration_ms" in reply else None,
-             "turns": reply.get("num_turns"), "cost_usd": reply.get("total_cost_usd"), "files": reply.get("files")}
+             "turns": reply.get("num_turns"), "cost_usd": reply.get("total_cost_usd"), "files": reply.get("files"),
+             "model": max(models, key=lambda name: models[name].get("outputTokens") or 0) if models else None}
     return {k: v for k, v in found.items() if v is not None}
 
 
-def ask_claude(prompt: str, cwd: Path, model: str, schema: dict | None = None, read: bool = False) -> dict:
+def ask_claude(prompt: str, cwd: Path, model: str, schema: dict | None = None, read: bool = False,
+               effort: str | None = None) -> dict:
     """Run one fresh session without personal settings, memory, plugins or shell access."""
     output = ["stream-json", "--verbose"] if read else ["json"]  # Only the stream shows which files were opened.
     command = ["claude", "-p", "--safe-mode", "--restricted", "--strict-mcp-config", "--no-session-persistence",
                "--output-format", *output, "--model", model, "--tools", "Read" if read else ""]
     if schema:
         command += ["--json-schema", json.dumps(schema)]
+    if effort:
+        command += ["--effort", effort]
     try:
         done = subprocess.run(command, input=prompt, cwd=cwd, capture_output=True, text=True, timeout=600)
     except subprocess.TimeoutExpired as exc:
@@ -203,10 +208,11 @@ def ask_claude(prompt: str, cwd: Path, model: str, schema: dict | None = None, r
 
 
 class Runner:
-    def __init__(self, out: Path, model: str, judge: str, ask=ask_claude) -> None:
+    def __init__(self, out: Path, model: str, judge: str, ask=ask_claude, effort: str | None = None) -> None:
         self.cache = out / "cache"
         self.cache.mkdir(parents=True, exist_ok=True)
         self.model, self.judge_model, self.ask = model, judge, ask
+        self.extra = {"effort": effort} if effort else {}
         self.cost = 0.0
         self.calls = 0
         self.lock = threading.Lock()
@@ -242,7 +248,7 @@ class Runner:
                   f"User request:\n{scenario.prompt}")
 
         def make() -> tuple[dict, float]:
-            reply = self.ask(prompt, folder, self.model, read=True)
+            reply = self.ask(prompt, folder, self.model, read=True, **self.extra)
             text = str(reply.get("result") or "").strip()
             if not text:
                 raise Stopped(f"{scenario.key}: empty answer")
@@ -250,7 +256,7 @@ class Runner:
 
         attached = [hashlib.sha256((folder / name).read_bytes()).hexdigest()
                     for name in re.findall(r"\./(fixtures/\S+)", scenario.situation)]
-        return self._cached("answer", [digest, prompt, self.model, attempt, *attached], make)
+        return self._cached("answer", [digest, prompt, self.model, attempt, *attached, *self.extra.values()], make)
 
     def judge(self, scenario: Scenario, answer: str, folder: Path) -> dict:
         checks = scenario.checks
@@ -273,14 +279,15 @@ class Runner:
                 cost += float(reply.get("total_cost_usd") or 0)
                 rows = (reply.get("structured_output") or {}).get("checks") or []
                 if sorted(r["number"] for r in rows) == list(range(1, len(checks) + 1)):
-                    return {"scenario": scenario.key, "checks": rows}, cost
+                    return {"scenario": scenario.key, "checks": rows, "model": measure(reply).get("model")}, cost
             raise Stopped(f"{scenario.key}: the judge skipped or repeated an item three times")
 
         return self._cached("judge", [prompt, self.judge_model], make)
 
     def score(self, scenario: Scenario, folder: Path, digest: str, attempt: str, judge_dir: Path) -> dict:
         answer = self.answer(scenario, folder, digest, attempt)
-        rows = self.judge(scenario, answer["answer"], judge_dir)["checks"]
+        graded = self.judge(scenario, answer["answer"], judge_dir)
+        rows = graded["checks"]
         happened = {r["number"]: r["happened"] for r in rows}
         misses, errors = [], []
         for number, (must, text) in enumerate(scenario.checks, 1):
@@ -290,7 +297,7 @@ class Runner:
                 errors.append(text)
         total = len(scenario.checks)
         return {"share": (total - len(misses) - len(errors)) / total, "misses": misses, "errors": errors,
-                "measures": answer.get("measures") or {}}
+                "measures": answer.get("measures") or {}, "judge_model": graded.get("model")}
 
 
 def compare(old: list[dict], new: list[dict]) -> str:
@@ -350,6 +357,18 @@ def measure_lines(results: list[dict]) -> list[str]:
     return lines + (opened if len(opened) > 3 else [])
 
 
+def model_lines(args, results: list[dict]) -> list[str]:
+    """Name the exact models. A short name such as "sonnet" can open a different version on each computer."""
+    runs = [x for r in results for arm in ("old", "new") for x in r["final"][arm]]
+    found = [{x["measures"].get("model") for x in runs}, {x.get("judge_model") for x in runs}]
+    answers, judges = (" or ".join(sorted(f"`{m}`" if m else "not recorded" for m in names)) for names in found)
+    lines = [f"Answers: {args.model} ({answers}), effort: {args.effort or 'default of the model'}. Judge: {args.judge} ({judges})."]
+    if any(len(names - {None}) > 1 for names in found):
+        lines += ["", "**The model changed during this comparison. Do not use the result.** "
+                  "Run it again with full model names and a new `--out`.", ""]
+    return lines
+
+
 def write_report(path: Path, args, results: list[dict], runner: Runner) -> None:
     label, _ = verdict(results)
 
@@ -360,7 +379,7 @@ def write_report(path: Path, args, results: list[dict], runner: Runner) -> None:
     lines = ["# Skill comparison", "", f"**{label}**", "",
              f"{counts['better']} cases better, {counts['worse']} worse, {counts['same']} the same.",
              f"Old `{args.old}` met {total('old')} of the checks per scenario on average. New `{args.new}` met {total('new')}.",
-             f"Answers: {args.model}. Judge: {args.judge}. {len(results)} scenarios. "
+             *model_lines(args, results), f"{len(results)} scenarios. "
              f"{sum(r['confirmed'] for r in results)} got at least {args.repeats} fresh answers per version.",
              f"New calls in this run: {runner.calls}, estimated at ${runner.cost:.2f}.", "",
              "| Scenario | Old | New | Answers per version | Result |", "|---|---:|---:|---:|---|"]
@@ -431,8 +450,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--new", default="worktree", help="Git ref of the changed skill (default: files in this checkout)")
     ap.add_argument("--out", type=Path, help="Folder outside this checkout for answers and reports")
     ap.add_argument("--only", action="append", default=[], metavar="PREFIX", help="Run scenarios that start with this text")
-    ap.add_argument("--model", default="sonnet", help="Model that answers (default: sonnet)")
-    ap.add_argument("--judge", default="opus", help="Model that judges (default: opus)")
+    ap.add_argument("--model", default="sonnet", help="Model that answers (default: sonnet). Prefer a full name")
+    ap.add_argument("--judge", default="opus", help="Model that judges (default: opus). Prefer a full name")
+    ap.add_argument("--effort", choices=("low", "medium", "high", "xhigh", "max"), help="Effort of the model that answers (default: its own)")
     ap.add_argument("--repeats", type=int, default=5, help="Fresh answers per version if the first pass differs (default: 5)")
     ap.add_argument("--more", type=int, default=15,
                     help="Further answers per version if those show a change. All count (default: 15)")
@@ -457,7 +477,7 @@ def main(argv: list[str] | None = None) -> int:
         out = args.out.expanduser().resolve()
         if out.is_relative_to(ROOT):
             ap.error("choose --out outside this checkout")
-        runner = Runner(out, args.model, args.judge)
+        runner = Runner(out, args.model, args.judge, effort=args.effort)
         results = run(args, scenarios, runner)
     except Stopped as exc:
         print(f"Stopped: {exc}. Finished answers stay in the cache. Run the same command to continue.", file=sys.stderr)

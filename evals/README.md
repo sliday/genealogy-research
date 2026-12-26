@@ -25,6 +25,7 @@ The new version is your checkout unless you set `--new`. Use `--old none` to com
 - The first pass is one answer, so it can miss a change. Name the cases you work on with `--always 28`. They get every answer.
 - A gap under 10 points counts as chance. An error from the Fail list in most answers counts as worse.
 - The report also shows tokens, time, turns, cost and opened files per answer. They do not change the verdict. `results.json` keeps the values of each answer.
+- Use full model names, for example `--model claude-sonnet-5-6 --judge claude-opus-5-6 --effort medium`. A short name such as `sonnet` can open an older model on another computer. The report names the exact models and the effort. It warns you if the model changed during a comparison.
 
 The report in `--out` lists each case and the checks the new version missed. Finished answers stay in a cache, so a stopped run continues where it ended.
 

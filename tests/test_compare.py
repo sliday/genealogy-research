@@ -108,8 +108,8 @@ class TestRun(unittest.TestCase):
         return {"result": "GOOD" if (cwd / "skill/SKILL.md").exists() else "BAD", "total_cost_usd": 0.5}
 
     def run_it(self, ask=None, **changes):
-        args = Namespace(**{"old": "none", "new": "worktree", "repeats": 2, "more": 0, "always": [], "jobs": 2, "model": "a", "judge": "b", **changes})
-        runner = ev.Runner(self.out, args.model, args.judge, ask or self.ask)
+        args = Namespace(**{"old": "none", "new": "worktree", "repeats": 2, "more": 0, "always": [], "jobs": 2, "model": "a", "judge": "b", "effort": None, **changes})
+        runner = ev.Runner(self.out, args.model, args.judge, ask or self.ask, args.effort)
         return args, runner, ev.run(args, [self.scenario], runner)
 
     def test_difference_is_confirmed_and_judge_stays_blind(self):
@@ -197,6 +197,37 @@ class TestRun(unittest.TestCase):
             if judging:
                 self.assertNotRegex(prompt, r"tokens|SKILL\.md")
 
+    def models(self, *names):
+        """Answer with each exact model in turn. A helper model takes part in every session."""
+        left = iter(names)
+
+        def ask(prompt, cwd, model, schema=None, read=False, effort=None):
+            self.efforts.append((bool(schema), effort))
+            name = "judge-1" if schema else next(left)
+            return {**self.ask(prompt, cwd, model, schema), "modelUsage": {"helper": {"outputTokens": 1}, name: {"outputTokens": 9}}}
+        self.efforts = []
+        return ask
+
+    def report(self, args, runner, results):
+        ev.write_report(self.out / "report.md", args, results, runner)
+        return (self.out / "report.md").read_text()
+
+    def test_report_names_the_exact_models_and_the_effort(self):
+        report = self.report(*self.run_it(self.models(*["reader-5"] * 6), jobs=1, effort="medium"))
+        self.assertIn("Answers: a (`reader-5`), effort: medium. Judge: b (`judge-1`).", report)
+        self.assertNotIn("The model changed", report)
+        self.assertEqual(set(self.efforts), {(False, "medium"), (True, None)})
+
+    def test_report_warns_when_a_short_name_opened_two_versions(self):
+        report = self.report(*self.run_it(self.models(*["reader-5", "reader-6"] * 3), jobs=1))
+        self.assertIn("Answers: a (`reader-5` or `reader-6`), effort: default of the model.", report)
+        self.assertIn("The model changed", report)
+
+    def test_another_effort_gets_new_answers(self):
+        self.run_it(self.models(*["reader-5"] * 6), jobs=1)
+        _, runner, _ = self.run_it(self.models(*["reader-5"] * 6), jobs=1, effort="high")
+        self.assertGreater(runner.calls, 0)
+
     def test_answers_saved_before_the_measures_still_count(self):
         self.run_it()
         for path in (self.out / "cache").glob("answer-*.json"):
@@ -206,7 +237,9 @@ class TestRun(unittest.TestCase):
         args, runner, results = self.run_it()
         self.assertEqual((runner.calls, results[0]["result"]), (0, "better"))
         ev.write_report(self.out / "report.md", args, results, runner)
-        self.assertIn("| s | new | 0 of 2 | n/a | n/a | n/a | n/a | n/a |", (self.out / "report.md").read_text())
+        report = (self.out / "report.md").read_text()
+        self.assertIn("| s | new | 0 of 2 | n/a | n/a | n/a | n/a | n/a |", report)
+        self.assertIn("Answers: a (not recorded)", report)
 
     def test_same_version_gets_separate_answers(self):
         _, _, results = self.run_it(old="worktree")
