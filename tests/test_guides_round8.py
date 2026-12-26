@@ -8,7 +8,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from scripts import evidence_audit, gedcom_check
+from scripts import evidence_audit, gedcom_check, scan_montage
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -132,6 +132,7 @@ class TestGuides(unittest.TestCase):
         line = next(x for x in guide("references/iiif-views.md").splitlines() if "counterclockwise" in x)
         self.assertRegex(line, r"IIIF[^.]*\bclockwise")
         self.assertIn("--rotate", line)
+        self.assertRegex(" ".join(run(scan_montage, ["--help"]).split()), "positive value turns the scan counterclockwise")
 
     def test_small_rules_are_present(self):
         """Q244, Q385, Q386, Q467, Q478, Q479"""

@@ -539,8 +539,10 @@ def audit_regions(
         if rotation not in ROTATIONS:
             errors.append(f"{rid}: rotation must be 0, 90, -90 or 180")
         image = row.get("image_path", "")
-        if not image or not (case_dir / image).is_file():
-            warnings.append(f"{rid}: image_path does not point to a local scan")
+        if not image:
+            warnings.append(f"{rid}: image_path is blank. Enter the path of the scan from the case folder")
+        elif not (case_dir / image).is_file():
+            warnings.append(f"{rid}: image_path does not point to a local scan: {image}. Folder searched: {(case_dir / image).parent}")
         if group_key(row.get("locator", "")) in PLACEHOLDERS:
             warnings.append(f"{rid}: missing locator (page, folio or entry)")
         if (row.get("reading") or row.get("translation")) and group_key(row.get("reader", "")) in PLACEHOLDERS:

@@ -22,17 +22,19 @@ import codecs
 import hashlib
 import json
 import math
+import os
 import re
 import sys
+from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".jfif", ".png", ".tif", ".tiff", ".webp", ".jp2"}
-COPY_SUFFIX = re.compile(r"(.*\d.*) \((\d+)\)")
+COPY_SUFFIX = re.compile(r"(.*\d.*)( \(\d+\)| copy \d+)")
 
 
 @lru_cache(maxsize=8)
-def _numbered_series(directory: Path, modified: int) -> set[str]:
+def _numbered_series(directory: Path, modified: int) -> set[tuple[str, bool]]:
     """Find stems with two or more numbers, as in 'Mill 1850 (1)' and 'Mill 1850 (2)'.
 
     A batch rename leaves no 'Mill 1850'. A browser does, so then no two files may be equal.
@@ -41,11 +43,11 @@ def _numbered_series(directory: Path, modified: int) -> set[str]:
     for path in directory.iterdir():
         if path.suffix.lower() in IMAGE_SUFFIXES:
             paths.setdefault(path.stem, []).append(path)
-    numbered: dict[str, list[str]] = {}
+    numbered: dict[tuple[str, bool], list[str]] = {}
     for stem in paths:
         if match := COPY_SUFFIX.fullmatch(stem):
-            numbered.setdefault(match[1], []).append(stem)
-    return {stem for stem, found in numbered.items()
+            numbered.setdefault((match[1], "copy" in match[2]), []).append(stem)
+    return {(stem, finder) for (stem, finder), found in numbered.items()
             if len(found) > 1 and (stem not in paths or _all_differ([p for s in (stem, *found) for p in paths[s]]))}
 
 
@@ -67,7 +69,7 @@ def frame_token(path: Path) -> str | None:
             series = _numbered_series(path.parent, path.parent.stat().st_mtime_ns)
         except OSError:
             series = set()
-        if copy[1] not in series:
+        if (copy[1], "copy" in copy[2]) not in series:
             stem = copy[1]
     match = re.search(r"(\d+)(?!.*\d)", stem)
     return match[1] if match else None
@@ -120,6 +122,63 @@ def missing_ranges(numbers, first: int, last: int) -> list[list[int]]:
             missing.append([expected, num - 1])
         expected = num + 1
     return missing
+
+
+def list_ranges(numbers) -> str:
+    """List numbers as '1-4, 6'."""
+    ranges: list[list[int]] = []
+    for num in sorted(numbers):
+        if ranges and num == ranges[-1][1] + 1:
+            ranges[-1][1] = num
+        else:
+            ranges.append([num, num])
+    more = f", ... ({len(ranges) - 10} more ranges)" if len(ranges) > 10 else ""
+    return ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in ranges[:10]) + more
+
+
+def explain_no_frames(directory: Path) -> str:
+    """Say what a folder holds instead of the requested frames."""
+    files = [p for p in directory.iterdir() if not p.name.startswith(".") and p.is_file()]
+    images = [p for p in files if p.suffix.lower() in IMAGE_SUFFIXES]
+    if numbers := {num for p in images if (num := frame_number(p)) is not None}:
+        return f" Frame numbers present: {list_ranges(numbers)}."
+    if images:
+        return " No image name here holds a frame number. Add one to each name, such as f_0001.jpg."
+    folders: list[str] = []
+    for parent, names, found in os.walk(directory):
+        names[:] = sorted(n for n in names if not n.startswith("."))
+        if any(not n.startswith(".") and Path(n).suffix.lower() in IMAGE_SUFFIXES for n in found):
+            folders.append(parent)
+            if len(folders) > 3:
+                break
+    if folders:
+        more = ", ..." if len(folders) > 3 else ""
+        return f" Subfolders with scans: {', '.join(folders[:3])}{more}. Run the command on one of them."
+    if kinds := Counter(p.suffix.lower() or "without extension" for p in files):
+        listed = ", ".join(f"{count} {kind}" for kind, count in sorted(kinds.items())[:10])
+        return f" The folder holds no supported image, only: {listed}. Export or save the scans as JPEG, PNG or TIFF."
+    return " The folder holds no files."
+
+
+def step_shifts(numbers: list[int], step: int) -> str:
+    """Name the gaps that move a stepped sample to other frame numbers, such as from odd to even."""
+    shifts: list[str] = []
+    resume = None
+    for i in range(0, len(numbers) - step, step):
+        now, following = numbers[i], numbers[i + step]
+        if (following - now) % step == 0:
+            continue
+        near = numbers[i:i + step + 1]
+        before, after = next((a, b) for a, b in zip(near, near[1:]) if b - a > 1)
+        side = f"from {'odd to even' if now % 2 else 'even to odd'} frames " if step == 2 else ""
+        if not shifts:
+            resume = next((n for n in numbers[i:] if n >= after and (n - now) % step == 0), None)
+        shifts.append(f"{side}after {before}")
+    if not shifts:
+        return ""
+    more = f" and {len(shifts) - 3} more times" if len(shifts) > 3 else ""
+    advice = f" To keep the first pattern after the gap, run again with --first {resume}." if resume is not None else ""
+    return f"Sampling moves {', '.join(shifts[:3])}{more}, because frame numbers are missing there.{advice}"
 
 
 def audit_frames(directory: Path, first: int, last: int) -> dict:
@@ -190,8 +249,10 @@ def to_gray(image):
     """Convert to 8-bit gray. A plain conversion clips 16-bit scans to white."""
     if image.mode.startswith("I"):
         image = image.convert("I")
-        if image.getextrema()[1] > 255:
-            image = image.point(lambda value: value / 256)
+        if (highest := image.getextrema()[1]) > 255:
+            # Cameras store 12-bit scans in 16-bit files, with values up to 4095.
+            scale = 16 if highest <= 4095 else 256
+            image = image.point(lambda value: value / scale)
     return image.convert("L")
 
 
@@ -242,11 +303,14 @@ def build_spread(
     width: int,
     contrast: float,
     out_dir: Path,
+    prefix: str = "spread-",
 ) -> Path:
     """Place the same band of two facing pages side by side at one height."""
     from PIL import Image, ImageDraw, ImageFont
 
-    target = out_dir / f"spread-{frame_number(left):04d}-{frame_number(right):04d}.jpg"
+    if "/" in prefix or "\\" in prefix:
+        raise ValueError("--prefix must be a filename prefix, not a path")
+    target = out_dir / f"{prefix}{frame_number(left):04d}-{frame_number(right):04d}.jpg"
     if target.exists() or target.is_symlink():
         raise FileExistsError(f"output already exists (overwrite refused): {target}. "
                               "To keep both sheets, use another --out folder.")
@@ -295,6 +359,7 @@ def build_sheets(
     out_dir: Path,
     prefix: str,
     on_sheet=None,
+    sides: Counter | None = None,
 ) -> list[Path]:
     from PIL import Image, ImageDraw, ImageFont
 
@@ -323,6 +388,8 @@ def build_sheets(
             rows = []
             for current in chunk:
                 strip = make_strip(current, box, half, rotate, width, contrast)
+                if sides is not None:
+                    sides[strip.info["frame_side"]] += 1
                 label = f"{tokens[current]}\n{strip.info['frame_side']}"
                 row = Image.new("L", (label_width + width, max(36, strip.height + 4)), 255)
                 row.paste(strip, (label_width, 0))
@@ -354,7 +421,7 @@ def main(argv: list[str] | None = None) -> int:
         codecs.register_error("jsonescape", lambda exc: (json.dumps(exc.object[exc.start:exc.end])[1:-1], exc.end))
         sys.stdout.reconfigure(errors="jsonescape")
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("directory", type=Path, help="Folder of scan images (frame number = last integer in stem, without a copy suffix such as ' (1)')")
+    ap.add_argument("directory", type=Path, help="Folder of scan images (frame number = last integer in stem, without a copy suffix such as ' (1)' or ' copy 2')")
     ap.add_argument("--out", type=Path, help="Output directory for contact-strip JPEGs")
     ap.add_argument("--box", type=parse_box, help="Fractional crop box after rotation: x0,y0,x1,y1")
     ap.add_argument("--spread", nargs=2, type=int, metavar=("LEFT", "RIGHT"),
@@ -368,11 +435,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--step", type=int, default=1, help="Sample every Nth frame (default: 1; e.g., 2 for title sweeps)")
     ap.add_argument("--half", choices=["none", "left", "right", "auto"], default="none",
                     help="Half of spread to crop; 'auto' takes right half on landscape images")
-    ap.add_argument("--rotate", type=int, choices=[0, 90, -90, 180], default=0, help="Rotation in degrees before crop")
+    ap.add_argument("--rotate", type=int, choices=[0, 90, -90, 180], default=0, help="Rotation in degrees before crop. A positive value turns the scan counterclockwise")
     ap.add_argument("--per-sheet", type=int, default=12, help="Frames stacked per strip sheet (default: 12)")
     ap.add_argument("--width", type=int, default=1000, help="Strip width in pixels (default: 1000)")
     ap.add_argument("--contrast", type=float, default=1.0, help="Contrast multiplier (default: 1.0)")
-    ap.add_argument("--prefix", default="strip-", help="Filename prefix for output sheets")
+    ap.add_argument("--prefix", help="Filename prefix for output sheets (default: strip-, or spread- with --spread)")
     args = ap.parse_args(argv)
 
     if not math.isfinite(args.contrast) or args.contrast <= 0:
@@ -437,26 +504,29 @@ def main(argv: list[str] | None = None) -> int:
             pair = [select_frames(directory, num, num) for num in args.spread]
             for num, found in zip(args.spread, pair):
                 if not found:
-                    raise ValueError(f"no image for frame {num}")
+                    raise ValueError(f"no image for frame {num}.{explain_no_frames(directory)}")
             out_dir.mkdir(parents=True, exist_ok=True)
             try:
                 print(build_spread(pair[0][0], pair[1][0], args.box, args.right_box or args.box,
-                                   args.rotate, args.width, args.contrast, out_dir))
+                                   args.rotate, args.width, args.contrast, out_dir,
+                                   "spread-" if args.prefix is None else args.prefix))
             except Image.DecompressionBombError as exc:
                 raise ValueError(exc) from exc
             return 0
         skipped: list[Path] = []
-        frames = select_frames(directory, args.first, args.last, skipped, step=args.step)
+        present = select_frames(directory, args.first, args.last, skipped)
+        frames = present[::args.step]
         for p in skipped:
             print(f"Skipped image without frame number: {p}", file=sys.stderr)
         if not frames:
-            print("Error: no frames found in the requested range", file=sys.stderr)
+            print(f"Error: no frames found in the requested range.{explain_no_frames(directory)}", file=sys.stderr)
             return 1
         out_dir.mkdir(parents=True, exist_ok=True)
+        sides: Counter = Counter()
         written = build_sheets(
             frames, args.box, args.half, args.rotate, args.width, args.contrast,
-            args.per_sheet, out_dir, args.prefix,
-            on_sheet=lambda target: print(target, flush=True),
+            args.per_sheet, out_dir, "strip-" if args.prefix is None else args.prefix,
+            on_sheet=lambda target: print(target, flush=True), sides=sides,
         )
     except MontageFailure as exc:
         src = f" (source: {exc.failed_source})" if exc.failed_source else ""
@@ -478,6 +548,13 @@ def main(argv: list[str] | None = None) -> int:
             more = f", ... ({len(gaps) - 10} more gaps)" if len(gaps) > 10 else ""
             print(f"Missing in range: {listed}{more}. For the full list, run --audit-only --first {first} --last {last}.",
                   file=sys.stderr)
+    elif shifts := step_shifts([frame_number(p) for p in present], args.step):
+        print(shifts, file=sys.stderr)
+    if args.half == "auto" and (left := sides["right"]):
+        portrait = " Leave portrait frames out of that run, because it cuts them too." if sides["full"] else ""
+        print(f"--half auto leaves out {left} left page{'s' if left > 1 else ''}. "
+              f"To see {'them' if left > 1 else 'it'}, run again with --half left and another --prefix, such as left-.{portrait}",
+              file=sys.stderr)
     print(f"Frames: {len(frames)}; sheets: {len(written)}", file=sys.stderr)
     return 0
 

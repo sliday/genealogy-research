@@ -527,5 +527,17 @@ class TestLiving(unittest.TestCase):
             self.assertEqual(audit.possibly_living({"living_status": "unknown", "birth_estimate": value}), expected, value)
 
 
+class TestRegions(unittest.TestCase):
+    def test_missing_scan_names_its_path_and_folder(self):
+        """Q688"""
+        with tempfile.TemporaryDirectory() as folder:
+            case = Path(folder)
+            row = dict(region_id="X-1", artifact_id="A-1", box="0,0,1,1", locator="f. 3")
+            for image, words in (("scans/p4.png", ("scans/p4.png", str(case / "scans"))), ("", ("image_path is blank",))):
+                warnings = " ".join(audit.audit_regions([dict(row, image_path=image)], case, {"A-1": {}}, {})[1])
+                for word in words:
+                    self.assertIn(word, warnings)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -52,6 +52,20 @@ def load_rows(case_dir: Path) -> tuple[list[dict[str, str]], dict[str, dict[str,
     return rows, {row["artifact_id"]: row for row in artifacts}
 
 
+def open_advice(source: Path, exc: Exception) -> str:
+    """Give one next step for a file that Pillow cannot open or read."""
+    with source.open("rb") as handle:
+        head = handle.read(12)
+    suffix = source.suffix.lower()
+    if suffix in {".pdf", ".djvu"} or head.startswith(b"%PDF"):
+        return "Export the cited page to its own PNG or JPEG file and set image_path to it."
+    if suffix in {".heic", ".heif", ".avif"} or head[4:8] == b"ftyp":
+        return "Save it as JPEG or PNG and set image_path to the new file."
+    if "cannot identify" in str(exc):
+        return "It may be damaged or no image. Download or copy the scan again."
+    return f"It may be cut or damaged ({exc}). Download or copy the scan again."
+
+
 def crop_region(
     case_dir: Path, row: dict[str, str], artifacts: dict[str, dict[str, str]],
     margin: float = 0.03, replace: bool = False,
@@ -68,8 +82,10 @@ def crop_region(
         raise ValueError("rotation must be 0, 90, -90 or 180")
     rotation = int(row.get("rotation") or 0)
     source = case_dir / row["image_path"]
-    if not row["image_path"] or not source.is_file():
-        raise ValueError("image_path does not point to a local scan")
+    if not row["image_path"]:
+        raise ValueError("image_path is blank. Enter the path of the scan from the case folder")
+    if not source.is_file():
+        raise ValueError(f"image_path does not point to a local scan: {row['image_path']}. Folder searched: {source.parent}")
 
     out = case_dir / "crops"
     crop_path, page_path, note_path = (out / f"{region}{end}" for end in (".png", "-page.jpg", ".json"))
@@ -77,13 +93,18 @@ def crop_region(
         if target.is_symlink() or (target.exists() and (not replace or target.samefile(source))):
             raise ValueError(f"{target.name} already exists. Use --replace for a changed region.")
 
-    if (pages := tiff_pages(source)) > 1:
-        raise ValueError(f"{source.name} holds {pages} pages. Export the cited page to its own file and set image_path to it.")
-    with Image.open(source) as opened:
-        page = ImageOps.exif_transpose(opened)
-        if page.mode.startswith("I"):
-            page = to_gray(page)
-        page = page.convert("RGB")
+    try:
+        if (pages := tiff_pages(source)) > 1:
+            raise ValueError(f"{source.name} holds {pages} pages. Export the cited page to its own file and set image_path to it.")
+        with Image.open(source) as opened:
+            page = ImageOps.exif_transpose(opened)
+            if page.mode.startswith("I"):
+                page = to_gray(page)
+            page = page.convert("RGB")
+    except (OSError, SyntaxError) as exc:  # Pillow raises SyntaxError for some broken PNG files.
+        if getattr(exc, "errno", None):
+            raise
+        raise ValueError(f"cannot open {row['image_path']}. {open_advice(source, exc)}") from exc
     if rotation:
         page = page.rotate(rotation, expand=True)
     width, height = page.size
@@ -119,6 +140,9 @@ def crop_region(
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Escape letters that a legacy console cannot print.
+    if hasattr(sys.stdout, "reconfigure") and sys.stdout.errors == "strict":
+        sys.stdout.reconfigure(errors="backslashreplace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--case-dir", required=True, type=Path, help="Case folder with artifact-region.csv")
     ap.add_argument("--region", action="append", help="Region ID to cut (repeatable; default: all)")
@@ -150,10 +174,12 @@ def main(argv: list[str] | None = None) -> int:
     failed = 0
     for row in rows:
         try:
-            print(crop_region(case_dir, row, artifacts, args.margin, args.replace))
+            saved = crop_region(case_dir, row, artifacts, args.margin, args.replace)
         except (OSError, ValueError, Image.DecompressionBombError) as exc:
             failed += 1
             print(f"Error: {row['region_id'] or '<no ID>'}: {exc}", file=sys.stderr)
+        else:
+            print(saved)
     print(f"Crops: {len(rows) - failed}; failed: {failed}. Open each crop and its page view before use.", file=sys.stderr)
     return 1 if failed else 0
 
