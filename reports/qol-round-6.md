@@ -109,4 +109,5 @@ We alternated the previous version and this one on one busy Mac with Python 3.15
 - `build_pdf.py --check-only` can fail on an older report with missing alt text, a missing linked scan or a grade in the wrong color.
 - `gedcom_check.py` returns 1 when a person lists the same family twice in one role.
 - `htr_search.py` reports incomplete coverage when a folder holds unsearched subfolders or other file types.
+- `scan_montage.py` now reads WebP, JFIF and JPEG 2000 files. If `f1.jpg` and `f1.webp` sit in one folder, it stops and reports a duplicate frame.
 - `hash_artifact.py --json` returns a list for every call with two or more files.
