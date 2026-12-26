@@ -24,6 +24,7 @@ The new version is your checkout unless you set `--new`. Use `--old none` to com
 - If the five answers show a change, for better or worse, each version gets 15 more. All 20 decide. Set another number with `--more`.
 - The first pass is one answer, so it can miss a change. Name the cases you work on with `--always 28`. They get every answer.
 - A gap under 10 points counts as chance. An error from the Fail list in most answers counts as worse.
+- The report also shows tokens, time, turns, cost and opened files per answer. They do not change the verdict. `results.json` keeps the values of each answer.
 
 The report in `--out` lists each case and the checks the new version missed. Finished answers stay in a cache, so a stopped run continues where it ended.
 

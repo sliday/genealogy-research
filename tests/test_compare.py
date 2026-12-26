@@ -1,11 +1,13 @@
 """Check the eval comparison without a model."""
 import io
+import json
 import sys
 import tempfile
 import unittest
 from argparse import Namespace
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "evals"))
 import compare as ev  # noqa: E402
@@ -174,6 +176,38 @@ class TestRun(unittest.TestCase):
             runner.answer(case, folder, "none", "screen")
         self.assertEqual(runner.calls, 2)
 
+    def test_effort_reaches_the_report_and_not_the_judge(self):
+        def ask(prompt, cwd, model, schema=None, read=False):
+            reply = self.ask(prompt, cwd, model, schema)
+            if schema:
+                return reply
+            new = reply["result"] == "GOOD"
+            return {**reply, "usage": {"input_tokens": 10, "cache_read_input_tokens": 1990 if new else 90,
+                                       "output_tokens": 300}, "duration_ms": 4000, "num_turns": 2,
+                    "files": ["skill/SKILL.md"] if new else []}
+
+        args, runner, results = self.run_it(ask)
+        ev.write_report(self.out / "report.md", args, results, runner)
+        report = (self.out / "report.md").read_text()
+        self.assertIn("| s | old | 2 of 2 | 100 | 300 | 4 | 2.0 | $0.500 |", report)
+        self.assertIn("| s | new | 2 of 2 | 2,000 | 300 | 4 | 2.0 | $0.500 |", report)
+        self.assertIn("- **s**, old, 2 answers: none", report)
+        self.assertIn("- **s**, new, 2 answers: `skill/SKILL.md` 2", report)
+        for prompt, _, judging in self.prompts:
+            if judging:
+                self.assertNotRegex(prompt, r"tokens|SKILL\.md")
+
+    def test_answers_saved_before_the_measures_still_count(self):
+        self.run_it()
+        for path in (self.out / "cache").glob("answer-*.json"):
+            saved = json.loads(path.read_text())
+            del saved["measures"]
+            path.write_text(json.dumps(saved))
+        args, runner, results = self.run_it()
+        self.assertEqual((runner.calls, results[0]["result"]), (0, "better"))
+        ev.write_report(self.out / "report.md", args, results, runner)
+        self.assertIn("| s | new | 0 of 2 | n/a | n/a | n/a | n/a | n/a |", (self.out / "report.md").read_text())
+
     def test_same_version_gets_separate_answers(self):
         _, _, results = self.run_it(old="worktree")
         self.assertEqual(results[0]["result"], "same")
@@ -216,6 +250,52 @@ class TestRun(unittest.TestCase):
         with redirect_stdout(io.StringIO()) as out:
             self.assertEqual(ev.main(["--list", "--only", "02"]), 0)
         self.assertIn("02-same-name-identity", out.getvalue())
+
+
+class TestAsk(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.cwd = Path(temp.name)
+
+    def stream(self):
+        def use(key, name, **given):
+            return {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": key, "name": name, "input": given}]}}
+
+        return [{"type": "system", "subtype": "init"},
+                use("1", "Read", file_path=str(self.cwd / "skill/SKILL.md")),
+                {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "1"}]}},
+                use("2", "Read", file_path="skill/references/a.md"),
+                use("3", "Read", file_path="skill/SKILL.md", offset=200),
+                use("4", "Read", file_path="skill/missing.md"),
+                {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "4", "is_error": True}]}},
+                {"type": "user", "message": {"content": "plain text"}},
+                {"type": "result", "result": "Done", "is_error": False, "usage": {"input_tokens": 5, "output_tokens": 7},
+                 "duration_ms": 1500, "num_turns": 4, "total_cost_usd": 0.02}]
+
+    def ask(self, events, read=True, code=0):
+        text = "\n".join(map(json.dumps, events))
+        with mock.patch.object(ev.subprocess, "run", return_value=Namespace(stdout=text, stderr="", returncode=code)) as run:
+            return ev.ask_claude("Hi", self.cwd, "m", read=read), run.call_args[0][0]
+
+    def test_stream_gives_the_reply_and_each_opened_file_once(self):
+        reply, command = self.ask(self.stream())
+        self.assertEqual(reply["result"], "Done")
+        self.assertEqual(command[command.index("--output-format") + 1:][:2], ["stream-json", "--verbose"])
+        self.assertEqual(ev.measure(reply), {"input_tokens": 5, "output_tokens": 7, "seconds": 1.5, "turns": 4,
+                                             "cost_usd": 0.02, "files": ["skill/SKILL.md", "skill/references/a.md"]})
+
+    def test_judge_keeps_the_plain_reply(self):
+        reply, command = self.ask([{"result": "x"}], read=False)
+        self.assertEqual((reply, command[command.index("--output-format") + 1]), ({"result": "x"}, "json"))
+        self.assertEqual(ev.measure(reply), {})
+
+    def test_cut_or_failed_stream_stops_the_run(self):
+        for events, code in ((self.stream()[:-1], 0), (self.stream(), 1),
+                             ([{"type": "result", "is_error": True, "result": "usage limit"}], 0)):
+            with self.subTest(code=code, events=len(events)), self.assertRaises(ev.Stopped):
+                self.ask(events, code=code)
 
 
 if __name__ == "__main__":

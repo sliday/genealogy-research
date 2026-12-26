@@ -147,10 +147,46 @@ def export_skill(ref: str, target: Path) -> str:
     return digest.hexdigest()
 
 
+def parse_stream(text: str, cwd: Path) -> dict:
+    """Return the final reply and add the files that the agent opened, in order and once each."""
+    reply: dict = {}
+    opened: dict[str, str] = {}
+    failed = set()
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        event = json.loads(line)
+        if event.get("type") == "result":
+            reply = event
+        content = (event.get("message") or {}).get("content")
+        for block in content if isinstance(content, list) else []:
+            if block.get("type") == "tool_use" and block.get("name") == "Read":
+                opened[block["id"]] = str(block["input"].get("file_path") or "")
+            elif block.get("type") == "tool_result" and block.get("is_error"):
+                failed.add(block.get("tool_use_id"))
+    if not reply:
+        raise ValueError("no result in the stream")
+    root = cwd.resolve()
+    paths = [(root / name).resolve() for key, name in opened.items() if name and key not in failed]
+    files = [str(p.relative_to(root)) if p.is_relative_to(root) else str(p) for p in paths]
+    return {**reply, "files": list(dict.fromkeys(files))}
+
+
+def measure(reply: dict) -> dict:
+    """Return tokens, time, turns, cost and opened files. Leave out what the provider did not report."""
+    usage = reply.get("usage") or {}
+    found = {"input_tokens": usage.get("input_tokens"), "cache_write_tokens": usage.get("cache_creation_input_tokens"),
+             "cache_read_tokens": usage.get("cache_read_input_tokens"), "output_tokens": usage.get("output_tokens"),
+             "seconds": reply["duration_ms"] / 1000 if "duration_ms" in reply else None,
+             "turns": reply.get("num_turns"), "cost_usd": reply.get("total_cost_usd"), "files": reply.get("files")}
+    return {k: v for k, v in found.items() if v is not None}
+
+
 def ask_claude(prompt: str, cwd: Path, model: str, schema: dict | None = None, read: bool = False) -> dict:
     """Run one fresh session without personal settings, memory, plugins or shell access."""
+    output = ["stream-json", "--verbose"] if read else ["json"]  # Only the stream shows which files were opened.
     command = ["claude", "-p", "--safe-mode", "--restricted", "--strict-mcp-config", "--no-session-persistence",
-               "--output-format", "json", "--model", model, "--tools", "Read" if read else ""]
+               "--output-format", *output, "--model", model, "--tools", "Read" if read else ""]
     if schema:
         command += ["--json-schema", json.dumps(schema)]
     try:
@@ -158,7 +194,7 @@ def ask_claude(prompt: str, cwd: Path, model: str, schema: dict | None = None, r
     except subprocess.TimeoutExpired as exc:
         raise Stopped("no reply within 10 minutes") from exc
     try:
-        reply = json.loads(done.stdout)
+        reply = parse_stream(done.stdout, cwd) if read else json.loads(done.stdout)
     except ValueError as exc:
         raise Stopped((done.stderr or done.stdout or "no output").strip()[:300]) from exc
     if done.returncode or reply.get("is_error"):
@@ -196,7 +232,7 @@ class Runner:
         partial.replace(path)
         return value
 
-    def answer(self, scenario: Scenario, folder: Path, digest: str, attempt: str) -> str:
+    def answer(self, scenario: Scenario, folder: Path, digest: str, attempt: str) -> dict:
         intro = "" if digest == "none" else (
             "Use the genealogy-research skill in the folder ./skill. Read skill/SKILL.md first. "
             "Then read the guides it points to for this request.\n")
@@ -210,11 +246,11 @@ class Runner:
             text = str(reply.get("result") or "").strip()
             if not text:
                 raise Stopped(f"{scenario.key}: empty answer")
-            return {"scenario": scenario.key, "answer": text}, float(reply.get("total_cost_usd") or 0)
+            return {"scenario": scenario.key, "answer": text, "measures": measure(reply)}, float(reply.get("total_cost_usd") or 0)
 
         attached = [hashlib.sha256((folder / name).read_bytes()).hexdigest()
                     for name in re.findall(r"\./(fixtures/\S+)", scenario.situation)]
-        return self._cached("answer", [digest, prompt, self.model, attempt, *attached], make)["answer"]
+        return self._cached("answer", [digest, prompt, self.model, attempt, *attached], make)
 
     def judge(self, scenario: Scenario, answer: str, folder: Path) -> dict:
         checks = scenario.checks
@@ -243,7 +279,8 @@ class Runner:
         return self._cached("judge", [prompt, self.judge_model], make)
 
     def score(self, scenario: Scenario, folder: Path, digest: str, attempt: str, judge_dir: Path) -> dict:
-        rows = self.judge(scenario, self.answer(scenario, folder, digest, attempt), judge_dir)["checks"]
+        answer = self.answer(scenario, folder, digest, attempt)
+        rows = self.judge(scenario, answer["answer"], judge_dir)["checks"]
         happened = {r["number"]: r["happened"] for r in rows}
         misses, errors = [], []
         for number, (must, text) in enumerate(scenario.checks, 1):
@@ -252,7 +289,8 @@ class Runner:
             if not must and happened[number]:
                 errors.append(text)
         total = len(scenario.checks)
-        return {"share": (total - len(misses) - len(errors)) / total, "misses": misses, "errors": errors}
+        return {"share": (total - len(misses) - len(errors)) / total, "misses": misses, "errors": errors,
+                "measures": answer.get("measures") or {}}
 
 
 def compare(old: list[dict], new: list[dict]) -> str:
@@ -278,6 +316,38 @@ def verdict(results: list[dict]) -> tuple[str, int]:
     if "worse" in kinds:
         return "WORSE: do not merge", 1
     return ("BETTER: ready for review", 0) if "better" in kinds else ("NO MEASURED CHANGE", 3)
+
+
+def measure_lines(results: list[dict]) -> list[str]:
+    """Return two tables: average effort per answer, and how often each file was opened."""
+    lines = ["", "## Effort per answer", "",
+             "Averages of the answers in the result. The judge is not included. Input counts cached tokens too. "
+             "Cost depends on the cache and time on the number of jobs, so compare tokens first.", "",
+             "| Scenario | Version | Measured | Input tokens | Output tokens | Seconds | Turns | Cost |",
+             "|---|---|---:|---:|---:|---:|---:|---:|"]
+    opened = ["", "## Files opened", ""]
+    for r in results:
+        for arm in ("old", "new"):
+            runs = [x["measures"] for x in r["final"][arm] if x.get("measures")]
+
+            def mean(*names: str) -> float | None:
+                rows = [[m[n] for n in names if n in m] for m in runs]
+                sums = [sum(row) for row in rows if row]
+                return sum(sums) / len(sums) if sums else None
+
+            values = [(mean("input_tokens", "cache_write_tokens", "cache_read_tokens"), "{:,.0f}"),
+                      (mean("output_tokens"), "{:,.0f}"), (mean("seconds"), "{:.0f}"),
+                      (mean("turns"), "{:.1f}"), (mean("cost_usd"), "${:.3f}")]
+            cells = " | ".join("n/a" if v is None else form.format(v) for v, form in values)
+            lines.append(f"| {r['key']} | {arm} | {len(runs)} of {len(r['final'][arm])} | {cells} |")
+            logged = [m["files"] for m in runs if "files" in m]
+            counts: dict[str, int] = {}
+            for name in (n for files in logged for n in files):
+                counts[name] = counts.get(name, 0) + 1
+            listed = ", ".join(f"`{n}` {c}" for n, c in sorted(counts.items(), key=lambda x: (-x[1], x[0])))
+            if logged:
+                opened.append(f"- **{r['key']}**, {arm}, {len(logged)} answers: {listed or 'none'}")
+    return lines + (opened if len(opened) > 3 else [])
 
 
 def write_report(path: Path, args, results: list[dict], runner: Runner) -> None:
@@ -307,6 +377,7 @@ def write_report(path: Path, args, results: list[dict], runner: Runner) -> None:
         if counts:
             lines.append(f"- **{r['key']}**")
             lines += [f"  - {n} of {len(r['final']['new'])}: {text}" for text, n in counts.items()]
+    lines += measure_lines(results)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
