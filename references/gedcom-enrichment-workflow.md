@@ -42,7 +42,7 @@ Check `diff.skipped` for parse errors or duplicate IDs in either file. Correct t
 
 Use the file's declared version. [GEDCOM 5.5.1](https://gedcom.io/specifications/ged551.pdf#page=24) requires IDs on individual and family records. [GEDCOM 7](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html) permits an unreferenced record without an ID. Review the line hint before you compare links. A bare `SOUR @VOID@` gives no citation. Inspect any accompanying `PAGE` description for source details.
 
-Set `--privacy-years` to a positive number (default 100). Check competing birth dates, both ends of a range and any open `AFT` or `FROM` dates. Preserve qualifiers such as `ABT`. Review christening (`CHR`) and baptism (`BAPM`) dates as separate events.
+Before you share a tree, set `--privacy-years 110`. The default is 100, and the [privacy rule](evidence-and-identity-protocol.md#9-privacy-living-people-and-sensitive-findings) covers births up to 110 years ago. Read `privacy_not_assessed` too: these people have no usable birth date and no confirmed death. Check competing birth dates, both ends of a range and any open `AFT` or `FROM` dates. Preserve qualifiers such as `ABT`. Review christening (`CHR`) and baptism (`BAPM`) dates as separate events.
 
 Keep a birth at the privacy cutoff under review through its last possible day. Check recent births with `DEAT N`, conflicting `DEAT Y` and `DEAT N`, or bare death or burial tags. Use `deceased` in the person register only with evidence. Check the record before you share details about anyone who might be alive.
 
@@ -173,10 +173,11 @@ Unless the user explicitly authorizes automatic application, stop at the proposa
 When applying:
 - **find before create:** search the tree for an existing `REPO`, `SOUR`, place form, and person before adding one; show possible person matches to the user instead of creating a second record;
 - **enter in dependency order:** repository, then source, then citation, then event, then the people in it with their roles, then the family link the event evidences;
-- **keep the link type:** mark adoptive, foster, and step ties on the child's family link (`PEDI` under `FAMC`) so an importer does not read them as birth ties;
+- **keep the link type:** mark an adoptive or foster tie on the child's family link, with `2 PEDI adopted` or `2 PEDI foster` under `1 FAMC`, so an importer does not read it as a birth tie. `PEDI` has no value for a step tie. In 5.5.1, leave `PEDI` out and write `2 NOTE Stepchild of the husband`. In 7.0, write `2 PEDI OTHER` with `3 PHRASE Stepchild of the husband`;
 - **keep witnesses, godparents, and sureties as data** (`ASSO` with `RELA` in 5.5.1, `ASSO` with `ROLE` in 7.0) when the target program preserves them, with the same names in `NOTE` as a fallback; these associates feed later identity work;
 - **keep date qualifiers honest:** `ABT` for a date the record gives loosely, `EST` for your own estimate, `CAL` for a date computed from another value such as an age, `BEF`/`AFT`/`BET … AND …` for bounds; never write a computed year as an exact date;
 - **a tree in a live system** (FamilySearch, Gramps Web, or another program reached through a connected tool) follows the same gates: back up or export first, find before create, read back after each write;
+- **join the tree to the case registers:** give each person the ID from `person-register.csv` in a `REFN` line, as below. `gedcom_check.py FILE.ged --case-dir CASE_DIR` then compares parent links with `relationship-register.csv`. Without `REFN` it skips the check and says so;
 - add or reuse a `SOUR` record with repository and bibliographic details;
 - attach a source citation to the exact event/name/relationship;
 - preserve literal page/act/image locator in the citation (`PAGE`); for unpaginated or oral sources, record the real locator rather than inventing page numbers;
@@ -192,6 +193,12 @@ When applying:
 - use standard GEDCOM tags where possible and document any extension tags;
 - never embed API keys, session URLs, cookies, or private DNA identifiers.
 
+```gedcom
+0 @I1@ INDI
+1 NAME Jan /Mill/
+1 REFN P-0001
+```
+
 ## Phase 8: Validate and reconcile
 
 After mutation:
@@ -204,6 +211,18 @@ After mutation:
 7. verify every new assertion has a citation;
 8. confirm living-person redaction policy;
 9. generate a semantic diff and research log entry.
+
+For steps 2 to 9, run one command:
+
+```bash
+python3 scripts/gedcom_check.py NEW.ged --baseline ORIGINAL.ged --case-dir CASE_DIR --json
+```
+
+Read these lists under `diff` before you deliver the file:
+
+- `removed_facts`: an event or citation that the edit lost. Restore it or explain the removal.
+- `id_reused`: an ID that may now name another person. Check it before you trust any other change to that record.
+- `new_privacy_review`: people whom the edit exposes. Review them before you share the file.
 
 If the user imports the file into an online tree, check the site after the import. Look for duplicate people, old profiles that stay public, and match decisions that the import reset. Report them and let the user delete.
 

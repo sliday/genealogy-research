@@ -197,7 +197,7 @@ If a clerk corrected the surname in 1912, revisit dependent searches, claims, es
 ### Data minimization for living and possibly-living people
 - Restrict research strictly to family-history scope. **Never** look up current home addresses, phone numbers, personal emails, workplaces, social-media accounts, financial data, or government ID numbers of living people.
 - **Minors:** Never perform web tracing on minors; exclude their personal details beyond the minimal kinship link provided by the user if strictly necessary.
-- **Unknown living status:** If someone born within the last ~100–110 years has no confirmed death record, treat them as *possibly living* (`living_status: unknown`) and apply living-person safeguards. Before proposing an action that assumes someone is alive (e.g., interviewing them, DNA testing, filing a request in their name), verify `living_status` from existing materials or ask one targeted question.
+- **Unknown living status:** If someone born within the last ~100–110 years has no confirmed death record, treat them as *possibly living* (`living_status: unknown`) and apply living-person safeguards. Before you share a tree, run `gedcom_check.py` with `--privacy-years 110`, because its default of 100 leaves out the oldest of them. Before proposing an action that assumes someone is alive (e.g., interviewing them, DNA testing, filing a request in their name), verify `living_status` from existing materials or ask one targeted question.
 - **Prohibited sources & methods:** Never use leaked/breached databases, people-finder/doxxing aggregators, compromised accounts, pretexting to enter private groups, or bypassing paywalls, CAPTCHAs, geo-blocks, or rate limits.
 
 ### Handling sensitive findings

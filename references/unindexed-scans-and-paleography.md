@@ -128,11 +128,12 @@ If the user requests a reading copy, give it separately. Link each change to its
 When scanning hundreds of uniform pages (e.g., the parents' column in a metric book, head-of-household line in census cards, or title headers in an unindexed revision volume), crop the same fractional box from each frame into labeled contact strips:
 
 ```bash
-python3 scripts/scan_montage.py scans_dir/ --out strips/ --box 0.05,0.10,0.95,0.28 --half auto --contrast 1.3 [--step 2]
+python3 scripts/scan_montage.py scans_dir/ --out strips/ --box 0.05,0.10,0.95,0.28 --half auto --contrast 1.3
 ```
 
 - Use Pillow and a separate output directory. Resolve duplicate frame numbers before sampling. The label preserves leading zeroes and identifies the actual half before rotation. In `auto` mode, expect `right` on a landscape spread and `full` on a portrait page. A strip label identifies a frame, not a folio.
-- Test `--box` on 2–3 sample frames first to ensure wrapped surnames are not clipped.
+- Test `--box` on 2–3 sample frames first to ensure wrapped surnames are not clipped. Give each trial its own name, such as `--first 1 --last 3 --prefix trial1-`, because the script never replaces a sheet.
+- Add `--step 2` to sample every second frame.
 - **Contact strips are for triage only, never final reading:** Open every candidate frame at full resolution to verify the complete entry and surrounding context.
 - Record frames obscured by inserts/damage, duplicate shots, and any skipped frames in your coverage notes.
 - For a local series with known first and last numbers, run `python3 scripts/scan_montage.py scans_dir/ --audit-only --first 1 --last 240`. It lists missing, duplicate and unnumbered files, and exits with 1 if it finds any. It opens no image. A gap in filenames can come from the numbering scheme. Check the viewer before you report a missing page.
@@ -146,8 +147,8 @@ python3 scripts/htr_search.py recognized_pages/ --term "Kulesza|Кулеша|К�
 ```
 
 - Add `--locations` to locate the best match for each term. Count nonempty transcription lines from one. A wrapped name can span two lines, such as `[lines=2-3]` or `"transcription_lines": [2, 3]` in JSON. Use these numbers to find the text. Cite the verified image and entry separately.
-- Keep at least three letters per variant after normalization and stemming. Remove empty alternatives. Check shorter names against the image. Keep `--max-edits` below the shortest search stem. Inspect the original spelling even at zero edits. The helper also joins words across soft and nonbreaking hyphens.
-- Use `--top 0` for counts alone. In JSON, check `input_coverage_complete` before you interpret a miss. This flag covers supplied inputs only. Review failures and pages without text. For embedded NULs, check the text encoding before you set `--encoding`.
+- Keep at least three letters per variant after normalization and stemming. Remove empty alternatives. Check shorter names against the image. A name of four letters or fewer gets no spelling tolerance, so add its case forms, such as `--term 'Anna|Anny|Annie'` or `--term 'Ewa|Ewy'`. Give a first name and a surname as two `--term` options. A term with a space matches only that word order. Keep `--max-edits` below the shortest search stem. Inspect the original spelling even at zero edits. The helper also joins words across soft and nonbreaking hyphens.
+- Use `--top 0` for counts alone. In JSON, check `input_coverage_complete` before you interpret a miss. This flag covers supplied inputs only. Review failures, pages without text, and the names under `unsearched_folders` and `skipped_files`. Add `--recursive` to search subfolders. For embedded NULs, check the text encoding before you set `--encoding`.
 - Group equivalent spellings in one option, such as `--term 'Łukasz|Lukasz'`. Separate groups cannot share a normalized stem.
 - Supply each script explicitly, for example `--term 'Ivanov|Иванов'`. Fuzzy matching tolerates small spelling errors. It cannot supply a transliteration. Check pages in unsupported scripts by eye. Treat empty folders as gaps.
 - Supply one `Page` per XML file. For PAGE XML, expect line text from `Unicode`, then `PlainText` if needed. If both are empty, check the first available reading per `Word`. Treat missing words as gaps.
