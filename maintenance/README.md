@@ -10,6 +10,11 @@
 
 ## Rank ideas
 
-The [backlog](../reports/qol-rice.csv) holds 900 ideas from nine reviews. See the [ninth review](../reports/qol-round-9.md) for the method.
+The [backlog](../reports/qol-rice.csv) holds 900 ideas from nine reviews. The [ranking review](../reports/qol-ranking-review.md) explains the method.
 
-Run `python3 maintenance/rank_qol.py` to preview the full order. Save the output to a temporary file before you replace the CSV. Run `python3 maintenance/rank_qol.py --next` to preview the top fifth of deferred rows. Never replace the full CSV with that subset. Keep the historical columns. Update `status` and `completed_round` after verification. Use the status `covered` for an idea that the current code already solves.
+1. Test each new idea on the current skill. For a guide, add a case to [qol-cases.json](../reports/qol-cases.json) and run `python3 maintenance/try_ideas.py --out DIR --only ID`. For a script, run the acceptance case. Write `reproduced`, `passes` or `rated` in the `evidence` column.
+2. Ask at least two raters from different model families for the four factors. Hide the old scores. Add each answer to [qol-ratings.csv](../reports/qol-ratings.csv). Copy the result of `combine()` to the backlog. A test overrides the confidence.
+3. Run `python3 maintenance/rank_qol.py --close`. Give the listed ideas one more rater.
+4. Run `python3 maintenance/rank_qol.py` to preview the full order. Save it to a temporary file before you replace the CSV. `--next` shows the top fifth of deferred rows. Never replace the full CSV with that subset.
+
+Keep the historical columns. Update `status` and `completed_round` after verification. Use the status `covered` for an idea that the current skill already solves.

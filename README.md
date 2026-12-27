@@ -125,7 +125,8 @@ genealogy-research/
 │   └── research-workflow.webp
 ├── tests/
 ├── maintenance/
-│   └── rank_qol.py
+│   ├── rank_qol.py
+│   └── try_ideas.py
 ├── reports/
 └── evals/
 ```
@@ -233,7 +234,7 @@ Start by analyzing the documents and building a research plan.
 
 Update the [changelog](CHANGELOG.md) before you rebuild the skill. The package includes a copy for offline use.
 
-We ranked [900 ideas by RICE](reports/qol-rice.csv) and implemented 551 across nine reviews. See the [latest 86 changes](reports/qol-round-9.md) and their checks.
+We ranked [900 ideas by RICE](reports/qol-rice.csv) and implemented 551 across nine reviews. See the [latest 86 changes](reports/qol-round-9.md) and their checks. We then [tested the ranking](reports/qol-ranking-review.md): 155 ideas turned out to be covered and 194 remain open.
 
 We compare each change to the skill with the version on `main` by [running the evals](evals/README.md#compare-two-versions). A change needs a better result and no worse case. We exclude maintenance tools and reports from the distributed skill.
 

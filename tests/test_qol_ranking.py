@@ -3,7 +3,7 @@ import csv
 import re
 import unittest
 
-from maintenance.rank_qol import BACKLOG, rerank, shortlist
+from maintenance.rank_qol import BACKLOG, FACTORS, RATINGS, TESTED, chances, combine, rerank, shortlist
 
 
 class TestRanking(unittest.TestCase):
@@ -41,6 +41,7 @@ class TestRanking(unittest.TestCase):
         self.assertEqual(len([r for r in rows if r["round_6_score"]]), 600)
         self.assertEqual(len([r for r in rows if r["round_7_score"]]), 700)
         self.assertEqual(len([r for r in rows if r["round_8_score"]]), 800)
+        self.assertEqual(len([r for r in rows if r["round_9_score"]]), 900)
         self.assertEqual(shortlist([]), [])
 
     def test_reviews_account_for_each_selected_idea_once(self):
@@ -64,6 +65,52 @@ class TestRanking(unittest.TestCase):
         self.assertEqual([row["id"] for row in ranked], ["Q003", "Q001", "Q002"])
         self.assertEqual([row["score"] for row in ranked], ["4.00"] * 3)
         self.assertEqual(ranked[0]["status"], "deferred")
+        tie = dict(idea, id="Q009", reach="5", impact="2")
+        self.assertEqual([row["id"] for row in rerank([idea, tie])], ["Q009", "Q001"])
         for change in ({"id": "Q001"}, {"effort_hours": "0"}, {"confidence_pct": "101"}):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 rerank([idea, dict(rows[1], **change)])
+
+    def test_open_estimates_come_from_independent_ratings(self):
+        with BACKLOG.open(encoding="utf-8", newline="") as src:
+            rows = {row["id"]: row for row in csv.DictReader(src)}
+        with RATINGS.open(encoding="utf-8", newline="") as src:
+            ratings = list(csv.DictReader(src))
+        combined = combine(ratings)
+        for key, row in rows.items():
+            if row["status"] == "deferred":
+                self.assertGreaterEqual(sum(r["id"] == key for r in ratings), 2, key)
+                expected = dict(combined[key])
+                expected["confidence_pct"] = TESTED.get(row["evidence"], expected["confidence_pct"])
+                self.assertEqual({field: row[field] for field in FACTORS}, expected, key)
+                self.assertIn(row["evidence"], {"rated", *TESTED}, key)
+
+    def test_combine_and_chances(self):
+        rating = dict(id="Q001", rater="a", reach="2", impact="1", confidence_pct="50", effort_hours="1")
+        pair = [rating, dict(rating, rater="b", reach="8", confidence_pct="100")]
+        self.assertEqual(combine(pair)["Q001"], dict(reach="4", impact="1", confidence_pct="70.71", effort_hours="1"))
+        for bad in (dict(rating), dict(rating, rater="b", effort_hours="0"), dict(rating, rater="b", reach="nan")):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                combine([rating, bad])
+        ratings = [dict(rating, id=f"Q{i:03}", rater=rater, reach=str(reach * factor))
+                   for i, reach in enumerate((90, 10, 9, 1, 1), 1) for rater, factor in (("a", 1), ("b", 1.1))]
+        rows = rerank([dict(values, id=key, status="deferred") for key, values in combine(ratings).items()])
+        likely = chances(rows, ratings)
+        self.assertEqual(likely, chances(rows, ratings))
+        self.assertEqual((likely["Q001"], likely["Q005"]), (1, 0))
+        close = chances([dict(row, status="implemented") if row["id"] == "Q001" else row for row in rows], ratings)
+        self.assertNotIn("Q001", close)
+        self.assertTrue(0 < close["Q003"] < 0.5 < close["Q002"] < 1)
+        self.assertEqual(chances(rows, ratings[::2]), {})
+
+    def test_chances_follow_the_ranking_rules(self):
+        base = dict(status="deferred", evidence="rated", effort_hours="1")
+        same = [dict(base, id="Q001", reach="4", impact="1", confidence_pct="80"),
+                dict(base, id="Q002", reach="2", impact="2", confidence_pct="80")]
+        ratings = [dict(row, rater=rater) for row in same for rater in ("a", "b")]
+        self.assertEqual(chances(rerank(same), ratings), {"Q002": 1, "Q001": 0})
+        ratings[1]["confidence_pct"] = "40"
+        unsure = chances(rerank(same), ratings)
+        self.assertTrue(0 < unsure["Q001"] < 1)
+        tested = [dict(row, evidence="reproduced", confidence_pct="100") for row in same]
+        self.assertEqual(chances(rerank(tested), ratings), {"Q002": 1, "Q001": 0})
