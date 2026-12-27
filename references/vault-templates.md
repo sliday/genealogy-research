@@ -437,7 +437,7 @@ Use one of these values for `result_status` in `search-log.csv`:
 - `found`: the search gave at least one lead or record. List its `artifact_ids`.
 - `not-found`: the search worked, and nothing matched in the scope you name in `query` and `filters`. The audit warns if both are blank. It says nothing about pages that nobody read.
 - `partial`: you saw only part of the results or pages.
-- `blocked`: a login, CAPTCHA, restriction or fault stopped the search. Name it in `blocker`.
+- `blocked`: a login, CAPTCHA, restriction or fault stopped the search. Name it in `blocker`. Use `blocked` also for a register that the archive reports lost or destroyed. Write the loss, the years and the letter or page that states it in `blocker`, and a duplicate or substitute record to try in `next_step`. A lost register says nothing about the event.
 
 Write the reason in `blocker`, `filters` or `next_step`, and keep `result_status` to the one word. The audit warns if `result_status` is blank or misspelled. It lists `partial` and `blocked` searches as unfinished.
 
