@@ -14,7 +14,8 @@ Security & quality checks run before printing:
   - Rejects a JPEG or PNG image that lost its end during download
   - Gives review notes, which do not stop the export: a plain number such as [7] beyond the source
     list, HTML comments, file paths that work on one computer only, escaped prompts, grade tags
-    without a color, and links that lead nowhere
+    without a color, links that lead nowhere, links to private case registers or a GEDCOM file, and
+    web links that may hold a login or key
   - Enforces strict Content-Security-Policy and disables browser networking
   - Uses atomic staging so a failed render never clobbers an existing PDF
   - Keeps a complete PDF when the browser does not close, and prints closed <details> sections open
@@ -42,11 +43,13 @@ import sys
 import tempfile
 import time
 import unicodedata
+from collections import Counter
 from pathlib import Path
 from urllib.parse import SplitResult, quote, unquote, urlsplit
 from urllib.request import url2pathname
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from gedcom_check import EMPTY_URL_FIELD_RE, _clean_url  # noqa: E402
 from hash_artifact import missing_end  # noqa: E402
 
 PLACEHOLDER_RE = re.compile(r"<[^<>\n]+>")
@@ -143,6 +146,11 @@ SUPPLIED_NUMBER_RE = re.compile(
 WEB_ADDRESS_RE = re.compile(r"www\.|(?:[\w-]+\.)+[^\W\d_]{2,}/", re.IGNORECASE)
 DAY_BEFORE_RE = re.compile(r"\b([0-9]{1,2})\s*$")
 QUOTE_TAGS = {"blockquote", "q", "pre", "code"}
+# The working files of a case, which can hold people that the report leaves out.
+CASE_FILES = {
+    "person-register.csv", "artifact-register.csv", "claims-register.csv", "relationship-register.csv", "search-log.csv",
+    "artifact-region.csv", "event-register.csv", "place-register.csv", "research-state.md", "case-intake.yaml", "scan-log.jsonl",
+}
 
 
 def other_calendar_day(before: str, number: str, after: str) -> bool:
@@ -150,6 +158,17 @@ def other_calendar_day(before: str, number: str, after: str) -> bool:
     day = DAY_BEFORE_RE.search(before)
     return bool(day and max(int(day[1]), int(number)) <= 31 and 10 <= abs(int(day[1]) - int(number)) <= 13
                 and re.match(r"\s+[^\W\d]|,?\s+[0-9]{4}\b", after))
+
+
+def holds_login(url: str) -> bool:
+    """Tell whether a web address may hold a login or key. No permanent link is as long as the limit, which keeps the check fast."""
+    if len(url) > 4000:
+        return True
+    url = EMPTY_URL_FIELD_RE.sub("", re.sub("%5bhidden%5d", "[hidden]", url, flags=re.IGNORECASE))
+    try:
+        return _clean_url(url) != url
+    except RecursionError:
+        return False
 
 
 class ReportInspector(html.parser.HTMLParser):
@@ -163,6 +182,7 @@ class ReportInspector(html.parser.HTMLParser):
         self.chunk_lines: list[int] = []
         self.images: list[tuple[str, int]] = []
         self.file_links: list[tuple[str, int]] = []
+        self.login_links: list[int] = []
         self.problems: list[str] = []
         self.notes: list[str] = []
         self.comments: list[int] = []
@@ -364,8 +384,9 @@ class ReportInspector(html.parser.HTMLParser):
                     "Save the image beside the report and use its local path"
                 )
             if key == "href" and tag in {"a", "area"} and value:
+                address = re.sub(r"[\x00-\x20\x7f]", "", value)
                 try:
-                    target = urlsplit(re.sub(r"[\x00-\x20\x7f]", "", value))
+                    target = urlsplit(address)
                 except ValueError:
                     self.problems.append(f"malformed href: {value}")
                     continue
@@ -375,6 +396,8 @@ class ReportInspector(html.parser.HTMLParser):
                     self.problems.append(f"network file link is forbidden: {value}")
                 elif target.scheme in {"", "file"} and target.path and "<" not in value:
                     self.file_links.append((value.strip(), self.getpos()[0]))
+                elif target.scheme in {"http", "https"} and holds_login(address):
+                    self.login_links.append(self.getpos()[0])
         if tag == "style":
             self.in_style = True
         if tag in ("style", "script"):
@@ -650,6 +673,9 @@ def inspect_html(
         count, first = len(parser.comments), parser.comments[0]
         remain = f"{count} HTML comments remain, the first on line {first}" if count > 1 else f"1 HTML comment remains, on line {first}"
         notes.append(f"{remain}. A reader can see comments in the HTML file. Remove private or working notes before you share it")
+    for line, count in Counter(parser.login_links).items():
+        what = f"the {count} links on line {line}: their addresses" if count > 1 else f"the link on line {line}: its address"
+        notes.append(f"review {what} may hold a login or key, which each reader could use. Use a permanent link without it")
     if prompts:
         problems.append("unfilled <...> placeholder in text: " + ", ".join(
             f"{prompt} on line{'s' if len(lines) > 1 else ''} {', '.join(map(str, lines[:10]))}"
@@ -684,9 +710,13 @@ def inspect_html(
             travel.append(unquote(target.path))
             if problem := image_problem(img_path):
                 problems.append(f"image {src} {problem}")
+    private: dict[str, list[int]] = {}
     for href, line in parser.file_links:
         target = urlsplit(href)
         path = local_path(html_path, target)
+        in_case = path.name.lower() in CASE_FILES or path.suffix.lower() in {".ged", ".gedcom"}
+        if in_case:
+            private.setdefault(unquote(target.path), []).append(line)
         if target.path.startswith(("/", "\\")):
             notes.append(one_computer(f"link {href}", line))
         # The report may link to its own PDF before the first export.
@@ -696,8 +726,14 @@ def inspect_html(
             advice = ". If this is a web page, add https:// at the start" if web else "" if target.scheme else percent_name(html_path.parent, href)
             missing.append(f"{href} (link on line {line}{advice})")
             places.append(missing[-1])
-        elif os.path.isfile(path) and not own_pdf and path.resolve() != html_path.resolve():
+        elif os.path.isfile(path) and not own_pdf and not in_case and path.resolve() != html_path.resolve():
             travel.append(unquote(target.path))
+    for name, lines in private.items():
+        lines = list(dict.fromkeys(lines))
+        more = f" and {len(lines) - 10} more" if len(lines) > 10 else ""
+        notes.append(f"review the link to {name} on line{'s' if len(lines) > 1 else ''} {', '.join(map(str, lines[:10]))}{more}: "
+                     "this case file can hold living people whom the report leaves out. You can keep the link in your own copy. "
+                     "Before you share the report, remove the link and do not send the file")
     travel[:] = dict.fromkeys(os.path.normpath(name) for name in travel)
     return problems, missing
 

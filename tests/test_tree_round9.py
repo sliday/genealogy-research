@@ -132,7 +132,7 @@ class TestTreeRound9(unittest.TestCase):
         for part in ("@I1@: BIRT", "3 MAY 1850", "5 MAR 1850", "baseline line 6", "current line 6"):
             self.assertIn(part, found["changed_dates"][0])
         self.assertEqual(found["removed_facts"], [])
-        self.assertIn("Replaced birth, marriage and death dates: 1", self.text)
+        self.assertIn("Replaced birth, baptism, marriage, death and burial dates: 1", self.text)
         self.assertEqual([item.split(" DATE")[0] for item in self.compare(old, body.format("1851", "1901", "1876"))["changed_dates"]],
                          ["@F1@: MARR", "@I1@: BIRT", "@I1@: DEAT"])
         for first, second in (("3 MAY 1850", "3 may  1850"), ("3 MAY 1850", "03 MAY 1850"), ("3 MAY 1850", "@#DGREGORIAN@ 3 MAY 1850"),

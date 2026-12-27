@@ -49,11 +49,13 @@ Several saints have two days (George, Nicholas, the Kazan icon). Ask which seaso
 | +7 | Thomas Sunday (*Красная горка*) |
 | +9 | Radonitsa |
 | +39 | Ascension |
-| +49 | Trinity (*Троица*) |
+| +49 | Pentecost, which Orthodox books call Trinity (*Троица*) |
 | +50 | Spirit Day (*Духов день*) |
 | +56 | All Saints; Peter's Fast begins the next day and ends 28 Jun |
 
-Compute Easter for the right church and calendar: Orthodox Easter by the Julian reckoning, Catholic and Protestant Easter by the Gregorian. Western-only offsets: Ash Wednesday −46, Corpus Christi +60.
+Compute Easter for the right church and calendar: Orthodox Easter by the Julian reckoning, Catholic and Protestant Easter by the Gregorian. Western-only offsets: Ash Wednesday −46, Trinity Sunday +56, Corpus Christi +60. Lutheran and Anglican books count the Sundays after Trinity from +56.
+
+Protestant parishes kept the Julian Easter until their own calendar change: England and its colonies through 1752, the German Protestant states through 1699. From 1700 those states took Easter from astronomical tables, which put it [a week before the Catholic date in 1724 and 1744](https://webspace.science.uu.nl/~gent0113/easter/easter_text3b.htm). See the [calendar rules](common-pitfalls.md#calendar-and-dating-issues).
 
 ### Fasts and marriage seasons
 
@@ -86,7 +88,7 @@ Older registers, title pages, and church books write numbers in Cyrillic letters
 
 ## 3. Estimating a Birth Year
 
-Use these windows only to aim a search, and store the result as an estimate (`EST` in GEDCOM, *"estimated from…"* in notes). They describe rural Europe from the 18th to the early 20th century and are soft: remarriages, large families, and late children break them.
+Use these windows only to aim a search, and store the result as an estimate (`EST` in GEDCOM, *"estimated from…"* in notes). Use `CAL` only for a birth year that you compute from a stated age. They describe rural Europe from the 18th to the early 20th century and are soft: remarriages, large families, and late children break them.
 
 | Known fact | Likely birth window for the person |
 |---|---|

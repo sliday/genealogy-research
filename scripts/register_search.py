@@ -10,7 +10,7 @@ Saves raw JSON snapshots with SHA-256 checksums under <case-dir>/sources/<source
 appends deduplicated rows to artifact-register.csv and search-log.csv atomically,
 and strictly marks imported items as `lead-only` with blank `independence_group`
 (never creating persons, claims, or relationships automatically). A new lead never
-takes the ID of a deleted one that a register, report, request or crop still names.
+takes the ID of a deleted one that a register, report, request, crop, vault note or photo list still names.
 
 Usage:
   python3 scripts/register_search.py --case-dir ~/family-cases/my-case --input search.json --research-goal "Check parish births 1875-1882"
@@ -52,9 +52,38 @@ NEXT_STEPS = {
 }
 
 
-CASE_TEXTS = ("*.csv", "*.md", "*.html", "requests/*.md", "crops/*.json")
+CASE_TEXTS = ("*.csv", "*.md", "*.html", "requests/*.md", "crops/*.json", "vault/**/*.md", "photos/*.md")
 # Reports can show an ID with a typographic dash or a Cyrillic letter.
 ARTIFACT_MENTION = re.compile(r"(?<!\w)[AaАа][\u2010-\u2015\u2212\ufe58\ufe63\uff0d-](\d+)(?!\d)")
+
+MANUAL_HELP = """Example of a manual search file, with fictional data:
+
+{
+  "source": "manual",
+  "source_or_domain": "archive.example.org",
+  "query": {"surname": "Mill", "years": "1875-1882"},
+  "captured_at": "2026-05-04T10:30:00Z",
+  "coverage": {"complete": true},
+  "items": [
+    {
+      "id": "births-1879-act-12",
+      "source_title": "Birth act 12, Ada Mill",
+      "source_url_or_path": "https://archive.example.org/births/1879/12",
+      "repository_or_archive": "Example State Archive",
+      "archival_reference": "fonds 1, series 2, file 3, folio 14",
+      "record_date": "1879-01-13",
+      "place_as_written": "Millbrook",
+      "names_as_written": "Ada Mill; Jan Mill",
+      "language_script": "English, Latin script",
+      "summary": "Index entry. The scan is not read yet."
+    }
+  ]
+}
+
+An item needs "id" and "source_title". Leave out the other item fields that you do not know.
+Set "complete" to true only after you saw every result. For a search without results, use "items": [].
+If the site stopped you, add "blocked" with the reason beside "query".
+"""
 
 
 class RegisterError(ValueError):
@@ -351,7 +380,7 @@ def fs_items(data: dict) -> list[dict]:
             "snapshot": record,
             "locations": locations,
             "captured_at": record.get("captured_at", ""),
-            "source_title": f"FamilySearch index entry {rid}",
+            "source_title": f"FamilySearch {'index entry' if ref['RID'] else 'image observation'} {rid}",
             "source_url_or_path": url,
             "repository_or_archive": "FamilySearch; verify holding archive",
             "archival_reference": json.dumps(ref, ensure_ascii=False, sort_keys=True),
@@ -610,9 +639,10 @@ def case_folder(value: str) -> Path:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], epilog=MANUAL_HELP,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--case-dir", required=True, type=case_folder, help="Existing initialized case directory")
-    ap.add_argument("--input", required=True, type=Path, help="Search JSON (source: manual | familysearch | gwar)")
+    ap.add_argument("--input", required=True, type=Path, help="Search JSON (source: manual | familysearch | gwar). See the manual example below")
     ap.add_argument("--research-goal", required=True, help="Research question addressed by this search")
     args = ap.parse_args(argv)
     try:

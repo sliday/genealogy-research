@@ -121,7 +121,7 @@ In this example, the plan contains five images. With 031 partial and no other en
 Use the same unit label for the same source, volume and search question. Preserve the exact image ID, including any leading zeros. Put the folio, act, observation and any saved file reference in the note. Use a short description of the blocker for inaccessible images.
 
 - Use `read` for full inspection of the relevant entry or page. State the finding or “no match on this page” in the note.
-- Use `partial`, `unreadable`, `blocked`, `triaged` or `skipped` for incomplete work. Log thumbnail or OCR checks as `triaged`. None establishes absence.
+- Use `partial`, `unreadable`, `blocked`, `triaged` or `skipped` for incomplete work. One smudged entry or an unread margin makes the page `partial`. A page that shows only a loading sign is `blocked`. Log thumbnail or OCR checks as `triaged`. None establishes absence.
 - Set `--next` to the next frame or action, including a return to a skipped image. Stop the run if a save fails.
 
 The helper appends one timestamped line to `scan-log.jsonl` without CSV setup. Use `--resume` after a break. Read `last.next`. Check `pending` for earlier gaps. A later `read` clears the image from `pending` and keeps the earlier note.
@@ -131,6 +131,28 @@ For a consecutive numeric plan, add `--range 030 034` to the resume command. Mat
 At handoff, compare the planned places, periods and series with the actual review. Name each omission and the reason. A complete log proves neither page legibility nor full coverage of the historical series.
 
 Review the notes since the last handoff for findings that still need citations in the tracker. If the last line ends mid-entry, preserve the original log. Recover complete lines in a separate private folder. Check the last image again before you resume.
+
+### Set a stop point and find a year
+
+A long page search needs a limit that survives a break. Set it with the first image:
+
+```sh
+python3 scripts/scan_log.py --case-dir "$CASE" --unit "Parish C, baptisms, no index" \
+  --image 40 --status read --note "No match on this page." --next 41 --year 1758 \
+  --stop-after 60 --then "Send the archive request for the 1820 marriage book."
+```
+
+From the 60th image on, each save and `--resume` name that step (`stop_point`). Give the user your recommendation there: the step you saved, the pages read and the odds that remain. Raise the limit only if a finding gives a reason.
+
+Add `--year` when you read a date on an image. Then ask where another year starts:
+
+```sh
+python3 scripts/scan_log.py --case-dir "$CASE" --unit "Parish C, baptisms, no index" --resume --find-year 1767
+```
+
+The answer is an estimate from the nearest dated images. Open that image, read its date and log it. Pages per year change with the clerk and the parish, so do not carry one rate through a book. If the years run backwards, `out_of_order` names the two images: read both dates again.
+
+One reading by eye can miss an entry. Before you call a range empty, read a few pages again, the smudged ones first. Say “no match in images 40 to 99, read once”, and keep the smudged pages apart.
 
 ### Resuming cleanly after a break
 

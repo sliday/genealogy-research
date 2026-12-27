@@ -1,5 +1,7 @@
 # Genealogical Research Report: [Subject / Research Question]
 
+Prepared: [YYYY-MM-DD]
+
 <!-- Remove unused sections. Mark unknowns. Give each conclusion its status (Proven, Probable, Possible, Unresolved, Disproven).
 Start an update with the change in status, its cause and its effect. Explain unfamiliar terms once in plain language.
 Name the material you saw. Put each shareable conclusion, grade and locator in one sentence.

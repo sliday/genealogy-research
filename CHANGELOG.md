@@ -4,7 +4,38 @@ This history covers changes to the skill since March 2026. You can read it offli
 
 ## 2026-12-27
 
-We ranked another 100 ideas, and 12 of the chosen ones came from a study of other genealogy tools. The [ninth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-9.md) made these 86 changes.
+A user reported a long scan search that found nothing. We fixed two faults from that report, ranked another 100 ideas and made the 59 changes in the [tenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-10.md).
+
+Earlier that day we ranked 100 ideas, 12 of them from a study of other genealogy tools. The [ninth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-9.md) made these 86 changes.
+
+### Long scan searches
+
+- `scan_log.py --stop-after 40 --then "Write to the archive"` saves a limit for the search. From that image on, each save repeats the next step.
+- `--year` saves a date read on an image. `--find-year 1874` estimates the image for a year from the nearest dated images and names dates that run backwards.
+- The guide asks for a stop point before the first image, and for a second look at smudged pages before “no match”.
+
+### Family trees, second round
+
+- The check keeps people born 1924-30 and people with an unknown death date under privacy review. It lists home addresses, email addresses, DNA kits and medical facts.
+- It names two different birth or death dates and the line of each fact without a source.
+- A comparison lists replaced baptism and burial dates.
+
+### Case registers and reports, second round
+
+- The audit finds living people by a maiden name or with the surname first, and people of unknown living status.
+- It questions login keys in links, a claim that rests on a rejected source, a pair of people with two roles and a sorted year that differs from the written one.
+- It asks for the scope and outcome of a search, and reads grades in list lines.
+- A repeat import keeps the IDs that your notes and photos use.
+- The PDF builder notes links to private registers and login keys. The web report links back to the tree.
+
+### Scans and transcriptions, second round
+
+- The frame check finds scans cut off during download and no longer reads a FamilySearch image ID as a frame number.
+- A search lists terms without a match, marks a match that runs across two words, and keeps Cyrillic patterns off Latin pages.
+
+### Guides, second round
+
+- We corrected the date of Western Trinity Sunday, the Easter dates of German Protestant parishes and a Gaelic form of Margaret.
 
 ### Family trees
 

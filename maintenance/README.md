@@ -10,7 +10,7 @@
 
 ## Rank ideas
 
-The [backlog](../reports/qol-rice.csv) holds 900 ideas from nine reviews. The [ranking review](../reports/qol-ranking-review.md) explains the method.
+The [backlog](../reports/qol-rice.csv) holds 1,000 ideas from ten reviews. The [ranking review](../reports/qol-ranking-review.md) explains the method.
 
 1. Test each new idea on the current skill. For a guide, add a case to [qol-cases.json](../reports/qol-cases.json) and run `python3 maintenance/try_ideas.py --out DIR --only ID`. For a script, run the acceptance case. Write `reproduced`, `passes` or `rated` in the `evidence` column.
 2. Ask at least two raters from different model families for the four factors. Hide the old scores. Add each answer to [qol-ratings.csv](../reports/qol-ratings.csv). Copy the result of `combine()` to the backlog. A test overrides the confidence.

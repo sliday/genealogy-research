@@ -6,6 +6,8 @@ Reviewed: 2026-11-26. Use this guide when reading unindexed archival films, pari
 
 For a volume search, [check for record gaps](search-validation-and-continuity.md#check-for-record-gaps) before you start. [Save each image result](search-validation-and-continuity.md#save-each-image-result) before you move on. Keep image files only when needed and permitted.
 
+Before you read page by page, compare the odds with the cost. If the book that would name the person is offline, draft that archive request first, because the reply can take weeks. Then [set a stop point](search-validation-and-continuity.md#set-a-stop-point-and-find-a-year) for the search on a guess. At the stop point, recommend the next step. Do not offer more pages as an equal choice.
+
 - **Save before leaving the page:** Preserve images/files for every material hit, contested candidate, and key exclusion. Clearly irrelevant pages usually only need a coverage-log entry—do not bulk-download entire collections for one record.
 - **Prefer official downloads** offered by the archive/viewer over screenshots. Only capture a readable screen/crop within the provider's terms; a screenshot must never substitute for prohibited copying when a viewer states contractual download restrictions.
 - **Verify every saved copy:**

@@ -77,7 +77,7 @@ class TestAudit(Folder):
 
     def test_real_scans_are_no_web_pages(self):
         """Q872"""
-        self.write(b"\xff\xd8\xff\xe1 <x:xmpmeta> <html> in the metadata", "f_1.jpg")
+        self.write(b"\xff\xd8\xff\xe1\x00\x25 <x:xmpmeta> <html> in the metadata\xff\xda\xff\xd9", "f_1.jpg")
         self.write(b"\x89PNG\r\n\x1a\n<html>", "f_2.png")
         self.write(b"II*\x00", "f_3.tif")
         self.write(b"RIFF0000WEBP", "f_4.webp")

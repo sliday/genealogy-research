@@ -74,6 +74,8 @@ tags:
   - place
   - parish
 coordinates: [52.4567, 22.8901]
+coordinate_precision: settlement
+coordinate_source: [gazetteer or map, date checked]
 modern_country: Poland
 historical_region: Podlasie
 ---
@@ -84,7 +86,7 @@ historical_region: Podlasie
 - Modern: [modern administrative location]
 - Historical: [historical jurisdiction by period]
 - Parish: [[Parish Name]]
-- Coordinates: [lat, lon]
+- Coordinates: [lat, lon] ([building, settlement, parish, district or region]; [source])
 
 ## Families Connected
 - [[Family 1]]
@@ -424,15 +426,18 @@ The tools read these values:
 - `legibility`: `clear`, `partial`, `poor` or `unreadable`. An unreadable record cannot support a Proven grade on its own.
 - `living_status`: `living`, `deceased` or `unknown`. The tree check asks for a privacy review of anyone not marked `deceased`.
 - `relationship_type`: `parent-of`, `spouse-of`. The first person in a `parent-of` row is the parent. The audit does not compare other types.
+- `biological_legal_household`: write `biological` for a birth tie, or `adoptive`, `step`, `legal` or `household`. Only `biological` turns on the check of a parent's age and the count of birth parents. A blank cell or `birth` turns them off.
 - `confidence`: `low`, `moderate`, `high`. Leave it blank if you use only the status.
 - `event_type`: `birth`, `death`. Any other type is free text, such as marriage or residence. Do not write “born” or “died”, because the audit compares the dates of these two. It also flags a `marriage`, `divorce`, `census`, `residence`, `occupation`, `immigration`, `emigration` or `naturalization` outside the person's life.
 
 Use one of these values for `result_status` in `search-log.csv`:
 
 - `found`: the search gave at least one lead or record. List its `artifact_ids`.
-- `not-found`: the search worked, and nothing matched in the scope you name in `query` and `filters`. It says nothing about pages that nobody read.
+- `not-found`: the search worked, and nothing matched in the scope you name in `query` and `filters`. The audit warns if both are blank. It says nothing about pages that nobody read.
 - `partial`: you saw only part of the results or pages.
 - `blocked`: a login, CAPTCHA, restriction or fault stopped the search. Name it in `blocker`.
+
+The audit warns if `result_status` is blank. It lists `partial` and `blocked` searches as unfinished.
 
 Use the optional registers for a case with many scans, moves or events. Older cases stay valid without them.
 
@@ -442,4 +447,4 @@ Use the optional registers for a case with many scans, moves or events. Older ca
 
 The audit does not check region, event or place IDs in `final-report.md`. Cite artifact and claim IDs there.
 
-The audit compares each grade in `final-report.md` with its register. Use `[C-0001: Possible]`, or `[C-0001, C-0002: Possible]` for one shared grade. It also reads `C-0001 (Possible)`, a grade at the end of a heading, a `**Status:**` line under a heading, and a grade column or an “Event and status” column in a table. It checks that each `S-` ID is in `search-log.csv`. In `report.html` it compares only the grades beside register IDs. It also compares a heading such as `R-0001: P-0001 parent-of P-0002` with its register row.
+The audit compares each grade in `final-report.md` with its register. Use `[C-0001: Possible]`, or `[C-0001, C-0002: Possible]` for one shared grade. It also reads `C-0001 (Possible)`, `Possible (C-0001)`, `(Possible, C-0001)`, a list line such as `- C-0001: Possible`, a grade at the end of a heading, a `**Status:**` line under a heading, and a grade column or an “Event and status” column in a table. It checks that each `S-` ID is in `search-log.csv`. In `report.html` it compares only the grades beside register IDs. It also compares a heading such as `R-0001: P-0001 parent-of P-0002` with its register row.

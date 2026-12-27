@@ -66,6 +66,8 @@ Respect [FamilySearch Terms of Use](https://www.familysearch.org/en/legal/terms)
   }
   ```
 
+  If the row has no record ARK, put your local label in `rid` and add `"identifier_kind": "local-browser-observation"` to `record`. Without it, the import stores your label as a FamilySearch record ID.
+
   Set `complete` to `true` only after you saw every result of the query. The import keeps the whole `record` in its snapshot.
 
   For another site, use `"source": "manual"` with `source_or_domain`, `query` and `items`. You can add `captured_at`, `coverage` and `blocked`. Give each item an `id` and a `source_title`. The import refuses other top-level fields, so put notes in an item's `summary`.

@@ -24,7 +24,7 @@ class TestEvidenceLinks(unittest.TestCase):
         self.claim = dict(claim_id="C-1", artifact_ids="A-1", status="Possible")
         self.tie = dict(relationship_id="R-1", person_a_id="P-1", person_b_id="P-2",
                         relationship_type="parent-of", claim_ids="C-1", status="Probable")
-        self.searches = [dict(search_id="S-1", target_person_ids="P-1;P-2", query="Private query")]
+        self.searches = [dict(search_id="S-1", target_person_ids="P-1;P-2", query="Private query", result_status="partial")]
 
     def check_case(self):
         entries = {
@@ -102,7 +102,7 @@ class TestEvidenceLinks(unittest.TestCase):
         self.assertRegex(errors[2], "S-1.*target_person_ids.*P-99")
 
     def test_distinct_nonblank_search_ids(self):
-        self.searches.extend([dict(search_id=" S-1 "), dict(search_id=" ")])
+        self.searches.extend([dict(search_id=" S-1 ", result_status="partial"), dict(search_id=" ")])
         errors, warnings = self.check_case()
         self.assertEqual(warnings, [])
         self.assertEqual(len(errors), 2)

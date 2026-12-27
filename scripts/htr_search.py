@@ -7,12 +7,13 @@ UTF-8 TXT (one file per page) and ranks candidate pages for manual image review.
 Handles:
   - Latin diacritics (e.g., Ł→l, ą→a, ę→e, ü→u, ß→ss, ș→s, ț→t)
   - Pre-reform & modern Cyrillic (ѣ→е, і/ї→и, є→е, ѳ→ф, ё→е, ґ→г, ѵ→и, ѡ→о, ѧ→я, drops ъ/ь)
-  - Mixed Latin/Cyrillic homoglyphs when searching Cyrillic terms
+  - Mixed Latin/Cyrillic homoglyphs when searching Cyrillic terms, on pages with a Cyrillic letter
   - Cyrillic lookalike letters inside Latin words when searching Latin terms
   - Hyphenated word wraps, with the hyphen at the line end or the next line start
   - Word wraps without a hyphen (marked, exact spelling only, ranked below other hits)
   - Expansions that Transkribus stores for abbreviated words (marked, shown as written)
   - Slavic adjectival surname endings (-ski/-ska/-ский/-ская/-ского/...)
+  - Matches that run across a word boundary, as Anna in "Jan Nakonieczny" (marked)
   - Configurable edit-distance tolerance
 
 Triage only: always verify matched pages against the original scan image.
@@ -35,8 +36,9 @@ import sys
 import unicodedata
 import xml.etree.ElementTree as ET
 from collections import Counter
+from bisect import bisect_right
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from itertools import zip_longest
 from pathlib import Path
@@ -47,7 +49,12 @@ LEADING_HYPHEN = re.compile(rf"\s*[{re.escape(''.join(HYPHENS))}]([^\W\d_])")
 IMAGE_SUFFIXES = {
     ".jpg", ".jpeg", ".jfif", ".png", ".tif", ".tiff", ".webp", ".jp2", ".gif", ".bmp", ".heic", ".heif", ".avif", ".djvu",
 }
+TABLE_SUFFIXES = {".csv", ".tsv"}
 SYSTEM_FILES = {"thumbs.db", "desktop.ini"}
+# Hyphens and brackets can stand inside a word. A hyphen beside the line break joins the parts of one word.
+CAPITALS = "".join(filter(str.isupper, map(chr, range(0x530))))
+WORD_GAP = re.compile(rf"[\s,;:/|]+|(?<=[^\W\d_{CAPITALS}])[.!?…]+(?=[{CAPITALS}])")
+WRAP_GAP = re.compile(rf"\s?[{re.escape(''.join(HYPHENS))}] \| | \| (?=[{re.escape(''.join(HYPHENS))}])")
 LATIN_TO_CYRILLIC = str.maketrans({
     "a": "а", "e": "е", "o": "о", "p": "р", "c": "с", "x": "х", "y": "у",
     "k": "к", "m": "м", "t": "т", "h": "н", "b": "в", "i": "и", "u": "и", "n": "п",
@@ -534,6 +541,7 @@ def searchable(lines: list[list[str]], cyrillic: bool) -> list[tuple[str, str]]:
 class Term:
     label: str
     patterns: list[tuple[str, bool]]  # (stemmed_pattern, is_cyrillic)
+    gaps: dict[tuple[str, bool], set[int]] = field(default_factory=dict)  # Word boundaries inside each pattern.
 
 
 @dataclass
@@ -545,6 +553,7 @@ class PageResult:
     other_lines: dict[str, int] = field(default_factory=dict, init=False, repr=False, compare=False)
     unmarked: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
     expanded: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
+    crossing: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
     image_file: str = field(default="", init=False, repr=False, compare=False)
 
     @property
@@ -561,12 +570,15 @@ def parse_terms(values: list[str]) -> list[Term]:
         if "" in variants:
             raise argparse.ArgumentTypeError("Empty spelling variant. Supply a spelling on each side of '|'.")
         patterns_set: set[tuple[str, bool]] = set()
+        gaps: dict[tuple[str, bool], set[int]] = {}
         short = []
         for v in variants:
             cyr = is_cyrillic_term(v)
             pattern = stem(normalize_for_script(v, cyr), cyr)
             if len(pattern) >= 3:
                 patterns_set.add((pattern, cyr))
+                gaps.setdefault((pattern, cyr), set()).update(
+                    _gap_offsets(re.split(r"[\W\d_]+", unicodedata.normalize("NFC", v)), cyr)[1])
             else:
                 short.append(v)
         if short:
@@ -584,7 +596,7 @@ def parse_terms(values: list[str]) -> list[Term]:
                     "Keep spelling variants in one --term."
                 )
             groups[pattern] = value
-        terms.append(Term(variants[0], patterns))
+        terms.append(Term(variants[0], patterns, gaps))
     return terms
 
 
@@ -649,10 +661,49 @@ def _check_edit_limit(terms: list[Term], max_edits: int | None) -> None:
                 )
 
 
+def _for_page(terms: list[Term], lines: list[list[str]]) -> list[Term]:
+    """Drop Cyrillic patterns on a page without a Cyrillic letter. There, the lookalike fold invents matches."""
+    if not any(cyr for term in terms for _, cyr in term.patterns) or any(
+            CYRILLIC_ONLY_SHAPE.search(raw) for variants in lines for raw in variants):
+        return terms
+    return [replace(term, patterns=[p for p in term.patterns if not p[1]]) for term in terms]
+
+
+def _gap_offsets(parts: list[str], cyrillic: bool, reading: int = 0) -> tuple[str, list[int]]:
+    """Fold text part by part. Return the whole fold and the offset after each part."""
+    text, offsets, size = [], [], 0
+    for part in parts:
+        text.append([fold for fold, _ in _folds(part, cyrillic)][reading])
+        size += len(text[-1])
+        offsets.append(size)
+    return "".join(text), offsets
+
+
+def _crosses_words(term: Term, pattern: tuple[str, bool], raw: str, location: tuple[int, ...]) -> bool:
+    """Tell whether each exact match in a line runs over a word boundary that the search term does not have."""
+    parts = WORD_GAP.split(WRAP_GAP.sub("", raw) if len(location) == 2 else raw)
+    allowed = term.gaps.get(pattern, set())
+    crossed = False
+    for reading in (0, -1):
+        text, offsets = _gap_offsets(parts, pattern[1], reading)
+        start = text.find(pattern[0])
+        while start >= 0:
+            end = start + len(pattern[0])
+            at = bisect_right(offsets, start)
+            while at < len(offsets) and offsets[at] < end and offsets[at] - start in allowed:
+                at += 1
+            if at == len(offsets) or offsets[at] >= end:
+                return False
+            crossed = True
+            start = text.find(pattern[0], start + 1)
+    return crossed
+
+
 def _best_hit(
     term: Term, lines: list[list[str]], max_edits: int | None,
     cache: dict[bool, list[tuple[str, str, tuple[int, ...]]]], page_text: dict[bool, str | None],
-) -> tuple[int, str, tuple[int, ...]] | None:
+) -> tuple[int, str, tuple[int, ...], bool] | None:
+    crossing = None
     # Keep the original pattern and line order for ties in both passes.
     for pattern, cyr in term.patterns:
         if cyr not in cache:
@@ -662,7 +713,7 @@ def _best_hit(
             if any(isinstance(entry[1], Expanded) for entry in entries):
                 entries.sort(key=lambda entry: isinstance(entry[1], Expanded))  # Show written text first.
             for entry in entries:
-                unique.setdefault(entry[0], entry)
+                unique.setdefault(entry[:2], entry)  # 'An na' and 'Anna' have one fold, but other word boundaries.
                 if len(entry[2]) == 1 and not isinstance(entry[1], Expanded):
                     in_order.append(entry[0])
             # With several readings per line, no single text holds all neighbors.
@@ -670,22 +721,28 @@ def _best_hit(
             cache[cyr] = list(unique.values())
         for normalized, raw, location in cache[cyr]:
             if pattern in normalized:
-                return 0, raw, location
+                if not _crosses_words(term, (pattern, cyr), raw, location):
+                    return 0, raw, location, False
+                crossing = crossing or (0, raw, location, True)
+    if crossing:
+        return crossing
 
     best = None
     for pattern, cyr in term.patterns:
+        measured = set()
         limit = default_edits(pattern) if max_edits is None else max_edits
         if not limit:
             continue
         min_length = len(pattern) - limit
         for normalized, raw, location in cache[cyr]:
-            if len(normalized) < min_length:
+            if len(normalized) < min_length or normalized in measured:
                 continue
+            measured.add(normalized)
             dist = substring_distance(pattern, normalized)
             if dist == 1:
-                return dist, raw, location
+                return dist, raw, location, False
             if dist <= limit and (best is None or dist < best[0]):
-                best = (dist, raw, location)
+                best = (dist, raw, location, False)
     return best
 
 
@@ -701,6 +758,7 @@ def _unmarked_hits(term: Term, lines: list[list[str]]) -> Iterator[tuple[str, tu
 
 def count_other_lines(term: Term, lines: list[list[str]], max_edits: int | None, shown: tuple[int, ...]) -> int:
     """Count matching lines besides the one shown. A name wrapped over two lines counts once."""
+    term = _for_page([term], lines)[0]
     checked: dict[tuple[str, bool], bool] = {}
     found: set[tuple[int, ...]] = set()
     exact: Counter[tuple[int, ...]] = Counter()
@@ -734,17 +792,19 @@ def search_page(
     result = PageResult(page)
     cache: dict[bool, list[tuple[str, str, tuple[int, ...]]]] = {}
     page_text: dict[bool, str | None] = {}
-    for term in terms:
+    for term in _for_page(terms, lines):
         hit = _best_hit(term, lines, max_edits, cache, page_text)
         # The whole page as one string rules out nearly all pages at little cost.
         if hit is None and max_edits != 0 and any(
                 len(p) >= 6 and (page_text[cyr] is None or p in page_text[cyr])
                 for p, cyr in term.patterns):
             if (wrap := next(_unmarked_hits(term, lines), None)) is not None:
-                hit = (0, *wrap)
+                hit = (0, *wrap, False)
                 result.unmarked.add(term.label)
         if hit is not None:
-            dist, raw, location = hit
+            dist, raw, location, crossing = hit
+            if crossing:
+                result.crossing.add(term.label)
             if isinstance(raw, Expanded):
                 result.expanded.add(term.label)
             result.terms[term.label] = (dist, _written(raw))
@@ -781,12 +841,20 @@ def find_unsearched(paths: list[Path], recursive: bool, files: list[Path]) -> tu
     return list(folders), list(skipped)
 
 
+def _page_order(name: str) -> list[str | int]:
+    """Compare the numbers in a name by value, so p2 comes before p10."""
+    return [int(part) if number % 2 else part for number, part in enumerate(re.split(r"([0-9]+)", name))]
+
+
 def collect_files(paths: list[Path], recursive: bool = False) -> tuple[list[Path], list[str]]:
     files: list[Path] = []
     errors: list[str] = []
     seen: set[Path] = set()
+    groups: dict[Path, int] = {}
+    order: dict[Path, tuple] = {}
     for path in paths:
         try:
+            folder = path if path.is_dir() else path.parent
             if path.is_dir():
                 iterator = path.rglob("*") if recursive else path.iterdir()
                 cands = [p for p in sorted(iterator) if _supported(p)]
@@ -802,9 +870,12 @@ def collect_files(paths: list[Path], recursive: bool = False) -> tuple[list[Path
                 if ident not in seen:
                     files.append(cand)
                     seen.add(ident)
+                    # Folders keep the given order. Files in one folder follow their numbers.
+                    order[cand] = (groups.setdefault(folder, len(groups)),
+                                   [_page_order(part) for part in cand.relative_to(folder).parts])
         except OSError as exc:
             errors.append(f"{path}: {exc}")
-    return files, errors
+    return sorted(files, key=order.__getitem__), errors
 
 
 def read_known(path: Path) -> list[tuple[str, str]]:
@@ -863,7 +934,8 @@ def check_known(
         else:
             found.append({**entry, "edits": hit[0], "matched_text": hit[1],
                           **({"joined_without_hyphen": True} if result.unmarked else {}),
-                          **({"from_expansion": True} if result.expanded else {})})
+                          **({"from_expansion": True} if result.expanded else {}),
+                          **({"crosses_words": True} if result.crossing else {})})
     return {"known_total": len(found) + len(missed) + len(unchecked), "found_count": len(found), "missed_count": len(missed),
             "unchecked_count": len(unchecked), "found": found, "missed": missed, "unchecked": unchecked, "repeated": repeated,
             "read_as_utf8": list(dict.fromkeys(utf8_files))}
@@ -881,6 +953,7 @@ def _unsearched_note(folders: list[str]) -> str:
 
 UNMARKED_NOTE = "joined without a hyphen, check the image"
 EXPANSION_NOTE = "match from an expansion, line shown as written"
+CROSSING_NOTE = "crosses words, check the image"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -930,6 +1003,8 @@ def main(argv: list[str] | None = None) -> int:
 
     files, input_errors = collect_files(args.paths, recursive=args.recursive)
     unsearched, skipped = find_unsearched(args.paths, args.recursive, files)
+    tables = [name for name in skipped if Path(name).suffix.lower() in TABLE_SUFFIXES]
+    skipped = [name for name in skipped if Path(name).suffix.lower() not in TABLE_SUFFIXES]
 
     if args.known:
         try:
@@ -951,7 +1026,8 @@ def main(argv: list[str] | None = None) -> int:
             for entry in report["found"]:
                 print(f"  found   {entry['file']}: {entry['term']} -> {entry['matched_text']} ({entry['edits']} edits"
                       f"{f', {UNMARKED_NOTE}' if entry.get('joined_without_hyphen') else ''}"
-                      f"{f', {EXPANSION_NOTE}' if entry.get('from_expansion') else ''})")
+                      f"{f', {EXPANSION_NOTE}' if entry.get('from_expansion') else ''}"
+                      f"{f', {CROSSING_NOTE}' if entry.get('crosses_words') else ''})")
             for entry in report["missed"]:
                 print(f"  missed  {entry['file']}: {entry['term']}")
             for entry in report["unchecked"]:
@@ -970,6 +1046,7 @@ def main(argv: list[str] | None = None) -> int:
 
     ranked: list[tuple[tuple[int, int], int, PageResult]] = []
     with_text = matched = 0
+    found_terms: set[str] = set()
     empty: list[str] = []
     failed: list[str] = []
     multipage: list[str] = []
@@ -998,6 +1075,7 @@ def main(argv: list[str] | None = None) -> int:
             continue
         with_text += 1
         res = search_page(path.stem, lines, terms, args.max_edits)
+        found_terms.update(res.terms)
         if len(res.terms) < args.min_terms:
             continue
         matched += 1
@@ -1039,6 +1117,8 @@ def main(argv: list[str] | None = None) -> int:
 
     page_count = len(files) - len(metadata) - len(crop_notes)
     hits = [entry[2] for entry in sorted(ranked, reverse=True)]
+    without_match = [t.label for t in terms if t.label not in found_terms]
+    not_shown = [t.label for t in terms if t.label in found_terms and not any(t.label in r.terms for r in hits)]
     summary = {
         "pages_total": page_count,
         "pages_with_text": with_text,
@@ -1047,6 +1127,7 @@ def main(argv: list[str] | None = None) -> int:
         "input_errors": input_errors,
         "unsearched_folders": unsearched,
         "skipped_files": skipped,
+        "table_files": tables,
         "metadata_files": [str(p) for p in metadata],
         "crop_notes": [str(p) for p in crop_notes],
         "multipage_files": multipage,
@@ -1054,6 +1135,8 @@ def main(argv: list[str] | None = None) -> int:
         "input_coverage_complete": not (input_errors or failed or empty or unsearched or skipped),
         "pages_matched": matched,
         "matches_shown": len(hits),
+        "terms_without_match": without_match,
+        "terms_only_on_pages_not_shown": not_shown,
         "min_terms": args.min_terms,
         "terms": [
             {
@@ -1084,6 +1167,8 @@ def main(argv: list[str] | None = None) -> int:
                     details[label]["joined_without_hyphen"] = True
                 if label in r.expanded:
                     details[label]["from_expansion"] = True
+                if label in r.crossing:
+                    details[label]["crosses_words"] = True
                 if r.other_lines[label]:
                     details[label]["other_matching_lines"] = r.other_lines[label]
                 if args.locations:
@@ -1097,15 +1182,26 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Pages: {page_count}, with text: {with_text}, matched (>={args.min_terms} terms): {matched}")
     if matched > len(hits):
         print(f"Matches shown: {len(hits)}, omitted: {matched - len(hits)}. Increase --top to show more.")
+    if len(terms) > 1 and with_text:
+        if without_match:
+            print(f"Terms without a match on the searched pages: {', '.join(without_match)}.")
+        if not_shown and args.top:
+            print(f"Terms found only on pages not shown: {', '.join(not_shown)}. Raise --top or lower --min-terms to see them.")
     if empty:
         print(f"Pages without text ({len(empty)}): {', '.join(empty[:20])}{' ...' if len(empty) > 20 else ''}")
     if unsearched:
         print(_unsearched_note(unsearched))
     if skipped:
         kinds = Counter(Path(name).suffix.lower() or "without extension" for name in skipped)
+        pdfs = kinds[".pdf"]
+        advice = "Extract the pages of each PDF, and save their text as one .txt file per page. " if pdfs else ""
+        if len(skipped) > pdfs:
+            advice += f"Convert {'the other files' if pdfs else 'them'} to .txt, or list them with --json."
         print(f"Files in other formats not searched: {len(skipped)} "
-              f"({', '.join(f'{count} {kind}' for kind, count in sorted(kinds.items()))}). "
-              "Convert them to .txt, or list them with --json.")
+              f"({', '.join(f'{count} {kind}' for kind, count in sorted(kinds.items()))}). {advice}".rstrip())
+    if tables:
+        kinds = Counter(Path(name).suffix.lower() for name in tables)
+        print(f"Tables not searched: {', '.join(f'{count} {kind}' for kind, count in sorted(kinds.items()))}.")
     if metadata:
         print(f"Export metadata files skipped: {len(metadata)}.")
     if crop_notes:
@@ -1136,6 +1232,7 @@ def main(argv: list[str] | None = None) -> int:
             others = r.other_lines[label]
             more = f" (+{others} more line{'s' if others > 1 else ''})" if others else ""
             guess = f" [{UNMARKED_NOTE}]" if label in r.unmarked else f" [{EXPANSION_NOTE}]" if label in r.expanded else ""
+            guess += f" [{CROSSING_NOTE}]" if label in r.crossing else ""
             entries.append(f"{label} [edits={edits}]{guess}{lines_note} {raw!r}{more}")
         found = "; ".join(entries)
         print(f"{r.source_file}\t{len(r.terms)}/{len(terms)}\t{found}"

@@ -55,14 +55,14 @@ class TestRegisters(Case):
         self.check()
         for value in ("negative", "Negative"):
             with self.subTest(value=value):
-                self.write("search-log.csv", dict(search_id="S-1", result_status=value, blocker="login"),
-                           dict(search_id="S-2", result_status=value, artifact_ids="A-1"))
+                self.write("search-log.csv", dict(search_id="S-1", query="surname Mill", result_status=value, blocker="login"),
+                           dict(search_id="S-2", query="surname Mill", result_status=value, artifact_ids="A-1"))
                 warnings = audit.audit_case(self.case)["warnings"]
                 self.assertEqual(warnings, [
                     "S-1: result_status=negative with a blocker. Review coverage.",
                     "S-2: result_status=negative with artifact_ids. Review coverage."])
         self.write("search-log.csv", *(
-            dict(search_id=f"S-{n}", result_status=status, blocker=blocker) for n, (status, blocker) in enumerate((
+            dict(search_id=f"S-{n}", query="surname Mill", result_status=status, blocker=blocker) for n, (status, blocker) in enumerate((
                 ("negative", ""), ("negative", "none"), ("negative", "brak"), ("negative", "нет"), ("negative", "keine"),
                 ("partial", "login"), ("blocked", "login"), ("negative control passed", "login")))))
         self.assertEqual(audit.audit_case(self.case)["warnings"], [])
