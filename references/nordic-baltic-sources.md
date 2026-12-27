@@ -55,7 +55,7 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 ## Tips
 
 - Excellent record-keeping — church books from 1600s
-- Sweden: household examination rolls (husförhörslängder) track every person annually
+- Sweden: one book of household examination rolls (husförhörslängder) covers several years, often [5 to 10](https://www.mocavo.com/swedish-genealogy/). Read the span on the title page, then follow the person into the next book
 - Patronymic naming until 1800s–1900s (Andersson = son of Anders)
 - Farm names often used as surnames in Norway
 

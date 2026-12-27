@@ -6,6 +6,8 @@ Reviewed: 2026-11-26. Use this guide when reading unindexed archival films, pari
 
 For a volume search, [check for record gaps](search-validation-and-continuity.md#check-for-record-gaps) before you start. [Save each image result](search-validation-and-continuity.md#save-each-image-result) before you move on. Keep image files only when needed and permitted.
 
+Before you read page by page, compare the odds with the cost. If the book that would name the person is offline, draft that archive request first, because the reply can take weeks. Then [set a stop point](search-validation-and-continuity.md#set-a-stop-point-and-find-a-year) for the search on a guess. At the stop point, recommend the next step. Do not offer more pages as an equal choice.
+
 - **Save before leaving the page:** Preserve images/files for every material hit, contested candidate, and key exclusion. Clearly irrelevant pages usually only need a coverage-log entry—do not bulk-download entire collections for one record.
 - **Prefer official downloads** offered by the archive/viewer over screenshots. Only capture a readable screen/crop within the provider's terms; a screenshot must never substitute for prohibited copying when a viewer states contractual download restrictions.
 - **Verify every saved copy:**
@@ -19,6 +21,17 @@ For a volume search, [check for record gaps](search-validation-and-continuity.md
 ### Mixed PDFs
 
 Check each relevant page for searchable text, scanned areas and handwritten additions. Compare the extracted text with the page image for column order and row boundaries. Keep the PDF page and row with each extracted entry. For example, on a two-column passenger list, check which name sits beside each age. A text search can miss an entire column or an image-only insert. Report which pages you inspected and which you searched as text alone.
+
+### Export one page of a PDF or TIFF
+
+The crop tool needs one image per page. Export the cited page to a new file and keep the original. These commands export page 7:
+
+```bash
+pdftoppm -f 7 -l 7 -r 300 -singlefile -png book.pdf book-page-7
+magick 'book.tif[6]' book-page-7.png
+```
+
+`pdftoppm` comes with Poppler and adds `.png` to the name. `magick` comes with ImageMagick and counts TIFF pages from 0, so page 7 is `[6]`. Open the export and compare it with the cited page. In the register, note the original file and its page number.
 
 ## 2. Navigating Unindexed Volumes and Films
 
@@ -154,7 +167,7 @@ python3 scripts/htr_search.py recognized_pages/ --term "Kulesza|Кулеша|К�
 - Keep at least three letters per variant after normalization and stemming. Remove empty alternatives. Check shorter names against the image. A name of four letters or fewer gets no spelling tolerance, so add its case forms, such as `--term 'Anna|Anny|Annie'` or `--term 'Ewa|Ewy'`. Give a first name and a surname as two `--term` options. A term with a space matches only that word order. Keep `--max-edits` below the shortest search stem. Inspect the original spelling even at zero edits. The helper also joins words across soft and nonbreaking hyphens. It marks a name that it joined across two lines without a hyphen (`joined_without_hyphen` in JSON). Such a join is a guess, so check the image. `--max-edits 0` turns these joins off.
 - Use `--top 0` for counts alone. In JSON, check `input_coverage_complete` before you interpret a miss. This flag covers supplied inputs only. Review failures, pages without text, and the names under `unsearched_folders` and `skipped_files`. Add `--recursive` to search subfolders. Split each file under `multipage_files` into one file per page before you cite a page. For embedded NULs, check the text encoding before you set `--encoding`.
 - Group equivalent spellings in one option, such as `--term 'Łukasz|Lukasz'`. Separate groups cannot share a normalized stem.
-- Supply each script explicitly, for example `--term 'Ivanov|Иванов'`. Fuzzy matching tolerates small spelling errors. It cannot supply a transliteration. Check pages in unsupported scripts by eye. Treat empty folders as gaps.
+- Supply each script explicitly, for example `--term 'Ivanov|Иванов'`. Fuzzy matching tolerates small spelling errors. It cannot supply a transliteration. `pages_in_script_without_term` counts the pages in a script that none of your terms covers. Add a spelling for that script, or check those pages by eye. An asterisk is no wildcard. Treat empty folders as gaps.
 - Supply one `Page` per XML file. For PAGE XML, expect line text from `Unicode`, then `PlainText` if needed. If both are empty, check the first available reading per `Word`. Treat missing words as gaps.
 - Pure Python stdlib; handles hyphenated line breaks, Cyrillic/Latin homoglyphs, pre-reform Cyrillic (`ѣ`→`е`, `і`/`ї`→`и`, `ѳ`→`ф`, `ъ`/`ь` removal), Latin diacritics, and adjectival surname endings.
 - **Multiple co-occurring terms** (surname + given name + village) rescue pages where a rare surname was garbled by HTR.
@@ -164,7 +177,7 @@ python3 scripts/htr_search.py recognized_pages/ --term "Kulesza|Кулеша|К�
   python3 scripts/htr_search.py recognized_pages/ --known known.csv
   ```
 
-  The result gives names found, missed and unchecked. Check `matched_text`, since a loose match can hit another word. If the search finds 6 of 10 known names, say so beside any miss and read the likely pages by eye. A small sample describes those pages and hands alone.
+  The result gives names found, missed and unchecked. It counts exact and loose finds apart (`exact_count`, `loose_count`). Check `matched_text`, since a loose match can hit another word. If the search finds 6 of 10 known names, say so beside any miss and read the likely pages by eye. A small sample describes those pages and hands alone.
 - **Triage only:** Matched words on one page may belong to different acts; verify every hit on the scan image. Zero HTR hits never proves absence—record the HTR tool/version, pages without text, and visually check narrow high-probability windows.
 
 ## 5. Record-Type-Specific Reading Tactics

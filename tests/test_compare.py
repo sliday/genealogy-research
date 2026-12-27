@@ -108,8 +108,8 @@ class TestRun(unittest.TestCase):
         return {"result": "GOOD" if (cwd / "skill/SKILL.md").exists() else "BAD", "total_cost_usd": 0.5}
 
     def run_it(self, ask=None, **changes):
-        args = Namespace(**{"old": "none", "new": "worktree", "repeats": 2, "more": 0, "always": [], "jobs": 2, "model": "a", "judge": "b", "effort": None, **changes})
-        runner = ev.Runner(self.out, args.model, args.judge, ask or self.ask, args.effort)
+        args = Namespace(**{"old": "none", "new": "worktree", "repeats": 2, "more": 0, "always": [], "jobs": 2, "model": "a", "judge": "b", **changes})
+        runner = ev.Runner(self.out, args.model, args.judge, ask or self.ask)
         return args, runner, ev.run(args, [self.scenario], runner)
 
     def test_difference_is_confirmed_and_judge_stays_blind(self):
@@ -176,7 +176,7 @@ class TestRun(unittest.TestCase):
             runner.answer(case, folder, "none", "screen")
         self.assertEqual(runner.calls, 2)
 
-    def test_effort_reaches_the_report_and_not_the_judge(self):
+    def test_measures_reach_the_report_and_not_the_judge(self):
         def ask(prompt, cwd, model, schema=None, read=False):
             reply = self.ask(prompt, cwd, model, schema)
             if schema:
@@ -201,32 +201,47 @@ class TestRun(unittest.TestCase):
         """Answer with each exact model in turn. A helper model takes part in every session."""
         left = iter(names)
 
-        def ask(prompt, cwd, model, schema=None, read=False, effort=None):
-            self.efforts.append((bool(schema), effort))
+        def ask(prompt, cwd, model, schema=None, read=False):
             name = "judge-1" if schema else next(left)
             return {**self.ask(prompt, cwd, model, schema), "modelUsage": {"helper": {"outputTokens": 1}, name: {"outputTokens": 9}}}
-        self.efforts = []
         return ask
 
     def report(self, args, runner, results):
         ev.write_report(self.out / "report.md", args, results, runner)
         return (self.out / "report.md").read_text()
 
-    def test_report_names_the_exact_models_and_the_effort(self):
-        report = self.report(*self.run_it(self.models(*["reader-5"] * 6), jobs=1, effort="medium"))
-        self.assertIn("Answers: a (`reader-5`), effort: medium. Judge: b (`judge-1`).", report)
+    def test_report_names_the_exact_models(self):
+        report = self.report(*self.run_it(self.models(*["reader-5"] * 6), jobs=1))
+        self.assertIn("Answers: a (`reader-5`). Judge: b (`judge-1`).", report)
         self.assertNotIn("The model changed", report)
-        self.assertEqual(set(self.efforts), {(False, "medium"), (True, None)})
 
-    def test_report_warns_when_a_short_name_opened_two_versions(self):
+    def test_report_warns_when_the_model_changed(self):
         report = self.report(*self.run_it(self.models(*["reader-5", "reader-6"] * 3), jobs=1))
-        self.assertIn("Answers: a (`reader-5` or `reader-6`), effort: default of the model.", report)
+        self.assertIn("Answers: a (`reader-5` or `reader-6`).", report)
         self.assertIn("The model changed", report)
 
-    def test_another_effort_gets_new_answers(self):
-        self.run_it(self.models(*["reader-5"] * 6), jobs=1)
-        _, runner, _ = self.run_it(self.models(*["reader-5"] * 6), jobs=1, effort="high")
-        self.assertGreater(runner.calls, 0)
+    def open_guides(self, *names, changed=("SKILL.md", "references/a.md")):
+        """Report a comparison in which every new answer opened these files."""
+        def ask(prompt, cwd, model, schema=None, read=False):
+            reply = self.ask(prompt, cwd, model, schema)
+            return reply if schema else {**reply, "files": list(names) if reply["result"] == "GOOD" else ["skill/references/a.md"]}
+
+        args, runner, results = self.run_it(ask)
+        runner.changed = list(changed)
+        return self.report(args, runner, results)
+
+    def test_report_names_a_changed_guide_that_no_new_answer_opened(self):
+        report = self.open_guides("skill/SKILL.md")  # Only the old answers opened the other guide.
+        self.assertIn("- `references/a.md` changed, but no new answer opened it.", report)
+        self.assertNotIn("`SKILL.md` changed", report)
+
+    def test_report_is_silent_when_every_changed_guide_was_opened(self):
+        self.assertNotIn("no new answer opened it", self.open_guides("skill/SKILL.md", "skill/references/a.md"))
+
+    def test_same_version_and_no_skill_have_no_changed_guide(self):
+        for old in ("none", "worktree"):
+            with self.subTest(old=old):
+                self.assertEqual(self.run_it(old=old)[1].changed, [])
 
     def test_answers_saved_before_the_measures_still_count(self):
         self.run_it()
@@ -236,10 +251,13 @@ class TestRun(unittest.TestCase):
             path.write_text(json.dumps(saved))
         args, runner, results = self.run_it()
         self.assertEqual((runner.calls, results[0]["result"]), (0, "better"))
+        runner.changed = ["SKILL.md"]
         ev.write_report(self.out / "report.md", args, results, runner)
         report = (self.out / "report.md").read_text()
         self.assertIn("| s | new | 0 of 2 | n/a | n/a | n/a | n/a | n/a |", report)
         self.assertIn("Answers: a (not recorded)", report)
+        self.assertIn("Some saved answers do not show which files they opened", report)
+        self.assertNotIn("no new answer opened it", report)
 
     def test_same_version_gets_separate_answers(self):
         _, _, results = self.run_it(old="worktree")
@@ -283,6 +301,18 @@ class TestRun(unittest.TestCase):
         with redirect_stdout(io.StringIO()) as out:
             self.assertEqual(ev.main(["--list", "--only", "02"]), 0)
         self.assertIn("02-same-name-identity", out.getvalue())
+
+
+class TestChangedGuides(unittest.TestCase):
+    def test_only_new_or_edited_guides_count(self):
+        with tempfile.TemporaryDirectory() as temp:
+            old, new = Path(temp, "old"), Path(temp, "new")
+            for root, files in ((old, {"SKILL.md": "1", "references/same.md": "1", "references/gone.md": "1", "scripts/a.py": "1"}),
+                                (new, {"SKILL.md": "2", "references/same.md": "1", "references/new.md": "1", "scripts/a.py": "2"})):
+                for name, text in files.items():
+                    (root / name).parent.mkdir(parents=True, exist_ok=True)
+                    (root / name).write_text(text)
+            self.assertEqual(ev.changed_guides(old, new), ["SKILL.md", "references/new.md"])
 
 
 class TestAsk(unittest.TestCase):

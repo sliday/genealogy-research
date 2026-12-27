@@ -75,7 +75,7 @@ npx skills add https://github.com/sliday/genealogy-research
 git clone https://github.com/sliday/genealogy-research ~/.claude/skills/genealogy-research
 ```
 
-`genealogy-research.skill` is the same content zipped for Claude Code's skill importer. Rebuild it with `sh scripts/package.sh` after editing. Most scripts use only Python 3's standard library; `scripts/scan_montage.py` and `scripts/evidence_crop.py` need `Pillow`.
+`genealogy-research.skill` is the same content zipped for Claude Code's skill importer. Rebuild it with `sh scripts/package.sh` after editing. The scripts need Python 3.9 or later. Most use only its standard library; `scripts/scan_montage.py` and `scripts/evidence_crop.py` need `Pillow`.
 
 ```
 genealogy-research/
@@ -129,7 +129,8 @@ genealogy-research/
 │   └── research-workflow.webp
 ├── tests/
 ├── maintenance/
-│   └── rank_qol.py
+│   ├── rank_qol.py
+│   └── try_ideas.py
 ├── reports/
 └── evals/
 ```
@@ -237,7 +238,7 @@ Start by analyzing the documents and building a research plan.
 
 Update the [changelog](CHANGELOG.md) before you rebuild the skill. The package includes a copy for offline use.
 
-We ranked [900 ideas by RICE](reports/qol-rice.csv) and implemented 551 across nine reviews. See the [latest 86 changes](reports/qol-round-9.md) and their checks.
+We ranked [1,200 ideas by RICE](reports/qol-rice.csv) and implemented 751 across twelve reviews. See the [latest 74 changes](reports/qol-round-12.md) and their checks. We also [tested the ranking](reports/qol-ranking-review.md): 155 ideas turned out to be covered and 294 remain open.
 
 We compare each change to the skill with the version on `main` by [running the evals](evals/README.md#compare-two-versions). A change needs a better result and no worse case. We exclude maintenance tools and reports from the distributed skill.
 

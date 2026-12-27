@@ -62,6 +62,8 @@ Use a smaller supported size if the full image exceeds the limits. Check the who
 
 IIIF turns an image clockwise: `/90/` in the URL. The local tools turn it counterclockwise, so the same view needs `--rotate -90` in `scan_montage.py` and `-90` in the `rotation` column.
 
-To keep a crop of a local scan with its source, [mark the region](unindexed-scans-and-paleography.md#mark-and-crop-evidence). Its box uses the same values as `--box`.
+IIIF cuts the region from the stored image and then turns it. The local tools turn the image first, so their box fits the upright view. For `/90/`, an IIIF region `x,y,w,h` in fractions becomes the box `1-y-h,x,1-y,x+w`. Example: `pct:0,0,100,20` with `/90/` shows the same strip as `--rotate -90 --box 0.8,0,1,1`.
+
+To keep a crop of a local scan with its source, [mark the region](unindexed-scans-and-paleography.md#mark-and-crop-evidence). Without `--half`, its box uses the same values as `--box`. With `--half`, `--box` counts inside the half page, but the register needs the box on the whole page. For the right half, use `0.5 + x/2` for both x values; for the left half, use `x/2`. The y values stay. Example: `--half right --box 0.05,0.10,0.95,0.28` becomes `0.525,0.1,0.975,0.28`. The run prints this box.
 
 Adjust the crop when the layout changes. Verify each candidate against the full entry, margins and opposite page. Cite the item, canvas, image, folio and region. A crop alone cannot establish absence.

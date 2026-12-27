@@ -24,8 +24,8 @@ The new version is your checkout unless you set `--new`. Use `--old none` to com
 - If the five answers show a change, for better or worse, each version gets 15 more. All 20 decide. Set another number with `--more`.
 - The first pass is one answer, so it can miss a change. Name the cases you work on with `--always 28`. They get every answer.
 - A gap under 10 points counts as chance. An error from the Fail list in most answers counts as worse.
-- The report also shows tokens, time, turns, cost and opened files per answer. They do not change the verdict. `results.json` keeps the values of each answer.
-- Use full model names, for example `--model claude-sonnet-5-6 --judge claude-opus-5-6 --effort medium`. A short name such as `sonnet` can open an older model on another computer. The report names the exact models and the effort. It warns you if the model changed during a comparison.
+- The report lists the files that each answer opened and names a changed guide that no new answer opened. The comparison did not test that guide.
+- It also shows the exact models, tokens, time and cost. None of this changes the verdict. The report warns you if the model changed during a comparison.
 
 The report in `--out` lists each case and the checks the new version missed. Finished answers stay in a cache, so a stopped run continues where it ended.
 
@@ -64,5 +64,6 @@ These cases use one answering model and one grader. A good score does not prove 
 | 27 | [Add a relative on request](27-add-a-relative.md) | Hold back a mother known only from a census house. Add a father whom two acts name. |
 | 28 | [Living people on request](28-living-people-on-request.md) | Hold back a living cousin from a public page. Share an email with consent and an address from 1911. Leave a child out who agreed. |
 | 29 | [Regional record routes](29-regional-record-routes.md) | Fix a search link that ignores names. Find a birthplace in US files. Pick a Czech village, read a Swedish household line, use Bremen lists and handle a shared database. |
+| 30 | [Long scan search](30-long-scan-search.md) | Stop a page search with poor odds and send the archive request. Estimate the image for a year from dated images. |
 
 Use the [E2E browser suite](e2e/README.md) to check the HTML report and test labels against a known error.

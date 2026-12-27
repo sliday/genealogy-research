@@ -395,7 +395,7 @@ class TestCaseFiles(Case):
         for status, blocker in (("blocked", "login"), ("blocked", "wymagane logowanie"), ("blocked", "нужен вход"),
                                 ("blocked", "потрібен вхід"), ("blocked", "Anmeldung nötig"), ("partial", ""), ("not-found", "")):
             with self.subTest(blocker=blocker):
-                self.write("search-log.csv", dict(search_id="S-1", result_status=status, blocker=blocker))
+                self.write("search-log.csv", dict(search_id="S-1", query="surname Mill", result_status=status, blocker=blocker))
                 self.quiet()
         self.write("search-log.csv", *(dict(search_id=f"S-{n}", result_status="blocked") for n in (1, 2)))
         self.assertEqual([w[:3] for w in self.check()[1]], ["S-1", "S-2"])
@@ -483,8 +483,8 @@ class TestReportNames(Case):
                             ("osoba żyjąca", "osoba żyjąca"), ("?? ??", "?? ??")):
             with self.subTest(label=label):
                 self.assertEqual(self.named(text, dict(anna, preferred_label=label)), [])
-        for status in ("deceased", "unknown", ""):
-            self.assertEqual(self.named("Anna Mill", dict(anna, living_status=status)), [])
+        for status, listed in (("deceased", []), ("unknown", ["P-1 (unknown)"]), ("", ["P-1 (not recorded)"])):
+            self.assertEqual(self.named("Anna Mill", dict(anna, living_status=status)), listed)
         self.assertEqual(self.named("Anna Mill and Jan Berg", anna, dict(anna, person_id="P-2", preferred_label="Jan Berg")),
                          ["P-1 (living)", "P-2 (living)"])
 

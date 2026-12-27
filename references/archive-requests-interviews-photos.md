@@ -17,6 +17,8 @@ Identify the **current custodian** from the event-year jurisdiction, record type
 | **Cemetery administration / municipal burial office** | Historical burial register extract (plot, section, burial date, informant) | Full name, approximate death date, cemetery name (**never** ask for current contact info of living plot caretakers) |
 | **Military / security / departmental archive** | Service, award, POW, evacuation, filtration, or repression/rehabilitation files | Dates, unit/institution, place of arrest/service, catalog reference; respect user constraints on contacting specific agencies |
 
+If the books moved, write first to the archive that received them. In the plan and the letter, give the last confirmed holder, the move and the proof in one line: “Held by the parish office until 1998, then sent to the diocesan archive (letter from the parish, 2003). The archive has not confirmed receipt.” A missing entry in the new archive's online inventory does not cancel that evidence.
+
 ### Online vs. hybrid vs. offline delivery
 Check every government or civil-registry service on three separate axes before recommending it:
 1. **Eligibility & proof of kinship:** Assemble the documentary chain from the requester to the deceased using *already held* records; treat any missing link as its own sub-task rather than stalling the rest of the project.

@@ -3,6 +3,7 @@ import csv
 import hashlib
 import io
 import json
+import sys
 import tempfile
 import unicodedata
 import unittest
@@ -77,7 +78,7 @@ class TestAudit(Folder):
 
     def test_real_scans_are_no_web_pages(self):
         """Q872"""
-        self.write(b"\xff\xd8\xff\xe1 <x:xmpmeta> <html> in the metadata", "f_1.jpg")
+        self.write(b"\xff\xd8\xff\xe1\x00\x25 <x:xmpmeta> <html> in the metadata\xff\xda\xff\xd9", "f_1.jpg")
         self.write(b"\x89PNG\r\n\x1a\n<html>", "f_2.png")
         self.write(b"II*\x00", "f_3.tif")
         self.write(b"RIFF0000WEBP", "f_4.webp")
@@ -213,7 +214,8 @@ class TestLog(Folder):
         return self.run_tool(scan_log, "--case-dir", self.root, "--unit", unit, "--resume", *extra)
 
     def units(self):
-        return json.loads(self.run_tool(scan_log, "--case-dir", self.root, "--list-units")[1])["units"]
+        units = json.loads(self.run_tool(scan_log, "--case-dir", self.root, "--list-units")[1])["units"]
+        return [{key: value for key, value in unit.items() if key != "last_entry"} for unit in units]
 
     def test_mistyped_unit_gets_the_closest_label(self):
         """Q419"""
@@ -339,7 +341,9 @@ class TestCrops(Folder):
         """Q773"""
         lead = self.root / "lead.json"
         lead.write_bytes(b"{}")
-        for notes in ("", "snapshot=lead.json", "snapshot=gone.json", "snapshot=act7.png\0"):
+        # Python before 3.11 refuses a register with a NUL sign.
+        nul = ("snapshot=act7.png\0",) if sys.version_info >= (3, 11) else ()
+        for notes in ("", "snapshot=lead.json", "snapshot=gone.json", *nul):
             note, err = self.crop(digest="a" * 64, notes=notes)
             self.assertIs(note["matches_artifact_sha256"], False)
             self.assertIn("does not match", err)

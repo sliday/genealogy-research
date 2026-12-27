@@ -131,7 +131,8 @@ bdi { unicode-bidi:isolate; }
 html :lang(ar), html :lang(he), html :lang(yi), html :lang(ka), html :lang(hy) { letter-spacing:normal; }
 .photos { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-start; }
 .photos figure { margin:0; break-inside:avoid; }
-figure img { display:block; max-width:100%; height:auto; }
+img { max-width:100%; height:auto; }
+figure img { display:block; }
 figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px; }
 .docfig { margin:24px 0; break-inside:avoid; }
 .docfig img { width:100%; max-height:225mm; object-fit:contain; border:1px solid var(--line); }
@@ -170,7 +171,7 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
  .report-header { padding:16pt 0; }
  h1 { font-size:32pt; }
  .family-tree { max-width:145mm; margin-top:18pt; break-inside:avoid; }
- .report-nav,.skip-link { display:none; }
+ .report-nav,.skip-link,.tree-link { display:none; }
  main { padding:0; }
  .table-wrap { overflow:visible; }
  table { min-width:0; font-size:8.5pt; }
@@ -181,6 +182,7 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
  .person-card.subject { background:white; }
  .pb { break-before:page; }
  .tag { white-space:normal; }
+ pre { white-space:pre-wrap; }
 }
 </style>
 </head>
@@ -209,7 +211,8 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
 
   <!-- FAMILY TREE: adapt to known edges only. Remove unused nodes, connectors, and rows.
        For a single known parent, place in column 1 and remove .mother-branch.
-       Add class "uncertain" to connectors for hypotheses. -->
+       Add class "uncertain" to connectors for hypotheses.
+       If you remove the tree, also remove the link to #tree-title under Sources. -->
   <figure class="family-tree" aria-labelledby="tree-title" aria-describedby="tree-description">
     <div class="tree-heading"><h2 id="tree-title">Family Tree</h2><span><Scope of displayed branch></span></div>
     <div class="tree-row">
@@ -360,6 +363,7 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
 <ul><li><b><Custodian>:</b> <Specific record, justified year range, call number, and delivery channel.></li></ul>
 
 <h2 id="sources">Sources</h2>
+<p class="small tree-link"><a href="#tree-title">Back to the family tree ↑</a></p>
 <ol class="src">
   <li id="source-1"><b><Record title, date.></b> <Archive, fonds, series, unit, folio/act, access date.> <a href="<URL>"><domain></a></li>
 </ol>

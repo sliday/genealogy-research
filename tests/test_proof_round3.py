@@ -63,13 +63,13 @@ class TestRegisterIntegrity(unittest.TestCase):
                     self.assertRegex(errors[0], f"{name}.*line 2.*{fields[0]}")
             self.write(name)
         self.write("person-register.csv", *[{"person_id": p} for p in ("ID-a", "ID-b", "ID-c")])
-        self.write("search-log.csv", dict(search_id="Run-1", target_person_ids="ID-a, ID-b;ID-c"))
+        self.write("search-log.csv", dict(search_id="Run-1", result_status="partial", target_person_ids="ID-a, ID-b;ID-c"))
         self.assertEqual(self.check_case(), ([], []))
 
     def test_collision_prevents_ambiguous_status_comparison(self):
         self.write("person-register.csv", dict(person_id="P-1"), dict(person_id="P-2"))
         self.write("claims-register.csv", dict(claim_id="T-1", status="Possible"))
-        self.write("relationship-register.csv", dict(relationship_id="T-1", person_a_id="P-1",
+        self.write("relationship-register.csv", dict(relationship_id="T-1", relationship_type="parent-of", person_a_id="P-1",
                                                        person_b_id="P-2", status="Unresolved"))
         (self.case / "final-report.md").write_text("[T-1: Possible]", encoding="utf-8")
         errors, warnings = self.check_case()
@@ -80,7 +80,7 @@ class TestRegisterIntegrity(unittest.TestCase):
     def test_blank_grades_trigger_review_without_defaulting(self):
         self.write("person-register.csv", dict(person_id="P-1"), dict(person_id="P-2"))
         self.write("claims-register.csv", dict(claim_id="C-1", status="  "))
-        self.write("relationship-register.csv", dict(relationship_id="R-1", person_a_id="P-1", person_b_id="P-2"))
+        self.write("relationship-register.csv", dict(relationship_id="R-1", relationship_type="parent-of", person_a_id="P-1", person_b_id="P-2"))
         errors, warnings = self.check_case()
         self.assertEqual(errors, [])
         self.assertEqual(warnings, ["C-1: blank status", "R-1: blank status"])
@@ -94,7 +94,7 @@ class TestRegisterIntegrity(unittest.TestCase):
                    dict(artifact_id="A-2", independence_group=second, sha256="a" * 64))
         self.write("claims-register.csv", dict(claim_id="C-1", status="Proven", artifact_ids="A-1;A-2",
                                               supporting_independence_groups=declared, rationale="Private"))
-        self.write("relationship-register.csv", dict(relationship_id="R-1", status="Proven", claim_ids="C-1",
+        self.write("relationship-register.csv", dict(relationship_id="R-1", relationship_type="parent-of", status="Proven", claim_ids="C-1",
                                                        person_a_id="P-1", person_b_id="P-2",
                                                        independence_groups=declared, rationale="Private"))
 
@@ -133,7 +133,7 @@ class TestRegisterIntegrity(unittest.TestCase):
             with self.subTest(grade=grade, refutation=refutation):
                 self.write("claims-register.csv", dict(claim_id="C-1", status=refutation, artifact_ids="A-1",
                                                        rationale="The recorded age conflicts with the proposed birth."))
-                self.write("relationship-register.csv", dict(relationship_id="R-1", person_a_id="P-1",
+                self.write("relationship-register.csv", dict(relationship_id="R-1", relationship_type="parent-of", person_a_id="P-1",
                            person_b_id="P-2", claim_ids="C-1;C-1", supporting_artifact_ids="A-2",
                            status=grade, rationale="Private"))
                 errors, warnings = self.check_case()

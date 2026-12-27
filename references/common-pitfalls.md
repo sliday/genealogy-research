@@ -85,7 +85,7 @@ Reviewed: 2026-12-01.
 - **Tip:** Search with and without diacritics, try multiple spelling variants
 - A capped results page (*"50 shown, more available"*) is not a total count; narrow the query or page through before stating coverage
 - Relax one filter at a time (exact match, year range, place) and log the filter set that produced the hit, so the search can be repeated
-- **False-empty technical traps:** Unloaded JS/SPA tables (headers with 0 rows or temporary `0` counters), URL filters not applied by the form, `windows-1251`/legacy HTML decoded as UTF-8 (producing `` and false zero hits), pagination landing on the last page, and blurred/paywalled placeholder stubs in the DOM—never log these as negative evidence (see [search-validation-and-continuity.md](search-validation-and-continuity.md))
+- **False-empty technical traps:** Unloaded JS/SPA tables (headers with 0 rows or temporary `0` counters), URL filters not applied by the form, `windows-1251`/legacy HTML decoded as UTF-8 (producing the replacement character U+FFFD, shown as `�`, and false zero hits), pagination landing on the last page, and blurred/paywalled placeholder stubs in the DOM—never log these as negative evidence (see [search-validation-and-continuity.md](search-validation-and-continuity.md))
 
 ### Source Dependence & Copy-Chain Inflation
 - Two URLs or two databases do **not** equal two independent confirmations: indexes, mirrors (e.g., *Open List* / *Memo.ru* / *Bessmertny Barak*), newspaper reprints, user trees copying an index, and multiple readings of the same scan share **one `independence_group`**

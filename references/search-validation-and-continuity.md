@@ -54,7 +54,7 @@ Never accept a zero-hit or noisy search output at face value. Check these nine f
 4. **URL parameters not actually applied:** Opening a crafted URL with query parameters does not guarantee the web form applied them (e.g., date filters in URLs on some portals are ignored unless set via the UI form, or `%20` vs `+` space encoding changes results). Verify visible active filters against the returned rows.
 5. **Positive control query & character encoding checks:**
    - When a new URL pattern, filter, or fetch method returns 0 hits, test it on a **known-present record** in the same index. A failed control invalidates the search method (log `blocked`/`partial`); a passing control validates the query mechanism (not full collection coverage).
-   - If saved HTML contains mojibake or replacement characters (``), inspect the raw bytes, BOM, HTTP `Content-Type`, and HTML `<meta charset>` before searching it. Many legacy Eastern European genealogy forums and memorial books use `windows-1251` or `iso-8859-2`—decoding them as UTF-8 silently turns Cyrillic/diacritic searches into false zero hits!
+   - If saved HTML contains mojibake or replacement characters (U+FFFD, shown as `�`), inspect the raw bytes, BOM, HTTP `Content-Type`, and HTML `<meta charset>` before searching it. Many legacy Eastern European genealogy forums and memorial books use `windows-1251` or `iso-8859-2`—decoding them as UTF-8 silently turns Cyrillic/diacritic searches into false zero hits!
 6. **Mismatched or degraded responses:** If a database suddenly returns rows unrelated to your surname/location filter, or returns the total collection count instead of a filtered count (e.g., missing session state or soft rate-limiting), do **not** record it as a hit or as negative evidence. Stop rapid requests, log `partial`/`blocked`, and switch to normal UI use or another source.
 7. **Pagination & multi-page traps:** A forum thread or catalog URL may open on the **last page** instead of page 1, or reorder items across paginated fetches. Verify first/last page numbers, item IDs, and unique counts before claiming full coverage of a thread or result set.
 8. **Match unit (record vs. page vs. document):** Confirm whether full-text search matches within one act or anywhere on a page/inventory. A surname and a village appearing on the same inventory page often belong to two unrelated files.
@@ -121,7 +121,7 @@ In this example, the plan contains five images. With 031 partial and no other en
 Use the same unit label for the same source, volume and search question. Preserve the exact image ID, including any leading zeros. Put the folio, act, observation and any saved file reference in the note. Use a short description of the blocker for inaccessible images.
 
 - Use `read` for full inspection of the relevant entry or page. State the finding or “no match on this page” in the note.
-- Use `partial`, `unreadable`, `blocked`, `triaged` or `skipped` for incomplete work. Log thumbnail or OCR checks as `triaged`. None establishes absence.
+- Use `partial`, `unreadable`, `blocked`, `triaged` or `skipped` for incomplete work. One smudged entry or an unread margin makes the page `partial`. A page that shows only a loading sign is `blocked`. Log thumbnail or OCR checks as `triaged`. None establishes absence.
 - Set `--next` to the next frame or action, including a return to a skipped image. Stop the run if a save fails.
 
 The helper appends one timestamped line to `scan-log.jsonl` without CSV setup. Use `--resume` after a break. Read `last.next`. Check `pending` for earlier gaps. A later `read` clears the image from `pending` and keeps the earlier note.
@@ -131,6 +131,28 @@ For a consecutive numeric plan, add `--range 030 034` to the resume command. Mat
 At handoff, compare the planned places, periods and series with the actual review. Name each omission and the reason. A complete log proves neither page legibility nor full coverage of the historical series.
 
 Review the notes since the last handoff for findings that still need citations in the tracker. If the last line ends mid-entry, preserve the original log. Recover complete lines in a separate private folder. Check the last image again before you resume.
+
+### Set a stop point and find a year
+
+A long page search needs a limit that survives a break. Set it with the first image:
+
+```sh
+python3 scripts/scan_log.py --case-dir "$CASE" --unit "Parish C, baptisms, no index" \
+  --image 40 --status read --note "No match on this page." --next 41 --year 1758 \
+  --stop-after 60 --then "Send the archive request for the 1820 marriage book."
+```
+
+From the 60th image on, each save and `--resume` name that step (`stop_point`). The limit counts every image logged in this unit, also blocked ones. `stop_point_images` tells how many you read. Give the user your recommendation there: the step you saved, the pages read and the odds that remain. Raise the limit only if a finding gives a reason, and write the new total: `--stop-after 100` for 40 more.
+
+Without `--range`, `--resume` lists images that you jumped over in `skipped`. Add `--year` when you read a date on an image. If you misread it, log the image again with `--year unknown`. Then ask where another year starts:
+
+```sh
+python3 scripts/scan_log.py --case-dir "$CASE" --unit "Parish C, baptisms, no index" --resume --find-year 1767
+```
+
+The answer is an estimate from the nearest dated images. Open that image, read its date and log it. If the year is already dated, `starts_in` names the images where it can begin. Pages per year change with the clerk and the parish, so do not carry one rate through a book. If the years run backwards, `out_of_order` names the two images: read both dates again.
+
+One reading by eye can miss an entry. Before you call a range empty, read a few pages again, the smudged ones first. Say “no match in images 40 to 99, read once”, and keep the smudged pages apart.
 
 ### Resuming cleanly after a break
 

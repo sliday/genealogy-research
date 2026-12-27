@@ -415,7 +415,7 @@ class TestRegisters(Case):
             ("claims-register.csv", dict(claim_id="C-9", contradicting_artifact_ids="A-1,A-10", status="Possible")),
             ("person-register.csv", dict(person_id="P-9", source_artifact_ids="A-10")),
             ("event-register.csv", dict(event_id="E-1", person_ids="P-1", artifact_ids="A-10", status="Possible")),
-            ("relationship-register.csv", dict(relationship_id="R-1", person_a_id="P-1", person_b_id="P-2",
+            ("relationship-register.csv", dict(relationship_id="R-1", relationship_type="parent-of", person_a_id="P-1", person_b_id="P-2",
                                                supporting_artifact_ids="A-10", status="Possible")),
         ):
             with self.subTest(name=name):

@@ -66,7 +66,13 @@ Respect [FamilySearch Terms of Use](https://www.familysearch.org/en/legal/terms)
   }
   ```
 
-  Set `complete` to `true` only after you saw every result of the query. The import keeps the whole `record` in its snapshot.
+  If the row has no record ARK, put your local label in `rid` and add `"identifier_kind": "local-browser-observation"` to `record`. Without it, the import stores your label as a FamilySearch record ID.
 
-  For another site, use `"source": "manual"` with `source_or_domain`, `query` and `items`. You can add `captured_at`, `coverage` and `blocked`. Give each item an `id` and a `source_title`. The import refuses other top-level fields, so put notes in an item's `summary`.
+  Set `complete` to `true` only after you saw every result of the query. The import keeps the whole `record` in its snapshot. If pages are left, list them in `coverage` as `unresolved_pages` or `blocked_pages`, such as `"unresolved_pages": [7, 8]`. In `record` you can add `record_date` and `place_as_written`; the import copies them to the register. A `captured_at` at the top level is the date of your search. The search log and the new leads show it.
+
+  For another site, use `"source": "manual"` with `source_or_domain`, `query` and `items`. You can add `captured_at`, `coverage` and `blocked`. Give each item an `id` and a `source_title`. Its optional `source_type` is `derivative`, `image-of-original`, `index`, `transcription`, `unknown` or `user-tree`. Use `user-tree` for a page from an online family tree. The import refuses other top-level fields, so put notes in an item's `summary`.
+
+  Add `--person P-0001` and `--language pl` to the import command to fill `target_person_ids` and `language_locale` in the search log. Repeat `--person` for more people.
+
+  The output lists the IDs of new leads in `new_artifact_ids`. Read `already_reviewed` in the output. It lists the leads that you worked on before, with their status.
 - Always download images only via the viewer's lawful Download button when enabled (never screenshot around contractual download restrictions), verify the downloaded file with `scripts/hash_artifact.py`, and read unindexed films using [unindexed-scans-and-paleography.md](unindexed-scans-and-paleography.md).

@@ -147,6 +147,12 @@ def export_skill(ref: str, target: Path) -> str:
     return digest.hexdigest()
 
 
+def changed_guides(old: Path, new: Path) -> list[str]:
+    """Return the guides in the new version that are not the same in the old one."""
+    names = sorted(str(p.relative_to(new)) for p in new.rglob("*.md"))
+    return [n for n in names if not (old / n).is_file() or (old / n).read_bytes() != (new / n).read_bytes()]
+
+
 def parse_stream(text: str, cwd: Path) -> dict:
     """Return the final reply and add the files that the agent opened, in order and once each."""
     reply: dict = {}
@@ -184,16 +190,13 @@ def measure(reply: dict) -> dict:
     return {k: v for k, v in found.items() if v is not None}
 
 
-def ask_claude(prompt: str, cwd: Path, model: str, schema: dict | None = None, read: bool = False,
-               effort: str | None = None) -> dict:
+def ask_claude(prompt: str, cwd: Path, model: str, schema: dict | None = None, read: bool = False) -> dict:
     """Run one fresh session without personal settings, memory, plugins or shell access."""
     output = ["stream-json", "--verbose"] if read else ["json"]  # Only the stream shows which files were opened.
     command = ["claude", "-p", "--safe-mode", "--restricted", "--strict-mcp-config", "--no-session-persistence",
                "--output-format", *output, "--model", model, "--tools", "Read" if read else ""]
     if schema:
         command += ["--json-schema", json.dumps(schema)]
-    if effort:
-        command += ["--effort", effort]
     try:
         done = subprocess.run(command, input=prompt, cwd=cwd, capture_output=True, text=True, timeout=600)
     except subprocess.TimeoutExpired as exc:
@@ -208,11 +211,11 @@ def ask_claude(prompt: str, cwd: Path, model: str, schema: dict | None = None, r
 
 
 class Runner:
-    def __init__(self, out: Path, model: str, judge: str, ask=ask_claude, effort: str | None = None) -> None:
+    def __init__(self, out: Path, model: str, judge: str, ask=ask_claude) -> None:
         self.cache = out / "cache"
         self.cache.mkdir(parents=True, exist_ok=True)
         self.model, self.judge_model, self.ask = model, judge, ask
-        self.extra = {"effort": effort} if effort else {}
+        self.changed: list[str] = []  # Guides that differ between the versions.
         self.cost = 0.0
         self.calls = 0
         self.lock = threading.Lock()
@@ -248,7 +251,7 @@ class Runner:
                   f"User request:\n{scenario.prompt}")
 
         def make() -> tuple[dict, float]:
-            reply = self.ask(prompt, folder, self.model, read=True, **self.extra)
+            reply = self.ask(prompt, folder, self.model, read=True)
             text = str(reply.get("result") or "").strip()
             if not text:
                 raise Stopped(f"{scenario.key}: empty answer")
@@ -256,7 +259,7 @@ class Runner:
 
         attached = [hashlib.sha256((folder / name).read_bytes()).hexdigest()
                     for name in re.findall(r"\./(fixtures/\S+)", scenario.situation)]
-        return self._cached("answer", [digest, prompt, self.model, attempt, *attached, *self.extra.values()], make)
+        return self._cached("answer", [digest, prompt, self.model, attempt, *attached], make)
 
     def judge(self, scenario: Scenario, answer: str, folder: Path) -> dict:
         checks = scenario.checks
@@ -325,17 +328,41 @@ def verdict(results: list[dict]) -> tuple[str, int]:
     return ("BETTER: ready for review", 0) if "better" in kinds else ("NO MEASURED CHANGE", 3)
 
 
-def measure_lines(results: list[dict]) -> list[str]:
-    """Return two tables: average effort per answer, and how often each file was opened."""
-    lines = ["", "## Effort per answer", "",
-             "Averages of the answers in the result. The judge is not included. Input counts cached tokens too. "
+def unopened_lines(results: list[dict], changed: list[str]) -> list[str]:
+    """Name each changed guide that no new answer in the result opened. The comparison did not test it."""
+    logs = [x["measures"].get("files") for r in results for x in r["final"]["new"]]
+    if changed and None in logs:
+        return ["Some saved answers do not show which files they opened. Use a new `--out` to check the changed guides.", ""]
+    opened = {name for files in logs for name in files or []}
+    lines = [f"- `{name}` changed, but no new answer opened it." for name in changed if f"skill/{name}" not in opened]
+    return [*lines, ""] if lines else []
+
+
+def opened_lines(results: list[dict]) -> list[str]:
+    """Count how many answers opened each file."""
+    lines = []
+    for r in results:
+        for arm in ("old", "new"):
+            logs = [x["measures"]["files"] for x in r["final"][arm] if "files" in x["measures"]]
+            counts: dict[str, int] = {}
+            for name in (n for files in logs for n in files):
+                counts[name] = counts.get(name, 0) + 1
+            listed = ", ".join(f"`{n}` {c}" for n, c in sorted(counts.items(), key=lambda x: (-x[1], x[0])))
+            if logs:
+                lines.append(f"- **{r['key']}**, {arm}, {len(logs)} answers: {listed or 'none'}")
+    return ["", "## Files opened", "", *lines] if lines else []
+
+
+def usage_lines(results: list[dict]) -> list[str]:
+    """Show the average tokens, time, turns and cost of an answer."""
+    lines = ["", "## Tokens, time and cost per answer", "",
+             "Averages of the answers in the result, without the judge. Input includes cached tokens. "
              "Cost depends on the cache and time on the number of jobs, so compare tokens first.", "",
              "| Scenario | Version | Measured | Input tokens | Output tokens | Seconds | Turns | Cost |",
              "|---|---|---:|---:|---:|---:|---:|---:|"]
-    opened = ["", "## Files opened", ""]
     for r in results:
         for arm in ("old", "new"):
-            runs = [x["measures"] for x in r["final"][arm] if x.get("measures")]
+            runs = [x["measures"] for x in r["final"][arm] if x["measures"]]
 
             def mean(*names: str) -> float | None:
                 rows = [[m[n] for n in names if n in m] for m in runs]
@@ -347,25 +374,18 @@ def measure_lines(results: list[dict]) -> list[str]:
                       (mean("turns"), "{:.1f}"), (mean("cost_usd"), "${:.3f}")]
             cells = " | ".join("n/a" if v is None else form.format(v) for v, form in values)
             lines.append(f"| {r['key']} | {arm} | {len(runs)} of {len(r['final'][arm])} | {cells} |")
-            logged = [m["files"] for m in runs if "files" in m]
-            counts: dict[str, int] = {}
-            for name in (n for files in logged for n in files):
-                counts[name] = counts.get(name, 0) + 1
-            listed = ", ".join(f"`{n}` {c}" for n, c in sorted(counts.items(), key=lambda x: (-x[1], x[0])))
-            if logged:
-                opened.append(f"- **{r['key']}**, {arm}, {len(logged)} answers: {listed or 'none'}")
-    return lines + (opened if len(opened) > 3 else [])
+    return lines
 
 
 def model_lines(args, results: list[dict]) -> list[str]:
-    """Name the exact models. A short name such as "sonnet" can open a different version on each computer."""
+    """Name the models that replied, and warn if one changed during the comparison."""
     runs = [x for r in results for arm in ("old", "new") for x in r["final"][arm]]
     found = [{x["measures"].get("model") for x in runs}, {x.get("judge_model") for x in runs}]
     answers, judges = (" or ".join(sorted(f"`{m}`" if m else "not recorded" for m in names)) for names in found)
-    lines = [f"Answers: {args.model} ({answers}), effort: {args.effort or 'default of the model'}. Judge: {args.judge} ({judges})."]
+    lines = [f"Answers: {args.model} ({answers}). Judge: {args.judge} ({judges})."]
     if any(len(names - {None}) > 1 for names in found):
         lines += ["", "**The model changed during this comparison. Do not use the result.** "
-                  "Run it again with full model names and a new `--out`.", ""]
+                  "Run it again with a new `--out`.", ""]
     return lines
 
 
@@ -377,6 +397,7 @@ def write_report(path: Path, args, results: list[dict], runner: Runner) -> None:
 
     counts = {kind: sum(r["result"] == kind for r in results) for kind in ("better", "worse", "same")}
     lines = ["# Skill comparison", "", f"**{label}**", "",
+             *unopened_lines(results, runner.changed),
              f"{counts['better']} cases better, {counts['worse']} worse, {counts['same']} the same.",
              f"Old `{args.old}` met {total('old')} of the checks per scenario on average. New `{args.new}` met {total('new')}.",
              *model_lines(args, results), f"{len(results)} scenarios. "
@@ -396,7 +417,7 @@ def write_report(path: Path, args, results: list[dict], runner: Runner) -> None:
         if counts:
             lines.append(f"- **{r['key']}**")
             lines += [f"  - {n} of {len(r['final']['new'])}: {text}" for text, n in counts.items()]
-    lines += measure_lines(results)
+    lines += opened_lines(results) + usage_lines(results)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -408,6 +429,8 @@ def run(args, scenarios: list[Scenario], runner: Runner) -> list[dict]:
             folders[arm] = base / arm
             digests[arm] = export_skill(ref, folders[arm] / "skill")
             shutil.copytree(ROOT / "evals" / "fixtures", folders[arm] / "fixtures")
+        if digests["old"] != "none":
+            runner.changed = changed_guides(folders["old"] / "skill", folders["new"] / "skill")
         judge_dir = base / "judge"
         judge_dir.mkdir()
         with ThreadPoolExecutor(args.jobs) as pool:
@@ -450,9 +473,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--new", default="worktree", help="Git ref of the changed skill (default: files in this checkout)")
     ap.add_argument("--out", type=Path, help="Folder outside this checkout for answers and reports")
     ap.add_argument("--only", action="append", default=[], metavar="PREFIX", help="Run scenarios that start with this text")
-    ap.add_argument("--model", default="sonnet", help="Model that answers (default: sonnet). Prefer a full name")
-    ap.add_argument("--judge", default="opus", help="Model that judges (default: opus). Prefer a full name")
-    ap.add_argument("--effort", choices=("low", "medium", "high", "xhigh", "max"), help="Effort of the model that answers (default: its own)")
+    ap.add_argument("--model", default="sonnet", help="Model that answers (default: sonnet)")
+    ap.add_argument("--judge", default="opus", help="Model that judges (default: opus)")
     ap.add_argument("--repeats", type=int, default=5, help="Fresh answers per version if the first pass differs (default: 5)")
     ap.add_argument("--more", type=int, default=15,
                     help="Further answers per version if those show a change. All count (default: 15)")
@@ -477,7 +499,7 @@ def main(argv: list[str] | None = None) -> int:
         out = args.out.expanduser().resolve()
         if out.is_relative_to(ROOT):
             ap.error("choose --out outside this checkout")
-        runner = Runner(out, args.model, args.judge, effort=args.effort)
+        runner = Runner(out, args.model, args.judge)
         results = run(args, scenarios, runner)
     except Stopped as exc:
         print(f"Stopped: {exc}. Finished answers stay in the cache. Run the same command to continue.", file=sys.stderr)
