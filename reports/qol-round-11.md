@@ -43,3 +43,45 @@ The estimates concern development priorities. They play no part in grading famil
 
 Sources give both 1870 and 1871 for Rome. The guide says so.
 
+## Review by a second model
+
+A model from another family read each group of changes and ran its own examples. It reported 24 faults. We corrected 21 of them with a test each. The most serious ones: a search result and two messages could repeat a password or an email address, and an old successful search could hide a newer blocked one.
+
+We kept three points as they are:
+
+- A piece of HTML without a page around it gets no note about email addresses. It is no finished report.
+- A link to `final-report.md` gets no privacy note, because that file is a report itself.
+- An address such as `support@` in a tree header counts as the address of the program maker.
+
+## Limits
+
+- Older tests fix three behaviors, so these ideas give a softer message than planned: a missing file without a stored hash is a note (Q1036), a Windows path with a user name is a note (Q1038), and a plain `C-9` or `R-3` in a web report is listed without an error, because it can be a shelfmark (Q1044).
+- The email, encoding and citation notes on a report need a whole page (Q996, Q1080, Q1084).
+- The hidden text note reads the `hidden` attribute and `style`. It does not read style classes.
+- The audit does not compare grades in `(Proven, C-1 and C-2)` or `- C-1 and C-2: Proven`.
+- A list of phone words covers English, German, French, Polish, Russian and Ukrainian. A bare number without such a word or a plus sign stays out.
+- The privacy checks list people and lines to review. They can miss a person whom the report names in a new way.
+- Only 15 guide lines changed, so we compared old and new answers in 8 of 30 scenarios, 92 calls. We measured no change. The other 22 scenarios did not run.
+
+## Performance on fictional data
+
+We alternated the previous version and this one on one Mac and took the best CPU time of four runs.
+
+| Test | Before | After |
+|---|---:|---:|
+| Check a tree of about 108,000 lines | 0.56 s | 0.61 s |
+| Compare two versions of that tree | 1.46 s | 1.59 s |
+| Audit 5,000 claims and a long report | 0.57 s | 0.65 s |
+| Search 4,000 pages for two names | 2.20 s | 2.21 s |
+| Check a report with 40,000 paragraphs | 0.31 s | 0.40 s |
+| Hash 3,000 files | 0.14 s | 0.14 s |
+
+A save to a scan log of 20,000 images takes 0.05 s.
+
+## What you may notice
+
+- `evidence_audit.py --strict` can warn on a case that passed before, such as one with a baptism before the birth or a row that names a merged person. A new list of notes does not change the exit code.
+- The audit lists more living people, because it now reads short names and names without diacritics.
+- An import stops at a misspelled field in a FamilySearch or GWAR file. Before, it ignored the field.
+- `gedcom_check.py` prints its privacy lists in full.
+- Search results for a short name put whole words first and mark a match inside a longer word.
