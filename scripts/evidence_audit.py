@@ -1946,6 +1946,20 @@ def possibly_living(person: dict[str, str]) -> str:
     return "unknown" if status else "not recorded"
 
 
+def search_scope(filters: str) -> str:
+    """Return the limits of a search. An import also writes its own key and page data to filters, which differ each time."""
+    if "search_key=" not in filters:
+        return filters
+    try:
+        coverage = json.loads(filters).get("coverage")
+    except (ValueError, AttributeError, RecursionError):
+        return ""
+    if not isinstance(coverage, dict):
+        return ""
+    limits = {name: value for name, value in coverage.items() if not re.search("complete|page|result|count|total", name, re.I)}
+    return json.dumps(limits, ensure_ascii=False, sort_keys=True) if limits else ""
+
+
 def living_conflict(person: dict[str, str]) -> str:
     """Name the estimate that contradicts the status living, or return an empty text."""
     if possibly_living(person) != "living":
@@ -2391,11 +2405,10 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
                         f"{row.get('search_id') or '<no ID>'}: unknown artifact_id {aid} in search-log.csv"
                     )
             outcome = label_key(row.get("result_status", ""))
-            # An import writes its own key and page data to filters, which differ each time.
-            limits = row.get("filters", "")
+            limits = search_scope(row.get("filters", ""))
             # Without a query and a source, two rows can be different searches.
             same = tuple(chain_key(value) for value in (
-                row.get("query", ""), row.get("source_or_domain", ""), "" if "search_key=" in limits else limits))
+                row.get("query", ""), row.get("source_or_domain", ""), limits))
             repeatable = not PLACEHOLDERS & set(same[:2])
             day = match[0] if (match := re.match(r"\d{4}-\d\d-\d\d", row.get("timestamp", ""))) else ""
             if sid and outcome in unfinished:

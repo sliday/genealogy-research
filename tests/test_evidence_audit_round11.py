@@ -571,6 +571,14 @@ class TestSearches(Case):
                 self.assertTrue(any("blocked" in r["result_status"] for r in rows))
                 self.assertEqual(len(left(*rows)["blocked"]), 1)
         self.assertEqual(left(blocked, dict(blocked, query="x"), found)["blocked"], ["S-2"])
+        def imported(coverage):
+            return json.dumps(dict(captured_at="2026-01-02", coverage=coverage, key="search_key=1", sha256="a"), sort_keys=True)
+
+        years = {"complete": False, "years": "1870-1880", "unresolved_pages": [7]}
+        for later, count in (({"complete": True, "years": "1870-1880"}, 0), ({"complete": True, "years": "1890-1900"}, 1), ({"complete": True}, 1),
+                             ({"complete": True, "years": "1870-1880", "pages": 9, "total_results": 4}, 0)):
+            with self.subTest(later=later):
+                self.assertEqual(len(left(dict(blocked, filters=imported(years)), dict(found, filters=imported(later)))["blocked"]), count)
         for first, second, count in (("2026-12-20", "2026-12-01T10:00:00Z", 1), ("2026-12-01T09:00:00Z", "2026-12-20", 0),
                                      ("2026-12-20T09:00:00Z", "2026-12-20", 0), ("", "2026-12-01", 0), ("20.12.2026", "2026-12-01", 0)):
             with self.subTest(first=first, second=second):

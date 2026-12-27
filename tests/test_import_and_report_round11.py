@@ -278,7 +278,7 @@ class TestReportRound11(Folder):
         self.quiet("<p hidden></p><p>Ada</p>", "<p hidden> \n</p>Ada", '<p style="display:block">Ada</p>', '<p hidden style="display:block">Ada</p>',
                    '<span aria-hidden="true">→</span>', "<p>display:none</p>", '<p style="overflow:hidden">Ada</p>', '<p style="display:none;display:block">Ada</p>',
                    "<details><summary>Ada</summary>Akt</details>", "<style>@media print{.nav{display:none}}</style><p class='nav'>Ada</p>",
-                   '<p title="hidden">Ukryty wpis, скрытый текст, verborgen</p>', "<p hidden><p>Ada</p>")
+                   '<p title="hidden">Ukryty wpis, скрытый текст, verborgen</p>', "<p hidden><p>Ada</p>", "<p hidden><div>Ada</div>", "<p hidden><ul><li>Ada</li></ul>")
 
     def test_character_encoding(self) -> None:
         """Q1080"""

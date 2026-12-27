@@ -498,7 +498,12 @@ def _is_missing(value: str) -> bool:
 def _gives_fact(part: Node) -> bool:
     """Tell whether a detail of a death event holds a fact. A date in words must name the death."""
     text = flatten_conc(part)
-    return not _is_missing(text) and (part.tag != "DATE" or bool(re.search(r"\d", text) or DEATH_WORD_RE.search(" ".join(text.split()))))
+    if _is_missing(text) or part.tag != "DATE" or re.search(r"\d", text):
+        return not _is_missing(text)
+    text = " ".join(text.split())
+    # In "Deceased, date unknown" the doubt concerns the date. In "possibly buried" it concerns the death.
+    word = DEATH_WORD_RE.search(text)
+    return bool(word and not DEATH_DOUBT_RE.search(text[:word.start()].rpartition(",")[2]) and not re.match(r"\w*\W?\?", text[word.end():]))
 
 
 def _affirms_death(event: Node) -> bool:
@@ -543,8 +548,9 @@ def _living_couple_events(family: Node, living: set[str], unassessed: set[str], 
     if not people:
         return None
     # Spouses without dates whose family events all came before the privacy window are not alive.
-    years = [year for event in family.children if event.tag in CITEABLE_TAGS and event.value.strip().upper() != "N" for v in event.values("DATE") if (year := _last_year(v))]
-    if years and max(years) < first_year and living.isdisjoint(people):
+    years = [_last_year(v) for event in family.children if event.tag in CITEABLE_TAGS and event.value.strip().upper() != "N"
+             for v in event.values("DATE") if not _is_missing(v)]
+    if years and None not in years and max(years) < first_year and living.isdisjoint(people):
         return None
     events = [event for event in family.children if event.tag in CITEABLE_TAGS and any(
         n.tag in {"DATE", "PLAC", "ADDR", "NOTE", "SNOTE"} and not _is_missing(flatten_conc(n)) for n in event.children)]

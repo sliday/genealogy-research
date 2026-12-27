@@ -342,12 +342,18 @@ class TestGedcomCheckRound11(unittest.TestCase):
         for word in ("pochowany", "interred", "buried", "похоронен", "похований", "beerdigt", "begraben"):
             with self.subTest(word=word):
                 self.assertEqual(self.review(person + f"1 BIRT\n2 DATE 1960\n1 BURI\n2 DATE {word}")["possibly_living"], [])
+        for words in ("possibly buried", "buried?", "prawdopodobnie zmarł", "возможно умер"):
+            with self.subTest(words=words):
+                self.assertEqual(len(self.review(person + f"1 BIRT\n2 DATE 1960\n1 BURI\n2 DATE {words}")["possibly_living"]), 1)
         for number, count in (("+ 48 601 234 567", 1), ("+ 12.03.1881", 0), ("+ 12 03 1881", 0), ("+ 1881-1890", 0)):
             with self.subTest(number=number):
                 self.assertEqual(len(self.review(person + "1 NOTE " + number)["contact_details"]), count)
         couple = person + "1 FAMS @F1@\n0 @F1@ FAM\n1 HUSB @I1@\n1 MARR\n2 DATE 1840"
         self.assertEqual(self.review(couple)["living_couple_events"], [])
         self.assertEqual(self.review(couple + "\n1 DIV\n2 DATE 1850")["living_couple_events"], [])
+        for later in ("AFT 2000", "FROM 1990"):
+            old_divorce = couple.replace("1840", later) + "\n1 DIV\n2 DATE 1850"
+            self.assertEqual(len(self.review(old_divorce)["living_couple_events"]), 1)
         self.assertEqual(len(self.review(couple.replace("1840", "1920") + "\n1 DIV\n2 DATE 2000")["living_couple_events"]), 1)
 
     def test_long_text_stays_fast(self):

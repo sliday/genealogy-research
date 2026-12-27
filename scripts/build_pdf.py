@@ -160,6 +160,8 @@ IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".svg", ".b
 SHARE_KEY_RE = re.compile(
     r"[?&#;](?:(?:rlkey|resourcekey)=[^&#;\s\[]|ticket=(?=[^&#;]{0,200}[a-z])(?=[^&#;]{0,200}[0-9])[^&#;\s\[]{8})", re.IGNORECASE
 )
+# A browser ends an open paragraph before each of these.
+ENDS_PARAGRAPH = set("address article aside blockquote details div dl fieldset figure footer form h1 h2 h3 h4 h5 h6 header hr main nav ol p pre section table ul".split())
 STYLE_SHOW_RE = re.compile(r"(?:^|;)\s*(display|visibility)\s*:\s*([a-z-]+)(\s*!\s*important)?")
 CHARSET_RE = re.compile(r"charset\s*=\s*[\"']?\s*([\w.:-]+)", re.IGNORECASE)
 UTF8_NAMES = {"utf-8", "utf8", "unicode-1-1-utf-8"}
@@ -330,7 +332,7 @@ class ReportInspector(html.parser.HTMLParser):
             name, depth, line, start = self.hiding
             if tag == "img":
                 self.hidden.append(line)
-            elif tag == name == "p":  # A new paragraph ends an open one.
+            elif name == "p" and tag in ENDS_PARAGRAPH:
                 self.end_hidden()
             elif tag == name:
                 self.hiding = (name, depth + 1, line, start)

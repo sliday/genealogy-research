@@ -155,7 +155,7 @@ class TestSaveNotes(Log):
         log = self.root / "scan-log.jsonl"
         row = log.read_text(encoding="utf-8")
         for damaged in ('{"unit": "Mill", "image": "2', '{"unit": "Other", "image": "2', '{"unit": "Other", broken}',
-                        row.strip() + row.strip(), ""):
+                        row.strip() + row.strip(), row.strip().replace('"status": "read"', '"status": "read", "status": "read"'), ""):
             with self.subTest(damaged=damaged):
                 log.write_text("\ufeff" + row + damaged + "\n\n", encoding="utf-8")
                 err = self.save(3)
@@ -236,6 +236,10 @@ class TestSaveNotes(Log):
 
     def test_very_long_number_is_saved(self):
         """Q1057"""
+        self.save("1".zfill(19), next="2".zfill(19))
+        self.assertIn(f"images {'2'.zfill(19)} to {'3'.zfill(19)}", self.save("4".zfill(19)))
+        self.assertEqual(self.save("5".zfill(5000), next="6"), "")
+        (self.root / "scan-log.jsonl").unlink()
         self.save(1, next="2")
         self.assertEqual(self.save("1" * 5000, next="9" * 5000), "")
         self.assertEqual(self.save(2), "")
@@ -314,7 +318,8 @@ class Search(Folder):
                '<Layout><Page><TextLine><String CONTENT="Kulesza"/></TextLine></Page></Layout></alto>')
         for address, name in (("https://reader:SECRET@example.org?image=7", None), ("https://reader:SECRET@example.org", None),
                               ("https://reader:SECRET@example.org/a/0007.jpg?key=SECRET", "0007.jpg"),
-                              ("https://example.org/iiif/7/full/default.jpg", None), ("file:///Scans/default.jpg", "default.jpg")):
+                              ("https://example.org/iiif/7/full/default.jpg", None), ("file:///Scans/default.jpg", "default.jpg"),
+                              ("file:/Scans/a.jpg?token=SECRET", "a.jpg"), ("/scans/Akt #3.jpg", "Akt #3.jpg")):
             with self.subTest(address=address):
                 hit = self.search({"export_0007.xml": xml.format(address)}, "Kulesza")[0]
                 self.assertEqual(hit.get("image_file"), name)

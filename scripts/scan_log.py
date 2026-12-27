@@ -137,7 +137,10 @@ def saved_rows(path: Path, unit: str) -> tuple[bool, list[dict], int | None]:
         for number, line in enumerate(log, 1):
             entries = entries or bool(line.strip())
             try:
-                row = json.loads(line.decode("utf-8-sig"))
+                text = line.decode("utf-8").removeprefix("\ufeff")
+                row = json.loads(text)
+                if isinstance(row, dict) and text.count('":') != len(row):  # A field can stand there twice.
+                    json.loads(text, object_pairs_hook=_observation_fields)
             except ValueError:
                 damaged = damaged or number
                 continue
@@ -152,7 +155,8 @@ def saved_rows(path: Path, unit: str) -> tuple[bool, list[dict], int | None]:
 
 def frame_number(image: str) -> int | None:
     # Python refuses to read a number of thousands of digits.
-    return int(image) if len(image) <= 18 and image.isascii() and image.isdigit() else None
+    digits = image.lstrip("0") if image.isascii() and image.isdigit() else "x"
+    return int(digits or 0) if len(digits) <= 18 and digits != "x" else None
 
 
 def stop_point(rows: list[dict]) -> tuple[dict, dict] | None:

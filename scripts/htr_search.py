@@ -472,6 +472,8 @@ def _alto_image(root: ET.Element) -> str:
                 value = (el.text or "").strip()
                 if _local(el.tag) == "fileName" and value:
                     if "://" not in value:
+                        if value.lower().startswith("file:"):
+                            value = re.split("[?#]", value)[0]
                         return re.split(r"[/\\]", value)[-1]
                     # An image server gives each scan the same last name.
                     scheme, _, rest = re.split("[?#]", value)[0].partition("://")

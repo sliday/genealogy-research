@@ -47,6 +47,8 @@ Sources give both 1870 and 1871 for Rome. The guide says so.
 
 A model from another family read each group of changes and ran its own examples. It reported 24 faults. We corrected 21 of them with a test each. The most serious ones: a search result and two messages could repeat a password or an email address, and an old successful search could hide a newer blocked one.
 
+A second reading of the corrections found six more faults, and the review on GitHub found one. We corrected all seven.
+
 We kept three points as they are:
 
 - A piece of HTML without a page around it gets no note about email addresses. It is no finished report.
@@ -76,7 +78,7 @@ We alternated the previous version and this one on one Mac and took the best CPU
 | Check a report with 40,000 paragraphs | 0.31 s | 0.40 s |
 | Hash 3,000 files | 0.14 s | 0.14 s |
 
-A save to a scan log of 20,000 images takes 0.05 s.
+A save to a scan log of 20,000 images takes 0.05 s in place of 0.03 s.
 
 ## What you may notice
 
