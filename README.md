@@ -1,5 +1,30 @@
 # Genealogy Research Skill
 
+[Install the skill](#installation) · [Try a question](#usage) · [Changelog](CHANGELOG.md)
+
+## Researcher feedback
+
+<img width="448" height="177" alt="CleanShot 2026-12-01 at 16 47 51" src="https://github.com/user-attachments/assets/7c26b084-7b6f-4681-aea0-fd9c92337d88" />
+<img width="416" height="113" alt="CleanShot 2026-12-01 at 16 48 16" src="https://github.com/user-attachments/assets/c45cea9a-0f65-4de3-9d09-ef0916723604" />
+
+_https://x.com/dom_sipowicz FDE at Vercel, London/Kraków_
+
+<img width="447" height="121" alt="CleanShot 2026-12-27 at 01 21 07" src="https://github.com/user-attachments/assets/54006bb3-f7b2-4631-b5c4-42484a0dc9fd" />
+
+_https://x.com/Konst_Vatruba Serial Entrepreneur, Santiago, Chile_
+
+<img width="289" height="369" alt="CleanShot 2026-12-26 at 20 35 01" src="https://github.com/user-attachments/assets/612e33c2-59b4-4599-a7e8-6fa71275a193" />
+
+_https://x.com/dofornop Global Commerce Leader, US_
+
+<img width="591" height="196" alt="CleanShot 2026-12-02 at 15 46 48" src="https://github.com/user-attachments/assets/3728cfbf-1c09-49e7-b24b-f1ae66c2755c" />
+
+_https://x.com/sklyarov_
+
+<img width="420" height="136" alt="CleanShot 2026-12-03 at 19 48 32" src="https://github.com/user-attachments/assets/31576e0b-472c-4934-9ca5-3819a4875c4f" />
+
+_https://x.com/claudeyslav_
+
 Ask a question about a relative, a record or a family story. Get a clear answer with sources and a confidence grade for each conclusion.
 
 [![A family question leads to a quick lookup or a longer case. Both paths include identity and source checks before a graded answer with citations.](docs/research-workflow.webp)](docs/research-workflow.webp)
@@ -15,27 +40,6 @@ Ask in your own words. You can [look up one entry or continue a case](#choose-th
 4. Give each conclusion a grade and citation. Explain any missing link in plain language.
 
 </details>
-
-[Install the skill](#installation) · [Try a question](#usage) · [Changelog](CHANGELOG.md)
-
-## Researcher feedback
-
-<img width="448" height="177" alt="CleanShot 2026-12-01 at 16 47 51" src="https://github.com/user-attachments/assets/7c26b084-7b6f-4681-aea0-fd9c92337d88" />
-<img width="416" height="113" alt="CleanShot 2026-12-01 at 16 48 16" src="https://github.com/user-attachments/assets/c45cea9a-0f65-4de3-9d09-ef0916723604" />
-
-_https://x.com/dom_sipowicz FDE at Vercel, London/Kraków_
-
-<img width="289" height="369" alt="CleanShot 2026-12-26 at 20 35 01" src="https://github.com/user-attachments/assets/612e33c2-59b4-4599-a7e8-6fa71275a193" />
-
-_https://x.com/dofornop Global Commerce Leader, US_
-
-<img width="591" height="196" alt="CleanShot 2026-12-02 at 15 46 48" src="https://github.com/user-attachments/assets/3728cfbf-1c09-49e7-b24b-f1ae66c2755c" />
-
-_https://x.com/sklyarov_
-
-<img width="420" height="136" alt="CleanShot 2026-12-03 at 19 48 32" src="https://github.com/user-attachments/assets/31576e0b-472c-4934-9ca5-3819a4875c4f" />
-
-_https://x.com/claudeyslav_
 
 A comprehensive, **global**, evidence-first genealogy skill for AI coding agents (Claude Code, Codex, Copilot CLI, Gemini CLI, Cursor, and any runtime supporting [agentskills.io](https://agentskills.io/specification)), built on the [Genealogical Proof Standard](https://www.bcgcertification.org/ethics-standards/) (GPS).
 
