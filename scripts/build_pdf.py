@@ -184,7 +184,7 @@ PHONE_AFTER_WORDS_RE = re.compile(
     r"(?<![^\W_])(?:t[eé]l(?:efon\w{0,6}|ephone)?|phone|mobile|тел(?:ефон\w{0,3})?)\b[^\d\n:|]{1,40}:\s{0,3}\+?[0-9](?:[ ().-]{0,2}[0-9]){8,13}(?!\d)", re.IGNORECASE
 )
 # Each phone number holds six digits near each other. This quick test spares most reports the two slow searches.
-SIX_DIGITS_RE = re.compile(rf"\d(?:(?:{_PHONE_GAP}|[ ().-]){{0,3}}\d){{5}}")
+SIX_DIGITS_RE = re.compile(rf"\d(?:{_PHONE_GAP}{{0,3}}\d){{5}}")
 # Marks that an author leaves for the next session. Capitals only, because "todo" is a Spanish word.
 MARK_RE = re.compile(r"(?<![\w/.<&#" + ESCAPED + r"-])(?:TODO|TBD|TBC|FIXME|XXX)(?![\w-])")
 # XXX is also the number 30, so it needs a sign of open work after it. A Spanish heading can hold TODO.
@@ -811,7 +811,8 @@ def prompt_lines(parser: ReportInspector) -> dict[str, list[int]]:
 
 def awaits_answer(before: str, after: str, cell: str) -> bool:
     """Tell whether TBC stands for "to be confirmed". Only a sentence about an illness gives it the other meaning."""
-    before = SENTENCE_END_RE.split(before)[-1]
+    # A line break after a label, as in "Cause of death:<br>TBC", ends no sentence.
+    before = SENTENCE_END_RE.split(re.sub(r":\s+\Z", ":", before))[-1]
     label = LABEL_BEFORE_RE.search(before) if ":" in before[-6:] else None
     name = label[1] if label else "" if before.strip() else cell
     if name.strip():

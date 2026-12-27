@@ -2188,7 +2188,7 @@ def _changed_values(old: Node, new: Node, part: str) -> list[str]:
         text = " ".join(flatten_conc(node).split())
         if part == "DATE":
             return text if SHOWN_DATE_RE.fullmatch(text) else "a text"
-        return "a text" if len(text) > 200 or "://" in text or len(re.findall(r"\d", text)) > 6 or _holds_private_text(text) else text
+        return "a text" if len(text) > 200 or "://" in text or FULL_PATH_RE.search(text) or len(re.findall(r"\d", text)) > 6 or _holds_private_text(text) else text
 
     found = []
     for tag in ("BIRT", "CHR", "BAPM", "DEAT", "BURI", "CREM", "MARR"):

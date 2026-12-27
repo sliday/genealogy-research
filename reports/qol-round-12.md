@@ -41,6 +41,8 @@ The estimates concern development priorities. They play no part in grading famil
 
 A model from another family read each group of changes and ran its own examples. It reported 18 faults. We corrected 17 of them with a test each. The most serious ones: a message could repeat a password from a link, a bare list of IDs could settle a warning about a shared scan, and a scan of one book could count as read because another book has a file of the same name.
 
+A last review of all changes found five more faults, and we corrected each with a test: a replaced place could show a home folder, a repeated column name could show an email address, a line break hid the label of an illness, a short name inside a longer word did not count as loose, and a search for Böhm took 17 seconds on one joined word of 100,000 letters. That word now takes the time of any other.
+
 We kept one point as it is: a linked scan file of a single byte gets no note. Older tests use such a file in place of a scan, and a saved error message is longer.
 
 ## Limits
@@ -52,13 +54,20 @@ We kept one point as it is: a linked scan file of a single byte gets no note. Ol
 - An image that you sorted by eye and gave a year does not start a note about skipped images.
 - If the artifact register cannot be read, the audit also reports unknown IDs in other registers. Repair that register first.
 - The privacy checks list people and lines to review. They can miss a person whom the report names in a new way.
-@@EVAL@@
+- We compared old and new answers from 8 of the 30 scenario files: 20 prompts, 180 calls. We measured no change. The report does not show whether an answer opened a changed guide.
 
 ## Performance on fictional data
 
-We alternated the previous version and this one on one Mac and took the best CPU time of four runs.
+We alternated the previous version and this one on one Mac and took the best CPU time of twelve runs. The Mac was busy with other programs, so the times are about twice those of the last review. Compare the two columns only.
 
-@@PERF@@
+| Test | Before | After |
+|---|---:|---:|
+| Check a tree of about 108,000 lines | 1.10 s | 1.10 s |
+| Compare two versions of that tree | 2.73 s | 2.79 s |
+| Audit 5,000 claims and a long report | 1.20 s | 1.35 s |
+| Search 4,000 pages for two names | 4.20 s | 3.95 s |
+| Check a report with 40,000 paragraphs | 0.80 s | 1.00 s |
+| Hash 3,000 files | 0.30 s | 0.29 s |
 
 ## What you may notice
 

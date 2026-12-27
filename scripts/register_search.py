@@ -234,7 +234,7 @@ def parse_register(path: Path, id_field: str) -> tuple[list[str], list[dict[str,
             raise RegisterError(f"Invalid CSV register: {path.name} has no column {id_field}. Restore the header line, and repeat the import.")
         headers = [field.strip() for field in fields]
         if "" in headers or len(headers) != len(set(headers)):
-            faults = [f"column {n} has no name" if not name else f"column {n} repeats {name[:40]!r} of column {headers.index(name) + 1}"
+            faults = [f"column {n} has no name" if not name else f"column {n} repeats {repr(name) if re.fullmatch(r'[a-z][a-z _-]{0,39}', name, re.I) else 'the name'} of column {headers.index(name) + 1}"
                       for n, name in enumerate(headers, 1) if not name or headers.index(name) < n - 1]
             raise RegisterError(f"Blank or duplicate CSV column in {path.name}: {'; '.join(faults[:5])}. Give each column its own name.")
     if width > len(fields):

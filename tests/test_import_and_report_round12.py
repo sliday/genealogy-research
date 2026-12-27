@@ -363,7 +363,8 @@ class TestReportRound12(Folder):
         # The HTML parser of old Python versions is slow on open tags, so only our own search counts.
         for part in ('<p a="', "<p ", "<p a='x' ", "<p a= ", "</"):
             build_pdf.close_comments(HEAD + part * (30_000 // len(part)))
-        self.assertLess(time.process_time() - start, 5)
+        # Under 5 s on a quiet Mac. The wide limit leaves room for a busy one.
+        self.assertLess(time.process_time() - start, 15)
 
     def test_template_gives_no_new_note(self) -> None:
         """The new checks leave the report template as it was."""

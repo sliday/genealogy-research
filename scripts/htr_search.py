@@ -802,11 +802,14 @@ def _word_fit(term: Term, pattern: tuple[str, bool], raw: str, location: tuple[i
             if at == len(offsets) or offsets[at] >= end:
                 rest = offsets[at] - end if at < len(offsets) else 0
                 if pattern in term.respelled:
+                    if start != (offsets[first - 1] if first else 0):
+                        start = text.find(pattern[0], start + 1)
+                        continue
                     word = text[start:offsets[at]] if at < len(offsets) else text[start:]
                     endings = term.respelled[pattern]
                     fits = (CYRILLIC_ADJ if pattern[1] else LATIN_ADJ).sub(r"\1", word) == pattern[0] if endings is None \
                         else word[len(pattern[0]):] in endings
-                    if fits and start == (offsets[first - 1] if first else 0):
+                    if fits:
                         return ENDING if rest else WHOLE
                     start = text.find(pattern[0], start + 1)
                     continue
@@ -967,7 +970,7 @@ def count_other_lines(term: Term, lines: list[list[str]], max_edits: int | None,
             if checked[key] or added:
                 found.add(location)
                 exact[location] = max(exact[location], added + sum(normalized.count(p) for p in patterns))
-                if added or any(p in normalized and (len(p) <= 4 or _word_fit(term, (p, cyr), raw, location) != INSIDE) for p in patterns):
+                if added or any(p in normalized and _word_fit(term, (p, cyr), raw, location) != INSIDE for p in patterns):
                     named.add(location)
     if shown not in found:  # No line matches in full, so the hit shown is a join without a hyphen.
         return len({location for _, location in _unmarked_hits(term, lines)} - {shown}), 0
