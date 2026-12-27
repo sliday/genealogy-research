@@ -75,7 +75,7 @@ npx skills add https://github.com/sliday/genealogy-research
 git clone https://github.com/sliday/genealogy-research ~/.claude/skills/genealogy-research
 ```
 
-`genealogy-research.skill` is the same content zipped for Claude Code's skill importer. Rebuild it with `sh scripts/package.sh` after editing. Most scripts use only Python 3's standard library; `scripts/scan_montage.py` and `scripts/evidence_crop.py` need `Pillow`.
+`genealogy-research.skill` is the same content zipped for Claude Code's skill importer. Rebuild it with `sh scripts/package.sh` after editing. The scripts need Python 3.9 or later. Most use only its standard library; `scripts/scan_montage.py` and `scripts/evidence_crop.py` need `Pillow`.
 
 ```
 genealogy-research/

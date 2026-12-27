@@ -1,4 +1,6 @@
 """Fictional GEDCOM trees for the eighth review."""
+from __future__ import annotations
+
 import io
 import json
 import tempfile
@@ -31,10 +33,10 @@ class TestTreeRound8(unittest.TestCase):
 
     def review(self, body: str, *, old: str | None = None, version: str = "5.5.1", code: int = 0, args=()) -> dict:
         """The first line of body is line 4 of the file."""
-        self.path.write_text(self.tree(body, version), encoding="utf-8", newline="")
+        self.path.write_bytes(self.tree(body, version).encode())
         if old is None:
             return self.run_main(*args, code=code)
-        self.baseline.write_text(self.tree(old, version), encoding="utf-8", newline="")
+        self.baseline.write_bytes(self.tree(old, version).encode())
         return self.run_main("--baseline", str(self.baseline), *args, code=code)
 
     def removed(self, old: str, new: str, **options) -> list[str]:

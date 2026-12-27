@@ -51,7 +51,7 @@ from urllib.parse import SplitResult, quote, unquote, urlsplit
 from urllib.request import url2pathname
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gedcom_check import EMAIL_RE, EMPTY_URL_FIELD_RE, PHONE_RE, URL_RE, _clean_url  # noqa: E402
+from gedcom_check import _PHONE_GAP, EMAIL_RE, EMPTY_URL_FIELD_RE, PHONE_RE, URL_RE, _clean_url  # noqa: E402
 from hash_artifact import missing_end  # noqa: E402
 
 PLACEHOLDER_RE = re.compile(r"<[^<>\n]+>")
@@ -183,6 +183,8 @@ CITED_NUMBERS_RE = re.compile(
 PHONE_AFTER_WORDS_RE = re.compile(
     r"(?<![^\W_])(?:t[eé]l(?:efon\w{0,6}|ephone)?|phone|mobile|тел(?:ефон\w{0,3})?)\b[^\d\n:|]{1,40}:\s{0,3}\+?[0-9](?:[ ().-]{0,2}[0-9]){8,13}(?!\d)", re.IGNORECASE
 )
+# Each phone number holds six digits near each other. This quick test spares most reports the two slow searches.
+SIX_DIGITS_RE = re.compile(rf"\d(?:(?:{_PHONE_GAP}|[ ().-]){{0,3}}\d){{5}}")
 # Marks that an author leaves for the next session. Capitals only, because "todo" is a Spanish word.
 MARK_RE = re.compile(r"(?<![\w/.<&#" + ESCAPED + r"-])(?:TODO|TBD|TBC|FIXME|XXX)(?![\w-])")
 # XXX is also the number 30, so it needs a sign of open work after it. A Spanish heading can hold TODO.
@@ -206,6 +208,8 @@ SENTENCE_END_RE = re.compile(r"(?<=\w{4})[.!?](?=\s)|[;|\r]")
 QUOTED_RE = re.compile(
     '"[^"]{1,1000}"|„[^“”„]{1,1000}[”“]|“[^“”]{1,1000}”|«[^«»]{1,1000}»|»[^«»]{1,1000}«|‚[^‚‘’]{1,1000}[‘’]|‘[^‘]{1,1000}?’(?!\\w)|(?<!\\w)\'(?!\\d)[^\']{1,300}\'(?!\\w)'
 )
+TAG_START_RE = re.compile(r"<(?:!--|[!?]|/?([a-z][^\s/>]*))", re.IGNORECASE)
+TAG_END_RE = re.compile(r">|=\s*([\"'])")
 RAW_TEXT_TAGS = {"style", "script", "title", "textarea"}
 
 
@@ -817,6 +821,8 @@ def awaits_answer(before: str, after: str, cell: str) -> bool:
 
 def working_marks(parser: ReportInspector) -> list[tuple[str, int]]:
     """Give the marks such as TODO with their lines, but not a number, a heading, an illness or a quotation."""
+    if not re.search("TODO|TBD|TBC|FIXME|XXX", "".join(parser.chunks)):
+        return []
     found: list[tuple[str, int]] = []
     starts: list[int] = []
     parts: list[str] = []
@@ -863,6 +869,8 @@ def working_marks(parser: ReportInspector) -> list[tuple[str, int]]:
 
 
 def find_phones(text: str) -> list[int]:
+    if not SIX_DIGITS_RE.search(text):
+        return []
     return [m.start() for pattern in (PHONE_RE, PHONE_AFTER_WORDS_RE) for m in pattern.finditer(text)]
 
 
@@ -944,7 +952,9 @@ def one_computer(item: str, line: int) -> str:
 def close_comments(source: str) -> tuple[str, str]:
     """Write each comment so that all Python versions end it where a browser does. Name a comment or <style> without an end."""
     parts, copied, at = [], 0, 0
-    while start := re.compile(r"<(?:!--|[!?]|/?([a-z][^\s/>]*))", re.IGNORECASE).search(source, at):
+    if "<!--" not in source and "<style" not in source.lower():
+        return source, ""
+    while start := TAG_START_RE.search(source, at):
         at = start.end()
         if start[0] == "<!--":
             early = re.compile("-?>").match(source, at)
@@ -956,7 +966,7 @@ def close_comments(source: str) -> tuple[str, str]:
                 line = source.count("\n", 0, start.start()) + 1
                 return "".join(parts), f"the comment on line {line} has no end, so a browser hides the rest of the report. Add --> where the comment ends"
             continue
-        while mark := re.compile(r">|=\s*([\"'])").search(source, at):  # A quoted value can hold > and <!--.
+        while mark := TAG_END_RE.search(source, at):  # A quoted value can hold > and <!--.
             at = mark.end()
             if not mark[1]:
                 break
