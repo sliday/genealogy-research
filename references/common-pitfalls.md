@@ -21,8 +21,8 @@ Reviewed: 2026-12-01.
 
 ### Language Switches in Records
 - Same parish may switch languages across time periods:
-  - Russian partition of Poland: civil acts in Polish 1808–1867, then in Russian from 1868. The church's own registers stay in Latin (see [Poland](poland-sources.md#tips))
-  - Latin → German (in Prussian partition)
+  - Kingdom of Poland: civil acts in Polish 1808–1867, then in Russian from 1868. The church's own registers stay in Latin. Grodno and Białystok followed other dates (see [Poland](poland-sources.md#tips))
+  - Prussian partition: Catholic books mostly in Latin, Protestant books in German, and civil registers in German from October 1874
   - Latin → Polish (after 1918 independence)
 - A single record may mix languages (Latin template, local-language names)
 

@@ -42,8 +42,11 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 ## Tips
 
 - For the Russian partition and the eastern borderlands, see also [former USSR](ex-ussr-sources-and-regions.md). For Vilnius and other Lithuanian or Latvian lands, see [Nordic and Baltic](nordic-baltic-sources.md). For former German areas, see [Germany and Austria](germany-austria-sources.md).
-- Record language in the Russian partition: Latin church registers throughout; civil-register copies in Polish 1808–1867, Russian from 1868. Prussian partition: German. Austrian partition: Latin church books, later some Polish/German
-- Civil registration: 1808 (Duchy of Warsaw), continued in Russian partition. Austrian partition: church books served as civil records
+- Record language in the Kingdom of Poland: Latin church registers throughout; civil-register copies in Polish 1808–1867, Russian from 1868
+- The provinces that Russia annexed outside the Kingdom followed other dates. In the Białystok, Grodno and Sokółka deaneries, Catholic books are in Latin until 1827, in Polish until 1848/49, then in Russian ([study of these entries](https://www.researchgate.net/publication/316003539_Struktura_i_tresc_notacji_metrykalnych_kosciola_rzymsko-katolickiego_w_okresie_zaboru_rosyjskiego_w_diecezji_wilenskiej)). Check the parish, because the change came at different times
+- Record language in the Prussian partition: Catholic books mostly in Latin, Protestant books in German, and civil registers in German from [October 1874](https://www.familysearch.org/en/wiki/Posen,_German_Empire_Civil_Registration)
+- Record language in the Austrian partition: Latin church books, later some Polish/German
+- Civil registration: 1808 (Duchy of Warsaw), continued in the Kingdom of Poland. Austrian partition: church books served as civil records
 - Geneteka indexing is incomplete — check date coverage per parish
 - FamilySearch has microfilms of many Polish parishes — check catalog by place name
 - In Geneteka, use the "pobliskie parafie (15km)" checkbox.

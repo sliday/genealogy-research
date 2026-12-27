@@ -17,6 +17,7 @@
   Check links and card labels with python3 scripts/build_pdf.py --html <case-dir>/report.html --check-only
   Split sentences with different levels of support. Use one status per claim.
   Replace each <Status> with the claim or relationship status. Add its class to the tag.
+  With case registers, replace each <Relationship ID> with the register ID, such as R-0001, so that evidence_audit.py compares the grade. Without registers, remove it.
   Tag classes:
     ok    — Proven or documented Probable (single strong record)
     maybe — Possible (working hypothesis needing verification)
@@ -301,10 +302,10 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
 <div class="table-wrap" tabindex="0" role="region" aria-label="Kinship evidence table"><table class="kinship">
   <thead><tr><th scope="col">Relationship</th><th scope="col">Evidence</th><th scope="col">Status</th></tr></thead>
   <tbody>
-    <tr id="relationship-parent-1"><td><Parent 1 → Subject></td><td><Sources and independence groups> <a href="#source-1" aria-label="Source [1]">[1]</a></td><td class="t"><span class="tag"><Status></span></td></tr>
-    <tr id="relationship-parent-2"><td><Parent 2 → Subject></td><td><Sources and caveats></td><td class="t"><span class="tag"><Status></span></td></tr>
-    <tr id="relationship-spouse"><td><Subject ↔ Spouse></td><td><Marriage act and corroboration></td><td class="t"><span class="tag"><Status></span></td></tr>
-    <tr id="relationship-child"><td><Subject → Child></td><td><Sources and caveats></td><td class="t"><span class="tag"><Status></span></td></tr>
+    <tr id="relationship-parent-1"><td><Parent 1 → Subject></td><td><Sources and independence groups> <a href="#source-1" aria-label="Source [1]">[1]</a></td><td class="t"><Relationship ID> <span class="tag"><Status></span></td></tr>
+    <tr id="relationship-parent-2"><td><Parent 2 → Subject></td><td><Sources and caveats></td><td class="t"><Relationship ID> <span class="tag"><Status></span></td></tr>
+    <tr id="relationship-spouse"><td><Subject ↔ Spouse></td><td><Marriage act and corroboration></td><td class="t"><Relationship ID> <span class="tag"><Status></span></td></tr>
+    <tr id="relationship-child"><td><Subject → Child></td><td><Sources and caveats></td><td class="t"><Relationship ID> <span class="tag"><Status></span></td></tr>
   </tbody>
 </table></div>
 <p><Why scattered records refer to the same individual, and which namesakes were ruled out on what discriminating evidence.></p>

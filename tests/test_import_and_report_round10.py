@@ -108,7 +108,7 @@ class TestReportRound10(Folder):
 
     def test_ordinary_file_links_stay_quiet(self) -> None:
         """Q995"""
-        names = ("scan.png", "photos/README.md", "final-report.md", "akt-urodzenia.csv", "метрика.pdf", "ged.jpg", "Stammbaum.ged.png", "лист.jsonl")
+        names = ("scan.png", "scans/README.md", "final-report.md", "akt-urodzenia.csv", "метрика.pdf", "ged.jpg", "Stammbaum.ged.png", "лист.jsonl")
         self.put(*names)
         self.quiet(*(f'<a href="{name}">x</a>' for name in names), '<a href="https://example.org/tree.ged">x</a>',
                    '<a href="https://example.org/person-register.csv">x</a>', "<p>person-register.csv and tree.ged</p>")

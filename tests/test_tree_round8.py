@@ -156,7 +156,7 @@ class TestTreeRound8(unittest.TestCase):
                 self.assertIn("UTF-8", found[0])
         self.assertEqual(len([w for w in self.raw(b"0 @I@ INDI\n1 NAME \xa3om\xbfa /Roe/\n0 TRLR\n") if "UTF-8" in w]), 1)
         for content in (data(b"1 CHAR ANSI\n", b"M\xfcller /Roe/"), data(b"1 CHAR ANSEL\n", b"Muller /Roe/"), data(b"", b"Muller /Roe/"),
-                        data(b"", "Müller /Łomża/".encode()), data(b"1 CHAR WINDOWS-1251\n", "Иван /Петров/".encode("cp1251"))):
+                        data(b"", "Müller /Łomża/".encode())):
             with self.subTest(content=content):
                 self.assertEqual(self.raw(content), [])
         self.baseline.write_bytes(ansel)

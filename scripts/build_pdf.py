@@ -8,7 +8,7 @@ Security & quality checks run before printing:
   - Checks internal links, duplicate IDs and family card statuses against linked evidence rows
   - Rejects a file without HTML content, an empty <title>, and a comment or <style> without an end
   - Checks citation numbers against the source list and their spoken labels, and grade labels against
-    their colors
+    their colors, and rejects a number that two sources of one list share
   - Rejects remote image URLs (only local files or data:image/ URIs allowed), also in styles and backgrounds
   - Verifies that local images and linked files exist, and that browsers can show the images
   - Rejects a JPEG or PNG image that lost its end during download
@@ -17,7 +17,8 @@ Security & quality checks run before printing:
     without a color, links that lead nowhere, links to private case files or a family tree file, web
     links that may hold a login or key, email addresses, phone numbers, hidden text, files outside
     the report folder, a missing or wrong character encoding, listed sources that the text never
-    cites, linked scans that are no images, links to folders, and working marks such as TODO
+    cites, linked scans that are no images, links to folders, working marks such as TODO, a source
+    number in two lists, damaged letters such as Ã³ for ó, and with --check-only a PDF older than the report
   - Enforces strict Content-Security-Policy and disables browser networking
   - Uses atomic staging so a failed render never clobbers an existing PDF
   - Keeps a complete PDF when the browser does not close, and prints closed <details> sections open
@@ -38,6 +39,7 @@ import html
 import html.parser
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -154,7 +156,7 @@ CASE_FILES = {
     "artifact-region.csv", "event-register.csv", "place-register.csv", "research-state.md", "case-intake.yaml", "scan-log.jsonl",
 }
 PRIVATE_NAME_RE = re.compile(
-    r"process\.md|dna[-_ ]?match(?:es)?[-_ \w]{0,40}\.(?:csv|tsv|xlsx?)"
+    r"(?:process|sources)\.md|dna[-_ ]?match(?:es)?[-_ \w]{0,40}\.(?:csv|tsv|xlsx?)"
     r"|.*\.(?:ged|gedcom|gramps|gpkg|ftm|ftmb|ftmpkg|mftpkg|rmtree|rmgc|rmgb|rmbackup|gdz|paf|gw|vcf|zip|7z|rar)", re.IGNORECASE | re.DOTALL)
 # A spreadsheet or backup copy of a register, such as person-register.xlsx, person-register (1).csv or person-register.csv.bak.
 CASE_COPY_RE = re.compile(
@@ -208,6 +210,16 @@ SENTENCE_END_RE = re.compile(r"(?<=\w{4})[.!?](?=\s)|[;|\r]")
 QUOTED_RE = re.compile(
     '"[^"]{1,1000}"|„[^“”„]{1,1000}[”“]|“[^“”]{1,1000}”|«[^«»]{1,1000}»|»[^«»]{1,1000}«|‚[^‚‘’]{1,1000}[‘’]|‘[^‘]{1,1000}?’(?!\\w)|(?<!\\w)\'(?!\\d)[^\']{1,300}\'(?!\\w)'
 )
+# UTF-8 letters that a program read as cp1252, such as Ã³ for ó. The last sign of a pair can also be a quotation mark, a dash or
+# a footnote number after an ordinary capital, as in CAFÉ… and “IRMÃ”. Such a pair needs a small letter before it, or a letter after it.
+UTF8_TAIL = "".join(chr(b) if b in (0x81, 0x8D, 0x8F, 0x90, 0x9D) else bytes([b]).decode("cp1252") for b in range(0x80, 0xC0))
+COMMON_TAIL = "‘’“”‹›«»…–—•·²³¹\xa0\xad"
+CLEAR_TAIL = "".join(c for c in UTF8_TAIL if c not in COMMON_TAIL)
+DAMAGED_RE = re.compile(
+    rf"\ufffd|[ÃÄÅÎÏÐÑ][{CLEAR_TAIL}]|(?<=[a-zß-ÿ])[ÃÄÅÎÏÐÑ][{COMMON_TAIL}]|[ÃÄÅ][“”«»²³¹](?=[^\W\d_])|(?<![^\W_])Ã[‘’–—](?=[a-zß-ÿ])|Ã\xad(?=[a-zß-ÿ])"
+    rf"|Â[°©®§½¼¾±]|â[€„‚][{UTF8_TAIL}]|á[ƒ‚][{UTF8_TAIL}]|ï¿½|ï»¿|×[{CLEAR_TAIL}]×[{UTF8_TAIL}]"
+)
+DAMAGED_START_RE = re.compile("[ÂÃÄÅÎÏÐÑ×âáï\ufffd]")  # Most reports lack these signs, so one quick search spares them the long one.
 TAG_START_RE = re.compile(r"<(?:!--|[!?]|/?([a-z][^\s/>]*))", re.IGNORECASE)
 TAG_END_RE = re.compile(r">|=\s*([\"'])")
 RAW_TEXT_TAGS = {"style", "script", "title", "textarea"}
@@ -286,6 +298,8 @@ class ReportInspector(html.parser.HTMLParser):
         self.hidden: list[int] = []
         self.hiding: tuple[str, int, int, int] | None = None
         self.source_entries: list[tuple[int, int, list[str]]] = []
+        self.source_lists = 0
+        self.number_lines: dict[int, list[tuple[int, int]]] = {}
         self.cited_text: list[str] = []
 
     def collect_links(self, tag: str, attrs: dict[str, str | None]) -> None:
@@ -340,6 +354,7 @@ class ReportInspector(html.parser.HTMLParser):
                 self.source_list += 1
             elif tag == "ol" and "src" in classes and "reversed" not in attrs:
                 self.source_list = 1
+                self.source_lists += 1
                 start = attrs.get("start") or ""
                 self.source_number = int(start) if re.fullmatch(r"-?[0-9]{1,9}", start) else 1
         elif tag == "li" and self.source_list == 1:
@@ -349,11 +364,28 @@ class ReportInspector(html.parser.HTMLParser):
             self.source_item = self.source_number
             self.last_source = max(self.source_item, self.last_source or self.source_item)
             self.source_entries.append((self.source_item, self.getpos()[0], []))
+            self.number_lines.setdefault(self.source_item, []).append((self.source_lists, self.getpos()[0]))
             self.source_number += 1
         if self.source_list and anchor and tag != "ol":
             self.source_numbers[anchor] = self.source_item
             if self.source_entries:
                 self.source_entries[-1][2].append(anchor)
+
+    def repeated_numbers(self) -> None:
+        """Name the first number that two sources share. In two lists it can be correct, so that is a note."""
+        same: list[tuple[int, list[int]]] = []
+        apart: list[tuple[int, list[int]]] = []
+        for number, places in self.number_lines.items():
+            if len(places) > 1:
+                (same if len({n for n, _ in places}) < len(places) else apart).append((number, [line for _, line in places]))
+        for found, target, start, end in (
+            (same, self.problems, "", "Give each source its own number"),
+            (apart, self.notes, "review the source lists: ", 'If a citation can mean both, number the second list on, as in <ol class="src" start="5">'),
+        ):
+            if found:
+                number, lines = found[0]
+                more = f" {len(found) - 1} more number{'s repeat' if len(found) > 2 else ' repeats'}." if len(found) > 1 else ""
+                target.append(f"{start}{len(lines)} sources have the number {number} {on_lines(lines)}, so [{number}] names no single source.{more} {end}")
 
     def uncited_sources(self, linked: set[str]) -> None:
         """Note the numbered sources with an ID that no link and no number in the text names."""
@@ -405,6 +437,7 @@ class ReportInspector(html.parser.HTMLParser):
             if target not in self.ids:
                 self.problems.append(f"missing {attr} target #{target} on line {line}")
         resolved = {f: f if f in targets else unquote(f) for f in self.fragments}
+        self.repeated_numbers()
         if self.whole_page:
             self.uncited_sources(set(resolved.values()))
         for fragment, target in resolved.items():
@@ -869,6 +902,20 @@ def working_marks(parser: ReportInspector) -> list[tuple[str, int]]:
     return found
 
 
+def damaged_lines(parser: ReportInspector) -> list[int]:
+    """Give the lines of letters that a program read with the wrong table or lost."""
+    if not DAMAGED_START_RE.search("".join(parser.chunks)):
+        return []
+    lines = []
+    for chunk, line in zip(parser.chunks, parser.chunk_lines):
+        seen = 0
+        for match in DAMAGED_RE.finditer(chunk):
+            line += chunk.count("\n", seen, match.start())
+            seen = match.start()
+            lines.append(line)
+    return lines
+
+
 def find_phones(text: str) -> list[int]:
     if not SIX_DIGITS_RE.search(text):
         return []
@@ -930,6 +977,8 @@ def private_file(path: Path, html_path: Path) -> bool:
     parts: list[str] = []
     with contextlib.suppress(ValueError):  # Windows gives no relative path to another drive.
         parts = os.path.relpath(path, html_path.parent).lower().split(os.sep)
+    if parts[-2:] == ["photos", "readme.md"]:  # The photo list can name living people.
+        return True
     suffix = path.suffix.lower()
     return bool(PRIVATE_FOLDERS & {*parts}) and suffix not in IMAGE_SUFFIXES or suffix == ".json" and any(
         a == "sources" and b in IMPORT_FOLDERS for a, b in zip(parts, parts[1:]))
@@ -1028,6 +1077,9 @@ def inspect_html(
         names = list(dict.fromkeys(name for name, _ in marks))
         notes.append(f"review the working mark{'s' if len(names) > 1 else ''} {', '.join(names)} {on_lines([line for _, line in marks])}: "
                      "finish the open work, or remove the mark before you share the report")
+    if damaged := damaged_lines(parser):
+        notes.append(f"review the letters {on_lines(damaged)}: they look damaged, as when a program reads \u00f3 as \u00c3\u00b3 or puts \ufffd for a letter. "
+                     "Compare them with the source and write them again")
     parser.end_hidden()
     if parser.hidden:
         notes.append(f"review the hidden content {on_lines(parser.hidden)}: the page does not show it, but each person who gets the "
@@ -1131,6 +1183,21 @@ def check_html(
     travel: list[str] | None = None,
 ) -> tuple[list[str], list[str]]:
     return inspect_html(html_path.read_text(encoding="utf-8"), html_path, out_path, notes, places, travel)
+
+
+def old_pdf(html_path: Path, pdf_path: Path) -> str:
+    """Say that the PDF is older than the report. Files that one program copied can differ by a moment."""
+    try:
+        made, changed = pdf_path.stat().st_mtime, html_path.stat().st_mtime
+    except OSError:
+        return ""
+    if changed - made <= 2 or not pdf_path.is_file():
+        return ""
+    dates = [time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t)) for t in (made, changed)]
+    paths = (Path(__file__).resolve(), html_path, pdf_path)
+    script, source, target = (f'"{p}"' if os.name == "nt" else shlex.quote(str(p)) for p in paths)
+    return (f"{pdf_path.name} ({dates[0]}) is older than {html_path.name} ({dates[1]}), so it can show old text and grades. "
+            f"Before you share it, export it again: `python3 {script} --html {source} --out {target}`")
 
 
 def find_chrome(explicit: str | None) -> str | None:
@@ -1350,6 +1417,8 @@ def main(argv: list[str] | None = None) -> int:
     places: list[str] = []
     travel: list[str] = []
     problems, missing = check_html(html_path, args.out.expanduser().resolve() if args.out else None, notes, places, travel)
+    if args.check_only and (old := old_pdf(html_path, args.out.expanduser().resolve() if args.out else html_path.with_suffix(".pdf"))):
+        notes.append(old)
     if missing:
         print("Error: missing local file(s): " + ", ".join(places), file=sys.stderr)
     if problems:

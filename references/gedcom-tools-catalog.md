@@ -33,7 +33,7 @@ A GEDCOM file normally contains living people: names, birth dates, places, addre
 - The site states files are parsed in the browser and not uploaded. That promise covers the site's own parsing. **It does not cover the file entering an agent's context window.** Once the agent reads the file, the agent owns the promise.
 - Some tools are LLM-backed by their own description: **Merge Conflict Arbitration** ("argues both sides ... with a language model"), and the Studio tier (**Note Structurer**, **Research Gap Planner**). `/api/health` confirms a model is configured (`openrouter/auto`).
 - The site publishes **no per-tool data-flow map**. Until it does, treat the LLM-backed tools as sending record fragments off device, and say so to the person before recommending one.
-- Before any tool that leaves the device, and before pasting file contents into the agent's own context: redact first (**Living Person Privatiser**) or work on a deceased-only branch (**Subtree Extractor**). Privatiser is Pro. If the person will not pay, the free answer is *do not share the file*, not *share it anyway*.
+- Before any tool that leaves the device, and before pasting file contents into the agent's own context: redact first (**Living Person Privatiser**), then cut the branch (**Subtree Extractor**). Privatiser is Pro. The free way keeps the same order: on a copy, remove the people and lines that `gedcom_check.py --privacy-years 110` lists, and run the check on the copy again. Only then cut the branch from that copy with Subtree Extractor, which is free. A branch of an unredacted file still holds living people. If the person redacts neither way, do not share the file.
 
 ## Tool table
 

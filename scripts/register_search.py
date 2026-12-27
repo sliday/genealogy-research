@@ -54,16 +54,23 @@ SOURCE_TYPES = ("derivative", "image-of-original", "index", "transcription", "un
 COVERAGE_KEYS = ("blocked_pages", "complete", "unresolved_pages")
 # Other spellings of the two page lists. Words such as resolved_pages say the opposite.
 PAGE_GAP_NAMES = ("unresolvedpages", "pagesunresolved", "unresolved", "blockedpages", "pagesblocked", "blocked")
+# Plain words for pages that nobody read. They count only as the whole name.
+UNREAD_PAGES_RE = re.compile(r"(?:pages?|images?|frames?)?(?:missing|skipped|unread|unseen|not(?:loaded|read|seen))(?:pages?|images?|frames?)?|(?:pages?|images?|frames?)left")
+NO_PAGES = {"", "0", "no", "none", "brak", "nie", "нет", "немає", "keine"}
 PAGES_DONE = {"resolvedpages", "pagesresolved", "resolved", "unblockedpages", "pagesunblocked", "unblocked"}
 FS_ARK = re.compile(
-    r"(?:(?:(?:https?://)?(?:www\.)?familysearch\.org)?/?ark:/?61903/)?([0-9]+:[0-9]+:[A-Za-z0-9-]+(?:[?#/]\S*)?)",
+    r"(?:(?:(?:https?://)?(?:www\.)?familysearch\.org)?/?ark:/?61903/)?([0-9]:[0-9]:[A-Za-z0-9-]+(?:[?#/]\S*)?)",
     re.IGNORECASE,
 )
+# A film number, a frame and a row, such as 004567890:45:3. FamilySearch has no page for it.
+FILM_LABEL = re.compile(r"[0-9]{6,9}:[0-9]+(?::[0-9]+)?")
 NEXT_STEPS = {
     "not-found": "Check the coverage and the name variants, then try another source. No result is not proof of absence.",
     "partial": "Complete the coverage at the gap, or add a missing query, then import the search again.",
     "blocked": "Resolve the blocker and repeat the search, or try another source.",
 }
+NO_COVERAGE_STEP = ('Complete the coverage. The search file has no "coverage", so the import counts the search as unfinished. If you saw every result, add '
+                    '"coverage": {"complete": true} and import the file again. If not, list the open pages there as "unresolved_pages".')
 REVIEWED_STEP = "These leads are not new, and their status is no longer lead-only. Read their status and notes in artifact-register.csv before you repeat the work."
 
 
@@ -102,7 +109,8 @@ An item needs "id" and "source_title". Leave out the other item fields that you 
 from an online family tree.
 Set "complete" to true only after you saw every result. For a search without results, use "items": [].
 If pages are left, list them in "coverage" as "unresolved_pages" or "blocked_pages", such as "unresolved_pages": [7, 8].
-"captured_at" is the date of the search. The search log shows it as the date of the check.
+"captured_at" is the date of the search. The search log shows it as the date of the check. A file with items stops if
+the date is no full date or lies in the future.
 If the site stopped you, add "blocked" with the reason beside "query".
 "index_state" can say how far the site has indexed the records, such as "unresolved". The search log keeps it in "filters".
 """
@@ -114,6 +122,11 @@ class RegisterError(ValueError):
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def shell_quote(path: Path | str) -> str:
+    """Quote a path for the command line of this system."""
+    return f'"{path}"' if os.name == "nt" else shlex.quote(str(path))
 
 
 def ensure_outside_skill(path: Path) -> Path:
@@ -339,8 +352,9 @@ def refuse_misspelled_gaps(coverage: dict) -> None:
     wrong = []
     for name, value in coverage.items():
         plain = re.sub(r"[\W_]+", "", name).casefold()
-        if value and name not in COVERAGE_KEYS and plain not in PAGES_DONE and len(plain) < 40 and difflib.get_close_matches(
-                plain, PAGE_GAP_NAMES, 1, 0.9):
+        if value and name not in COVERAGE_KEYS and plain not in PAGES_DONE and len(plain) < 40 and (
+                difflib.get_close_matches(plain, PAGE_GAP_NAMES, 1, 0.9)
+                or UNREAD_PAGES_RE.fullmatch(plain) and not (isinstance(value, str) and value.strip().casefold() in NO_PAGES)):
             wrong.append(name)
     if wrong:
         raise RegisterError(f"coverage says complete, but it also has {', '.join(sorted(wrong))}, which the import does not read. "
@@ -350,13 +364,25 @@ def refuse_misspelled_gaps(coverage: dict) -> None:
 def check_date(value: object) -> str:
     """Return a full ISO date or time that is not in the future, or an empty string."""
     match = re.fullmatch(r"([0-9]{4}-[0-9]{2}-[0-9]{2})(?:[T ](?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:\.[0-9]{1,9})?)?"
-                         r"(?:Z|[+-](?:0[0-9]|1[0-4]):?[0-5][0-9])?)?", value.strip()) if isinstance(value, str) else None
+                         r"(?:Z|[+-](?:0[0-9]|1[0-4])(?::?[0-5][0-9])?)?)?", value.strip()) if isinstance(value, str) else None
     try:
         # A time zone can be a day ahead of UTC.
         latest = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=1)
         return match[0] if match and datetime.strptime(match[1], "%Y-%m-%d") <= latest else ""
     except ValueError:
         return ""
+
+
+def refuse_capture_date(value: object, label: str) -> None:
+    """Stop a lead whose capture date is no date or lies ahead. A blank value counts as not supplied."""
+    if value is None or isinstance(value, str) and not value.strip() or check_date(value):
+        return
+    try:
+        ahead = datetime.strptime(str(value).strip()[:10], "%Y-%m-%d") > datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=1)
+    except ValueError:
+        ahead = False
+    raise RegisterError(f"{label}: 'captured_at' {'is in the future' if ahead else 'is no full date'}. "
+                        "Write the date of the search, such as 2026-05-04 or 2026-05-04T10:30:00Z. Leave the field out if you do not know it.")
 
 
 def manual_items(data: dict) -> list[dict]:
@@ -423,6 +449,10 @@ def fs_items(data: dict) -> list[dict]:
             raise RegisterError(f"{label} requires a nonblank string or positive integer 'rid'")
         if not isinstance(record, dict):
             raise RegisterError(f"{label} requires a 'record' object")
+        observed = record.get("identifier_kind") == "local-browser-observation"
+        if not observed and FILM_LABEL.fullmatch(str(rid).strip()):
+            raise RegisterError(f"{label}: 'rid' looks like your own label of a film, a frame and a row, not like a FamilySearch record ID. "
+                                'Add "identifier_kind": "local-browser-observation" to "record", or write the record ID from the page address')
         if not isinstance(record.get("persons"), dict) or not record["persons"]:
             raise RegisterError(f"{label} requires a nonempty 'record.persons' object")
         for field in ("browser_url", "captured_at"):
@@ -460,7 +490,9 @@ def fs_items(data: dict) -> list[dict]:
             except ValueError:
                 raise RegisterError(f"{label} has an invalid 'ark' locator") from None
             url = ("https://www.familysearch.org/ark:/61903/1:1:" + urllib.parse.quote(ark, safe="")
-                   if ark and not scheme else "")
+                   if ark and not scheme and ":" not in ark else "")
+        if FILM_LABEL.fullmatch(re.split("[?#]", urllib.parse.unquote(url))[0].rstrip("/ ").rpartition("/")[2]):
+            url = ""
         titles = list(dict.fromkeys(first_names[pid] for pid in principals if first_names[pid]))
         doubt = ""
         if len(principals) > 1:
@@ -470,8 +502,8 @@ def fs_items(data: dict) -> list[dict]:
                      + "Review which person this lead is about.")
         locations = cand.get("locations", [])
         ref = {
-            "RID": rid if record.get("identifier_kind") != "local-browser-observation" else "",
-            "local_observation_id": rid if record.get("identifier_kind") == "local-browser-observation" else "",
+            "RID": "" if observed else rid,
+            "local_observation_id": rid if observed else "",
             "locations": locations,
         }
         out.append({
@@ -479,7 +511,7 @@ def fs_items(data: dict) -> list[dict]:
             "snapshot": record,
             "locations": locations,
             "captured_at": record["captured_at"] if record.get("captured_at", "").strip() else searched_at,
-            "source_title": f"FamilySearch {'index entry' if ref['RID'] else 'image observation'} {rid}"
+            "source_title": f"FamilySearch {'image observation' if observed else 'index entry'} {rid}"
             + (f": {'; '.join(titles)}" if titles else ""),
             "principal_doubt": doubt,
             "source_url_or_path": url,
@@ -488,6 +520,8 @@ def fs_items(data: dict) -> list[dict]:
             **{f: str(record[f]) for f in ("record_date", "place_as_written") if type(record.get(f)) in (str, int)},
             "names_as_written": "; ".join(dict.fromkeys(names)),
             "summary": "FamilySearch index lead; verify scan image, identity, and kinship.",
+            **({"source_type": "image-of-original", "originality": "unknown", "provenance_level": "image-located; original unverified",
+                "summary": "FamilySearch image lead, noted in the browser; verify the reading on the scan, identity, and kinship."} if observed else {}),
         })
     return out
 
@@ -532,6 +566,18 @@ def gwar_items(data: dict) -> list[dict]:
     return out
 
 
+def holds_search_key(filters: str, marker: str) -> bool:
+    """Say whether a search row has this key itself. A note can name the key of another row."""
+    if marker not in filters:
+        return False
+    try:
+        saved = json.loads(filters)
+    except ValueError:
+        saved = {"key": filters}
+    key = saved.get("key") if isinstance(saved, dict) else None
+    return isinstance(key, str) and marker in (part.strip() for part in key.split(";"))
+
+
 def has_query_value(value: object) -> bool:
     if isinstance(value, dict):
         return any(has_query_value(v) for v in value.values())
@@ -568,7 +614,12 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
     items = {"manual": manual_items, "familysearch": fs_items, "gwar": gwar_items}[source](data)
     if not isinstance(data.get("index_state", ""), str):
         raise RegisterError("'index_state' must be a string")
+    if items:  # A search without results keeps an odd date in "filters" only.
+        refuse_capture_date(data.get("captured_at"), input_path.name)
+    for index, item in enumerate(items if source == "familysearch" else [], 1):
+        refuse_capture_date(item["captured_at"], f"FamilySearch candidate #{index}")
     coverage = data.get("coverage")
+    no_coverage = source == "manual" and coverage is None
     if source == "manual" and coverage is None:
         coverage = {"complete": False}
     if not isinstance(coverage, dict) or type(coverage.get("complete")) is not bool:
@@ -584,7 +635,7 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
                      "relationship-register.csv", "search-log.csv"):
         if not ensure_outside_skill(case / req_file).is_file():
             raise RegisterError(
-                f"Missing {req_file} in {case}. Run `python3 scripts/evidence_audit.py --init --case-dir {shlex.quote(str(case))}` first."
+                f"Missing {req_file} in {case}. Run `python3 {shell_quote(SKILL_ROOT / 'scripts' / 'evidence_audit.py')} --init --case-dir {shell_quote(case)}` first."
             )
 
     with case_lock(case / ".register-search.lock"):
@@ -683,11 +734,11 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
                 "captured_at": captured_at or utc_now(),
                 "source_url_or_path": item["source_url_or_path"] or snap_path.relative_to(case).as_posix(),
                 "source_type": item.get("source_type", "index"),
-                "originality": "unknown" if source == "manual" else "index",
+                "originality": item.get("originality", "unknown" if source == "manual" else "index"),
                 "directness": "lead-only",
                 "status": "lead-only",
-                "provenance_level": (
-                    "manual-lead; original unverified" if source == "manual" else "index-located; original unverified"
+                "provenance_level": item.get(
+                    "provenance_level", "manual-lead; original unverified" if source == "manual" else "index-located; original unverified"
                 ),
                 "access_notes": f"{marker}; snapshot={snap_path.relative_to(case).as_posix()}",
                 "sha256": hashlib.sha256(snap_bytes).hexdigest(),
@@ -717,7 +768,7 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
         })
         log_marker = f"search_key={log_key}"
         input_file = input_path.expanduser().resolve()
-        known_log = next((r for r in logs if log_marker in r.get("filters", "")), None)
+        known_log = next((r for r in logs if holds_search_key(r.get("filters", ""), log_marker)), None)
         new_log = known_log is None
         filled = {}
         if known_log:
@@ -758,7 +809,7 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
                 "next_step": " ".join(filter(None, (
                     REVIEWED_STEP if artifact_ids and len(reviewed) == len(artifact_ids) else
                     "Verify originals, disambiguate candidates, and assign independence_group." if artifact_ids else "",
-                    NEXT_STEPS.get(result_status)))),
+                    NO_COVERAGE_STEP if no_coverage and result_status == "partial" and (items or has_query) else NEXT_STEPS.get(result_status)))),
             })
             logs.append(lrow)
 
@@ -798,6 +849,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--person", action="append", metavar="ID", help="Person ID from person-register.csv that this search is about. Repeat it for more people")
     ap.add_argument("--language", help="Language or locale of the search, such as pl")
     args = ap.parse_args(argv)
+    # Escape letters that a legacy console cannot print.
+    if hasattr(sys.stdout, "reconfigure") and sys.stdout.errors == "strict":
+        sys.stdout.reconfigure(errors="backslashreplace")
     try:
         out = register(args.case_dir, args.input, args.research_goal, args.person, args.language)
         print(json.dumps(out, indent=2, ensure_ascii=False))

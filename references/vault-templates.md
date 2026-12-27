@@ -422,7 +422,7 @@ Then grade the claim again. A verified record does not make a claim Proven by it
 
 The tools read these values:
 
-- `candidate_status`: write `merged into P-0001`, `excluded` or `rejected: REASON` for a person who left the tree. The audit then questions each established claim or relationship that still names them.
+- `candidate_status`: write `merged into P-0001`, `duplicate of P-0001`, `excluded` or `rejected: REASON` for a person who left the tree. The audit then questions each established claim or relationship that still names them.
 - `source_type`: write `user-tree` for a page from an online family tree. The audit warns if a Proven or Probable grade rests on nothing else.
 - `legibility`: `clear`, `partial`, `poor` or `unreadable`. An unreadable record cannot support a Proven grade on its own.
 - `living_status`: `living`, `deceased` or `unknown`. The tree check asks for a privacy review of anyone not marked `deceased`.
@@ -439,12 +439,12 @@ Use one of these values for `result_status` in `search-log.csv`:
 - `partial`: you saw only part of the results or pages.
 - `blocked`: a login, CAPTCHA, restriction or fault stopped the search. Name it in `blocker`.
 
-Write the reason in `blocker` or `notes`, and keep `result_status` to the one word. The audit warns if `result_status` is blank or misspelled. It lists `partial` and `blocked` searches as unfinished.
+Write the reason in `blocker`, `filters` or `next_step`, and keep `result_status` to the one word. The audit warns if `result_status` is blank or misspelled. It lists `partial` and `blocked` searches as unfinished.
 
 Use the optional registers for a case with many scans, moves or events. Older cases stay valid without them.
 
 - **Regions** (`X-0001`): set `box` to fractions of the upright image, `x0,y0,x1,y1`. Give `image_path` relative to the case folder. `rotation` turns the image counterclockwise before the crop: `0`, `90`, `-90` or `180`. Name the `reader` of each reading. If you exported the scan from a PDF or another file, write “exported from” and the file name in `notes`. Without that, the audit asks why the hashes differ.
-- **Events** (`E-0001`): keep `date_as_written`. Put `YYYY`, `YYYY-MM` or `YYYY-MM-DD` in `date_sorted`, in the Gregorian calendar. Note the original `calendar`. Leave `date_sorted` blank for a range or an undated event. The audit warns if it repeats the day of a Julian date. It also compares the birth events of a biological parent and child, and flags a parent under 14. Use the same grades as claims.
+- **Events** (`E-0001`): keep `date_as_written`. Put `YYYY`, `YYYY-MM` or `YYYY-MM-DD` in `date_sorted`, in the Gregorian calendar. Note the original `calendar`. Leave `date_sorted` blank for a range or an undated event. The audit warns if it repeats the day of a Julian date. It also compares the birth events of a biological parent and child, and flags a parent under 14, a marriage under 14, a life of more than 105 years and a date after today. Use the same grades as claims.
 - **Places** (`L-0001`): use one row for each period jurisdiction. Give decimal coordinates with a `precision` of building, settlement, parish, district or region, and cite the source. A modern map point cannot locate a vanished farm.
 
 The audit does not check region, event or place IDs in `final-report.md`. Cite artifact and claim IDs there.

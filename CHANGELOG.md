@@ -4,7 +4,35 @@ This history covers changes to the skill since March 2026. You can read it offli
 
 ## 2026-12-27
 
-We ranked ideas in four rounds. The [twelfth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-12.md) made these 74 changes.
+We ranked ideas in five rounds. The [thirteenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-13.md) made these 79 changes.
+
+### Family trees, fifth round
+
+- The check names each person who may be living, with the line and the reason. It finds phone numbers, identity numbers and illnesses that carry a Spanish, French or Italian label.
+- It questions a name whose parts disagree and a family with fewer linked children than it records. Lists without findings share one line.
+- A comparison lists replaced dates and places of emigration, census and residence, and finds texts that still name a person whom you hid.
+- The check against the case registers questions an ID that joins two names, a merged person who is still in the tree, and other birth or death dates.
+
+### Case registers and reports, fifth round
+
+- The audit names event types in other languages, dates after today, lives over 105 years and marriages under 14.
+- It names the checks that a missing column turned off, copies of a register, claims without a text or people, and files outside the case folder.
+- It questions a `Probable` link on a weaker claim, and accepts empty spreadsheet columns and a page note after a file name.
+- An import stops at a film label in place of a record ID and at a capture date in the future. It keeps a search with unread pages open.
+- The PDF builder keeps `SOURCES.md` and the photo list off the send list. It notes garbled letters and a PDF older than its report. The template has a place for the register ID.
+
+### Scans and transcriptions, fifth round
+
+- A search finds a name with `[illegible]` or `[...]` inside it. It marks a patronymic, a derived surname and a near match across two words.
+- It reads JSON pages with one text field, and the letters ꙋ, ѹ, ꙗ and ѯ.
+- The scan tools name an error message saved as a scan and a wrong file extension. They put phone photos in the order of their time, and give steps to install Pillow.
+
+### Guides and package, fifth round
+
+- We corrected the record languages of the Prussian partition, and limited the rules of 1808 and 1868 to the Kingdom of Poland.
+- The Russian archives have their links. The package now holds one folder with the name of the skill.
+
+The fourth round was the [twelfth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-12.md) with 74 changes.
 
 ### Family trees, fourth round
 
