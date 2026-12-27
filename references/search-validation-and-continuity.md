@@ -54,7 +54,7 @@ Never accept a zero-hit or noisy search output at face value. Check these nine f
 4. **URL parameters not actually applied:** Opening a crafted URL with query parameters does not guarantee the web form applied them (e.g., date filters in URLs on some portals are ignored unless set via the UI form, or `%20` vs `+` space encoding changes results). Verify visible active filters against the returned rows.
 5. **Positive control query & character encoding checks:**
    - When a new URL pattern, filter, or fetch method returns 0 hits, test it on a **known-present record** in the same index. A failed control invalidates the search method (log `blocked`/`partial`); a passing control validates the query mechanism (not full collection coverage).
-   - If saved HTML contains mojibake or replacement characters (``), inspect the raw bytes, BOM, HTTP `Content-Type`, and HTML `<meta charset>` before searching it. Many legacy Eastern European genealogy forums and memorial books use `windows-1251` or `iso-8859-2`—decoding them as UTF-8 silently turns Cyrillic/diacritic searches into false zero hits!
+   - If saved HTML contains mojibake or replacement characters (U+FFFD, shown as `�`), inspect the raw bytes, BOM, HTTP `Content-Type`, and HTML `<meta charset>` before searching it. Many legacy Eastern European genealogy forums and memorial books use `windows-1251` or `iso-8859-2`—decoding them as UTF-8 silently turns Cyrillic/diacritic searches into false zero hits!
 6. **Mismatched or degraded responses:** If a database suddenly returns rows unrelated to your surname/location filter, or returns the total collection count instead of a filtered count (e.g., missing session state or soft rate-limiting), do **not** record it as a hit or as negative evidence. Stop rapid requests, log `partial`/`blocked`, and switch to normal UI use or another source.
 7. **Pagination & multi-page traps:** A forum thread or catalog URL may open on the **last page** instead of page 1, or reorder items across paginated fetches. Verify first/last page numbers, item IDs, and unique counts before claiming full coverage of a thread or result set.
 8. **Match unit (record vs. page vs. document):** Confirm whether full-text search matches within one act or anywhere on a page/inventory. A surname and a village appearing on the same inventory page often belong to two unrelated files.
@@ -144,7 +144,7 @@ python3 scripts/scan_log.py --case-dir "$CASE" --unit "Parish C, baptisms, no in
 
 From the 60th image on, each save and `--resume` name that step (`stop_point`). The limit counts every image logged in this unit, also blocked ones. `stop_point_images` tells how many you read. Give the user your recommendation there: the step you saved, the pages read and the odds that remain. Raise the limit only if a finding gives a reason, and write the new total: `--stop-after 100` for 40 more.
 
-Add `--year` when you read a date on an image. Then ask where another year starts:
+Without `--range`, `--resume` lists images that you jumped over in `skipped`. Add `--year` when you read a date on an image. If you misread it, log the image again with `--year unknown`. Then ask where another year starts:
 
 ```sh
 python3 scripts/scan_log.py --case-dir "$CASE" --unit "Parish C, baptisms, no index" --resume --find-year 1767

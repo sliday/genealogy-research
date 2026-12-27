@@ -225,6 +225,7 @@ Read these lists under `diff` before you deliver the file:
 
 - `removed_facts`: an event, note, picture, family link, adoption mark, associate, register ID, privacy mark, date qualifier, citation, page reference or custom tag that the edit lost, or a text that the edit cut short. Restore it or explain the removal.
 - `changed_dates`: a birth, baptism, marriage, death or burial date that another date replaced. Check the source and keep a conflicting date in a note.
+- `changed_places`: a birth, baptism, marriage, death or burial place that another place replaced. Check the source and keep a conflicting place in a note.
 - `changed_names`: a record that now holds another name. Check that the ID still names the same person.
 - `changed_citations`: a page or quality mark that another value replaced in a citation. Check it against the source.
 - `lost_sources`: citations that went with a removed person or family and that no other record holds. Move them to the person who stays.
@@ -232,7 +233,7 @@ Read these lists under `diff` before you deliver the file:
 - `id_reused`: an ID that may now name another person. Check it before you trust any other change to that record.
 - `new_uncited`: names, events or family links without a citation that the original did not list. Add the source or remove the assertion.
 - `new_privacy_review`: people whom the edit exposes. Review them before you share the file.
-- `new_format_warnings`, `new_chronology_warnings`, `new_conflicting_dates` and `new_parent_age_review`: problems that the edit added. Correct them or explain them.
+- `new_format_warnings`, `new_chronology_warnings`, `new_conflicting_dates`, `new_parent_age_review` and `new_age_review`: problems that the edit added. Correct them or explain them.
 - `comparison_limits`: records and lines that the comparison could not judge. Compare them by hand.
 
 `restamped` lists records with only a new change date. They need no review.

@@ -6,7 +6,7 @@ Security & quality checks run before printing:
   - Rejects active HTML tags (<script>, <iframe>, <form>, <link>, etc.) and event handlers (on*)
   - Rejects unfilled <placeholder> tags in visible text or attributes
   - Checks internal links, duplicate IDs and family card statuses against linked evidence rows
-  - Rejects a file without HTML content and an empty <title>
+  - Rejects a file without HTML content, an empty <title>, and a comment or <style> without an end
   - Checks citation numbers against the source list and their spoken labels, and grade labels against
     their colors
   - Rejects remote image URLs (only local files or data:image/ URIs allowed), also in styles and backgrounds
@@ -15,8 +15,9 @@ Security & quality checks run before printing:
   - Gives review notes, which do not stop the export: a plain number such as [7] beyond the source
     list, HTML comments, file paths that work on one computer only, escaped prompts, grade tags
     without a color, links that lead nowhere, links to private case files or a family tree file, web
-    links that may hold a login or key, email addresses, hidden text, files outside the report
-    folder, a missing or wrong character encoding, and listed sources that the text never cites
+    links that may hold a login or key, email addresses, phone numbers, hidden text, files outside
+    the report folder, a missing or wrong character encoding, listed sources that the text never
+    cites, linked scans that are no images, links to folders, and working marks such as TODO
   - Enforces strict Content-Security-Policy and disables browser networking
   - Uses atomic staging so a failed render never clobbers an existing PDF
   - Keeps a complete PDF when the browser does not close, and prints closed <details> sections open
@@ -50,7 +51,7 @@ from urllib.parse import SplitResult, quote, unquote, urlsplit
 from urllib.request import url2pathname
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gedcom_check import EMAIL_RE, EMPTY_URL_FIELD_RE, URL_RE, _clean_url  # noqa: E402
+from gedcom_check import EMAIL_RE, EMPTY_URL_FIELD_RE, PHONE_RE, URL_RE, _clean_url  # noqa: E402
 from hash_artifact import missing_end  # noqa: E402
 
 PLACEHOLDER_RE = re.compile(r"<[^<>\n]+>")
@@ -152,7 +153,13 @@ CASE_FILES = {
     "person-register.csv", "artifact-register.csv", "claims-register.csv", "relationship-register.csv", "search-log.csv",
     "artifact-region.csv", "event-register.csv", "place-register.csv", "research-state.md", "case-intake.yaml", "scan-log.jsonl",
 }
-PRIVATE_NAME_RE = re.compile(r"process\.md|dna[-_ ]?match(?:es)?[-_ \w]{0,40}\.(?:csv|tsv|xlsx?)|.*\.(?:ged|gedcom|gramps|gpkg|ftm|zip)", re.IGNORECASE | re.DOTALL)
+PRIVATE_NAME_RE = re.compile(
+    r"process\.md|dna[-_ ]?match(?:es)?[-_ \w]{0,40}\.(?:csv|tsv|xlsx?)"
+    r"|.*\.(?:ged|gedcom|gramps|gpkg|ftm|ftmb|ftmpkg|mftpkg|rmtree|rmgc|rmgb|rmbackup|gdz|paf|gw|vcf|zip|7z|rar)", re.IGNORECASE | re.DOTALL)
+# A spreadsheet or backup copy of a register, such as person-register.xlsx, person-register (1).csv or person-register.csv.bak.
+CASE_COPY_RE = re.compile(
+    r"(?:" + "|".join(sorted(re.escape(name[:-4]) for name in CASE_FILES if name.endswith(".csv"))) + r")"
+    r"(?:[ _-]{0,3}(?:copy|\(?[0-9]{1,8}\)?)){0,2}(?:\.(?:csv|tsv|xlsx|xlsm|xls|ods|numbers))?(?:\.bak)?", re.IGNORECASE)
 PRIVATE_FOLDERS = {"vault", "requests"}
 IMPORT_FOLDERS = {"manual", "familysearch", "gwar"}
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".svg", ".bmp", ".tif", ".tiff", ".jp2", ".heic"}
@@ -162,13 +169,44 @@ SHARE_KEY_RE = re.compile(
 )
 # A browser ends an open paragraph before each of these.
 ENDS_PARAGRAPH = set("address article aside blockquote details div dl fieldset figure footer form h1 h2 h3 h4 h5 h6 header hr main nav ol p pre section table ul".split())
+BLOCK_TAGS = ENDS_PARAGRAPH | {"td", "th", "tr", "li", "dt", "dd", "caption", "br", "summary", "figcaption", "title"}
 STYLE_SHOW_RE = re.compile(r"(?:^|;)\s*(display|visibility)\s*:\s*([a-z-]+)(\s*!\s*important)?")
 CHARSET_RE = re.compile(r"charset\s*=\s*[\"']?\s*([\w.:-]+)", re.IGNORECASE)
 UTF8_NAMES = {"utf-8", "utf8", "unicode-1-1-utf-8"}
 # Numbers that can cite a source: [2], [1, 2], [1-3] and "Source 2".
 CITED_NUMBERS_RE = re.compile(
-    r"\[\s{0,3}([0-9][^\[\]]{0,200})\]|\b(?:sources?|źród\w{1,6}|quellen?|источник\w{0,3}|джерел\w{0,3})\s{1,3}([0-9][0-9,;\s\u2013-]{0,40})", re.IGNORECASE
+    r"\[\s{0,3}([0-9][^\[\]]{0,200})\]|\b(?:(?:sources?|źród\w{1,6}|quellen?|источник\w{0,3}|джерел\w{0,3}|fuentes?|font[ei]|fontes|kilder?|källa|källor"
+    r"|prameny?|zdroje?|bron(?:nen)?|források?|[הבלו]?מקור(?:ות)?)\s{1,3}|(?:źr|src|ист|джер)(?:\.\s{0,3}|\s{1,3}))([0-9][0-9,;\s\u2013-]{0,40})", re.IGNORECASE
 )
+
+# "Telefon do kuzynki Ewy: 601 234 567" has words between the phone word and a full number.
+PHONE_AFTER_WORDS_RE = re.compile(
+    r"(?<![^\W_])(?:t[eé]l(?:efon\w{0,6}|ephone)?|phone|mobile|тел(?:ефон\w{0,3})?)\b[^\d\n:|]{1,40}:\s{0,3}\+?[0-9](?:[ ().-]{0,2}[0-9]){8,13}(?!\d)", re.IGNORECASE
+)
+# Marks that an author leaves for the next session. Capitals only, because "todo" is a Spanish word.
+MARK_RE = re.compile(r"(?<![\w/.<&#" + ESCAPED + r"-])(?:TODO|TBD|TBC|FIXME|XXX)(?![\w-])")
+# XXX is also the number 30, so it needs a sign of open work after it. A Spanish heading can hold TODO.
+OPEN_WORK = r"(?:check|fix|add|find|verify|ask|see|write|confirm|get|replace|sprawdz|проверить|перевірити|prüfen)"
+MARK_XXX_RE = re.compile(rf"\s{{0,3}}(?:\?\?|:?\s{{0,3}}{OPEN_WORK}\b)", re.IGNORECASE)
+SPANISH_AFTER_RE = re.compile(r"\s{1,3}(?:EL|LA|LO|LOS|LAS|UN|UNA|O|A|OS|AS|SOBRE|SU|MI|ES|EST[AEO]|ESO|QUE|DE|EN|Y|E|MUNDO|TIPO|TIEMPO|TEMPO)(?!\w)")
+SPANISH_BEFORE_RE = re.compile(r"(?<!\w)(?:SOBRE|ANTE|CON|COM|DE|DEL|EL|EN|EM|LO|O|POR|PARA|Y|E|A)\s{1,3}$")
+# TBC is also tuberculosis, but in "Death date: TBC" the author waits for an answer.
+ILLNESS_CAUSE = (r"cause|illness|disease|diagnos|przyczyn|chorob|(?:todes|sterbe|krankheits)?ursache|krankheit|причин|болезн|заболеван|хвороб|захворюван|диагноз|діагноз")
+ILLNESS_CAUSE_RE = re.compile(rf"\b(?:{ILLNESS_CAUSE})", re.IGNORECASE)
+ILLNESS_RE = re.compile(
+    rf"\b(?:{ILLNESS_CAUSE}|died|death|sick|ill\b|tuberc|tuberk|gruź|zmar|śmier|chorow|chory\b|chora\b|sanator|tod(?:es)?\b|gestorb|starb|verst|krank|lungs?\b|lunge|płuc"
+    r"|туберк|чахот|умер|смерт|помер|болел|хвор|сухот)|\b(?:na|an|on|had|has|hatte|mia[lł]\w{0,2}|of|from|with|von|mit|на|от|від)\s{1,3}\Z", re.IGNORECASE)
+FACT_WORD = (r"(?:dates?|year|places?|location|name|surname|age|act|number|data|daty|rok|miejsce|nazwisko|imię|akt|datum|jahr|ort|\w{1,20}(?:ort|datum|jahr)|name|дата|год|место|имя"
+             r"|фамилия|акт|рік|місце|ім['’]я|прізвище)")
+FACT_WORD_RE = re.compile(rf"\b{FACT_WORD}\b", re.IGNORECASE)
+FACT_BEFORE_RE = re.compile(rf"\b{FACT_WORD}\s{{1,3}}\Z", re.IGNORECASE)
+LABEL_BEFORE_RE = re.compile(r"([^:.;,|()\r]{1,80}):\s{0,5}\Z")
+# A stop after a short word such as "zm." ends no sentence.
+SENTENCE_END_RE = re.compile(r"(?<=\w{4})[.!?](?=\s)|[;|\r]")
+QUOTED_RE = re.compile(
+    '"[^"]{1,1000}"|„[^“”„]{1,1000}[”“]|“[^“”]{1,1000}”|«[^«»]{1,1000}»|»[^«»]{1,1000}«|‚[^‚‘’]{1,1000}[‘’]|‘[^‘]{1,1000}?’(?!\\w)|(?<!\\w)\'(?!\\d)[^\']{1,300}\'(?!\\w)'
+)
+RAW_TEXT_TAGS = {"style", "script", "title", "textarea"}
 
 
 def other_calendar_day(before: str, number: str, after: str) -> bool:
@@ -192,7 +230,7 @@ def holds_login(url: str) -> bool:
 
 
 # In [1, p. 2] the 2 is a page.
-PLACE_IN_SOURCE_RE = re.compile(r"\b(?!źr|src)[^\W\d_]{1,4}\.?\s?[0-9]+\w{0,3}(?:\s?[-\u2010-\u2014]\s?[0-9]+)?", re.IGNORECASE)
+PLACE_IN_SOURCE_RE = re.compile(r"\b(?!źr|src|ист|джер)[^\W\d_]{1,4}\.?\s?[0-9]+\w{0,3}(?:\s?[-\u2010-\u2014]\s?[0-9]+)?", re.IGNORECASE)
 
 
 class ReportInspector(html.parser.HTMLParser):
@@ -238,6 +276,9 @@ class ReportInspector(html.parser.HTMLParser):
         self.charset: tuple[str, int] | None = None
         self.comment_letters = 0
         self.contacts: list[int] = []
+        self.typed_phone = False
+        self.breaks: dict[int, list[str]] = {}
+        self.quoted: set[int] = set()
         self.hidden: list[int] = []
         self.hiding: tuple[str, int, int, int] | None = None
         self.source_entries: list[tuple[int, int, list[str]]] = []
@@ -428,6 +469,15 @@ class ReportInspector(html.parser.HTMLParser):
             )
             return
         attr_map = dict(attrs)
+        if tag in BLOCK_TAGS:
+            self.breaks.setdefault(len(self.chunks), []).append(tag)
+        for key in ("title", "alt", "aria-label", "content"):
+            if (value := attr_map.get(key)) and (key != "content" or tag == "meta"):
+                value = URL_RE.sub(" ", value)
+                phone = bool(find_phones(value))
+                if phone or EMAIL_RE.search(value):
+                    self.contacts.append(self.getpos()[0])
+                    self.typed_phone |= phone
         self.whole_page = self.whole_page or tag in {"html", "head", "body", "title"}
         self.track_hidden(tag, attr_map)
         if tag == "meta" and not self.charset:
@@ -502,6 +552,8 @@ class ReportInspector(html.parser.HTMLParser):
                 )
 
     def handle_endtag(self, tag: str) -> None:
+        if tag in BLOCK_TAGS:
+            self.breaks.setdefault(len(self.chunks), []).append("/" + tag)
         if self.hiding and tag == self.hiding[0]:
             name, depth, line, start = self.hiding
             self.hiding = (name, depth - 1, line, start)
@@ -621,6 +673,8 @@ class ReportInspector(html.parser.HTMLParser):
         if self.in_style and CSS_REMOTE_RE.search(data):
             self.problems.append("remote CSS @import or remote url(...) inside <style> is forbidden")
         if not self.skip:
+            if self.quotes:
+                self.quoted.add(len(self.chunks))
             if not self.title:
                 self.has_text = self.has_text or bool(data.strip())
                 if "[" in data and not (self.in_link or self.quotes or self.source_list):
@@ -751,10 +805,87 @@ def prompt_lines(parser: ReportInspector) -> dict[str, list[int]]:
     return found
 
 
+def awaits_answer(before: str, after: str, cell: str) -> bool:
+    """Tell whether TBC stands for "to be confirmed". Only a sentence about an illness gives it the other meaning."""
+    before = SENTENCE_END_RE.split(before)[-1]
+    label = LABEL_BEFORE_RE.search(before) if ":" in before[-6:] else None
+    name = label[1] if label else "" if before.strip() else cell
+    if name.strip():
+        return not ILLNESS_CAUSE_RE.search(name) or bool(FACT_WORD_RE.search(name))
+    return bool(FACT_BEFORE_RE.search(before[-40:])) or not (ILLNESS_RE.search(before) or ILLNESS_RE.search(SENTENCE_END_RE.split(after)[0]))
+
+
+def working_marks(parser: ReportInspector) -> list[tuple[str, int]]:
+    """Give the marks such as TODO with their lines, but not a number, a heading, an illness or a quotation."""
+    found: list[tuple[str, int]] = []
+    starts: list[int] = []
+    parts: list[str] = []
+    first = at = 0
+    cell = ""
+
+    def end_block() -> None:
+        nonlocal cell
+        text = "".join(parts)
+        if MARK_RE.search(text):
+            text = QUOTED_RE.sub(lambda quoted: re.sub(r"[^\n\r]", " ", quoted[0]), text)
+            current, seen, line = -1, 0, 0
+            for match in MARK_RE.finditer(text):
+                start, end = match.span()
+                index = bisect.bisect_right(starts, start) - 1
+                if index != current:
+                    current, seen, line = index, starts[index], parser.chunk_lines[first + index]
+                line += text.count("\n", seen, start)
+                seen = start
+                before, after = text[max(0, start - 200):start], text[end:end + 200]
+                if match[0] == "XXX" and not MARK_XXX_RE.match(after):
+                    continue
+                if match[0] == "TODO" and (SPANISH_AFTER_RE.match(after) or SPANISH_BEFORE_RE.search(before)):
+                    continue
+                if match[0] == "TBC" and not awaits_answer(before, after, cell):
+                    continue
+                found.append((match[0], line))
+        if text.strip():
+            cell = text[:300]
+
+    for number, chunk in enumerate(parser.chunks):
+        tags = parser.breaks.get(number, [])
+        if any(tag not in {"br", "/br"} for tag in tags):
+            end_block()
+            if not {"td", "th", "dd"} & {*tags} and {*tags} - {"/td", "/th", "/dt", "br", "/br"} or "tr" in tags:
+                cell = ""
+            starts, parts, first, at = [], [], number, 0
+        starts.append(at)
+        part = ("\r" if tags else "") + (re.sub(r"[^\n]", " ", chunk) if number in parser.quoted else chunk)
+        parts.append(part)
+        at += len(part)
+    end_block()
+    return found
+
+
+def find_phones(text: str) -> list[int]:
+    return [m.start() for pattern in (PHONE_RE, PHONE_AFTER_WORDS_RE) for m in pattern.finditer(text)]
+
+
 def contact_lines(parser: ReportInspector) -> list[int]:
-    """Give the lines of email addresses in the visible text and of mailto: and tel: links."""
+    """Give the lines of email addresses and phone numbers in the text and of mailto: and tel: links."""
     lines = {*parser.contacts}
     text = "".join(parser.chunks)
+    # The numbers of two table cells are no phone number, so a mark stands between them.
+    marked = "".join("|" + chunk if number in parser.breaks else chunk for number, chunk in enumerate(parser.chunks))
+    if phones := find_phones(URL_RE.sub(lambda url: " " * len(url[0]), marked)):
+        parser.typed_phone = True
+        starts, at = [], 0
+        for number, chunk in enumerate(parser.chunks):
+            starts.append(at)
+            at += len(chunk) + (number in parser.breaks)
+        current, seen, line = -1, 0, 0
+        for place in sorted(phones):
+            index = bisect.bisect_right(starts, place) - 1
+            if index != current:
+                current, seen, line = index, starts[index], parser.chunk_lines[index]
+            line += marked.count("\n", seen, place)
+            seen = place
+            lines.add(line)
     if "@" in text:
         def find(part: str) -> list[int]:
             return [m.start() + m[0].index("@") for m in EMAIL_RE.finditer(URL_RE.sub(lambda url: " " * len(url[0]), part))] if "@" in part else []
@@ -785,7 +916,7 @@ def on_lines(lines: list[int]) -> str:
 
 def private_file(path: Path, html_path: Path) -> bool:
     """Recognize a working file of the case. A scan in a case folder may belong to the report."""
-    if path.name.lower() in CASE_FILES or PRIVATE_NAME_RE.fullmatch(path.name):
+    if path.name.lower() in CASE_FILES or PRIVATE_NAME_RE.fullmatch(path.name) or path.suffix and CASE_COPY_RE.fullmatch(path.name):
         return True
     parts: list[str] = []
     with contextlib.suppress(ValueError):  # Windows gives no relative path to another drive.
@@ -810,6 +941,41 @@ def one_computer(item: str, line: int) -> str:
     return f"the {item} on line {line} may work on this computer only. Keep the file beside the report and use a relative path"
 
 
+def close_comments(source: str) -> tuple[str, str]:
+    """Write each comment so that all Python versions end it where a browser does. Name a comment or <style> without an end."""
+    parts, copied, at = [], 0, 0
+    while start := re.compile(r"<(?:!--|[!?]|/?([a-z][^\s/>]*))", re.IGNORECASE).search(source, at):
+        at = start.end()
+        if start[0] == "<!--":
+            early = re.compile("-?>").match(source, at)
+            end = early or re.compile("--!?>").search(source, at)
+            data = "" if early else source[at:end.start() if end else len(source)]
+            parts += source[copied:start.start()], "<!--", data.replace(">", " "), "-->"
+            copied = at = end.end() if end else len(source)
+            if not end:
+                line = source.count("\n", 0, start.start()) + 1
+                return "".join(parts), f"the comment on line {line} has no end, so a browser hides the rest of the report. Add --> where the comment ends"
+            continue
+        while mark := re.compile(r">|=\s*([\"'])").search(source, at):  # A quoted value can hold > and <!--.
+            at = mark.end()
+            if not mark[1]:
+                break
+            at = source.find(mark[1], at) + 1
+            if not at:
+                break
+        if not mark or not at:
+            break
+        name = (start[1] or "").lower()
+        if name in RAW_TEXT_TAGS and start[0][1] != "/":
+            end = re.compile(rf"</{name}(?=[\s/>])", re.IGNORECASE).search(source, at)
+            if not end:
+                line = source.count("\n", 0, start.start()) + 1
+                found = f"the <style> on line {line} has no end, so a browser hides the rest of the report. Add </style> after the last rule"
+                return "".join(parts) + source[copied:], found if name == "style" else ""
+            at = end.start()
+    return "".join(parts) + source[copied:], ""
+
+
 def inspect_html(
     source: str, html_path: Path, out_path: Path | None = None, notes: list[str] | None = None,
     places: list[str] | None = None, travel: list[str] | None = None,
@@ -823,6 +989,7 @@ def inspect_html(
     places = [] if places is None else places
     travel = [] if travel is None else travel
     parser = ReportInspector()
+    source, unclosed = close_comments(source)
     parser.feed(source)
     parser.close()
     parser.check_links()
@@ -830,7 +997,7 @@ def inspect_html(
     if prompts and ESCAPED_LT_RE.search(source):
         marked, found = escaped_text(source)
         prompts, escaped = prompt_lines(marked), escaped + found
-    problems = parser.problems[:]
+    problems = [unclosed] * bool(unclosed) + parser.problems
     notes += parser.notes
     if escaped:
         judge_escaped(escaped, problems, notes)
@@ -843,8 +1010,13 @@ def inspect_html(
         notes.append(f"review {what} may hold a login or key, which each reader could use. Use a permanent link without it")
     # A fragment without <html>, <head>, <body> or <title> is no report to share yet.
     if parser.whole_page and (contacts := contact_lines(parser)):
-        notes.append(f"review the email address or phone link {on_lines(contacts)}: each reader of the report can see and use it. "
+        what = "email address, phone number or phone link" if parser.typed_phone else "email address or phone link"
+        notes.append(f"review the {what} {on_lines(contacts)}: each reader of the report can see and use it. "
                      "Remove the contact details of a living person before you share the report")
+    if marks := working_marks(parser):
+        names = list(dict.fromkeys(name for name, _ in marks))
+        notes.append(f"review the working mark{'s' if len(names) > 1 else ''} {', '.join(names)} {on_lines([line for _, line in marks])}: "
+                     "finish the open work, or remove the mark before you share the report")
     parser.end_hidden()
     if parser.hidden:
         notes.append(f"review the hidden content {on_lines(parser.hidden)}: the page does not show it, but each person who gets the "
@@ -872,6 +1044,7 @@ def inspect_html(
         if os.path.normpath(name).split(os.sep)[0] == "..":
             outside.setdefault(os.path.normpath(name), []).append(line)
 
+    shown_bad: set[str] = set()
     for src, line in parser.images:
         if not src or "<" in src:
             missing.append(src or "<empty src>")
@@ -897,7 +1070,10 @@ def inspect_html(
             needs(unquote(target.path), line)
             if problem := image_problem(img_path):
                 problems.append(f"image {src} {problem}")
+                shown_bad.add(os.path.normpath(img_path))
     private: dict[str, list[int]] = {}
+    folders: dict[str, list[int]] = {}
+    scans: dict[str, tuple[Path, list[int]]] = {}
     for href, line in parser.file_links:
         target = urlsplit(href)
         path = local_path(html_path, target)
@@ -915,6 +1091,19 @@ def inspect_html(
             places.append(missing[-1])
         elif os.path.isfile(path) and not own_pdf and not in_case and path.resolve() != html_path.resolve():
             needs(unquote(target.path), line)
+            if path.suffix.lower() in IMAGE_SUFFIXES and os.path.normpath(path) not in shown_bad:
+                scans.setdefault(unquote(target.path), (path, []))[1].append(line)
+        # A link to a folder that holds the report itself leads the reader back, not to a set of scans.
+        elif os.path.isdir(path) and not in_case and not html_path.resolve().is_relative_to(path.resolve()):
+            folders.setdefault(unquote(target.path), []).append(line)
+    for name, (path, lines) in scans.items():
+        problem = image_problem(path)
+        # A reader can download a TIFF, JPEG 2000 or HEIC file and open it in another program. One byte is a stand-in, not an error message.
+        if problem and not re.match("is (?:TIFF|JPEG 2000|HEIC|PDF),", problem) and not (problem.startswith("holds no") and path.stat().st_size < 2):
+            notes.append(f"review the link to {name} {on_lines(lines)}: the file {problem}")
+    for name, lines in folders.items():
+        notes.append(f"the link to {name} {on_lines(lines)} opens a folder, which is not in the list of files to send. Link each scan that the "
+                     "reader needs, or check what the folder holds and send it too. On a web server such a link may show nothing")
     for name, lines in outside.items():
         notes.append(f"the file {name} {on_lines(lines)} is outside the report folder, so a reader who gets that folder does not see it. "
                      "Copy the file beside the report and use the new path")

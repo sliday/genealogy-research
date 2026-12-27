@@ -44,7 +44,8 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 
 ## Tips
 
-- Civil registration nationwide from 1876 (earlier in some regions: French-ruled areas from about 1798–1811, Baden 1870, Prussia and Hohenzollern 1874)
+- Germany: civil registration nationwide from 1876 (earlier in some regions: French-ruled areas from about 1798–1811, Baden 1870, Prussia and Hohenzollern 1874)
+- Austria: civil registration started later, with marriages on 1 August 1938 and births and deaths on 1 January 1939 ([Tiroler Landesarchiv](https://www.tirol.gv.at/fileadmin/themen/kunst-kultur/landesarchiv/downloads/Kirchenbuch-Personenstandsbuch-Tirol.PDF)). For earlier events, search the registers of the religious community. Burgenland was Hungarian and has state registers from 1 October 1895.
 - Church books go back to 1550s in some areas
 - Surname spelling standardized only in 19th century — expect variations
 - Many records destroyed in WWII — check what survives before searching
