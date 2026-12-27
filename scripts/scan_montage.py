@@ -6,8 +6,8 @@ head-of-household line in census cards) from each numbered frame, optionally
 rotates and boosts contrast, labels each strip with its frame number, and
 stacks N frames per JPEG sheet for fast visual triage.
 
-Requires Pillow (`pip install pillow`). Never overwrites originals or existing
-output strips. Always inspect candidate frames at full resolution before
+Requires Pillow. Without it, the script prints the install steps. Never overwrites
+originals or existing output strips. Always inspect candidate frames at full resolution before
 transcribing.
 
 Usage:
@@ -24,6 +24,7 @@ import json
 import math
 import os
 import re
+import shlex
 import sys
 from collections import Counter
 from functools import lru_cache
@@ -45,6 +46,24 @@ IMAGE_ID = re.compile(
     r"(?<![^\W_])(?!(?:[A-Z]{1,3}\d{1,3}-){2,3}[A-Z]{1,3}\d{1,3}(?![^\W_]))(?:3[:_-]1[:_-])?(?=\d{0,3}[A-Z])(?=[A-Z]{0,3}\d)[0-9B-DF-HJ-NP-TV-Z]{4}-"
     r"(?:(?!\d{4}-\d{4})(?:[0-9B-DF-HJ-NP-TV-Z]{4}-){2}[0-9B-DF-HJ-NP-TV-Z]"
     r"|(?=\d{0,3}[A-Z])[0-9B-DF-HJ-NP-TV-Z]{4}-(?=\d{0,3}[A-Z])[0-9B-DF-HJ-NP-TV-Z]{2,4})(?![^\W_])", re.A)
+
+# A phone names a photo by its date and time. A time after midnight without the camera's prefix may be a frame number.
+PHOTO_STAMP = re.compile(r"(?<!\d)(20\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))[_-]"
+                         r"((?:(?<=IMG_\d{8}_)|(?<=PXL_\d{8}_)|(?!00))(?:[01]\d|2[0-3])[0-5]\d[0-5]\d(?:\d{3})?)(?!\d)(?!.*\d)")
+STAMP_TOKEN = re.compile(r"20\d{12}(?:\d{3})?")
+# As in 'Screenshot 2026-05-12 at 14.03.22'. The word before the time depends on the language.
+SCREENSHOT_TIME = re.compile(r"(?<!\d)20\d\d-\d\d-\d\d\s[^\W\d_]{1,4}\s\d{1,2}[.:]\d\d[.:]\d\d(?!\d)")
+
+
+def pillow_advice(script: str) -> str:
+    """Give install steps that also work where Python refuses system-wide packages, as on Homebrew and Debian."""
+    script = shlex.quote(os.path.abspath(script))
+    python = r".venv\Scripts\python" if os.name == "nt" else ".venv/bin/python"
+    return ("Error: Pillow is required. Install it in a private environment, then run the script with that Python:\n"
+            f"  {'py' if os.name == 'nt' else 'python3'} -m venv .venv\n"
+            f"  {python} -m pip install pillow\n"
+            f"  {python} {script} ...\n"
+            f"Or, if you have uv: uv run --no-project --with pillow python {script} ...")
 
 
 @lru_cache(maxsize=8)
@@ -85,7 +104,10 @@ def frame_token(path: Path) -> str | None:
             series = set()
         if (copy[1], "copy" in copy[2]) not in series:
             stem = copy[1]
-    match = re.search(r"(\d+)(?!.*\d)", IMAGE_ID.sub(" ", stem))
+    stem = SCREENSHOT_TIME.sub(" ", IMAGE_ID.sub(" ", stem))
+    if stamp := PHOTO_STAMP.search(stem):
+        return stamp[1] + stamp[2]
+    match = re.search(r"(\d+)(?!.*\d)", stem)
     return match[1] if match else None
 
 
@@ -102,6 +124,16 @@ def image_id_advice(names: list[str]) -> str:
     more = f" and {len(found) - 3} more" if len(found) > 3 else ""
     return (f"The digits of an image ID are no frame number: {', '.join(found[:3])}{more}. "
             "Add a frame number to each name, such as f_0001_ID.jpg.")
+
+
+def screenshot_advice(names: list[str]) -> str:
+    """Explain why a screenshot counts as a name without a frame number."""
+    found = [name for name in names if SCREENSHOT_TIME.search(name)]
+    if not found:
+        return ""
+    more = f" and {len(found) - 3} more" if len(found) > 3 else ""
+    return (f"The time in a screenshot name is no frame number: {', '.join(found[:3])}{more}. "
+            "Add a frame number to each name, such as f_0001.jpg.")
 
 
 def select_frames(
@@ -134,7 +166,8 @@ def select_frames(
             raise ValueError(f"duplicate frame {num}: {frames[num].name} and {path.name}. "
                              f"To list all duplicates, run --audit-only --first {low} --last {high}.")
         frames[num] = path
-    return [frames[n] for n in sorted(frames)[::step]]
+    # A phone time has 14 digits, or 17 with milliseconds.
+    return [frames[n] for n in sorted(frames, key=lambda n: int(str(n).ljust(17, "0")) if n >= 10**13 else n)[::step]]
 
 
 def missing_ranges(numbers, first: int, last: int) -> list[list[int]]:
@@ -187,6 +220,15 @@ def explain_no_frames(directory: Path) -> str:
         return f" Frame numbers present: {list_ranges(numbers)}.{f' {unread}' if unread else ''}"
     if images:
         return " No image name here holds a frame number. Add one to each name, such as f_0001.jpg."
+    if folders := scan_folders(directory):
+        return folders
+    if kinds := Counter(p.suffix.lower() or "without extension" for p in files):
+        return f" The folder holds no supported image, only: {list_kinds(kinds)}. Export or save the scans as JPEG, PNG or TIFF."
+    return " The folder holds no files."
+
+
+def scan_folders(directory: Path) -> str:
+    """Name the subfolders that hold scans."""
     folders: list[str] = []
     for parent, names, found in os.walk(directory):
         names[:] = sorted(n for n in names if not n.startswith("."))
@@ -197,9 +239,7 @@ def explain_no_frames(directory: Path) -> str:
     if folders:
         more = ", ..." if len(folders) > 3 else ""
         return f" Subfolders with scans: {', '.join(folders[:3])}{more}. Run the command on one of them."
-    if kinds := Counter(p.suffix.lower() or "without extension" for p in files):
-        return f" The folder holds no supported image, only: {list_kinds(kinds)}. Export or save the scans as JPEG, PNG or TIFF."
-    return " The folder holds no files."
+    return ""
 
 
 def step_shifts(numbers: list[int], step: int) -> str:
@@ -360,6 +400,7 @@ def make_strip(
     if rotate:
         img = img.rotate(rotate, expand=True)
     w, h = img.size
+    upright = half in {"left", "right"} and w <= h
     if half == "auto":
         half = "right" if w > h else "none"
     if half == "right":
@@ -377,6 +418,7 @@ def make_strip(
     height = max(1, round(width * strip.size[1] / strip.size[0]))
     result = strip.resize((width, height))
     result.info["frame_side"] = "full" if half == "none" else half
+    result.info["upright"] = upright
     return result
 
 
@@ -446,6 +488,7 @@ def build_sheets(
     prefix: str,
     on_sheet=None,
     sides: Counter | None = None,
+    upright: list[int] | None = None,
 ) -> list[Path]:
     from PIL import Image, ImageDraw, ImageFont
 
@@ -476,6 +519,8 @@ def build_sheets(
                 strip = make_strip(current, box, half, rotate, width, contrast)
                 if sides is not None:
                     sides[strip.info["frame_side"]] += 1
+                if upright is not None and strip.info["upright"]:
+                    upright.append(frame_number(current))
                 label = f"{tokens[current]}\n{strip.info['frame_side']}"
                 row = Image.new("L", (label_width + width, max(36, strip.height + 4)), 255)
                 row.paste(strip, (label_width, 0))
@@ -507,7 +552,7 @@ def main(argv: list[str] | None = None) -> int:
         codecs.register_error("jsonescape", lambda exc: (json.dumps(exc.object[exc.start:exc.end])[1:-1], exc.end))
         sys.stdout.reconfigure(errors="jsonescape")
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("directory", type=Path, help="Folder of scan images (frame number = last integer in stem, without a copy suffix such as ' (1)' or ' copy 2' or a FamilySearch image ID)")
+    ap.add_argument("directory", type=Path, help="Folder of scan images (frame number = last integer in stem, without a copy suffix such as ' (1)' or ' copy 2' or a FamilySearch image ID. A photo name such as IMG_20240512_143022 counts by date and time, and a screenshot time does not count)")
     ap.add_argument("--out", type=Path, help="Output directory for contact-strip JPEGs")
     ap.add_argument("--box", type=parse_box, help="Fractional crop box after rotation: x0,y0,x1,y1. With --half, measure the box on the chosen half: "
                          "0.6,0.1,0.9,0.3 of the whole spread is 0.2,0.1,0.8,0.3 with --half right")
@@ -555,8 +600,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Error: {exc}", file=sys.stderr)
             return 2
         print(json.dumps(report, ensure_ascii=False, indent=2))
-        if advice := image_id_advice(report["unnumbered"]):
+        for advice in filter(None, (image_id_advice(report["unnumbered"]), screenshot_advice(report["unnumbered"]))):
             print(advice, file=sys.stderr)
+        if not (report["present"] or report["unnumbered"] or report["outside_range"]["count"]) and (folders := scan_folders(directory)):
+            print(f"The folder itself holds no image to audit.{folders}", file=sys.stderr)
         return 1 if any(report[key] for key in ("missing", "duplicates", "unnumbered", "empty_files", "web_pages", "cut_files")) else 0
     if args.out is None or args.box is None:
         print("Error: --out and --box are required to build images.", file=sys.stderr)
@@ -578,7 +625,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         import PIL  # noqa: F401
     except ImportError:
-        print("Error: Pillow is required (`pip install pillow`)", file=sys.stderr)
+        print(pillow_advice(__file__), file=sys.stderr)
         return 2
 
     if args.per_sheet < 1 or args.width < 50 or args.step < 1:
@@ -612,14 +659,15 @@ def main(argv: list[str] | None = None) -> int:
         if not frames:
             print(f"Error: no frames found in the requested range.{explain_no_frames(directory)}", file=sys.stderr)
             return 1
-        if advice := image_id_advice([p.name for p in skipped]):
+        for advice in filter(None, (image_id_advice([p.name for p in skipped]), screenshot_advice([p.name for p in skipped]))):
             print(advice, file=sys.stderr)
         out_dir.mkdir(parents=True, exist_ok=True)
         sides: Counter = Counter()
+        upright: list[int] = []
         written = build_sheets(
             frames, args.box, args.half, args.rotate, args.width, args.contrast,
             args.per_sheet, out_dir, "strip-" if args.prefix is None else args.prefix,
-            on_sheet=lambda target: print(target, flush=True), sides=sides,
+            on_sheet=lambda target: print(target, flush=True), sides=sides, upright=upright,
         )
     except MontageFailure as exc:
         src = f" (source: {exc.failed_source})" if exc.failed_source else ""
@@ -632,7 +680,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
 
-    if args.step == 1:
+    if all(STAMP_TOKEN.fullmatch(frame_token(p) or "") for p in frames):
+        pass  # The time between two photos is no gap in a series.
+    elif args.step == 1:
         numbers = [frame_number(p) for p in frames]
         first = numbers[0] if args.first is None else max(0, args.first)
         last = numbers[-1] if args.last is None else args.last
@@ -649,6 +699,9 @@ def main(argv: list[str] | None = None) -> int:
               "or sample them in another run.", file=sys.stderr)
     if unread := unread_scans(directory, args.first, args.last, {frame_number(p) for p in present}):
         print(unread, file=sys.stderr)
+    if upright:
+        print(f"--half {args.half} cut frames that are not wider than high: {list_ranges(upright)}. If they show single pages, "
+              "run them again with --half none or auto, a box measured on the whole page, and another --prefix.", file=sys.stderr)
     if args.half == "auto" and (left := sides["right"]):
         portrait = " Leave portrait frames out of that run, because it cuts them too." if sides["full"] else ""
         print(f"--half auto leaves out {left} left page{'s' if left > 1 else ''}. "

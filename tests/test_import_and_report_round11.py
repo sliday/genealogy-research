@@ -185,7 +185,7 @@ class TestReportRound11(Folder):
 
     def test_ordinary_scans_in_case_folders_stay_quiet(self) -> None:
         """Q1077"""
-        names = ("vault/Documents/akt.jpg", "requests/odpowiedź.png", "sources/manual/scan.png", "sources/akt.json", "photos/README.md",
+        names = ("vault/Documents/akt.jpg", "requests/odpowiedź.png", "sources/manual/scan.png", "sources/akt.json", "scans/README.md",
                  "vaults.html", "requests-list/a.pdf", "process.html", "adna.csv", "дерево.png", "sources/photos/2.json", "Bericht.pdf")
         self.put(*names)
         self.quiet(*(f'<a href="{name}">x</a>' for name in names), '<a href="https://example.org/vault/People/a.md">x</a>',

@@ -66,11 +66,11 @@ Respect [FamilySearch Terms of Use](https://www.familysearch.org/en/legal/terms)
   }
   ```
 
-  If the row has no record ARK, put your local label in `rid` and add `"identifier_kind": "local-browser-observation"` to `record`. Without it, the import stores your label as a FamilySearch record ID.
+  If the row has no record ARK, put your local label in `rid` and add `"identifier_kind": "local-browser-observation"` to `record`. Without it, the import stops at a film label such as `004567890:45:3`, and stores another label as a FamilySearch record ID.
 
-  Set `complete` to `true` only after you saw every result of the query. The import keeps the whole `record` in its snapshot. If pages are left, list them in `coverage` as `unresolved_pages` or `blocked_pages`, such as `"unresolved_pages": [7, 8]`. In `record` you can add `record_date` and `place_as_written`; the import copies them to the register. A `captured_at` at the top level is the date of your search. The search log and the new leads show it.
+  Set `complete` to `true` only after you saw every result of the query. The import keeps the whole `record` in its snapshot. If pages are left, list them in `coverage` as `unresolved_pages` or `blocked_pages`, such as `"unresolved_pages": [7, 8]`. In `record` you can add `record_date` and `place_as_written`; the import copies them to the register. A `captured_at` at the top level is the date of your search. Write a full date, such as `2026-05-04`; the import stops at a part of a date or a future date. The search log and the new leads show it.
 
-  For another site, use `"source": "manual"` with `source_or_domain`, `query` and `items`. You can add `captured_at`, `coverage` and `blocked`. Give each item an `id` and a `source_title`. Its optional `source_type` is `derivative`, `image-of-original`, `index`, `transcription`, `unknown` or `user-tree`. Use `user-tree` for a page from an online family tree. The import refuses other top-level fields, so put notes in an item's `summary`.
+  For another site, use `"source": "manual"` with `source_or_domain`, `query` and `items`. You can add `captured_at`, `coverage`, `blocked` and `index_state`. The search log keeps `index_state` in `filters`. Give each item an `id` and a `source_title`. Its optional `source_type` is `derivative`, `image-of-original`, `index`, `transcription`, `unknown` or `user-tree`. Use `user-tree` for a page from an online family tree. The import refuses other top-level fields, so put notes in an item's `summary`.
 
   Add `--person P-0001` and `--language pl` to the import command to fill `target_person_ids` and `language_locale` in the search log. Repeat `--person` for more people.
 

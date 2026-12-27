@@ -6,7 +6,7 @@ UTF-8 TXT (one file per page) and ranks candidate pages for manual image review.
 
 Handles:
   - Latin diacritics (e.g., Ł→l, ą→a, ę→e, ü→u, ß→ss, ș→s, ț→t)
-  - Pre-reform & modern Cyrillic (ѣ→е, і/ї→и, є→е, ѳ→ф, ё→е, ґ→г, ѵ→и, ѡ→о, ѧ→я, drops ъ/ь)
+  - Pre-reform & modern Cyrillic (ѣ→е, і/ї→и, є→е, ѳ→ф, ё→е, ґ→г, ѵ→и, ѡ→о, ѧ/ꙗ→я, ꙋ/ѹ→у, ѯ→кс, drops ъ/ь)
   - Mixed Latin/Cyrillic homoglyphs when searching Cyrillic terms, on pages with a Cyrillic letter
   - Cyrillic lookalike letters inside Latin words when searching Latin terms
   - Hyphenated word wraps, with the hyphen at the line end or the next line start
@@ -17,6 +17,8 @@ Handles:
   - Slavic adjectival surname endings (-ski/-ska/-ский/-ская/-ского/...)
   - Matches that run across a word boundary, as Anna in "Jan Nakonieczny" (marked, ranked below other hits)
   - Terms inside a longer word, as Jan in "Januarii" or Nowak in "Nowakowski" (marked, shown and ranked after whole words)
+  - Patronymics and derived surnames, as Иванов in "Ивановичъ" or Peder in "Pedersen" (marked the same way)
+  - A name with an illegible part, as "Kow[illegible]ski", "Kow[...]ski" or "Kow…ski" (marked, ranked below full readings)
   - Several terms on one page (among equal hits, pages with the terms on the same or near lines come first)
   - Configurable edit-distance tolerance
 
@@ -77,6 +79,7 @@ CYRILLIC_FOLD = (
     ("ѣ", "е"), ("і", "и"), ("ї", "и"), ("є", "е"), ("ѳ", "ф"), ("ё", "е"),
     ("й", "и"), ("ґ", "г"), ("ы", "и"), ("ъ", ""), ("ь", ""),
     ("ѵ", "и"), ("ѷ", "и"), ("ѡ", "о"), ("ѧ", "я"),
+    ("ꙗ", "я"), ("ꙋ", "у"), ("ѹ", "у"), ("ѯ", "кс"),
 )
 LATIN_EXTRA = (
     ("ł", "l"), ("ß", "ss"), ("ø", "o"), ("đ", "d"), ("æ", "ae"),
@@ -86,6 +89,12 @@ CYRILLIC_RE = re.compile(r"[а-яѣієїѳґёѵѷѡѧ]")
 CYRILLIC_ADJ = re.compile(r"(ск|цк)(ии|ая|ого|аго|ои|ою|ую|ие|их|ими|ому|ее|еи|а|и|е|о)$")
 # Longer case endings and forms for a wife or daughter: Nowakowej, Nowakówna, Kowalskiemu, Müllersche.
 LONG_ENDINGS = re.compile(r"ow(?:n[aey]|nie|nej|ej|ie)|iem[iu]|inej|i?an(?:ka|ki|ke|ce)|sche[mnrs]?|ово[ию]")
+# After a name in -ov or -ev these letters make a patronymic. A surname takes others: Ивановымъ, Ивановыхъ.
+PATRONYMIC = re.compile(r"(?:ич[а-я]{0,3}|н(?:а|и|е|у|ои|ою))|(?:i(?:t?ch|cz|tsch|c)[a-z]{0,3}|(?<=v)n(?:a|y|i|e|u|o[ijy]|o[ijy]?u))")
+# A given name with one of these endings is a surname, such as Fernández, Williamson, Janik or Іванюк.
+DERIVED = re.compile(r"u?ez|sen|s?son|ia?k[aiu]?|i?uk[aiu]?|(?:[ияюу]|[чщ]у)к[аиу]?")
+# An illegible part inside a word. Three dots before a capital end a sentence.
+GAP = re.compile(r"(?<=[^\W\d_])(?:\[(?:illegible|\.{2,}|…)\](?=[^\W\d_])|(?:…|\.{3,})(?=[^\W\d_]))", re.I)
 WILDCARD = re.compile(r"(?<=[^\W\d_])\.?\*+|(?<!\*)\*+(?=[^\W\d_])")
 UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue"})
 # An added spelling takes these case endings only. Boehmann, Boehme and Илияна are other names.
@@ -209,6 +218,23 @@ def _page_readings(element: ET.Element) -> list[str]:
     return unicode_text or plain_text
 
 
+def _aligned(readings: list[str], region: object) -> list[list[str]]:
+    """Pair the lines of alternative readings by number. Note which readings hold each line."""
+    rows = []
+    for row in zip_longest(*(text.splitlines() for text in readings), fillvalue=""):
+        variants: dict[str, RegionLine] = {}
+        for number, text in enumerate(row):
+            if not text.strip():
+                continue
+            if text not in variants:
+                line = variants[text] = RegionLine(text)
+                line.region, line.readings = region, set()
+            variants[text].readings.add(number)
+        if variants:
+            rows.append(list(variants.values()))
+    return rows
+
+
 class Expanded(str):
     """A line with its abbreviations expanded. Hits show the written line."""
 
@@ -218,7 +244,7 @@ class Expanded(str):
 class RegionLine(str):
     """A line from one or more alternative readings of a region."""
 
-    region: ET.Element
+    region: object
     readings: set[int]
 
 
@@ -263,19 +289,7 @@ def _region_lines(region: ET.Element) -> list[list[str]]:
             _page_readings(el) or _page_word_runs(el)
             for el in region.iter() if el is not region and _local(el.tag) in {"TextLine", "TextRegion"}):
         return []
-    rows = []
-    for row in zip_longest(*(text.splitlines() for text in readings), fillvalue=""):
-        variants: dict[str, RegionLine] = {}
-        for number, text in enumerate(row):
-            if not text.strip():
-                continue
-            if text not in variants:
-                line = variants[text] = RegionLine(text)
-                line.region, line.readings = region, set()
-            variants[text].readings.add(number)
-        if variants:
-            rows.append(list(variants.values()))
-    return rows
+    return _aligned(readings, region)
 
 
 def _page_word_runs(line: ET.Element) -> list[str]:
@@ -376,6 +390,21 @@ def _missing_fields(row: int, item: dict, data: list, fields: list[str]) -> str:
     return message
 
 
+def _missing_text(data: dict, fields: list[str]) -> str:
+    """Name the keys of a JSON page without text. A long or unusual key can hold private text."""
+    message = f"JSON page object has neither a 'lines' array nor text in the requested fields ({fields})."
+    plain = [key for key in data if re.fullmatch(r"[^\W\d][\w-]{0,29}", key)]
+    named = plain[:10]
+    others = len(data) - len(named)
+    found = ", ".join([*map(repr, named), *([f"{others} other{'s' if others > 1 else ''}"] if others else [])])
+    message += f" Keys found: {found}." if data else " It has no keys."
+    texts = [key for key in plain if isinstance(data[key], str) and data[key].strip()]
+    if texts:
+        likely = max(texts, key=lambda key: len(data[key]))
+        message += f" If {likely!r} holds the text, use --json-field {shlex.quote(likely)}."
+    return message
+
+
 def read_lines(
     path: Path, json_fields: list[str], text_encoding: str = "utf-8-sig", multipage: list[str] | None = None,
     utf8_files: list[str] | None = None, image_names: dict[Path, str] | None = None,
@@ -403,12 +432,16 @@ def read_lines(
             data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique_fields)
         except UnicodeDecodeError:
             raise ValueError("Not valid UTF-8. Save it as UTF-8. The --encoding option applies to .txt files.") from None
+        page = None
         if isinstance(data, dict):
             if "lines" not in data:
                 if {"region_id", "image_sha256", "box_pixels"} <= data.keys():
                     raise CropNote("This is a crop note without page text")
-                raise ValueError("JSON page object must contain a 'lines' array")
-            data = data["lines"]
+                if not any(data.get(key) is None or isinstance(data[key], str) for key in json_fields if key in data):
+                    raise ValueError(_missing_text(data, json_fields))
+                page, data = data, [data]
+            else:
+                data = data["lines"]
         if not isinstance(data, list):
             raise ValueError("JSON lines must be an array")
         lines: list[list[str]] = []
@@ -439,7 +472,7 @@ def read_lines(
                     raise ValueError(f"JSON row {row}: invalid Unicode in text") from None
             if variants:
                 lines.append(variants)
-        return lines
+        return _aligned(lines[0], page) if page is not None and lines else lines
     if suffix != ".xml":
         raise ValueError("Unsupported format; expected .xml, .json, or .txt")
     parser = ET.XMLParser(target=NoDoctypeTreeBuilder())
@@ -605,14 +638,15 @@ class PageResult:
     expanded: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
     crossing: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
     inside: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
+    gapped: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
     image_file: str = field(default="", init=False, repr=False, compare=False)
 
     @property
     def score(self) -> tuple[int, float]:
-        # A join without a hyphen or across words is a guess, so it ranks below a hit at any edit distance.
+        # A join without a hyphen or across words, or a name with a gap, is a guess, so it ranks below a hit at any edit distance.
         # A hit inside a longer word only breaks a tie.
         return (len(self.terms), -sum(d for d, _ in self.terms.values())
-                - 1000 * (len(self.unmarked) + len(self.crossing)) - len(self.inside) / 1000)
+                - 1000 * (len(self.unmarked) + len(self.crossing) + len(self.gapped)) - len(self.inside) / 1000)
 
     @property
     def rank(self) -> tuple[int, float, int]:
@@ -621,7 +655,7 @@ class PageResult:
 
     def is_loose(self, label: str) -> bool:
         """Tell whether a hit may show another name."""
-        return self.terms[label][0] > 0 or any(label in marked for marked in (self.unmarked, self.crossing, self.inside))
+        return self.terms[label][0] > 0 or any(label in marked for marked in (self.unmarked, self.crossing, self.inside, self.gapped))
 
 
 def _respelled(variant: str, cyrillic: bool) -> str:
@@ -775,14 +809,47 @@ def _gap_offsets(parts: list[str], cyrillic: bool, reading: int = 0) -> tuple[st
     return "".join(text), offsets
 
 
-WHOLE, ENDING, INSIDE, CROSSING = range(4)
+WHOLE, ENDING, INSIDE, CROSSING, GAPPED = range(5)
 
 
 def _word_parts(raw: str, location: tuple[int, ...]) -> list[str]:
     if len(location) == 2 and (number := LINE_NUMBER.match(raw)):
         following = int(number[1] or number[2]) + 1
         raw = re.sub(rf" \| (?:\[0*{following}\]\s*|0*{following}[.):]\s+)(?=\S)", " | ", raw, count=1)
-    return WORD_GAP.split(WRAP_GAP.sub("", raw) if len(location) == 2 else raw)
+    if len(location) == 2:
+        raw = WRAP_GAP.sub("", raw)
+    return WORD_GAP.split(GAP.sub(" ", raw) if _may_have_gap(raw) else raw)
+
+
+def _may_have_gap(raw: str) -> bool:
+    return "[" in raw or "…" in raw or "..." in raw
+
+
+def _gap_hits(term: Term, lines: list[list[str]]) -> Iterator[tuple[str, tuple[int, ...]]]:
+    """Find words with an illegible part whose readable parts fit the start and the end of a search term."""
+    for number, variants in enumerate(lines, 1):
+        for raw in variants:
+            if _may_have_gap(raw) and any(
+                    _fits_gap(GAP.split(word), pattern) for word in WORD_GAP.split(raw) if _may_have_gap(word) for pattern in term.patterns):
+                yield raw, (number,)
+
+
+def _fits_gap(parts: list[str], pattern: tuple[str, bool]) -> bool:
+    text, cyr = pattern
+    if len(parts) < 2 or text[0] != normalize_for_script(parts[0][:8], cyr)[:1]:
+        return False
+    head, *middle, tail = (normalize_for_script(part, cyr) for part in parts)
+    if not text.startswith(head) or not tail or len(head) + sum(map(len, middle)) + len(tail) < 5:
+        return False
+    at = len(head)
+    for part in middle:
+        if (at := text.find(part, at)) < 0:
+            return False
+        at += len(part)
+    # The stem has lost the ending of the name, but the page shows it.
+    return any(text.endswith(tail[:size]) and at + size <= len(text)
+               and (size == len(tail) or stem(tail, cyr) == tail[:size] or tail[size:] in RESPELLED_ENDINGS[cyr] or tail[size:] in tuple("aeiouyаеиоуя"))
+               for size in range(1, min(len(tail), len(text)) + 1))
 
 
 def _word_fit(term: Term, pattern: tuple[str, bool], raw: str, location: tuple[int, ...]) -> int:
@@ -818,7 +885,11 @@ def _word_fit(term: Term, pattern: tuple[str, bool], raw: str, location: tuple[i
                     return WHOLE
                 # A case ending is short. The longest adjectival one, as in 'Buskiego', has four letters.
                 # No ending starts with a double n, as the rest of Marianna does after Maria.
-                ending = opens and (
+                # A patronymic or a derived surname is another name.
+                derived = rest and rest <= 6 and (
+                    DERIVED.fullmatch(text, end, offsets[at])
+                    or pattern[0].endswith(("ов", "ев", "ov", "ev", "ow", "ew")) and PATRONYMIC.fullmatch(text, end, offsets[at]))
+                ending = opens and not derived and (
                     rest <= 3 and (not long or text[end:end + 2] not in ("nn", "нн"))
                     or rest == 4 and stem(text[start:offsets[at]], pattern[1]) == pattern[0]
                     or long and rest <= 5 and LONG_ENDINGS.fullmatch(text, end, offsets[at]) is not None)
@@ -829,27 +900,34 @@ def _word_fit(term: Term, pattern: tuple[str, bool], raw: str, location: tuple[i
     return best
 
 
+# Pages repeat their words.
+_word_distance = lru_cache(maxsize=65536)(substring_distance)
+
+
 def _near_word(
-    term: Term, max_edits: int | None, cache: dict[bool, list[tuple[str, str, tuple[int, ...]]]],
+    term: Term, max_edits: int | None, cache: dict[bool, list[tuple[str, str, tuple[int, ...]]]], between: int = 0,
 ) -> tuple[int, str, tuple[int, ...], int] | None:
-    """Find the nearest spelling that stays within as many words as the search term has."""
+    """Find the nearest spelling that stays within as many words as the search term has. A full name can have words between."""
     best = None
     for pattern, cyr in term.patterns:
         limit = term.limit((pattern, cyr), max_edits)
         if not limit:
             continue
         measured = set()
+        shortest = len(pattern) - limit
         for _, raw, location in cache[cyr]:
-            words = [word for part in _word_parts(raw, location) if (word := normalize_for_script(part, cyr))]
-            for size in range(1, max(1, len(term.gaps.get((pattern, cyr), ()))) + 1):
-                for group in zip(*(words[n:] for n in range(size))):
-                    text = "".join(group)
-                    if len(text) < len(pattern) - limit or text in measured:
-                        continue
-                    measured.add(text)
-                    dist = substring_distance(pattern, text)
-                    if dist <= limit and (best is None or dist < best[0]):
-                        best = (dist, raw, location, WHOLE)
+            parts = _word_parts(raw, location)
+            spans = len(term.gaps.get((pattern, cyr), ()))
+            for reading in (0,) if raw.isascii() else (0, -1):  # Also read the line without its doubtful letters.
+                words = [word for part in parts if (word := _word_fold(part, cyr, reading))]
+                for size in range(1, (spans + between if spans > 1 else 1) + 1):
+                    for text in words if size == 1 else map("".join, zip(*(words[n:] for n in range(size)))):
+                        if len(text) < shortest or text in measured:
+                            continue
+                        measured.add(text)
+                        dist = _word_distance(pattern, text)
+                        if dist <= limit and (best is None or dist < best[0]):
+                            best = (dist, raw, location, WHOLE)
     return best
 
 
@@ -888,8 +966,26 @@ def _best_hit(
         if ending:
             return ending
     if doubtful:
-        return doubtful[3] == CROSSING and _near_word(term, max_edits, cache) or doubtful
+        return doubtful[3] == CROSSING and (_near_word(term, max_edits, cache) or _gap_hit(term, lines)) or doubtful
 
+    best = _nearest(term, max_edits, cache)
+    if best is None:
+        return _gap_hit(term, lines)
+    # A near spelling can also run across two words, as Banasik in 'Jana Sikory'.
+    if sum(map(bool, _word_parts(*best[1:3]))) == 1:
+        return best
+    if (near := _near_word(term, max_edits, {cyr: [best[:3]] for cyr in cache}, between=1)) and near[0] == best[0]:
+        return best
+    return _near_word(term, max_edits, cache) or _gap_hit(term, lines) or (*best[:3], CROSSING)
+
+
+def _gap_hit(term: Term, lines: list[list[str]]) -> tuple[int, str, tuple[int, ...], int] | None:
+    return next(((0, raw, location, GAPPED) for raw, location in _gap_hits(term, lines)), None)
+
+
+def _nearest(
+    term: Term, max_edits: int | None, cache: dict[bool, list[tuple[str, str, tuple[int, ...]]]],
+) -> tuple[int, str, tuple[int, ...], int] | None:
     best = None
     for pattern, cyr in term.patterns:
         measured = set()
@@ -925,7 +1021,7 @@ def _line_span(terms: list[Term], result: PageResult, every: dict[bool, list[tup
     for term in (t for t in terms if t.label in result.terms):
         label = term.label
         lines = set(result.locations[label])
-        if result.terms[label][0] == 0 and label not in result.unmarked and label not in result.crossing:
+        if result.terms[label][0] == 0 and all(label not in marked for marked in (result.unmarked, result.crossing, result.gapped)):
             worst = INSIDE if label in result.inside else ENDING
             single = set(lines) if len(lines) == 1 else set()
             for pattern in term.patterns:
@@ -972,6 +1068,7 @@ def count_other_lines(term: Term, lines: list[list[str]], max_edits: int | None,
                 exact[location] = max(exact[location], added + sum(normalized.count(p) for p in patterns))
                 if added or any(p in normalized and _word_fit(term, (p, cyr), raw, location) != INSIDE for p in patterns):
                     named.add(location)
+    found.update(location for _, location in _gap_hits(term, lines))
     if shown not in found:  # No line matches in full, so the hit shown is a join without a hyphen.
         return len({location for _, location in _unmarked_hits(term, lines)} - {shown}), 0
     single = {place for place in found | {shown} if len(place) == 1}
@@ -1007,6 +1104,8 @@ def search_page(
                 result.crossing.add(term.label)
             if fit == INSIDE:
                 result.inside.add(term.label)
+            if fit == GAPPED:
+                result.gapped.add(term.label)
             if isinstance(raw, Expanded):
                 result.expanded.add(term.label)
             result.terms[term.label] = (dist, _written(raw))
@@ -1104,6 +1203,8 @@ def read_known(path: Path) -> list[tuple[str, str]]:
         for row in reader:
             if any(row.get(None, ())):
                 raise ValueError(f"line {reader.line_num}: more fields than the header. Quote a name that contains a comma")
+            if not any(value.strip() for value in row.values() if isinstance(value, str)):
+                continue  # Excel leaves such rows after cleared cells.
             name, term = (row["file"] or "").strip(), (row["term"] or "").strip()
             if not name or not term:
                 raise ValueError(f"line {reader.line_num}: fill in both file and term")
@@ -1152,7 +1253,8 @@ def check_known(
                           **({"joined_without_hyphen": True} if result.unmarked else {}),
                           **({"from_expansion": True} if result.expanded else {}),
                           **({"crosses_words": True} if result.crossing else {}),
-                          **({"inside_longer_word": True} if result.inside else {})})
+                          **({"inside_longer_word": True} if result.inside else {}),
+                          **({"gap_in_reading": True} if result.gapped else {})})
     loose = sum("loose" in entry for entry in found)
     return {"known_total": len(found) + len(missed) + len(unchecked), "found_count": len(found),
             "exact_count": len(found) - loose, "loose_count": loose, "missed_count": len(missed),
@@ -1174,6 +1276,7 @@ UNMARKED_NOTE = "joined without a hyphen, check the image"
 EXPANSION_NOTE = "match from an expansion, line shown as written"
 CROSSING_NOTE = "crosses words, check the image"
 INSIDE_NOTE = "inside a longer word"
+GAP_NOTE = "gap in the reading, check the image"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1250,7 +1353,8 @@ def main(argv: list[str] | None = None) -> int:
                       f"{f', {UNMARKED_NOTE}' if entry.get('joined_without_hyphen') else ''}"
                       f"{f', {EXPANSION_NOTE}' if entry.get('from_expansion') else ''}"
                       f"{f', {CROSSING_NOTE}' if entry.get('crosses_words') else ''}"
-                      f"{f', {INSIDE_NOTE}' if entry.get('inside_longer_word') else ''})")
+                      f"{f', {INSIDE_NOTE}' if entry.get('inside_longer_word') else ''}"
+                      f"{f', {GAP_NOTE}' if entry.get('gap_in_reading') else ''})")
             for entry in report["missed"]:
                 print(f"  missed  {entry['file']}: {entry['term']}")
             for entry in report["unchecked"]:
@@ -1398,6 +1502,8 @@ def main(argv: list[str] | None = None) -> int:
                     details[label]["crosses_words"] = True
                 if label in r.inside:
                     details[label]["inside_longer_word"] = True
+                if label in r.gapped:
+                    details[label]["gap_in_reading"] = True
                 if r.other_lines[label]:
                     details[label]["other_matching_lines"] = r.other_lines[label]
                 if r.loose_lines[label]:
@@ -1464,11 +1570,12 @@ def main(argv: list[str] | None = None) -> int:
             if args.locations:
                 lines_note = f" [lines={'-'.join(map(str, r.locations[label]))}]"
             # Beside a loose hit, the other loose lines are no looser.
-            looser = 0 if edits or label in r.inside else r.loose_lines[label]
+            looser = 0 if edits or label in r.inside or label in r.gapped else r.loose_lines[label]
             more = "".join(f" (+{count} {word} line{'s' if count > 1 else ''})"
                            for count, word in ((r.other_lines[label] - looser, "more"), (looser, "looser")) if count)
             guess = f" [{UNMARKED_NOTE}]" if label in r.unmarked else f" [{EXPANSION_NOTE}]" if label in r.expanded else ""
             guess += f" [{CROSSING_NOTE}]" if label in r.crossing else f" [{INSIDE_NOTE}]" if label in r.inside else ""
+            guess += f" [{GAP_NOTE}]" if label in r.gapped else ""
             entries.append(f"{label} [edits={edits}]{guess}{lines_note} {raw!r}{more}")
         found = "; ".join(entries)
         print(f"{r.source_file}\t{len(r.terms)}/{len(terms)}\t{found}"

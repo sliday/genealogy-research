@@ -4,7 +4,8 @@
 Stdlib only. Helps preserve provenance for downloaded scans, PDFs, exports,
 and photos—and catches silent failures where an archive returned an HTML login,
 CAPTCHA, or error page saved under another file extension, or where a JPEG, PNG,
-PDF, TIFF, WebP or ZIP download stopped early.
+PDF, TIFF, WebP or ZIP download stopped early. Points out a text or JSON message
+saved as a scan, and names the right extension for an image, PDF or ZIP file.
 
 Usage:
   python3 scripts/hash_artifact.py sources/birth-1879.jpg
@@ -13,10 +14,12 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import codecs
 import hashlib
 import json
 import mmap
 import re
+import shlex
 import struct
 import sys
 from pathlib import Path
@@ -52,6 +55,12 @@ LEAD = rb"(?:\xef\xbb\xbf)?\s*(?:<!--(?:(?!-->).)*-->\s*)*"  # Byte order mark, 
 LEAD_IN = re.compile(LEAD, re.S)
 # An XHTML page may start with an XML declaration.
 HTML_START = re.compile(LEAD + rb"(?:<\?xml(?:(?!\?>).)*\?>\s*(?:<!--(?:(?!-->).)*-->\s*)*)*<(?:!doctype\s+html|html|head|body)(?=[\s>])", re.I | re.S)
+
+
+# The extension that fits each kind of file, for a scan saved under another one.
+RIGHT_SUFFIX = {"jpeg": ".jpg", "png": ".png", "pdf": ".pdf", "tiff": ".tif", "gif": ".gif", "webp": ".webp",
+                "jpeg2000": ".jp2", "heif": ".heic", "djvu": ".djvu"}
+CONTROL = re.compile(r"[\x00-\x08\x0b\x0e-\x1f\x7f]")
 
 
 def detect_kind(header: bytes) -> str:
@@ -157,16 +166,56 @@ def missing_end(handle, kind: str) -> bool:
         return data.rfind(END_MARKERS[kind], start) < 0
 
 
+def _is_text(header: bytes, size: int) -> bool:
+    """Tell whether a file starts like plain text. A letter can continue after the header."""
+    try:
+        text = codecs.getincrementaldecoder("utf-8-sig")().decode(header, final=size <= len(header))
+    except UnicodeDecodeError:
+        return False
+    return bool(text.strip()) and not CONTROL.search(text) and "%PDF-" not in text[:1024]
+
+
+def _mismatch_advice(path: Path, detected: str, header: bytes, size: int, cut: bool, zeros: bool) -> str:
+    """Give the next step for a file whose bytes do not fit its extension. Never repeat its text, which can hold a token."""
+    if zeros:
+        return "The file holds only zero bytes, as after an unfinished download or sync. Download it again."
+    if detected in {"other", "html/xml"}:
+        if path.suffix.lower() == ".svg" or not _is_text(header, size):
+            return ""
+        return "The file holds text or JSON, such as an error message, and no scan. Download it again."
+    if detected == "zip/docx":
+        rename = "Rename the file with the extension that fits its content (.zip, .docx or .xlsx)"
+    elif detected in RIGHT_SUFFIX:
+        suffix = RIGHT_SUFFIX[detected]
+        if header[8:12] in {b"avif", b"avis"}:
+            suffix = ".avif"
+        elif header.startswith(b"\xff\x4f"):
+            suffix = ".j2k"
+        rename = f"Rename the file to {path.with_suffix(suffix).name}"
+    else:
+        return ""
+    if cut:
+        return f"{_cut_warning(detected)} {rename} or download it again, and update its path in the register."
+    return f"The content can be fine. {rename} and update its path in the register."
+
+
+def _cut_warning(detected: str) -> str:
+    reason = CUT_REASONS.get(detected, f"The {detected} end marker is missing")
+    return f"{reason}, so the download may be incomplete. Open the file to check."
+
+
 def inspect_file(path: Path) -> dict:
     h = hashlib.sha256()
     size = 0
     header = b""
+    zeros = True
     with path.open("rb") as handle:
         while chunk := handle.read(65536):
             if not header:
                 header = chunk[:4096]
             h.update(chunk)
             size += len(chunk)
+            zeros = zeros and not chunk.strip(b"\0")
         detected = detect_kind(header)
         # A few bytes hold a signature alone, and their size already shows the problem.
         cut = detected in CUT_KINDS and size > 16 and missing_end(handle, detected)
@@ -174,23 +223,26 @@ def inspect_file(path: Path) -> dict:
     expected = EXT_GROUPS.get(suffix) or SCAN_GROUPS.get(suffix)
     page = suffix and suffix not in HTML_SUFFIXES and HTML_START.match(header)
     warning = None
+    advice = ""
     if size == 0:
         warning = "file is empty (0 bytes)"
     elif expected and detected != expected and not (page and suffix in SCAN_GROUPS):
         warning = f"extension {suffix} expects {expected}, but bytes look like {detected}"
         if page:
             warning += ". It starts like a web page. Check for a login or error page and download it again."
+        else:
+            advice = _mismatch_advice(path, detected, header, size, cut, zeros)
     elif page:
         warning = f"The {suffix} file starts with HTML. Check the export for a login or error page."
     elif cut:
-        reason = CUT_REASONS.get(detected, f"The {detected} end marker is missing")
-        warning = f"{reason}, so the download may be incomplete. Open the file to check."
+        warning = _cut_warning(detected)
     return {
         "file": str(path),
         "size_bytes": size,
         "sha256": h.hexdigest(),
         "detected_type": detected,
         "warning": warning,
+        **({"advice": advice} if advice else {}),
     }
 
 
@@ -210,6 +262,8 @@ def main(argv: list[str] | None = None) -> int:
     for raw_path in args.files:
         path = raw_path.expanduser()
         try:
+            if path.is_dir():
+                raise IsADirectoryError(f"this is a folder. Pass the files in it, such as {shlex.quote(str(path))}/*")
             if not path.is_file():
                 raise FileNotFoundError("file not found")
             key = (path.resolve(), path.suffix.lower())
@@ -244,7 +298,7 @@ def main(argv: list[str] | None = None) -> int:
             if "duplicate_of" in rec:
                 print(f"  Same bytes as {rec['duplicate_of']}")
             if rec["warning"]:
-                print(f"  WARNING: {rec['file']}: {rec['warning']}", file=sys.stderr)
+                print(f"  WARNING: {rec['file']}: {rec['warning']}{'. ' + rec['advice'] if 'advice' in rec else ''}", file=sys.stderr)
     return exit_code
 
 

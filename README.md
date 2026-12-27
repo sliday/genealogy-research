@@ -68,14 +68,14 @@ Copy or clone this directory into your runtime's skills folder:
 | Cursor | `.cursor/skills/genealogy-research/` inside the project |
 
 ```bash
-# Skills CLI (Claude Code, Codex, Gemini CLI, Cursor, etc.)
+# Skills CLI (Claude Code, Codex, Gemini CLI, Cursor, etc.). It needs Node.js
 npx skills add https://github.com/sliday/genealogy-research
 
-# Or clone directly
+# Or clone directly, without Node.js
 git clone https://github.com/sliday/genealogy-research ~/.claude/skills/genealogy-research
 ```
 
-`genealogy-research.skill` is the same content zipped for Claude Code's skill importer. Rebuild it with `sh scripts/package.sh` after editing. The scripts need Python 3.9 or later. Most use only its standard library; `scripts/scan_montage.py` and `scripts/evidence_crop.py` need `Pillow`.
+`genealogy-research.skill` is the same content zipped for Claude Code's skill importer. Rebuild it with `sh scripts/package.sh` after editing. The scripts need Python 3.9 or later. Most use only its standard library; `scripts/scan_montage.py` and `scripts/evidence_crop.py` need `Pillow` and print the install steps if it is missing.
 
 ```
 genealogy-research/
@@ -238,7 +238,7 @@ Start by analyzing the documents and building a research plan.
 
 Update the [changelog](CHANGELOG.md) before you rebuild the skill. The package includes a copy for offline use.
 
-We ranked [1,200 ideas by RICE](reports/qol-rice.csv) and implemented 751 across twelve reviews. See the [latest 74 changes](reports/qol-round-12.md) and their checks. We also [tested the ranking](reports/qol-ranking-review.md): 155 ideas turned out to be covered and 294 remain open.
+We ranked [1,300 ideas by RICE](reports/qol-rice.csv) and implemented 830 across thirteen reviews. See the [latest 79 changes](reports/qol-round-13.md) and their checks. We also [tested the ranking](reports/qol-ranking-review.md): 155 ideas turned out to be covered and 315 remain open.
 
 We compare each change to the skill with the version on `main` by [running the evals](evals/README.md#compare-two-versions). A change needs a better result and no worse case. We exclude maintenance tools and reports from the distributed skill.
 

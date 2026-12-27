@@ -11,7 +11,7 @@ Reads artifact-region.csv in a case folder. For each region, saves:
 Boxes hold fractions of the upright image (after EXIF rotation, then `rotation`):
 x0,y0,x1,y1 from the upper left. Originals stay unchanged. Existing crops stay
 unless you pass --replace. A TIFF with several pages needs one file per cited page.
-Requires Pillow (`pip install pillow`).
+Requires Pillow. Without it, the script prints the install steps.
 
 Usage:
   python3 scripts/evidence_crop.py --case-dir ~/family-cases/my-case
@@ -30,7 +30,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from evidence_audit import OPTIONAL_COLUMNS, ROTATIONS, SHA256_RE, case_path, duplicate_ids, note_image, parse_region_box, read_csv  # noqa: E402
 from gedcom_check import _clean_url  # noqa: E402
-from scan_montage import on_white, tiff_pages, to_gray  # noqa: E402
+from scan_montage import on_white, pillow_advice, tiff_pages, to_gray  # noqa: E402
 
 REGISTER = "artifact-region.csv"
 PAGE_SIZE = 1600
@@ -189,7 +189,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         from PIL import Image
     except ImportError:
-        print("Error: Pillow is required (`pip install pillow`)", file=sys.stderr)
+        print(pillow_advice(__file__), file=sys.stderr)
         return 2
 
     case_dir = args.case_dir.expanduser().resolve()
