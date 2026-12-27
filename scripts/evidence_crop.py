@@ -5,7 +5,7 @@ Reads artifact-region.csv in a case folder. For each region, saves:
   crops/REGION.png       the box plus a margin, at full resolution
   crops/REGION-page.jpg  the whole page with the box outlined
   crops/REGION.json      artifact, locator, scan path, SHA-256 and pixel box.
-                         Login values in the source link become [hidden].
+                         Login values in the locator and source link become [hidden].
 
 Boxes hold fractions of the upright image (after EXIF rotation, then `rotation`):
 x0,y0,x1,y1 from the upper left. Originals stay unchanged. Existing crops stay
@@ -138,7 +138,7 @@ def crop_region(
 
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
     note = {
-        "region_id": region, "artifact_id": artifact_id, "locator": row.get("locator", ""),
+        "region_id": region, "artifact_id": artifact_id, "locator": _clean_url(row.get("locator", "")),
         "archival_reference": _clean_url(artifacts[artifact_id].get("archival_reference", "")),
         "source_url_or_path": _clean_url(artifacts[artifact_id].get("source_url_or_path", "")),
         "image_path": row["image_path"], "image_sha256": digest,

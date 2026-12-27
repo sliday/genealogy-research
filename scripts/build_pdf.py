@@ -14,8 +14,9 @@ Security & quality checks run before printing:
   - Rejects a JPEG or PNG image that lost its end during download
   - Gives review notes, which do not stop the export: a plain number such as [7] beyond the source
     list, HTML comments, file paths that work on one computer only, escaped prompts, grade tags
-    without a color, links that lead nowhere, links to private case registers or a GEDCOM file, and
-    web links that may hold a login or key
+    without a color, links that lead nowhere, links to private case files or a family tree file, web
+    links that may hold a login or key, email addresses, hidden text, files outside the report
+    folder, a missing or wrong character encoding, and listed sources that the text never cites
   - Enforces strict Content-Security-Policy and disables browser networking
   - Uses atomic staging so a failed render never clobbers an existing PDF
   - Keeps a complete PDF when the browser does not close, and prints closed <details> sections open
@@ -49,7 +50,7 @@ from urllib.parse import SplitResult, quote, unquote, urlsplit
 from urllib.request import url2pathname
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gedcom_check import EMPTY_URL_FIELD_RE, _clean_url  # noqa: E402
+from gedcom_check import EMAIL_RE, EMPTY_URL_FIELD_RE, URL_RE, _clean_url  # noqa: E402
 from hash_artifact import missing_end  # noqa: E402
 
 PLACEHOLDER_RE = re.compile(r"<[^<>\n]+>")
@@ -151,6 +152,23 @@ CASE_FILES = {
     "person-register.csv", "artifact-register.csv", "claims-register.csv", "relationship-register.csv", "search-log.csv",
     "artifact-region.csv", "event-register.csv", "place-register.csv", "research-state.md", "case-intake.yaml", "scan-log.jsonl",
 }
+PRIVATE_NAME_RE = re.compile(r"process\.md|dna[-_ ]?match(?:es)?[-_ \w]{0,40}\.(?:csv|tsv|xlsx?)|.*\.(?:ged|gedcom|gramps|gpkg|ftm|zip)", re.IGNORECASE | re.DOTALL)
+PRIVATE_FOLDERS = {"vault", "requests"}
+IMPORT_FOLDERS = {"manual", "familysearch", "gwar"}
+IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".svg", ".bmp", ".tif", ".tiff", ".jp2", ".heic"}
+# Keys of shared cloud files. A short or plain ticket number is no key.
+SHARE_KEY_RE = re.compile(
+    r"[?&#;](?:(?:rlkey|resourcekey)=[^&#;\s\[]|ticket=(?=[^&#;]{0,200}[a-z])(?=[^&#;]{0,200}[0-9])[^&#;\s\[]{8})", re.IGNORECASE
+)
+# A browser ends an open paragraph before each of these.
+ENDS_PARAGRAPH = set("address article aside blockquote details div dl fieldset figure footer form h1 h2 h3 h4 h5 h6 header hr main nav ol p pre section table ul".split())
+STYLE_SHOW_RE = re.compile(r"(?:^|;)\s*(display|visibility)\s*:\s*([a-z-]+)(\s*!\s*important)?")
+CHARSET_RE = re.compile(r"charset\s*=\s*[\"']?\s*([\w.:-]+)", re.IGNORECASE)
+UTF8_NAMES = {"utf-8", "utf8", "unicode-1-1-utf-8"}
+# Numbers that can cite a source: [2], [1, 2], [1-3] and "Source 2".
+CITED_NUMBERS_RE = re.compile(
+    r"\[\s{0,3}([0-9][^\[\]]{0,200})\]|\b(?:sources?|źród\w{1,6}|quellen?|источник\w{0,3}|джерел\w{0,3})\s{1,3}([0-9][0-9,;\s\u2013-]{0,40})", re.IGNORECASE
+)
 
 
 def other_calendar_day(before: str, number: str, after: str) -> bool:
@@ -165,10 +183,16 @@ def holds_login(url: str) -> bool:
     if len(url) > 4000:
         return True
     url = EMPTY_URL_FIELD_RE.sub("", re.sub("%5bhidden%5d", "[hidden]", url, flags=re.IGNORECASE))
+    if SHARE_KEY_RE.search(unquote(unquote(url))):
+        return True
     try:
         return _clean_url(url) != url
     except RecursionError:
         return False
+
+
+# In [1, p. 2] the 2 is a page.
+PLACE_IN_SOURCE_RE = re.compile(r"\b(?!źr|src)[^\W\d_]{1,4}\.?\s?[0-9]+\w{0,3}(?:\s?[-\u2010-\u2014]\s?[0-9]+)?", re.IGNORECASE)
 
 
 class ReportInspector(html.parser.HTMLParser):
@@ -210,6 +234,14 @@ class ReportInspector(html.parser.HTMLParser):
         self.quotes = 0
         self.title: tuple[int, int, int] | None = None
         self.has_elements = self.has_text = False
+        self.whole_page = False
+        self.charset: tuple[str, int] | None = None
+        self.comment_letters = 0
+        self.contacts: list[int] = []
+        self.hidden: list[int] = []
+        self.hiding: tuple[str, int, int, int] | None = None
+        self.source_entries: list[tuple[int, int, list[str]]] = []
+        self.cited_text: list[str] = []
 
     def collect_links(self, tag: str, attrs: dict[str, str | None]) -> None:
         line = self.getpos()[0]
@@ -271,9 +303,55 @@ class ReportInspector(html.parser.HTMLParser):
                 self.source_number = int(value)
             self.source_item = self.source_number
             self.last_source = max(self.source_item, self.last_source or self.source_item)
+            self.source_entries.append((self.source_item, self.getpos()[0], []))
             self.source_number += 1
         if self.source_list and anchor and tag != "ol":
             self.source_numbers[anchor] = self.source_item
+            if self.source_entries:
+                self.source_entries[-1][2].append(anchor)
+
+    def uncited_sources(self, linked: set[str]) -> None:
+        """Note the numbered sources with an ID that no link and no number in the text names."""
+        cited: set[int] = set()
+        for match in CITED_NUMBERS_RE.finditer(" ".join(self.cited_text)):
+            text = PLACE_IN_SOURCE_RE.sub(" ", match[1]) if match[1] else match[2]
+            for first, last in re.findall(r"([0-9]{1,3})(?![0-9])(?:\s?[-\u2010-\u2014]\s?([0-9]{1,3})(?![0-9]))?", text):
+                cited.update(range(int(first), int(last or first) + 1))
+        unused = [f"[{number}] on line {line}" for number, line, ids in self.source_entries if ids and number not in cited and not linked & {*ids}]
+        if unused:
+            many = len(unused) > 1
+            more = f" and {len(unused) - 10} more" if len(unused) > 10 else ""
+            self.notes.append(
+                f"review source{'s' if many else ''} {', '.join(unused[:10])}{more}: no link and no number in the text leads to "
+                f"{'them. Cite each source' if many else 'it. Cite the source'} beside the claim that it supports, or remove the entry"
+            )
+
+    def track_hidden(self, tag: str, attrs: dict[str, str | None]) -> None:
+        """Follow the outermost element that a browser does not show."""
+        if self.hiding:
+            name, depth, line, start = self.hiding
+            if tag == "img":
+                self.hidden.append(line)
+            elif name == "p" and tag in ENDS_PARAGRAPH:
+                self.end_hidden()
+            elif tag == name:
+                self.hiding = (name, depth + 1, line, start)
+        if self.hiding or tag in {"style", "script"}:
+            return
+        # The last declaration counts, and one with !important beats the others.
+        rules = STYLE_SHOW_RE.findall((attrs.get("style") or "").lower())
+        style = {name: value for name, value, _ in sorted(rules, key=lambda rule: bool(rule[2]))}
+        if style.get("visibility") != "hidden" and style.get("display", "none" if "hidden" in attrs else "") != "none":
+            return
+        if tag == "img":
+            self.hidden.append(self.getpos()[0])
+        elif tag not in {"br", "hr", "wbr", "col", "meta", "area"}:
+            self.hiding = (tag, 1, self.getpos()[0], len(self.chunks))
+
+    def end_hidden(self) -> None:
+        if self.hiding and "".join(self.chunks[self.hiding[3]:]).strip():
+            self.hidden.append(self.hiding[2])
+        self.hiding = None
 
     def check_links(self) -> None:
         # Resolve forward references after parsing, with literal targets before decoded ones.
@@ -282,6 +360,8 @@ class ReportInspector(html.parser.HTMLParser):
             if target not in self.ids:
                 self.problems.append(f"missing {attr} target #{target} on line {line}")
         resolved = {f: f if f in targets else unquote(f) for f in self.fragments}
+        if self.whole_page:
+            self.uncited_sources(set(resolved.values()))
         for fragment, target in resolved.items():
             if target not in targets and target.lower() != "top":
                 self.problems.append(f"broken internal link #{fragment} on line {self.fragments[fragment]}")
@@ -348,6 +428,14 @@ class ReportInspector(html.parser.HTMLParser):
             )
             return
         attr_map = dict(attrs)
+        self.whole_page = self.whole_page or tag in {"html", "head", "body", "title"}
+        self.track_hidden(tag, attr_map)
+        if tag == "meta" and not self.charset:
+            declared = attr_map.get("charset") or ""
+            if (attr_map.get("http-equiv") or "").strip().lower() == "content-type":
+                declared = declared or "".join(CHARSET_RE.findall(attr_map.get("content") or "")[:1])
+            if declared.strip():
+                self.charset = (declared.strip(), self.getpos()[0])
         if tag == "title":
             self.title = (len(self.chunks), len(self.problems), self.getpos()[0])
         elif tag == "a":
@@ -390,6 +478,8 @@ class ReportInspector(html.parser.HTMLParser):
                 except ValueError:
                     self.problems.append(f"malformed href: {value}")
                     continue
+                if target.scheme.lower() == "tel" or target.scheme.lower() == "mailto" and "@" in unquote(target.path):
+                    self.contacts.append(self.getpos()[0])
                 if target.scheme.lower() not in {"", "http", "https", "mailto", "file"}:
                     self.problems.append(f"unsafe link scheme: {value}")
                 elif (not target.scheme or target.scheme == "file") and target.netloc not in {"", "localhost"}:
@@ -412,6 +502,11 @@ class ReportInspector(html.parser.HTMLParser):
                 )
 
     def handle_endtag(self, tag: str) -> None:
+        if self.hiding and tag == self.hiding[0]:
+            name, depth, line, start = self.hiding
+            self.hiding = (name, depth - 1, line, start)
+            if depth == 1:
+                self.end_hidden()
         if tag == "title" and self.title:
             start, found, line = self.title
             # Older Python versions report a prompt here as a tag.
@@ -436,6 +531,8 @@ class ReportInspector(html.parser.HTMLParser):
                     self.notes.append(f"review the grade {label!r} on line {line}: its tag has no color. Add the class {right!r}")
                 elif right != color:
                     self.problems.append(f"grade {label!r} on line {line} has the color class {color!r}; use {right!r}")
+                elif color and label.casefold() not in GRADE_CLASSES:
+                    self.check_worded_grade(label, color, line)
                 self.badge = None
         if tag == self.label_tag:
             self.label_depth -= 1
@@ -478,6 +575,24 @@ class ReportInspector(html.parser.HTMLParser):
         if tag in ("style", "script") and self.skip:
             self.skip -= 1
 
+    def check_worded_grade(self, label: str, color: str, line: int) -> None:
+        """Compare the color of a label such as "Possible (one index)" with its first word."""
+        label = EMAIL_RE.sub("[address]", label)
+        words = re.findall(r"[^\W\d_]+", label.casefold())
+        right = GRADE_CLASSES.get(words[0], color) if words else color
+        if right == color or len(GRADE_CLASSES.keys() & words) > 1:
+            return
+        order = ("ok", "maybe", "no")
+        # "Proven?" and "Disproven?" may stay in the color of a hypothesis.
+        if "?" in label and (order.index(color) > order.index(right) or (color, right) == ("maybe", "no")):
+            return
+        # A bracket or a stop ends the grade. In "Possible father" the word may be no grade.
+        ended = re.match(r"\W*[^\W\d_]+(?:$|\s*[^\w\s'’-]|\s+-)", label)
+        if ended and order.index(color) < order.index(right):
+            self.problems.append(f"grade {label!r} on line {line} has the color class {color!r}; use {right!r}")
+        else:
+            self.notes.append(f"review the grade {label[:80]!r} on line {line}: its color class is {color!r}, but {words[0]!r} alone has {right!r}")
+
     def check_spoken(self, number: str, spoken: str, line: int) -> None:
         """Compare the number that a screen reader says with the visible number."""
         several = SPOKEN_LIST_RE.search(spoken)  # In [2, 3] the second number is a source or a page.
@@ -497,6 +612,10 @@ class ReportInspector(html.parser.HTMLParser):
 
     def handle_comment(self, data: str) -> None:
         self.comments.append(self.getpos()[0])
+        self.comment_letters += len(data) - len(data.encode("ascii", "ignore"))
+
+    def handle_decl(self, decl: str) -> None:
+        self.whole_page = True
 
     def handle_data(self, data: str) -> None:
         if self.in_style and CSS_REMOTE_RE.search(data):
@@ -508,6 +627,8 @@ class ReportInspector(html.parser.HTMLParser):
                     self.find_plain_citations(data)
             self.chunks.append(data)
             self.chunk_lines.append(self.getpos()[0])
+            if not self.source_list:
+                self.cited_text.append(f"[{data}]" if self.superscripts else data)
 
     def find_plain_citations(self, data: str) -> None:
         previous = "".join(self.chunks[-3:])[-20:]
@@ -630,6 +751,50 @@ def prompt_lines(parser: ReportInspector) -> dict[str, list[int]]:
     return found
 
 
+def contact_lines(parser: ReportInspector) -> list[int]:
+    """Give the lines of email addresses in the visible text and of mailto: and tel: links."""
+    lines = {*parser.contacts}
+    text = "".join(parser.chunks)
+    if "@" in text:
+        def find(part: str) -> list[int]:
+            return [m.start() + m[0].index("@") for m in EMAIL_RE.finditer(URL_RE.sub(lambda url: " " * len(url[0]), part))] if "@" in part else []
+
+        starts, at = [], 0
+        places = set()
+        for chunk in parser.chunks:
+            starts.append(at)
+            places.update(at + place for place in find(chunk))
+            at += len(chunk)
+        # Bold text can split an address, and two table cells can join in the whole text.
+        current, seen, line = -1, 0, 0
+        for place in sorted(places | {*find(text)}):
+            index = bisect.bisect_right(starts, place) - 1
+            if index != current:
+                current, seen, line = index, starts[index], parser.chunk_lines[index]
+            line += text.count("\n", seen, place)
+            seen = place
+            lines.add(line)
+    return sorted(lines)
+
+
+def on_lines(lines: list[int]) -> str:
+    lines = list(dict.fromkeys(lines))
+    more = f" and {len(lines) - 10} more" if len(lines) > 10 else ""
+    return f"on line{'s' if len(lines) > 1 else ''} {', '.join(map(str, lines[:10]))}{more}"
+
+
+def private_file(path: Path, html_path: Path) -> bool:
+    """Recognize a working file of the case. A scan in a case folder may belong to the report."""
+    if path.name.lower() in CASE_FILES or PRIVATE_NAME_RE.fullmatch(path.name):
+        return True
+    parts: list[str] = []
+    with contextlib.suppress(ValueError):  # Windows gives no relative path to another drive.
+        parts = os.path.relpath(path, html_path.parent).lower().split(os.sep)
+    suffix = path.suffix.lower()
+    return bool(PRIVATE_FOLDERS & {*parts}) and suffix not in IMAGE_SUFFIXES or suffix == ".json" and any(
+        a == "sources" and b in IMPORT_FOLDERS for a, b in zip(parts, parts[1:]))
+
+
 def percent_name(folder: Path, address: str) -> str:
     """Suggest the address of an existing file whose name holds # or ?."""
     if not re.search("[#?]", address):
@@ -676,6 +841,21 @@ def inspect_html(
     for line, count in Counter(parser.login_links).items():
         what = f"the {count} links on line {line}: their addresses" if count > 1 else f"the link on line {line}: its address"
         notes.append(f"review {what} may hold a login or key, which each reader could use. Use a permanent link without it")
+    # A fragment without <html>, <head>, <body> or <title> is no report to share yet.
+    if parser.whole_page and (contacts := contact_lines(parser)):
+        notes.append(f"review the email address or phone link {on_lines(contacts)}: each reader of the report can see and use it. "
+                     "Remove the contact details of a living person before you share the report")
+    parser.end_hidden()
+    if parser.hidden:
+        notes.append(f"review the hidden content {on_lines(parser.hidden)}: the page does not show it, but each person who gets the "
+                     "HTML file can read it. Remove private text before you share the file")
+    if parser.whole_page and not source.startswith("\ufeff") and len(source) - len(source.encode("ascii", "ignore")) > parser.comment_letters:
+        if not parser.charset:
+            notes.append("the report does not declare its character encoding, so a browser may show letters such as \u00f3 or \u0436 "
+                         'incorrectly. Add <meta charset="utf-8"> after <head>')
+        elif parser.charset[0].lower() not in UTF8_NAMES:
+            notes.append(f"line {parser.charset[1]} declares the encoding {parser.charset[0][:40]!r}, but the file is UTF-8, so a browser may show "
+                         'broken letters. Write <meta charset="utf-8">')
     if prompts:
         problems.append("unfilled <...> placeholder in text: " + ", ".join(
             f"{prompt} on line{'s' if len(lines) > 1 else ''} {', '.join(map(str, lines[:10]))}"
@@ -685,6 +865,13 @@ def inspect_html(
         problems.append("no HTML content was found. Check that the file is the finished HTML report, not an empty or Markdown file")
 
     missing: list[str] = []
+    outside: dict[str, list[int]] = {}
+
+    def needs(name: str, line: int) -> None:
+        travel.append(name)
+        if os.path.normpath(name).split(os.sep)[0] == "..":
+            outside.setdefault(os.path.normpath(name), []).append(line)
+
     for src, line in parser.images:
         if not src or "<" in src:
             missing.append(src or "<empty src>")
@@ -707,14 +894,14 @@ def inspect_html(
             missing.append(src)
             places.append(f"{src} (image on line {line}{'' if target.scheme else percent_name(html_path.parent, src)})")
         else:
-            travel.append(unquote(target.path))
+            needs(unquote(target.path), line)
             if problem := image_problem(img_path):
                 problems.append(f"image {src} {problem}")
     private: dict[str, list[int]] = {}
     for href, line in parser.file_links:
         target = urlsplit(href)
         path = local_path(html_path, target)
-        in_case = path.name.lower() in CASE_FILES or path.suffix.lower() in {".ged", ".gedcom"}
+        in_case = private_file(path, html_path)
         if in_case:
             private.setdefault(unquote(target.path), []).append(line)
         if target.path.startswith(("/", "\\")):
@@ -727,11 +914,12 @@ def inspect_html(
             missing.append(f"{href} (link on line {line}{advice})")
             places.append(missing[-1])
         elif os.path.isfile(path) and not own_pdf and not in_case and path.resolve() != html_path.resolve():
-            travel.append(unquote(target.path))
+            needs(unquote(target.path), line)
+    for name, lines in outside.items():
+        notes.append(f"the file {name} {on_lines(lines)} is outside the report folder, so a reader who gets that folder does not see it. "
+                     "Copy the file beside the report and use the new path")
     for name, lines in private.items():
-        lines = list(dict.fromkeys(lines))
-        more = f" and {len(lines) - 10} more" if len(lines) > 10 else ""
-        notes.append(f"review the link to {name} on line{'s' if len(lines) > 1 else ''} {', '.join(map(str, lines[:10]))}{more}: "
+        notes.append(f"review the link to {name} {on_lines(lines)}: "
                      "this case file can hold living people whom the report leaves out. You can keep the link in your own copy. "
                      "Before you share the report, remove the link and do not send the file")
     travel[:] = dict.fromkeys(os.path.normpath(name) for name in travel)

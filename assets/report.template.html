@@ -131,7 +131,8 @@ bdi { unicode-bidi:isolate; }
 html :lang(ar), html :lang(he), html :lang(yi), html :lang(ka), html :lang(hy) { letter-spacing:normal; }
 .photos { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-start; }
 .photos figure { margin:0; break-inside:avoid; }
-figure img { display:block; max-width:100%; height:auto; }
+img { max-width:100%; height:auto; }
+figure img { display:block; }
 figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px; }
 .docfig { margin:24px 0; break-inside:avoid; }
 .docfig img { width:100%; max-height:225mm; object-fit:contain; border:1px solid var(--line); }
@@ -181,6 +182,7 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
  .person-card.subject { background:white; }
  .pb { break-before:page; }
  .tag { white-space:normal; }
+ pre { white-space:pre-wrap; }
 }
 </style>
 </head>

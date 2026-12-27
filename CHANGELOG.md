@@ -4,7 +4,34 @@ This history covers changes to the skill since March 2026. You can read it offli
 
 ## 2026-12-27
 
-A user reported a long scan search that found nothing. We fixed two faults from that report, ranked another 100 ideas and made the 59 changes in the [tenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-10.md).
+We ranked ideas in three rounds. The [eleventh review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-11.md) made these 67 changes.
+
+### Family trees, third round
+
+- The check finds phone numbers in notes, contact details in the file header, wedding dates of living couples and death dates marked private.
+- It compares school, degree and ordination dates with the life dates, and uses a burial as the latest date of a life.
+- A comparison names a record that now holds another person, and a changed page or grade of a citation. A new spelling of the same date no longer counts as a change.
+
+### Case registers and reports, third round
+
+- `evidence_audit.py --report FILE` checks another report, such as a copy for a relative.
+- The audit finds living people without diacritics, by a short name, and in file names. It flags paths that show a user name.
+- It reads Julian labels in more languages and double dates, compares a baptism with the birth, and names dates that a spreadsheet changed.
+- It names missing files, saved files without a register row and rows that still name a merged person.
+- An import refuses misspelled fields, keeps the source type and record date, and lists leads that you reviewed before.
+- The PDF builder notes email addresses, hidden text, shared cloud keys, files outside the report folder and sources that the text never cites.
+
+### Scans and transcriptions, third round
+
+- The scan log names skipped images, years that run backward and a damaged line. It counts read and pending images apart.
+- `--find-year` no longer sends you back to an image that you dated or could not open. A new limit after a stop now gives the right number.
+- A search ranks whole words above parts of longer words and shows the scan's file name from ALTO files.
+
+### Guides, third round
+
+- We corrected the start of Italian civil registration by region and explained how to follow a person across Swedish household books.
+
+In the second round, a user reported a long scan search that found nothing. We fixed two faults from that report, ranked another 100 ideas and made the 59 changes in the [tenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-10.md).
 
 Earlier that day we ranked 100 ideas, 12 of them from a study of other genealogy tools. The [ninth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-9.md) made these 86 changes.
 

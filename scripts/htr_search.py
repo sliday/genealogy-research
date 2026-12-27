@@ -13,7 +13,8 @@ Handles:
   - Word wraps without a hyphen (marked, exact spelling only, ranked below other hits)
   - Expansions that Transkribus stores for abbreviated words (marked, shown as written)
   - Slavic adjectival surname endings (-ski/-ska/-ский/-ская/-ского/...)
-  - Matches that run across a word boundary, as Anna in "Jan Nakonieczny" (marked)
+  - Matches that run across a word boundary, as Anna in "Jan Nakonieczny" (marked, ranked below other hits)
+  - Short terms inside a longer word, as Jan in "Januarii" (marked, shown and ranked after whole words)
   - Configurable edit-distance tolerance
 
 Triage only: always verify matched pages against the original scan image.
@@ -441,6 +442,8 @@ def read_lines(
     image_name = pages[0].get("imageFilename", "").strip()
     if image_names is not None and image_name and _local(root.tag) == "PcGts":
         image_names[path] = image_name
+    if image_names is not None and _local(root.tag) == "alto" and (image_name := _alto_image(root)):
+        image_names[path] = image_name
     lines = []
     for el in pages[0].iter():
         if _local(el.tag) == "TextRegion" and _local(root.tag) == "PcGts":
@@ -459,6 +462,24 @@ def read_lines(
             if variants:
                 lines.append(list(dict.fromkeys(variants)))
     return lines
+
+
+def _alto_image(root: ET.Element) -> str:
+    """Return the scan's file name from an ALTO header, without its folder."""
+    for source in root.iter():
+        if _local(source.tag) == "sourceImageInformation":
+            for el in source:
+                value = (el.text or "").strip()
+                if _local(el.tag) == "fileName" and value:
+                    if "://" not in value:
+                        if value.lower().startswith("file:"):
+                            value = re.split("[?#]", value)[0]
+                        return re.split(r"[/\\]", value)[-1]
+                    # An image server gives each scan the same last name.
+                    scheme, _, rest = re.split("[?#]", value)[0].partition("://")
+                    name = rest.partition("/")[2].rsplit("/", 1)[-1]  # The host part can hold a login.
+                    return "" if scheme.lower() != "file" and re.match(r"(default|native)\.", name) else name
+    return ""
 
 
 def _hyphen_wrap(first: str, second: str) -> bool:
@@ -554,12 +575,15 @@ class PageResult:
     unmarked: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
     expanded: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
     crossing: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
+    inside: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
     image_file: str = field(default="", init=False, repr=False, compare=False)
 
     @property
-    def score(self) -> tuple[int, int]:
-        # A join without a hyphen is a guess, so it ranks below a hit at any edit distance.
-        return (len(self.terms), -sum(d for d, _ in self.terms.values()) - 1000 * len(self.unmarked))
+    def score(self) -> tuple[int, float]:
+        # A join without a hyphen or across words is a guess, so it ranks below a hit at any edit distance.
+        # A hit inside a longer word only breaks a tie.
+        return (len(self.terms), -sum(d for d, _ in self.terms.values())
+                - 1000 * (len(self.unmarked) + len(self.crossing)) - len(self.inside) / 1000)
 
 
 def parse_terms(values: list[str]) -> list[Term]:
@@ -679,31 +703,67 @@ def _gap_offsets(parts: list[str], cyrillic: bool, reading: int = 0) -> tuple[st
     return "".join(text), offsets
 
 
-def _crosses_words(term: Term, pattern: tuple[str, bool], raw: str, location: tuple[int, ...]) -> bool:
-    """Tell whether each exact match in a line runs over a word boundary that the search term does not have."""
-    parts = WORD_GAP.split(WRAP_GAP.sub("", raw) if len(location) == 2 else raw)
+WHOLE, ENDING, INSIDE, CROSSING = range(4)
+
+
+def _word_parts(raw: str, location: tuple[int, ...]) -> list[str]:
+    return WORD_GAP.split(WRAP_GAP.sub("", raw) if len(location) == 2 else raw)
+
+
+def _word_fit(term: Term, pattern: tuple[str, bool], raw: str, location: tuple[int, ...]) -> int:
+    """Tell how the best exact match in a line fits its words. A short pattern also shows whether it is part of a longer word."""
+    parts = _word_parts(raw, location)
     allowed = term.gaps.get(pattern, set())
-    crossed = False
+    best = CROSSING
     for reading in (0, -1):
         text, offsets = _gap_offsets(parts, pattern[1], reading)
         start = text.find(pattern[0])
         while start >= 0:
             end = start + len(pattern[0])
-            at = bisect_right(offsets, start)
+            first = at = bisect_right(offsets, start)
             while at < len(offsets) and offsets[at] < end and offsets[at] - start in allowed:
                 at += 1
             if at == len(offsets) or offsets[at] >= end:
-                return False
-            crossed = True
+                rest = offsets[at] - end if at < len(offsets) else 0
+                if len(pattern[0]) > 4 or (rest == 0 and start == (offsets[first - 1] if first else 0)):
+                    return WHOLE
+                # A case ending is short. The longest adjectival one, as in 'Buskiego', has four letters.
+                ending = start == (offsets[first - 1] if first else 0) and (
+                    rest <= 3 or rest == 4 and stem(text[start:offsets[at]], pattern[1]) == pattern[0])
+                best = min(best, ENDING if ending else INSIDE)
             start = text.find(pattern[0], start + 1)
-    return crossed
+    return best
+
+
+def _near_word(
+    term: Term, max_edits: int | None, cache: dict[bool, list[tuple[str, str, tuple[int, ...]]]],
+) -> tuple[int, str, tuple[int, ...], int] | None:
+    """Find the nearest spelling that stays within as many words as the search term has."""
+    best = None
+    for pattern, cyr in term.patterns:
+        limit = default_edits(pattern) if max_edits is None else max_edits
+        if not limit:
+            continue
+        measured = set()
+        for _, raw, location in cache[cyr]:
+            words = [word for part in _word_parts(raw, location) if (word := normalize_for_script(part, cyr))]
+            for size in range(1, max(1, len(term.gaps.get((pattern, cyr), ()))) + 1):
+                for group in zip(*(words[n:] for n in range(size))):
+                    text = "".join(group)
+                    if len(text) < len(pattern) - limit or text in measured:
+                        continue
+                    measured.add(text)
+                    dist = substring_distance(pattern, text)
+                    if dist <= limit and (best is None or dist < best[0]):
+                        best = (dist, raw, location, WHOLE)
+    return best
 
 
 def _best_hit(
     term: Term, lines: list[list[str]], max_edits: int | None,
     cache: dict[bool, list[tuple[str, str, tuple[int, ...]]]], page_text: dict[bool, str | None],
-) -> tuple[int, str, tuple[int, ...], bool] | None:
-    crossing = None
+) -> tuple[int, str, tuple[int, ...], int] | None:
+    doubtful = None
     # Keep the original pattern and line order for ties in both passes.
     for pattern, cyr in term.patterns:
         if cyr not in cache:
@@ -719,13 +779,20 @@ def _best_hit(
             # With several readings per line, no single text holds all neighbors.
             page_text[cyr] = "".join(in_order) if len(in_order) == len(lines) else None
             cache[cyr] = list(unique.values())
+        ending = None
         for normalized, raw, location in cache[cyr]:
             if pattern in normalized:
-                if not _crosses_words(term, (pattern, cyr), raw, location):
-                    return 0, raw, location, False
-                crossing = crossing or (0, raw, location, True)
-    if crossing:
-        return crossing
+                fit = _word_fit(term, (pattern, cyr), raw, location)
+                if fit == WHOLE:
+                    return 0, raw, location, fit
+                if fit == ENDING:
+                    ending = ending or (0, raw, location, fit)
+                elif doubtful is None or fit < doubtful[3]:
+                    doubtful = (0, raw, location, fit)
+        if ending:
+            return ending
+    if doubtful:
+        return doubtful[3] == CROSSING and _near_word(term, max_edits, cache) or doubtful
 
     best = None
     for pattern, cyr in term.patterns:
@@ -740,9 +807,9 @@ def _best_hit(
             measured.add(normalized)
             dist = substring_distance(pattern, normalized)
             if dist == 1:
-                return dist, raw, location, False
+                return dist, raw, location, WHOLE
             if dist <= limit and (best is None or dist < best[0]):
-                best = (dist, raw, location, False)
+                best = (dist, raw, location, WHOLE)
     return best
 
 
@@ -799,12 +866,14 @@ def search_page(
                 len(p) >= 6 and (page_text[cyr] is None or p in page_text[cyr])
                 for p, cyr in term.patterns):
             if (wrap := next(_unmarked_hits(term, lines), None)) is not None:
-                hit = (0, *wrap, False)
+                hit = (0, *wrap, WHOLE)
                 result.unmarked.add(term.label)
         if hit is not None:
-            dist, raw, location, crossing = hit
-            if crossing:
+            dist, raw, location, fit = hit
+            if fit == CROSSING:
                 result.crossing.add(term.label)
+            if fit == INSIDE:
+                result.inside.add(term.label)
             if isinstance(raw, Expanded):
                 result.expanded.add(term.label)
             result.terms[term.label] = (dist, _written(raw))
@@ -935,7 +1004,8 @@ def check_known(
             found.append({**entry, "edits": hit[0], "matched_text": hit[1],
                           **({"joined_without_hyphen": True} if result.unmarked else {}),
                           **({"from_expansion": True} if result.expanded else {}),
-                          **({"crosses_words": True} if result.crossing else {})})
+                          **({"crosses_words": True} if result.crossing else {}),
+                          **({"inside_longer_word": True} if result.inside else {})})
     return {"known_total": len(found) + len(missed) + len(unchecked), "found_count": len(found), "missed_count": len(missed),
             "unchecked_count": len(unchecked), "found": found, "missed": missed, "unchecked": unchecked, "repeated": repeated,
             "read_as_utf8": list(dict.fromkeys(utf8_files))}
@@ -954,6 +1024,7 @@ def _unsearched_note(folders: list[str]) -> str:
 UNMARKED_NOTE = "joined without a hyphen, check the image"
 EXPANSION_NOTE = "match from an expansion, line shown as written"
 CROSSING_NOTE = "crosses words, check the image"
+INSIDE_NOTE = "inside a longer word"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1027,7 +1098,8 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  found   {entry['file']}: {entry['term']} -> {entry['matched_text']} ({entry['edits']} edits"
                       f"{f', {UNMARKED_NOTE}' if entry.get('joined_without_hyphen') else ''}"
                       f"{f', {EXPANSION_NOTE}' if entry.get('from_expansion') else ''}"
-                      f"{f', {CROSSING_NOTE}' if entry.get('crosses_words') else ''})")
+                      f"{f', {CROSSING_NOTE}' if entry.get('crosses_words') else ''}"
+                      f"{f', {INSIDE_NOTE}' if entry.get('inside_longer_word') else ''})")
             for entry in report["missed"]:
                 print(f"  missed  {entry['file']}: {entry['term']}")
             for entry in report["unchecked"]:
@@ -1044,7 +1116,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  input error  {error}")
         return 1 if report["unchecked"] or input_errors else 0
 
-    ranked: list[tuple[tuple[int, int], int, PageResult]] = []
+    ranked: list[tuple[tuple[int, float], int, PageResult]] = []
     with_text = matched = 0
     found_terms: set[str] = set()
     empty: list[str] = []
@@ -1169,6 +1241,8 @@ def main(argv: list[str] | None = None) -> int:
                     details[label]["from_expansion"] = True
                 if label in r.crossing:
                     details[label]["crosses_words"] = True
+                if label in r.inside:
+                    details[label]["inside_longer_word"] = True
                 if r.other_lines[label]:
                     details[label]["other_matching_lines"] = r.other_lines[label]
                 if args.locations:
@@ -1232,7 +1306,7 @@ def main(argv: list[str] | None = None) -> int:
             others = r.other_lines[label]
             more = f" (+{others} more line{'s' if others > 1 else ''})" if others else ""
             guess = f" [{UNMARKED_NOTE}]" if label in r.unmarked else f" [{EXPANSION_NOTE}]" if label in r.expanded else ""
-            guess += f" [{CROSSING_NOTE}]" if label in r.crossing else ""
+            guess += f" [{CROSSING_NOTE}]" if label in r.crossing else f" [{INSIDE_NOTE}]" if label in r.inside else ""
             entries.append(f"{label} [edits={edits}]{guess}{lines_note} {raw!r}{more}")
         found = "; ".join(entries)
         print(f"{r.source_file}\t{len(r.terms)}/{len(terms)}\t{found}"

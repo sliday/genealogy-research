@@ -394,7 +394,10 @@ class TestLog(Folder):
         log = case / "scan-log.jsonl"
         row = dict(unit='Łódź "B"', image="1", status="read", note="n", next="x", timestamp="t")
         log.write_text("damaged\n" + json.dumps(row) + "\n", encoding="utf-8")
-        self.assertEqual(self.save("2", 'Łódź "B"'), (0, "", ""))
+        code, out, err = self.save("2", 'Łódź "B"')
+        self.assertEqual((code, out), (0, ""))
+        self.assertIn("Line 1", err)
+        self.assertNotIn("New unit", err)
         self.assertEqual(self.save("3", "n")[0], 0)
 
     def test_counts_images_outside_the_range(self):

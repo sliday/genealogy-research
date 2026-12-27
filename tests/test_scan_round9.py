@@ -213,7 +213,8 @@ class TestLog(Folder):
         return self.run_tool(scan_log, "--case-dir", self.root, "--unit", unit, "--resume", *extra)
 
     def units(self):
-        return json.loads(self.run_tool(scan_log, "--case-dir", self.root, "--list-units")[1])["units"]
+        units = json.loads(self.run_tool(scan_log, "--case-dir", self.root, "--list-units")[1])["units"]
+        return [{key: value for key, value in unit.items() if key != "last_entry"} for unit in units]
 
     def test_mistyped_unit_gets_the_closest_label(self):
         """Q419"""

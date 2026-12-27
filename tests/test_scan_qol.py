@@ -78,7 +78,9 @@ class TestScanRecovery(unittest.TestCase):
         self.record("01", "triaged")
         self.record("1", "read")
         self.record("folio 5v", "partial")
-        self.assertEqual(self.view("--list-units"), {"units": [
+        listed = self.view("--list-units")
+        self.assertTrue(all(unit.pop("last_entry") for unit in listed["units"]))
+        self.assertEqual(listed, {"units": [
             {"unit": "A", "read": 1, "pending": 2},
             {"unit": "Łódź", "read": 1, "pending": 0},
         ]})
