@@ -550,7 +550,7 @@ def relationship_warnings(rows: list[dict[str, str]], people: set[str]) -> list[
     parents: dict[str, dict[str, str]] = {}
     spouses: dict[tuple[str, str], str] = {}
     checked = {(row.get("person_a_id", ""), row.get("person_b_id", "")) for row in rows
-               if label_key(row.get("relationship_type", "")) == "parent-of"}
+               if label_key(row.get("relationship_type", "")) == "parent-of" and row.get("status", "").casefold() not in {"disproven", "contradicted"}}
     for row in rows:
         rid = row.get("relationship_id", "")
         kind = label_key(row.get("relationship_type", ""))
@@ -632,7 +632,9 @@ def home_folder_file(text: str) -> str:
     """Return the file name of a path inside a personal home folder, or an empty text."""
     if not HOME_FOLDER_RE.match(text):
         return ""
-    return re.split(r"[\\/]", urllib.parse.unquote(text.strip()))[-1] or "FILE"
+    # A file address can end in ?token=..., which a message must not repeat.
+    path = re.split("[?#]", text)[0] if text.lstrip()[:5].casefold() == "file:" else text
+    return re.split(r"[\\/]", urllib.parse.unquote(path.strip()))[-1] or "FILE"
 
 
 def home_folder_warning(owner: str, field: str, text: str) -> list[str]:
@@ -642,6 +644,9 @@ def home_folder_warning(owner: str, field: str, text: str) -> list[str]:
 
 
 IMPORT_FOLDERS = {"manual", "familysearch", "gwar"}  # register_search.py keeps its snapshots there.
+
+
+TEXT_SUFFIXES = {".txt", ".md", ".json", ".xml", ".doc", ".docx", ".odt", ".rtf", ".html", ".srt", ".vtt"}
 
 
 def unregistered_files(case_dir: Path, artifacts: Iterable[dict[str, str]], regions: Iterable[dict[str, str]]) -> list[str]:
@@ -659,7 +664,7 @@ def unregistered_files(case_dir: Path, artifacts: Iterable[dict[str, str]], regi
         for value in filter(None, values):
             paths.update(key(part).removeprefix(base) for part in (value, value.partition("#")[0], *value.split(";")) if part.strip())
         for field in ("source_url_or_path", "access_notes", "reliability_notes", "summary", "notes"):
-            names.update(key(name) for name in re.findall(r"[^\s/\\;,\"'()<>]+\.\w{2,5}(?!\w)", row.get(field, ""))
+            names.update(key(name) for name in re.findall(r"(?<![^\s/\\;,\"'()<>])[^\s/\\;,\"'()<>]+\.\w{2,5}(?!\w)", row.get(field, ""))
                          if field != "source_url_or_path" or "," in row[field])
     stems = {os.path.splitext(path)[0] for path in paths}
     found = []
@@ -674,7 +679,7 @@ def unregistered_files(case_dir: Path, artifacts: Iterable[dict[str, str]], regi
                 path = key(f"{place}/{name}")
                 # act77.txt beside a registered act77.jpg is its transcription.
                 if not (name.startswith(".") or name.casefold() in {"thumbs.db", "desktop.ini"} or path in paths
-                        or key(name) in names or os.path.splitext(path)[0] in stems):
+                        or key(name) in names or os.path.splitext(path)[0] in stems and os.path.splitext(path)[1] in TEXT_SUFFIXES):
                     found.append(f"{place}/{name}")
     return found
 
@@ -700,7 +705,8 @@ def file_warnings(artifact_by_id: dict[str, dict[str, str]], case_dir: Path, not
                 return None
             if not path.is_file():
                 # Free text such as "album, box 2" is no path. Report only names under a real case folder.
-                if ";" not in source and path.parent != base and (base / path.relative_to(base).parts[0]).is_dir():
+                if ";" not in source and path.parent != base and (
+                        (top := path.relative_to(base).parts[0]) in {"sources", "photos"} or (base / top).is_dir()):
                     return f"{source} not found in the case folder. Check the path or restore the file."
                 return None
             if not expected:
@@ -2336,7 +2342,7 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
             for cited, number in unknown_ids(page_text, known_ids, search_prefix):
                 line = page.numbers[number - 1]
                 # A family page can hold shelfmarks such as R-9401, so a bare claim or relationship number stays a note.
-                if named and (_id_prefix(cited) in strict_prefixes or cited in graded):
+                if cited in graded or named and _id_prefix(cited) in strict_prefixes:
                     errors.append(f"{html_path.name}:{line}: cites {cited}, which does not exist in registers")
                 else:
                     unknown_in_html.append(f"{cited} (line {line})")
@@ -2368,7 +2374,7 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
         if duplicates:
             errors.append(f"Duplicate search IDs: {', '.join(duplicates)}")
         searched_aids: set[str] = set()
-        open_searches: dict[tuple[str, ...], list[tuple[str, str]]] = {}
+        open_searches: dict[tuple[str, ...], list[tuple[str, str, str]]] = {}
         finished: set[tuple[str, str]] = set()
         for row in search_rows:
             sid = row.get("search_id")
@@ -2391,12 +2397,14 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
             same = tuple(chain_key(value) for value in (
                 row.get("query", ""), row.get("source_or_domain", ""), "" if "search_key=" in limits else limits))
             repeatable = not PLACEHOLDERS & set(same[:2])
+            day = match[0] if (match := re.match(r"\d{4}-\d\d-\d\d", row.get("timestamp", ""))) else ""
             if sid and outcome in unfinished:
                 unfinished[outcome].append(sid)
                 if repeatable:
-                    open_searches.setdefault(same, []).append((outcome, sid))
+                    open_searches.setdefault(same, []).append((outcome, sid, day))
             elif outcome in {"found", "not-found"} and repeatable:
-                finished.update(open_searches.pop(same, ()))
+                # A result from an earlier day does not finish a later search.
+                finished.update((kind, old) for kind, old, since in open_searches.get(same, ()) if not (day and day < since))
             if sid and not outcome:
                 warnings.append(f"{sid}: result_status is blank. "
                                 "Write found, not-found, partial or blocked, or the archive's own label.")

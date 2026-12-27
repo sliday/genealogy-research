@@ -61,6 +61,9 @@ class TestProof(Case):
         self.quiet()
         self.ties({}, dict(relationship_type="child-of", person_a_id="P-1", person_b_id="P-2"))
         self.one("^R-2: relationship_type")
+        # A disproven parent-of row checks nothing.
+        self.ties(dict(status="Disproven"), dict(relationship_type="child-of", person_a_id="P-2", person_b_id="P-1"))
+        self.assertEqual(len([w for w in self.check()[1] if w.startswith("R-2: relationship_type")]), 1)
         self.ties(dict(relationship_type="child-of"), dict(relationship_type="spouses"))
         self.assertEqual([w[:4] for w in self.check()[1]], ["R-1:", "R-2:"])
 
@@ -271,6 +274,9 @@ class TestFiles(Case):
         (self.case / "sources/act99.jpg").write_bytes(b"scan")
         self.artifacts[0]["source_url_or_path"] = "sources/act99.jpg"
         self.assertEqual(noted(), [])
+        (self.case / "sources").rename(self.case / "lost")
+        self.assertRegex(" ".join(noted()), "A-1: sources/act99.jpg not found")
+        (self.case / "lost").rename(self.case / "sources")
         for artifact in self.artifacts[:2]:
             artifact["source_url_or_path"] = f"sources/{artifact['artifact_id']}.jpg"
         self.artifacts[1]["sha256"] = "a" * 64
@@ -288,6 +294,8 @@ class TestFiles(Case):
                 self.assertEqual((errors, len(found), len(warnings)), ([], 1, 0 if path[1] == ":" else 1))
                 self.assertRegex(found[0], "^A-1: source_url_or_path.*home folder.*sources/a.jpg")
                 self.assertNotRegex(found[0], "(?i)anna")
+        self.artifacts[0]["source_url_or_path"] = "file:///Users/anna/a.jpg?token=SECRET#SECRET"
+        self.assertNotIn("SECRET", self.one("^A-1: source_url_or_path.*sources/a.jpg"))
         for path in ("https://ex.org/Users/anna/a.jpg", "https://ex.org/home/anna/a.jpg", "/Users/Shared/a.jpg", "C:\\Users\\Public\\a.jpg", "/Volumes/Archive/a.jpg",
                      "D:\\Skany\\a.jpg", "home/anna/a.jpg", "Users guide, page 3", "dom rodzinny", "домашний архив"):
             with self.subTest(path=path):
@@ -319,6 +327,9 @@ class TestFiles(Case):
         self.artifacts[2].update(source_url_or_path="photos/Żak 1.jpg")
         found, out = left()
         self.assertEqual(found, ["sources/act77.jpg"])
+        (self.case / "sources/act75.pdf").write_bytes(b"another scan")
+        self.assertEqual(left()[0], ["sources/act75.pdf", "sources/act77.jpg"])
+        (self.case / "sources/act75.pdf").unlink()
         self.assertRegex(out, r"no register row names: 1 \(sources/act77\.jpg\)\.")
         self.write("artifact-region.csv", dict(region_id="X-1", artifact_id="A-1", image_path="sources/act77.jpg", box="0,0,1,1", locator="f. 3"))
         self.assertEqual(left()[0], [])
@@ -429,6 +440,7 @@ class TestReports(Case):
         """Q1044"""
         found = self.errors("<p>x</p>\n<p>Jan [C-1: Probable] and [C-9: Proven], A-77, P-5, P-9.</p>", "report.html")
         self.assertEqual(found, [f"report.html:2: cites {i}, which does not exist in registers" for i in ("A-77", "C-9", "P-9")])
+        self.assertEqual(self.errors("<p>[C-9: Proven] R-3</p>", "report.html"), ["report.html:1: cites C-9, which does not exist in registers"])
         # A bare C- or R- number in a family page can be a shelfmark, so it gets a line without an error.
         self.assertEqual(self.errors("<p>[C-1: Probable]</p>\n<p>R-3 and C-9</p>", "report.html"), [])
         self.assertEqual(self.summary()["unknown_ids_in_html_report"], ["C-9 (line 2)", "R-3 (line 2)"])
@@ -559,6 +571,10 @@ class TestSearches(Case):
                 self.assertTrue(any("blocked" in r["result_status"] for r in rows))
                 self.assertEqual(len(left(*rows)["blocked"]), 1)
         self.assertEqual(left(blocked, dict(blocked, query="x"), found)["blocked"], ["S-2"])
+        for first, second, count in (("2026-12-20", "2026-12-01T10:00:00Z", 1), ("2026-12-01T09:00:00Z", "2026-12-20", 0),
+                                     ("2026-12-20T09:00:00Z", "2026-12-20", 0), ("", "2026-12-01", 0), ("20.12.2026", "2026-12-01", 0)):
+            with self.subTest(first=first, second=second):
+                self.assertEqual(len(left(dict(blocked, timestamp=first), dict(found, timestamp=second))["blocked"]), count)
 
 
 class TestSpeed(Case):
@@ -572,6 +588,7 @@ class TestSpeed(Case):
             audit.named_labels(text + audit.link_names(text), [dict(person_id="P-1", preferred_label=f"Anna {text}", names_as_written=text)])
             audit.home_folder_file(text)
             audit.home_folder_file("/Users/" + text)
+            audit.unregistered_files(self.case, [dict(reliability_notes=text)], [])
             self.assertLess(time.process_time() - start, 1.5, unit)
 
 
