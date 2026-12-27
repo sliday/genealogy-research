@@ -68,7 +68,9 @@ Respect [FamilySearch Terms of Use](https://www.familysearch.org/en/legal/terms)
 
   If the row has no record ARK, put your local label in `rid` and add `"identifier_kind": "local-browser-observation"` to `record`. Without it, the import stores your label as a FamilySearch record ID.
 
-  Set `complete` to `true` only after you saw every result of the query. The import keeps the whole `record` in its snapshot.
+  Set `complete` to `true` only after you saw every result of the query. The import keeps the whole `record` in its snapshot. If pages are left, list them in `coverage` as `unresolved_pages` or `blocked_pages`, such as `"unresolved_pages": [7, 8]`. In `record` you can add `record_date` and `place_as_written`; the import copies them to the register. A `captured_at` at the top level is the date of your search, and the search log shows it.
 
-  For another site, use `"source": "manual"` with `source_or_domain`, `query` and `items`. You can add `captured_at`, `coverage` and `blocked`. Give each item an `id` and a `source_title`. The import refuses other top-level fields, so put notes in an item's `summary`.
+  For another site, use `"source": "manual"` with `source_or_domain`, `query` and `items`. You can add `captured_at`, `coverage` and `blocked`. Give each item an `id` and a `source_title`. Its optional `source_type` is `derivative`, `image-of-original`, `index`, `transcription`, `unknown` or `user-tree`. Use `user-tree` for a page from an online family tree. The import refuses other top-level fields, so put notes in an item's `summary`.
+
+  Read `already_reviewed` in the output. It lists the leads that you worked on before, with their status.
 - Always download images only via the viewer's lawful Download button when enabled (never screenshot around contractual download restrictions), verify the downloaded file with `scripts/hash_artifact.py`, and read unindexed films using [unindexed-scans-and-paleography.md](unindexed-scans-and-paleography.md).

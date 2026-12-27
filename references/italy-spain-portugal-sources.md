@@ -43,7 +43,7 @@ morte`, `allegati`, `processetti`, `indice decennale`, `registro parrocchiale`,
 
 ## Tips for Italy
 
-- Civil registration: 1809 (Napoleonic south), 1866 (unified Italy)
+- Civil registration: mainland south from 1809, [Sicily 1820](https://www.familysearch.org/en/wiki/Italy_Civil_Registration), most of the north and centre 1866, Rome 1870 or 1871 (sources differ), [Veneto on 1 September 1871](https://www.regione.veneto.it/web/veneti-nel-mondo/ricercheanagrafiche). The north and Lazio also have Napoleonic acts until about 1815. Use parish books for the years between
 - Church records go back to 1500s (Council of Trent mandate)
 - Records in Italian, Latin, or local dialect depending on period
 - `fu` before a father's name means he was dead. `di` most often means he was alive

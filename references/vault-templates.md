@@ -422,13 +422,14 @@ Then grade the claim again. A verified record does not make a claim Proven by it
 
 The tools read these values:
 
+- `candidate_status`: write `merged into P-0001`, `excluded` or `rejected: REASON` for a person who left the tree. The audit then questions each established claim or relationship that still names them.
 - `source_type`: write `user-tree` for a page from an online family tree. The audit warns if a Proven or Probable grade rests on nothing else.
 - `legibility`: `clear`, `partial`, `poor` or `unreadable`. An unreadable record cannot support a Proven grade on its own.
 - `living_status`: `living`, `deceased` or `unknown`. The tree check asks for a privacy review of anyone not marked `deceased`.
 - `relationship_type`: `parent-of`, `spouse-of`. The first person in a `parent-of` row is the parent. The audit does not compare other types.
 - `biological_legal_household`: write `biological` for a birth tie, or `adoptive`, `step`, `legal` or `household`. Only `biological` turns on the check of a parent's age and the count of birth parents. A blank cell or `birth` turns them off.
 - `confidence`: `low`, `moderate`, `high`. Leave it blank if you use only the status.
-- `event_type`: `birth`, `death`. Any other type is free text, such as marriage or residence. Do not write “born” or “died”, because the audit compares the dates of these two. It also flags a `marriage`, `divorce`, `census`, `residence`, `occupation`, `immigration`, `emigration` or `naturalization` outside the person's life.
+- `event_type`: `birth`, `death`. Any other type is free text, such as marriage or residence. Do not write “born” or “died”, because the audit compares the dates of these two. It also compares a `baptism` or `christening` with the birth and a `burial` with the death. It also flags a `marriage`, `divorce`, `census`, `residence`, `occupation`, `immigration`, `emigration` or `naturalization` outside the person's life.
 
 Use one of these values for `result_status` in `search-log.csv`:
 
