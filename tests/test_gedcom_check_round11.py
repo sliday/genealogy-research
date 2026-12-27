@@ -326,6 +326,30 @@ class TestGedcomCheckRound11(unittest.TestCase):
         self.assertEqual(self.compare(plain.format("Book A", 1), plain.format("Book B", 2))["changed_citations"], [])
         self.assertEqual(len(self.compare(plain.format("Book A", 1), plain.format("Book A", 2))["changed_citations"]), 1)
 
+    def test_words_beside_a_date_that_hide_nothing(self):
+        """Q905, Q913, Q1011, Q1016, Q1021"""
+        person = "0 @I1@ INDI\n1 NAME Ada /Mill/\n"
+        for phrase in ("um 10 Uhr", "um 10:30 Uhr", "po południu", "после полудня", "після обіду", "at 9 o'clock", "about 10 a.m."):
+            with self.subTest(phrase=phrase):
+                rep = self.review(person + f"1 BIRT\n2 DATE 12 MAR 1881\n3 PHRASE {phrase}\n1 DEAT\n2 DATE 1850", version="7.0")
+                self.assertEqual(len(rep["chronology_warnings"]), 1)
+        for phrase in ("um 1881", "около 81", "after 12 MAR", "um den 10. März", "nach dem Taufbuch um 1880"):
+            with self.subTest(phrase=phrase):
+                rep = self.review(person + f"1 BIRT\n2 DATE 12 MAR 1881\n3 PHRASE {phrase}\n1 DEAT\n2 DATE 1850", version="7.0")
+                self.assertEqual(rep["chronology_warnings"], [])
+        rep = self.review(person + "1 DEAT\n2 DATE deceased\n1 BURI\n2 DATE 1840\n1 CENS\n2 DATE 1851")
+        self.assertIn("census after burial", rep["chronology_warnings"][0])
+        for word in ("pochowany", "interred", "buried", "похоронен", "похований", "beerdigt", "begraben"):
+            with self.subTest(word=word):
+                self.assertEqual(self.review(person + f"1 BIRT\n2 DATE 1960\n1 BURI\n2 DATE {word}")["possibly_living"], [])
+        for number, count in (("+ 48 601 234 567", 1), ("+ 12.03.1881", 0), ("+ 12 03 1881", 0), ("+ 1881-1890", 0)):
+            with self.subTest(number=number):
+                self.assertEqual(len(self.review(person + "1 NOTE " + number)["contact_details"]), count)
+        couple = person + "1 FAMS @F1@\n0 @F1@ FAM\n1 HUSB @I1@\n1 MARR\n2 DATE 1840"
+        self.assertEqual(self.review(couple)["living_couple_events"], [])
+        self.assertEqual(self.review(couple + "\n1 DIV\n2 DATE 1850")["living_couple_events"], [])
+        self.assertEqual(len(self.review(couple.replace("1840", "1920") + "\n1 DIV\n2 DATE 2000")["living_couple_events"]), 1)
+
     def test_long_text_stays_fast(self):
         """Q913, Q1011, Q1016"""
         patterns = [getattr(gedcom_check, name) for name in ("PHONE_RE", "DATE_DOUBT_RE", "DEATH_WORD_RE", "LIVING_RE", "SERVICE_MAIL_RE")]

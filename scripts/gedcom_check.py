@@ -132,6 +132,11 @@ DATE_DOUBT_RE = re.compile(
     r"|около|ок|примерн\w*|приблизительн\w*|вероятн\w*|возможн\w*|предположительн\w*|неточн\w*|или|между|до|после|не|неразборчив\w*|ст\. ?ст|старый стиль|старого стиля"
     r"|близько|бл|приблизн\w*|ймовірн\w*|можлив\w*|орієнтовн\w*|імовірн\w*|або|між|після|старого стилю)\b"
     r"|\bst\. ?st\b", re.I)
+# "um 10 Uhr" and "po południu" name the time of day and leave the date sure.
+TIME_OF_DAY_RE = re.compile(
+    r"(?:\b(?:um|at|about|around|около|близько|о|в) )?\b\d{1,2}(?:[:.]\d\d)? ?(?:uhr|o['’]clock|[ap]\.? ?m\b|час(?:а|ов|ів|у)?\b|годин\w{0,2})"
+    r"|\b(?:po południu|przed południem|po północy|przed północą|(?:nach|vor) (?:mittag|mitternacht)|(?:after|before) (?:noon|midnight)|après[- ]midi"
+    r"|(?:после|до) (?:полудня|полуночи)|(?:після|до) (?:обіду|полудня|опівночі))\b", re.I)
 OLD_CALENDAR_RE = re.compile(r"@#D([A-Z ]{1,20})@", re.I)
 CALENDAR_WORDS = {"GREGORIAN": "GREGORIAN", "JULIAN": "JULIAN", "HEBREW": "HEBREW", "FRENCH R": "FRENCH_R"}
 # Repeat a date in advice only if it holds nothing but date words.
@@ -175,7 +180,7 @@ _NO_PHONE = (r"(?!\d{1,2}[ ./-]\d{1,2}[ ./-](?:1[5-9]|20)\d\d(?!\d)|(?:0?[1-9]|[
              r"|(?:1[5-9]|20)\d\d ?[ –/-] ?(?:1[5-9]|20)?\d\d(?!\d)|\d{1,6}/(?:1[5-9]|20)\d\d(?!\d)|\d{1,3}\.\d{4})")
 _PHONE_FILLER = r"\W{0,4}(?:(?:nr|no|num|number|numer|nummer|номер|is|kom|mob|моб|home|work|dom|privat)\b\W{0,4}){0,2}"
 PHONE_RE = re.compile(
-    rf"(?<![\w+])\+{_NO_PHONE.replace('{G}', '1')}[1-9](?:{_PHONE_GAP}{{0,3}}\d){{7,14}}(?!\d)"
+    rf"(?<![\w+])\+\s{{0,2}}{_NO_PHONE.replace('{G}', '1')}[1-9](?:{_PHONE_GAP}{{0,3}}\d){{7,14}}(?!\d)"
     rf"|(?<![^\W_])(?:t[eé]l(?:efon(?:u|nummer|nr)?|ephone|[eé]phone)?|phone|mobile|fax|тел(?:ефон[ау]?)?){_PHONE_FILLER}{_NO_PHONE.replace('{G}', '2')}"
     rf"\d(?:{_PHONE_GAP}{{0,3}}\d){{5,14}}(?!\d)"
     # These words also name a commission, a room or a skill, so they need a full mobile number.
@@ -216,6 +221,7 @@ DEATH_WORD_RE = re.compile(
     r"(?<!not )(?<!not yet )(?<!never )(?<!nie )(?<!nicht )(?<!не )(?<!pas )"
     r"\b(?:died|dead\b|deceased|killed|drowned|murdered|executed|stillborn|(?:in|as an?) (?:infan|childhood)"
     r"|zmar[łl]|zgin[ąęa]|poleg[łl]|zamordowan|rozstrzelan|gestorben|verstorben|gefallen|ermordet|totgeb|tot\b|décédée?|décès\b|morte?\b"
+    r"|buried|interred|pochowan|beerdigt|begraben|bestattet|inhumée?\b|enterrad|sepult|похорон|похован"
     r"|умер|помер|погиб|загин|убит|вбит|расстрелян|розстрілян|мертв)", re.I)
 # Text beside a dated DEAT confirms the death only if it names a death or a cause. Other text keeps the review.
 DEATH_TEXT_RE = re.compile(
@@ -536,8 +542,8 @@ def _living_couple_events(family: Node, living: set[str], unassessed: set[str], 
     people = [x for x in spouses if x in living or x in unassessed]
     if not people:
         return None
-    # Spouses without dates who married before the privacy window are not alive.
-    years = [year for event in family.find("MARR") if event.value.strip().upper() != "N" for v in event.values("DATE") if (year := _last_year(v))]
+    # Spouses without dates whose family events all came before the privacy window are not alive.
+    years = [year for event in family.children if event.tag in CITEABLE_TAGS and event.value.strip().upper() != "N" for v in event.values("DATE") if (year := _last_year(v))]
     if years and max(years) < first_year and living.isdisjoint(people):
         return None
     events = [event for event in family.children if event.tag in CITEABLE_TAGS and any(
@@ -615,7 +621,7 @@ def _event_bounds(person: Node, tag: str) -> tuple[date, date, int] | None:
 
 def _doubts_date(when: Node) -> bool:
     """Tell whether a phrase beside a DATE says that the date is unsure."""
-    return any(DATE_DOUBT_RE.search(" ".join(flatten_conc(phrase).split())) for phrase in when.find("PHRASE"))
+    return any(DATE_DOUBT_RE.search(TIME_OF_DAY_RE.sub(" ", " ".join(flatten_conc(phrase).split()))) for phrase in when.find("PHRASE"))
 
 
 def _date_line_bounds(event: Node, any_phrase: bool = False) -> tuple[date, date, int] | None:
@@ -773,7 +779,7 @@ LIFE_EVENTS = {
 def _end_bounds(person: Node) -> tuple[tuple[date, date, int] | None, str, str]:
     """Return the days, the tag and the name of the death, or of the burial if no DEAT has a date or denies the death."""
     deaths, burials = person.find("DEAT"), person.find("BURI")
-    if not burials or any(_says_living(e) or e.value.strip().upper() == "N" or any(not _is_missing(v) for v in e.values("DATE")) for e in deaths) or (
+    if not burials or any(_says_living(e) or e.value.strip().upper() == "N" or any(re.search(r"\d", v) for v in e.values("DATE")) for e in deaths) or (
             any(map(_says_living, burials))):
         return _event_bounds(person, "DEAT"), "DEAT", "death"
     return _event_bounds(person, "BURI"), "BURI", "burial"
