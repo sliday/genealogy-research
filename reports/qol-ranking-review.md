@@ -52,7 +52,7 @@ The next selection keeps 22 of the 69 ideas from the old preview. We moved four 
 
 - Raters and judge are AI models. They can share a wrong view of what families need. We still have no usage data, so reach stays an estimate.
 - The order inside the list remains rough. For 90 similar tool ideas, two pairs of raters shared 7 to 9 of their top 18. Chance gives 3.6. We expect about 0.73 agreement for the mean of all four.
-- One model answered the guide cases. A second answer agreed with a first pass in 36 of the first 40 checks, which is why we ask for two.
+- One model answered the guide cases. A second answer agreed with a first pass in 36 of the first 40 checks, which is why we ask for two. In this first run a failed first answer always got two more, so some saved cases show three equal answers. The script now stops at two.
 - We ran the cases of the 90 best tool ideas only. The other 88 keep rated confidence, and none of them reaches the cut at full confidence.
 - Scores of open ideas come from new ratings. Do not compare them with the scores of completed ideas. `round_9_score` keeps the old values.
 
