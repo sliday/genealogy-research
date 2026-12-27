@@ -77,7 +77,7 @@ A service's tree, hint, transcription, OCR, or index is not automatically eviden
 |---|---|---|---|
 | **Szukaj w Archiwach (Polish State Archives)** | Portal: https://www.szukajwarchiwach.gov.pl/ ; file metadata/download endpoints observed in the browser are undocumented | Polish archival descriptions and digitized scans | Authoritative for holdings and images. Record `zespół`, series, unit/sygnatura, unit ID, file/image ID, and image position. The file endpoints are treated here as observed public interfaces, not a guaranteed stable developer API. |
 | **Archives Portal Europe / Europeana** | APIs above | Finding aids from Poland, Czechia, Hungary, Baltics and other contributors | Useful when national portals are difficult to search programmatically; always resolve to the holding archive. |
-| **Matricula Online** | Portal: https://data.matricula-online.eu/ ; project information: https://www.icar-us.eu/en/cooperation/online-portals/matricula/ | Church-register images across participating European dioceses/archives | No general public search API is relied upon here. Use manual navigation and stable archive/parish/book/page identifiers; obey image rights. |
+| **Matricula Online** | Portal: https://data.matricula-online.eu/ ; project information: https://www.icar-us.eu/en/cooperation/online-portals/matricula/ | Church-register images across participating European dioceses/archives | No general public search API is relied upon here. Use manual navigation and stable archive/parish/book/page identifiers; obey image rights. Its terms ban scripts and AI agents: ask the user to open it. |
 
 ### Places, jurisdictions, and identifiers
 

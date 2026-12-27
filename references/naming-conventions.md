@@ -36,6 +36,7 @@ Reviewed: 2026-12-01.
 | Male (base) | Kulesza | The man himself |
 | Wife (-owa) | Kuleszowa | "wife of Kulesza" |
 | Daughter (-anka/-ówna) | Kuleszanka | "daughter of Kulesza" |
+| Wife (-ina/-yna) | Zarębina, from Zaręba | Many surnames in -a. The daughter is Zarębianka |
 | Adjective male (-ski) | Dembski | The man |
 | Adjective female (-ska) | Dembska | Wife or daughter |
 | "z" + genitive | z Dembskich | "née Dembska" (maiden name) |
@@ -213,10 +214,13 @@ Latin was used in Catholic records across Europe. Common patterns:
 | Latin | Polish | Russian | English | German |
 |-------|--------|---------|---------|--------|
 | Joannes | Jan | Иван | John | Johann |
+| Adalbertus | Wojciech | Войцех | Adalbert | Adalbert |
 | Franciscus | Franciszek | Франциск | Francis | Franz |
 | Stanislaus | Stanisław | Станислав | Stanley | Stanislaus |
 | Catharina | Katarzyna | Екатерина | Catherine | Katharina |
 | Marianna | Marianna | Марианна | Mary Ann | Marianne |
+
+After `filius` or `filia`, the parent's name stands in the genitive: `filius Joannis et Catharinae` is the son of Joannes and Catharina. Change `Joannis` to Joannes, `Adalberti` to Adalbertus, `Francisci` to Franciscus and `Stanislai` to Stanislaus before you search.
 
 ---
 

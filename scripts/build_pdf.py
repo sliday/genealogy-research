@@ -7,11 +7,20 @@ Security & quality checks run before printing:
   - Rejects unfilled <placeholder> tags in visible text or attributes
   - Checks internal links, duplicate IDs and family card statuses against linked evidence rows
   - Rejects a file without HTML content and an empty <title>
-  - Checks citation numbers against the source list and grade labels against their colors
-  - Rejects remote image URLs (only local files or data:image/ URIs allowed)
+  - Checks citation numbers against the source list and their spoken labels, and grade labels against
+    their colors
+  - Rejects remote image URLs (only local files or data:image/ URIs allowed), also in styles and backgrounds
   - Verifies that local images and linked files exist, and that browsers can show the images
+  - Rejects a JPEG or PNG image that lost its end during download
+  - Gives review notes, which do not stop the export: a plain number such as [7] beyond the source
+    list, HTML comments, file paths that work on one computer only, escaped prompts, grade tags
+    without a color, and links that lead nowhere
   - Enforces strict Content-Security-Policy and disables browser networking
   - Uses atomic staging so a failed render never clobbers an existing PDF
+  - Keeps a complete PDF when the browser does not close, and prints closed <details> sections open
+  - Refuses to replace a PDF that another program made
+  - Leaves links to local files out of the PDF, because they show your folder names and work on one
+    computer only
 
 Usage:
   python3 scripts/build_pdf.py --html case/report.html --check-only
@@ -20,20 +29,35 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import bisect
+import contextlib
 import html
 import html.parser
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unicodedata
 from pathlib import Path
-from urllib.parse import SplitResult, unquote, urlsplit
+from urllib.parse import SplitResult, quote, unquote, urlsplit
 from urllib.request import url2pathname
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from hash_artifact import missing_end  # noqa: E402
+
 PLACEHOLDER_RE = re.compile(r"<[^<>\n]+>")
+# Text such as Aged &lt;5 is no prompt. A character that no text uses stands in for each escaped bracket.
+ESCAPED = "\ufdd0"
+ESCAPED_LT_RE = re.compile(r"&(?:lt|LT|#0*60|#[xX]0*3[cC]);")
+ESCAPED_PROMPT_RE = re.compile(ESCAPED + r"([^<>" + ESCAPED + r"]{1,200})>")
+TEMPLATE = Path(__file__).resolve().parents[1] / "assets" / "report.template.html"
+BROWSER_SECONDS = 180
+STABLE_SECONDS = 1.0
+STOP_SECONDS = 5.0
 
 CHROME_NAMES = [
     "google-chrome", "google-chrome-stable", "chromium", "chromium-browser",
@@ -77,18 +101,30 @@ PRINT_CSP = (
 
 
 CSS_REMOTE_RE = re.compile(
-    r"@import\b|url\(\s*['\"]?\s*(?:https?:|//|ftp:)", re.IGNORECASE
+    r"@import\b|url\(\s*(?:['\"]\s*)?(?:https?:|//|ftp:)", re.IGNORECASE
 )
+REMOTE_URL_RE = re.compile(r"\s*(?:https?:|ftp:|[\\/]{2})", re.IGNORECASE)
 
 # [2] or [2, f. 14v]. A list of bare numbers such as [2, 3] names no single source.
 CITATION_RE = re.compile(r"\[([0-9]+)(?:\s*[,;:](?![0-9,;:\s]*\])[^\]]*)?\]")
-# A plain [7] is a citation unless it is a folio, a count, or the second date of 1 [13] January.
-PLAIN_CITATION_RE = re.compile(r"\[([0-9]{1,2})\](?!\w)")
-LOCATOR_BEFORE_RE = re.compile(
-    r"\b(?:pp?|ff?|fol|folios?|fo|ss?|str|kk?|karta|nr|no|act|akt|bl|blatt|seite|page|image|img|frame|entry|item|sheet|"
-    r"лл?|лист|сс?|стр|кадр|акт|зап|арк|спр)\b\.?\s*$|[№#]\s*$",
-    re.IGNORECASE,
+# A plain [7] may be a citation unless it is a folio, a count, or the second date of 1 [13] January.
+# [2, 9] and [9, f. 14v] count too. The limits keep a long unclosed bracket fast.
+PLAIN_CITATION_RE = re.compile(
+    r"\[([0-9]{1,2}(?:\s*[,;]\s*[0-9]{1,2}){0,9})(\s*(?:[,;]|:(?![0-9]))[^\[\]]{0,200})?\](?!\w)"
 )
+LOCATOR_WORDS = (
+    r"(?:pp?|ff?|fol|folios?|fo|ss?|str|kk?|karta|nr|no|act|akt|bl|blatt|seite|page|image|img|frame|entry|item|sheet|"
+    r"vol|poz|ark|лл?|лист|сс?|стр|кадр|акт|зап|арк|спр)\b\.?"
+)
+# Only a page, folio or act number after the comma shows that [9, f. 14v] cites a source. [42, no 2nd wife] does not.
+LOCATOR_INSIDE_RE = re.compile(
+    rf"\s*[,;:]\s*(?!no\s+[0-9]+(?:st|nd|rd|th)\b)(?:{LOCATOR_WORDS}|[№#])\s*[0-9]", re.IGNORECASE
+)
+LOCATOR_BEFORE_RE = re.compile(rf"(?:\b{LOCATOR_WORDS}|[№#])\s*$", re.IGNORECASE)
+# A spoken label such as "Source [2]" or "Source [2, f. 14v]" names one source. A year has four digits.
+SPOKEN_SOURCE_RE = re.compile(r"[^\d\[\]]*\[([0-9]{1,3})(?:\s*[,;:][^\[\]]*)?\]\W*")
+SPOKEN_LIST_RE = re.compile(r"\[([0-9]{1,3}(?:\s*[,;]\s*[0-9]{1,3})+)\]")
+SPOKEN_NUMBER_RE = re.compile(r"\[([0-9]{1,3})(?=(?:\s*[,;:][^\[\]]{0,200})?\])")
 COUNT_AFTER_RE = re.compile(
     r"\s*(?:(?:pp?|str|s|k|лл?|с|стр|bl)\.|(?:years?|yrs?|months?|weeks?|days?|leaves|leaf|folios?|pages?|images?|children|"
     r"lat|lata|rok\w*|miesi\w+|tygodni\w*|dni|kart\w*|ans|anni|años|рок\w+|"
@@ -103,6 +139,8 @@ SUPPLIED_NUMBER_RE = re.compile(
     r"січ[не]|лют|берез|квіт|трав|черв|лип[не]|серп|верес|жовт|груд)\w*)",
     re.IGNORECASE,
 )
+# www.example.org or example.org/page without https:// reads as a local path.
+WEB_ADDRESS_RE = re.compile(r"www\.|(?:[\w-]+\.)+[^\W\d_]{2,}/", re.IGNORECASE)
 DAY_BEFORE_RE = re.compile(r"\b([0-9]{1,2})\s*$")
 QUOTE_TAGS = {"blockquote", "q", "pre", "code"}
 
@@ -122,16 +160,22 @@ class ReportInspector(html.parser.HTMLParser):
         self.skip = 0
         self.in_style = False
         self.chunks: list[str] = []
-        self.images: list[str] = []
+        self.chunk_lines: list[int] = []
+        self.images: list[tuple[str, int]] = []
         self.file_links: list[tuple[str, int]] = []
         self.problems: list[str] = []
+        self.notes: list[str] = []
+        self.comments: list[int] = []
+        self.escaped: list[tuple[str, int]] = []
         self.ids: dict[str, int] = {}
         self.named_anchors: set[str] = set()
         self.fragments: dict[str, int] = {}
         self.aria_refs: dict[tuple[str, str], int] = {}
         self.grade_links: list[tuple[str, str, str]] = []
         self.rows: dict[str, list[str]] = {}
-        self.citation: tuple[str, int, int] | None = None
+        self.citation: tuple[str, int, int, str] | None = None
+        self.superscripts: list[int] = []
+        self.last_link = ("", 0)
         self.citation_numbers: list[tuple[str, str, int]] = []
         self.card = self.summary = self.row = self.label_tag = ""
         self.label_depth = self.label_start = 0
@@ -141,7 +185,7 @@ class ReportInspector(html.parser.HTMLParser):
         self.source_number = self.source_item = 1
         self.source_numbers: dict[str, int] = {}
         self.last_source: int | None = None
-        self.plain_citations: list[tuple[str, int, str, str, int]] = []
+        self.plain_citations: list[tuple[str, bool, int, str, str, int]] = []
         self.in_link = False
         self.quotes = 0
         self.title: tuple[int, int, int] | None = None
@@ -170,19 +214,19 @@ class ReportInspector(html.parser.HTMLParser):
                 self.card = fragment if "person-card" in classes else ""
                 self.summary = fragment if "tag" in classes and not self.row else ""
                 if fragment and unquote(fragment).startswith("source-"):
-                    self.citation = (fragment, len(self.chunks), line)
+                    self.citation = (fragment, len(self.chunks), line, attrs.get("aria-label") or "")
         if tag == "tr":
             self.row = anchor if anchor.startswith("relationship-") else ""
             if self.row:
                 self.rows.setdefault(self.row, [])
         self.count_sources(tag, attrs, anchor, classes)
-        if self.badge and self.badge[0] == tag:
+        colors = [c for c in classes if c in {"ok", "maybe", "no"}]
+        plain = not colors and "style" not in attrs and not GRADE_CLASSES.keys() & classes
+        if "tag" in classes and (len(colors) == 1 or plain) and not (self.badge and self.badge[1]):
+            self.badge = (tag, "".join(colors), len(self.chunks), line)
+            self.badge_depth = 1
+        elif self.badge and self.badge[0] == tag:
             self.badge_depth += 1
-        elif not self.badge and "tag" in classes:
-            colors = [c for c in classes if c in {"ok", "maybe", "no"}]
-            if len(colors) == 1:
-                self.badge = (tag, colors[0], len(self.chunks), line)
-                self.badge_depth = 1
         if self.label_tag == tag:
             self.label_depth += 1
         elif not self.label_tag and (
@@ -230,16 +274,22 @@ class ReportInspector(html.parser.HTMLParser):
                     f"citation [{number}] on line {line} opens #{target}, printed as number "
                     f"{self.source_numbers.pop(target)}. Put the source list in number order"
                 )
-        for number, line, before, after, chunk in self.plain_citations:
+        for number, located, line, before, after, chunk in self.plain_citations:
             after = (after + "".join(self.chunks[chunk:chunk + 3]))[:20]
             if self.last_source is not None and int(number) > self.last_source and not (
                 LOCATOR_BEFORE_RE.search(before) or COUNT_AFTER_RE.match(after) or SUPPLIED_NUMBER_RE.match(after)
                 or other_calendar_day(before, number, after)
             ):
-                self.problems.append(
-                    f"citation [{number}] on line {line} has no source, because the source list ends at "
-                    f"{self.last_source}. Correct the number or add the source"
-                )
+                if located:
+                    self.problems.append(
+                        f"citation [{number}] on line {line} has no source, because the source list ends at "
+                        f"{self.last_source}. Correct the number or add the source"
+                    )
+                else:
+                    self.notes.append(
+                        f"review [{number}] on line {line}: the source list ends at {self.last_source}. If this is a "
+                        "citation, correct the number or add the source. Leave supplied text, such as a date or an age"
+                    )
         checked = set()
         for fragment, grade, origin in self.grade_links:
             target = resolved[fragment]
@@ -266,10 +316,10 @@ class ReportInspector(html.parser.HTMLParser):
         if tag not in {"br", "title"}:
             self.has_elements = True
         if tag in ACTIVE_TAGS:
-            self.problems.append(f"active or external HTML tag is forbidden: <{tag}>")
+            self.problems.append(f"active or external HTML tag is forbidden on line {self.getpos()[0]}: <{tag}>")
         elif tag not in STATIC_TAGS:
             raw = self.get_starttag_text() or f"<{tag}>"
-            self.problems.append(f"unfilled placeholder or unsupported tag: {raw}")
+            self.problems.append(f"unfilled placeholder or unsupported tag on line {self.getpos()[0]}: {raw}")
             # Avoid spurious attribute errors on English words inside <placeholder text>
             return
         elif any(v is None and k not in BARE_ATTRS and not k.startswith("data-") for k, v in attrs):
@@ -282,16 +332,37 @@ class ReportInspector(html.parser.HTMLParser):
             self.title = (len(self.chunks), len(self.problems), self.getpos()[0])
         elif tag == "a":
             self.in_link = "href" in attr_map
+            href = attr_map.get("href")
+            if href is not None and href.strip() in {"", "#"}:
+                self.notes.append(
+                    f'review the link on line {self.getpos()[0]}: href="{href.strip()}" leads nowhere. Add the address, '
+                    "use #top for the start of the report, or remove the link and keep its text"
+                )
+            elif href is None and not attr_map.keys() & {"id", "name", "aria-current", "aria-disabled"}:
+                self.notes.append(f"review the link on line {self.getpos()[0]}: it has no href. Add the address, or remove the <a> tag and keep its text")
         elif tag in QUOTE_TAGS:
             self.quotes += 1
+        elif tag == "sup":
+            self.superscripts.append(len(self.chunks))
         self.collect_links(tag, attr_map)
         if tag == "meta" and (attr_map.get("http-equiv") or "").strip().lower() == "refresh":
             self.problems.append("meta refresh redirect is forbidden")
+        raw_prompt: bool | None = None  # One search serves all attributes of a tag.
         for key, value in attrs:
             if key.startswith("on") or key in {"srcdoc", "ping", "action", "formaction", "srcset"}:
                 self.problems.append(f"active or unsupported attribute is forbidden: {key}")
             if value and PLACEHOLDER_RE.search(value):
-                self.problems.append(f"unfilled placeholder in attribute {key}: {value}")
+                if raw_prompt is None:
+                    raw_prompt = bool(PLACEHOLDER_RE.search((self.get_starttag_text() or "")[1:]))
+                if raw_prompt:
+                    self.problems.append(f"unfilled placeholder in attribute {key} on line {self.getpos()[0]}: {value}")
+                else:
+                    self.escaped += [(p[1:-1], self.getpos()[0]) for p in PLACEHOLDER_RE.findall(value)]
+            if value and (key == "background" and REMOTE_URL_RE.match(value) or key == "style" and CSS_REMOTE_RE.search(value)):
+                self.problems.append(
+                    f"remote image in the {key} attribute on line {self.getpos()[0]}: {value.strip()[:80]}. "
+                    "Save the image beside the report and use its local path"
+                )
             if key == "href" and tag in {"a", "area"} and value:
                 try:
                     target = urlsplit(re.sub(r"[\x00-\x20\x7f]", "", value))
@@ -310,7 +381,7 @@ class ReportInspector(html.parser.HTMLParser):
             self.skip += 1
         if tag == "img":
             src = attr_map.get("src") or ""
-            self.images.append(src)
+            self.images.append((src, self.getpos()[0]))
             if not attr_map.keys() & {"alt", "aria-label", "aria-labelledby"}:
                 self.problems.append(
                     f"image without alt text on line {self.getpos()[0]}: {src[:80]}. "
@@ -328,6 +399,8 @@ class ReportInspector(html.parser.HTMLParser):
             self.in_link = False
         elif tag in QUOTE_TAGS and self.quotes:
             self.quotes -= 1
+        elif tag == "sup" and self.superscripts:
+            self.superscripts.pop()
         if self.source_list and tag in {"ol", "ul", "menu"}:
             self.source_list -= 1
         if self.badge and tag == self.badge[0]:
@@ -336,7 +409,9 @@ class ReportInspector(html.parser.HTMLParser):
                 _, color, start, line = self.badge
                 label = " ".join("".join(self.chunks[start:]).split())
                 right = GRADE_CLASSES.get(label.casefold(), color)
-                if right != color:
+                if not color and right:
+                    self.notes.append(f"review the grade {label!r} on line {line}: its tag has no color. Add the class {right!r}")
+                elif right != color:
                     self.problems.append(f"grade {label!r} on line {line} has the color class {color!r}; use {right!r}")
                 self.badge = None
         if tag == self.label_tag:
@@ -356,10 +431,21 @@ class ReportInspector(html.parser.HTMLParser):
                 self.label_tag = ""
         if tag == "a":
             if self.citation:
-                fragment, start, line = self.citation
+                fragment, start, line, spoken = self.citation
                 label = "".join(self.chunks[start:]).strip()
-                if number := CITATION_RE.fullmatch(label):
+                number = CITATION_RE.fullmatch(label)
+                if not number and self.superscripts and re.fullmatch("[0-9]+", label):
+                    # In [1, 14] and p. 14 the number is a page. A second link to the same source holds a page too.
+                    before = "".join(self.chunks[max(0, start - 4):start])[-20:]
+                    inside = self.chunks[start - 1][-20:] if start > self.superscripts[-1] else ""
+                    source, end = self.last_link
+                    again = source == fragment and start - end < 5 and not re.search(r"[^\s,;:\[\]()]", "".join(self.chunks[end:start]))
+                    if not (again or LOCATOR_BEFORE_RE.search(before) or re.search(r"(?:[0-9]\]?\s*[,;]|:)\s*$", inside)):
+                        number = re.match("([0-9]+)", label)
+                self.last_link = (fragment, len(self.chunks))
+                if number:
                     self.citation_numbers.append((fragment, number[1], line))
+                    self.check_spoken(number[1], spoken, line)
                 self.citation = None
             self.card = self.summary = ""
         if tag == "tr":
@@ -368,6 +454,26 @@ class ReportInspector(html.parser.HTMLParser):
             self.in_style = False
         if tag in ("style", "script") and self.skip:
             self.skip -= 1
+
+    def check_spoken(self, number: str, spoken: str, line: int) -> None:
+        """Compare the number that a screen reader says with the visible number."""
+        several = SPOKEN_LIST_RE.search(spoken)  # In [2, 3] the second number is a source or a page.
+        source = None if several else SPOKEN_SOURCE_RE.fullmatch(spoken)
+        said = [source[1]] if source else SPOKEN_NUMBER_RE.findall(spoken)
+        if several:
+            said += re.findall("[0-9]+", " ".join(SPOKEN_LIST_RE.findall(spoken)))
+        if not said or int(number) in map(int, said):
+            return
+        if source and not LOCATOR_BEFORE_RE.search(spoken[:source.start(1) - 1]):
+            self.problems.append(
+                f"citation [{number}] on line {line} has aria-label {spoken!r}, so a screen reader names another source. "
+                "Use the same number in both"
+            )
+        else:
+            self.notes.append(f"review citation [{number}] on line {line}: its aria-label {spoken[:80]!r} has another number")
+
+    def handle_comment(self, data: str) -> None:
+        self.comments.append(self.getpos()[0])
 
     def handle_data(self, data: str) -> None:
         if self.in_style and CSS_REMOTE_RE.search(data):
@@ -378,6 +484,7 @@ class ReportInspector(html.parser.HTMLParser):
                 if "[" in data and not (self.in_link or self.quotes or self.source_list):
                     self.find_plain_citations(data)
             self.chunks.append(data)
+            self.chunk_lines.append(self.getpos()[0])
 
     def find_plain_citations(self, data: str) -> None:
         previous = "".join(self.chunks[-3:])[-20:]
@@ -387,7 +494,9 @@ class ReportInspector(html.parser.HTMLParser):
             line += data.count("\n", seen, start)
             seen = start
             before = data[start - 20:start] if start >= 20 else previous + data[:start]
-            self.plain_citations.append((match[1], line, before, data[end:end + 20], len(self.chunks) + 1))
+            located = bool(LOCATOR_INSIDE_RE.match(match[2] or ""))
+            for number in re.findall("[0-9]+", match[1]):
+                self.plain_citations.append((number, located, line, before, data[end:end + 20], len(self.chunks) + 1))
 
 
 def local_path(html_path: Path, target: SplitResult) -> Path:
@@ -424,6 +533,10 @@ def image_problem(path: Path) -> str:
     elif re.match(rb"(?:\xef\xbb\xbf)?\s*(?:(?:<!--(?:(?!-->).)*--|<\?xml(?:(?!\?>).)*\?)>\s*)*<(?:!doctype\s+html|html|head|body)\b", head, re.I | re.S):
         return "is a web page. Download the scan again"
     elif head.startswith(IMAGE_SIGNATURES) or head[4:8] == b"ftyp" or (head[:4] == b"RIFF" and head[8:12] == b"WEBP"):
+        if head.startswith((b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")) and len(head) > 16:
+            with path.open("rb") as src:
+                if missing_end(src, "png" if head[:1] == b"\x89" else "jpeg"):
+                    return "has no end marker, so the file looks incomplete. Download it again"
         return ""
     elif SVG_START_RE.match(head.replace(b"\0", b"")):  # UTF-16 text has zero bytes.
         return ""
@@ -432,23 +545,124 @@ def image_problem(path: Path) -> str:
     return f"is {kind}, which most browsers cannot show. Convert a copy to JPEG or PNG and keep the original"
 
 
-def inspect_html(source: str, html_path: Path, out_path: Path | None = None) -> tuple[list[str], list[str]]:
+def escaped_text(source: str) -> tuple[ReportInspector, list[tuple[str, int]]]:
+    """Give a parser that holds the visible text with marked escaped brackets, and each &lt;prompt&gt; with its line."""
+    parser = ReportInspector()
+    found: list[tuple[str, int]] = []
+    collect = parser.handle_data
+
+    def handle_data(data: str) -> None:
+        if not parser.skip:
+            line, seen = parser.getpos()[0], 0
+            for match in ESCAPED_PROMPT_RE.finditer(data):
+                line += data.count("\n", seen, match.start())
+                seen = match.start()
+                found.append((match[1], line))
+        collect(data)
+
+    parser.handle_data = handle_data  # type: ignore[method-assign]
+    parser.feed(ESCAPED_LT_RE.sub(ESCAPED, source))
+    parser.close()
+    text = "".join(parser.chunks)
+    seen = {" ".join(raw.split()) for raw, _ in found}
+    # Bold text can split a prompt into parts. The parts have no single line.
+    split = dict.fromkeys(" ".join(match[1].split()) for match in ESCAPED_PROMPT_RE.finditer(text))
+    return parser, found + [(raw, 0) for raw in split if raw and raw not in seen]
+
+
+def judge_escaped(found: list[tuple[str, int]], problems: list[str], notes: list[str]) -> None:
+    """Fail an escaped template prompt. Note other text that may be a prompt or a visible tag."""
+    try:
+        prompts = set(re.findall(r"<([A-Z0-9][^<>\n]*|domain)>", TEMPLATE.read_text(encoding="utf-8")))
+    except OSError:
+        prompts = set()
+    for raw, line in found:
+        text = " ".join(raw.split())
+        where = f"on line {line}" if line else "in formatted text"
+        if text in prompts:
+            problems.append(f"unfilled placeholder {where}: <{text}>")
+        elif raw[0].isupper() or text.lstrip("/").lower() in STATIC_TAGS | ACTIVE_TAGS:
+            notes.append(f"review <{text[:60]}> {where}: it may be an unfilled prompt or a visible HTML tag. Leave it if the text is correct")
+
+
+def prompt_lines(parser: ReportInspector) -> dict[str, list[int]]:
+    """Give each <...> prompt in the visible text with its lines."""
+    starts, at = [], 0
+    for chunk in parser.chunks:
+        starts.append(at)
+        at += len(chunk)
+    text = "".join(parser.chunks)
+    found: dict[str, list[int]] = {}
+    current, seen, line = -1, 0, 0
+    # A prompt may run over two lines, so each line break counts as a space.
+    for match in PLACEHOLDER_RE.finditer(re.sub(r"\s", " ", text)):
+        index = bisect.bisect_right(starts, match.start()) - 1
+        if index != current:
+            current, seen, line = index, starts[index], parser.chunk_lines[index]
+        line += text.count("\n", seen, match.start())
+        seen = match.start()
+        lines = found.setdefault(re.sub(r"\s+", " ", match[0]), [])
+        if not lines or lines[-1] != line:
+            lines.append(line)
+    return found
+
+
+def percent_name(folder: Path, address: str) -> str:
+    """Suggest the address of an existing file whose name holds # or ?."""
+    if not re.search("[#?]", address):
+        return ""
+    for name in (address, unquote(address)):
+        if os.path.isfile(folder / name):
+            written = re.sub(r"[^\w./-]", lambda mark: quote(mark[0]), name)
+            return f". The file exists. In a link, # and ? end a file name, so write {written}"
+    return ""
+
+
+def one_computer(item: str, line: int) -> str:
+    return f"the {item} on line {line} may work on this computer only. Keep the file beside the report and use a relative path"
+
+
+def inspect_html(
+    source: str, html_path: Path, out_path: Path | None = None, notes: list[str] | None = None,
+    places: list[str] | None = None, travel: list[str] | None = None,
+) -> tuple[list[str], list[str]]:
+    """Return the problems and the missing files.
+
+    Add review notes to the list `notes`, and each missing file with its line to `places`.
+    Add the local files that the report needs to `travel`.
+    """
+    notes = [] if notes is None else notes
+    places = [] if places is None else places
+    travel = [] if travel is None else travel
     parser = ReportInspector()
     parser.feed(source)
     parser.close()
     parser.check_links()
-    text = re.sub(r"\s+", " ", "".join(parser.chunks))
+    prompts, escaped = prompt_lines(parser), parser.escaped
+    if prompts and ESCAPED_LT_RE.search(source):
+        marked, found = escaped_text(source)
+        prompts, escaped = prompt_lines(marked), escaped + found
     problems = parser.problems[:]
-    placeholders = sorted(set(PLACEHOLDER_RE.findall(text)))
-    if placeholders:
-        problems.append("unfilled <...> placeholder in text: " + ", ".join(placeholders[:10]))
+    notes += parser.notes
+    if escaped:
+        judge_escaped(escaped, problems, notes)
+    if parser.comments:
+        count, first = len(parser.comments), parser.comments[0]
+        remain = f"{count} HTML comments remain, the first on line {first}" if count > 1 else f"1 HTML comment remains, on line {first}"
+        notes.append(f"{remain}. A reader can see comments in the HTML file. Remove private or working notes before you share it")
+    if prompts:
+        problems.append("unfilled <...> placeholder in text: " + ", ".join(
+            f"{prompt} on line{'s' if len(lines) > 1 else ''} {', '.join(map(str, lines[:10]))}"
+            for prompt, lines in sorted(prompts.items())[:10]
+        ))
     if not parser.has_elements or not (parser.has_text or parser.images):
         problems.append("no HTML content was found. Check that the file is the finished HTML report, not an empty or Markdown file")
 
     missing: list[str] = []
-    for src in parser.images:
+    for src, line in parser.images:
         if not src or "<" in src:
             missing.append(src or "<empty src>")
+            places.append(f"{missing[-1]} (image on line {line})")
             continue
         try:
             target = urlsplit(src)
@@ -460,22 +674,39 @@ def inspect_html(source: str, html_path: Path, out_path: Path | None = None) -> 
         if target.scheme.lower() not in {"", "file"} or target.netloc not in {"", "localhost"}:
             problems.append(f"image must be a local file or data:image URI: {src}")
             continue
+        if target.path.startswith(("/", "\\")):
+            notes.append(one_computer(f"image {src}", line))
         img_path = local_path(html_path, target)
         if not img_path.is_file():
             missing.append(src)
-        elif problem := image_problem(img_path):
-            problems.append(f"image {src} {problem}")
+            places.append(f"{src} (image on line {line}{'' if target.scheme else percent_name(html_path.parent, src)})")
+        else:
+            travel.append(unquote(target.path))
+            if problem := image_problem(img_path):
+                problems.append(f"image {src} {problem}")
     for href, line in parser.file_links:
-        path = local_path(html_path, urlsplit(href))
+        target = urlsplit(href)
+        path = local_path(html_path, target)
+        if target.path.startswith(("/", "\\")):
+            notes.append(one_computer(f"link {href}", line))
         # The report may link to its own PDF before the first export.
         own_pdf = os.path.abspath(path) == os.path.abspath(out_path or html_path.with_suffix(".pdf"))
         if not own_pdf and not os.path.exists(path):
-            missing.append(f"{href} (link on line {line})")
+            web = WEB_ADDRESS_RE.match(href) and not (html_path.parent / unquote(target.path).split("/")[0]).is_dir()
+            advice = ". If this is a web page, add https:// at the start" if web else "" if target.scheme else percent_name(html_path.parent, href)
+            missing.append(f"{href} (link on line {line}{advice})")
+            places.append(missing[-1])
+        elif os.path.isfile(path) and not own_pdf and path.resolve() != html_path.resolve():
+            travel.append(unquote(target.path))
+    travel[:] = dict.fromkeys(os.path.normpath(name) for name in travel)
     return problems, missing
 
 
-def check_html(html_path: Path, out_path: Path | None = None) -> tuple[list[str], list[str]]:
-    return inspect_html(html_path.read_text(encoding="utf-8"), html_path, out_path)
+def check_html(
+    html_path: Path, out_path: Path | None = None, notes: list[str] | None = None, places: list[str] | None = None,
+    travel: list[str] | None = None,
+) -> tuple[list[str], list[str]]:
+    return inspect_html(html_path.read_text(encoding="utf-8"), html_path, out_path, notes, places, travel)
 
 
 def find_chrome(explicit: str | None) -> str | None:
@@ -496,6 +727,117 @@ def count_pages(pdf_path: Path) -> int:
     return len(re.findall(rb"/Type\s*/Page\b", pdf_path.read_bytes()))
 
 
+def made_here(pdf_path: Path) -> bool:
+    """Recognize the PDF of a headless browser. A PDF saved by hand in Chrome has another creator."""
+    data = pdf_path.read_bytes()
+    return not data or b"Skia/PDF" in data and re.search(rb"/Creator\s*\((?:[^()\\]|\\.|\([^()]*\)){0,300}?Headless|/Creator\s*\(Chromium\)", data) is not None
+
+
+def open_details(source: str) -> str:
+    """Open each <details>. A shared name lets only one stay open, so rename that attribute."""
+    source = re.sub(r"(<details)(?=[\s/>])", r"\1 open", source, flags=re.IGNORECASE)
+    return re.sub(r"(<details\s[^<>]*?\s)(name\s*=)", r"\1data-\2", source, flags=re.IGNORECASE)
+
+
+class LocalLinks(html.parser.HTMLParser):
+    """Find each <a> or <area> with a local address, and write its tag again without href."""
+
+    def __init__(self, source: str) -> None:
+        super().__init__(convert_charrefs=True)
+        self.starts = [0, *(m.end() for m in re.finditer("\n", source))]
+        self.found: list[tuple[int, int, str]] = []
+        self.count = 0
+        self.feed(source)
+        self.close()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        href = re.sub(r"[\x00-\x20\x7f]", "", dict(attrs).get("href") or "")
+        if tag not in {"a", "area"} or "href" not in dict(attrs) or re.match(r"https?:|mailto:|#.", href, re.IGNORECASE):
+            return
+        line, column = self.getpos()
+        start = self.starts[line - 1] + column
+        rest = "".join(f" {k}" if v is None else f' {k}="{html.escape(v)}"' for k, v in attrs if k != "href")
+        self.found.append((start, start + len(self.get_starttag_text() or ""), f"<{tag}{rest}>"))
+        self.count += href not in {"", "#"}
+
+
+def drop_local_links(source: str) -> tuple[str, int]:
+    """Remove the address of local file links, because a PDF stores the full folder path. Keep the text."""
+    links, parts, at = LocalLinks(source), [], 0
+    for start, end, tag in links.found:
+        parts += source[at:start], tag
+        at = end
+    return "".join(parts) + source[at:], links.count
+
+
+def complete_size(pdf_path: Path) -> int:
+    """Give the size of a PDF that has its header and end marker, or 0."""
+    try:
+        with pdf_path.open("rb") as handle:
+            if handle.read(5) != b"%PDF-":
+                return 0
+            size = handle.seek(0, os.SEEK_END)
+            handle.seek(max(0, size - 1024))
+            return size if handle.read().rstrip().endswith(b"%%EOF") else 0
+    except OSError:
+        return 0
+
+
+def stop_browser(proc: subprocess.Popen) -> None:
+    """End this browser and its children only. It leads its own process group."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+        proc.wait()
+        return
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        with contextlib.suppress(OSError):
+            os.killpg(proc.pid, sig)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            proc.wait(STOP_SECONDS)
+
+
+def run_browser(command: list[str], pdf_path: Path, log_path: Path) -> str:
+    """Run the browser until it exits or its PDF is complete and stable. Return its messages."""
+    late = ""
+    with log_path.open("wb") as log:
+        proc = subprocess.Popen(
+            command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=log, start_new_session=os.name != "nt"
+        )
+        try:
+            end = time.monotonic() + BROWSER_SECONDS
+            size, since = 0, 0.0
+            while proc.poll() is None:
+                now, found = time.monotonic(), complete_size(pdf_path)
+                if found != size:
+                    size, since = found, now
+                elif size and now - since >= STABLE_SECONDS:
+                    break
+                if now >= end:
+                    late = f"The browser made no complete PDF within {BROWSER_SECONDS} seconds.\n"
+                    break
+                time.sleep(0.1)
+        finally:
+            if proc.poll() is None:
+                stop_browser(proc)
+            elif os.name != "nt":  # A closed browser can leave a helper in its group.
+                with contextlib.suppress(OSError):
+                    os.killpg(proc.pid, signal.SIGTERM)
+    return log_path.read_bytes().decode("utf-8", "replace")[-2000:] + late
+
+
+@contextlib.contextmanager
+def staging_folder(parent: Path):
+    """Keep a finished PDF when a slow browser still blocks the removal of its temporary folder."""
+    staging = tempfile.TemporaryDirectory(prefix=".genealogy-pdf-", dir=parent)
+    try:
+        yield staging.name
+    finally:
+        try:
+            staging.cleanup()
+        except OSError:
+            print(f"Note: the temporary folder {staging.name} could not be removed. Delete it by hand.", file=sys.stderr)
+
+
 def print_pdf(chrome: str, html_path: Path, out_path: Path) -> int:
     html_path, out_path = html_path.resolve(), out_path.resolve()
     if html_path == out_path or (out_path.exists() and html_path.samefile(out_path)):
@@ -506,14 +848,15 @@ def print_pdf(chrome: str, html_path: Path, out_path: Path) -> int:
     if problems or missing:
         print("Error: HTML failed validation: " + "; ".join(problems + missing), file=sys.stderr)
         return 1
+    linked, local = drop_local_links(source)
     printable = (
         '<!doctype html>\n<meta charset="utf-8">\n'
         f'<meta http-equiv="Content-Security-Policy" content="{html.escape(PRINT_CSP, quote=True)}">\n'
         f'<base href="{html.escape(html_path.parent.as_uri() + "/", quote=True)}">\n'
-        + source
+        + open_details(linked)
     )
     diagnostics = ""
-    with tempfile.TemporaryDirectory(prefix=".genealogy-pdf-", dir=out_path.parent) as staging:
+    with staging_folder(out_path.parent) as staging:
         stage = Path(staging)
         staged_html, staged_pdf = stage / "report.html", stage / "report.pdf"
         staged_html.write_text(printable, encoding="utf-8")
@@ -534,21 +877,17 @@ def print_pdf(chrome: str, html_path: Path, out_path: Path) -> int:
         for headless in ("--headless=new", "--headless"):
             staged_pdf.unlink(missing_ok=True)
             try:
-                res = subprocess.run(
-                    [base[0], headless, *base[1:]],
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    timeout=180,
-                )
-            except (OSError, subprocess.TimeoutExpired) as exc:
+                diagnostics = run_browser([base[0], headless, *base[1:]], staged_pdf, stage / "browser.log")
+            except OSError as exc:
                 diagnostics = str(exc)
                 continue
-            diagnostics = res.stderr.decode("utf-8", "replace")[-2000:]
-            if res.returncode == 0 and staged_pdf.is_file():
-                data = staged_pdf.read_bytes()
-                if data.startswith(b"%PDF-") and b"%%EOF" in data[-1024:]:
-                    staged_pdf.replace(out_path)
-                    return 0
+            if complete_size(staged_pdf):
+                staged_pdf.replace(out_path)
+                if local:
+                    what = "1 link to a local file was" if local == 1 else f"{local} links to local files were"
+                    print(f"Note: {what} left out of the PDF, because such a link shows your folder names and works on this "
+                          "computer only. The link text stays.", file=sys.stderr)
+                return 0
         sys.stderr.write(diagnostics)
     return 3
 
@@ -567,6 +906,9 @@ def render_png(pdf_path: Path, png_dir: Path) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Escape letters that a legacy console cannot print.
+    if hasattr(sys.stdout, "reconfigure") and sys.stdout.errors == "strict":
+        sys.stdout.reconfigure(errors="backslashreplace")
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--html", required=True, type=Path, help="Input static HTML report")
     ap.add_argument("--out", type=Path, help="Output file, ending in .pdf (default: alongside HTML)")
@@ -580,17 +922,26 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: file not found: {html_path}", file=sys.stderr)
         return 2
 
-    problems, missing = check_html(html_path, args.out.expanduser().resolve() if args.out else None)
+    notes: list[str] = []
+    places: list[str] = []
+    travel: list[str] = []
+    problems, missing = check_html(html_path, args.out.expanduser().resolve() if args.out else None, notes, places, travel)
     if missing:
-        print("Error: missing local file(s): " + ", ".join(missing), file=sys.stderr)
+        print("Error: missing local file(s): " + ", ".join(places), file=sys.stderr)
     if problems:
         print("Error: HTML validation failed:", file=sys.stderr)
         for p in problems:
             print(f"  - {p}", file=sys.stderr)
+    for note in notes:
+        print(f"Note: {note}.", file=sys.stderr)
     if problems or missing:
         return 1
     if args.check_only:
         print("HTML validation passed.")
+        if travel:
+            print("Send these files with the report, in the same folders:")
+            for name in travel:
+                print(f"  {name}")
         return 0
 
     out_path = (args.out.expanduser() if args.out else html_path.with_suffix(".pdf")).resolve()
@@ -600,6 +951,9 @@ def main(argv: list[str] | None = None) -> int:
     if out_path.suffix.lower() != ".pdf":
         name = out_path.with_suffix(".pdf").name if out_path.suffix[1:].isalnum() else out_path.name + ".pdf"
         print(f"Error: the output file must end in .pdf: {out_path}. Use a name such as {name}", file=sys.stderr)
+        return 2
+    if out_path.is_file() and out_path != html_path and not made_here(out_path):
+        print(f"Error: another program made the existing PDF {out_path}. Use --out with another name, or move that file", file=sys.stderr)
         return 2
 
     chrome = find_chrome(args.chrome)

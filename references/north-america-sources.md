@@ -38,6 +38,7 @@ For Black families, including the step before 1870, use [African American resear
 
 **Tips:**
 - Federal census every 10 years (1790–1950 public). 1890 census mostly destroyed by fire
+- The 1900 and 1910 forms count each mother's children. See [children counted in a census](research-strategy-and-citations.md#children-counted-in-a-census)
 - Immigration: passenger lists, naturalization records, alien registration
 - State vital records: varies by state (some from 1600s, most from late 1800s)
 

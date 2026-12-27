@@ -188,6 +188,17 @@ class TestFiles(Pages):
         for paths in ((a, a / "page"), (a / "mets.xml", a / "page/0001.xml")):
             self.assertEqual(self.report(*paths, "--term", "Kowalski")[1]["input_errors"], [])
 
+    def test_nested_export_does_not_supply_the_outer_pages(self):
+        """Q693"""
+        self.write("a/mets.xml", METS)
+        self.export("a/b")
+        code, report = self.report(self.root, "-r", "--term", "Kowalski")
+        self.assertEqual((code, len(report["input_errors"])), (1, 1))
+        self.assertTrue(report["input_errors"][0].startswith(f"{self.root / 'a'}: Only"))
+        self.write("a/page/0001.xml", PAGE.format("Nowak"))
+        code, report = self.report(self.root, "-r", "--term", "Kowalski")
+        self.assertEqual((code, report["input_errors"]), (0, []))
+
     def test_other_xml_stays_an_error(self):
         """Q693"""
         self.export()

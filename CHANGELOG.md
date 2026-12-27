@@ -2,16 +2,89 @@
 
 This history covers changes to the skill since March 2026. You can read it offline. The links open the original reviews and commits on GitHub.
 
-## 2026-12-26
+## 2026-12-27
 
 ### Skill comparison
 
 - The eval report now shows tokens, time, turns, cost and opened files per answer. The verdict does not use them. Answers saved before this change still count, without these values.
 - The eval report now names the exact models and the effort, and `--effort` sets it. In a reading test, `sonnet` opened Sonnet 5 on one computer. It found 25 of 41 facts in six old records. Sonnet 5.6 found 39.
 
-We ranked ideas in two rounds today. The [later round](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-7.md) made these 78 changes.
+We ranked another 100 ideas, and 12 of the chosen ones came from a study of other genealogy tools. The [ninth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-9.md) made these 86 changes.
 
-### Family trees, later round
+### Family trees
+
+- A comparison names replaced dates, texts cut short, lost pictures and sources that went with a removed person. It says when an export renumbered the whole tree.
+- The check lists parents under 14 or unusually old at a birth, and a stated age at death that does not fit the dates.
+- It lists facts that rest only on another family tree, and citations without a page.
+- Before you share a tree, it finds email addresses in notes, records marked confidential and file paths that show a user name.
+- Godparents stay out of the list of unlinked people. Step and adoptive rows in the register count.
+
+### Case registers and reports
+
+- The audit questions a grade that rests only on an online family tree or on a record that nobody can read.
+- It flags an event outside a person's life, a parent under 14 and a Julian date that nobody converted.
+- It names living people whom a report mentions by full name.
+- It reads grades in the chronology table and in tags that wrap onto the next line.
+- A repeat import accepts a checked lead that holds the hash of its scan. Import errors name the damaged row or file.
+- The report check gives line numbers, checks the source numbers that a screen reader says, and lists the files to send with the report.
+- The PDF leaves out links to local scans, which showed your folder names.
+
+### Scans and transcriptions
+
+- The frame check names login pages saved as images and scans in formats it cannot read.
+- `--half` cuts the page after `--rotate`, so sideways spreads work.
+- A search reads the full forms that Transkribus stores for abbreviated words. It names the likely encoding of a file it cannot read.
+- The download check finds TIFF, ZIP and WebP files that lost their end.
+- A blank case folder is an error, so nothing lands in the current folder by mistake.
+
+### Guides
+
+- The guide says which British and Irish censuses are lost or closed, and how to use census counts of children.
+- One rule now covers corroboration for the grade Proven.
+- The Poland guide no longer advises automating Skanoteka.
+- New checks cover shared online trees after an edit and machine transcripts of interviews.
+
+## 2026-12-26
+
+We ranked ideas in three rounds. The [third round](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-8.md) made these 82 changes.
+
+### Family trees, third round
+
+- A comparison names lost associates, register IDs, privacy marks, adoption marks and words such as `ABT` or `BEF`.
+- It warns when both files hold the same bytes.
+- The check lists possible duplicate people, two birth families for one child, and child links without a source.
+- It lists contact details and identity numbers before you share a tree.
+- It warns about names with wrong letters, date text it cannot read, and a marriage outside a spouse's life.
+- A dated execution or shooting counts as a death. A child's christening helps to find living people.
+
+### Case registers and reports, third round
+
+- The audit reads more grade forms, and it compares the grades in `report.html` with the claims.
+- It compares an event's status with its claims. It accepts a resolved conflict when the rationale names the contrary artifact.
+- An import never gives the ID of a deleted lead to another record.
+- The export keeps a finished PDF when the browser does not close. It refuses to replace a PDF from another program.
+- A plain `[7]` beyond the source list gives a `Note:` line and no longer stops the export. The report check also notes comments and paths that work on one computer only.
+- The PDF shows text from closed sections. Source links have spoken names in new reports.
+
+### Scans and transcriptions, third round
+
+- A search finds a name split across two lines without a hyphen. It marks this guess and ranks it last.
+- It finds Latin names with Cyrillic lookalike letters. It reads UTF-8 pages in a folder with an older encoding.
+- The scan tools say why a folder gives no frames and which left pages a sheet leaves out.
+- A crop names the missing scan and explains a PDF, HEIC or damaged file.
+- 12-bit scans stay visible on sheets and crops.
+
+### Guides, third round
+
+- The date of a record decides its calendar. The empire alone does not.
+- The final tree comparison uses the 110-year privacy window.
+- Keep deleted text apart from its replacement, and a declined question apart from a gap in memory.
+- Keep a withdrawn identification out of new family text.
+- Translated reports keep the English grade words in their tags.
+
+The [second round](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-7.md) made these 78 changes.
+
+### Family trees, second round
 
 - A comparison names lost notes, page references, custom tags, source details and family links. It says which family a moved child joined.
 - It lists the format and date warnings that your edit added, and the records it could not compare.
@@ -19,7 +92,7 @@ We ranked ideas in two rounds today. The [later round](https://github.com/sliday
 - A death field that says `living` keeps the person under privacy review. A dated death with a known cause, such as `Heart failure`, counts as a death. Other text keeps the review.
 - The check warns when the declared character set does not match the file.
 
-### Case registers and reports, later round
+### Case registers and reports, second round
 
 - The audit reads more grade forms: `(C-0001: Proven)`, `[C-0001, C-0002: Proven]`, a linked ID in a table and a grade with a note.
 - It compares a heading such as `R-0001: P-0001 parent-of P-0002` with the register.
@@ -29,14 +102,14 @@ We ranked ideas in two rounds today. The [later round](https://github.com/sliday
 - The report check finds a plain `[7]` with no source 7, an empty title, a file without HTML and an error message saved as an image.
 - PDF pages have page numbers and show source addresses. The output file must end in `.pdf`.
 
-### Scans and transcriptions, later round
+### Scans and transcriptions, second round
 
 - The scan audit lists empty images and images outside the planned range. It exits with 1 for an empty image.
 - A search says when a short name allows no spelling difference, when word order counts and which letters it left out.
 - It skips the metadata files of a Transkribus export and names text files that hold several pages.
 - The scan tools print Cyrillic names on older consoles without a crash.
 
-### Guides, later round
+### Guides, second round
 
 - The Julian calendar table gives the exact change dates.
 - The vault templates no longer mark a fact from one act as Proven.
