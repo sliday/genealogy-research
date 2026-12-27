@@ -28,7 +28,7 @@ Never claim to have run a tool. The agent cannot execute one over HTTP.
 
 ## Privacy gate — apply before naming any tool
 
-A GEDCOM file normally contains living people: names, birth dates, places, addresses, sometimes phone numbers and email. Skill rule 6 (protect living people) applies in full.
+A GEDCOM file normally contains living people: names, birth dates, places, addresses, sometimes phone numbers and email. [Workflow rule 6](gedcom-enrichment-workflow.md#non-negotiable-rules) (protect living people) applies in full.
 
 - The site states files are parsed in the browser and not uploaded. That promise covers the site's own parsing. **It does not cover the file entering an agent's context window.** Once the agent reads the file, the agent owns the promise.
 - Some tools are LLM-backed by their own description: **Merge Conflict Arbitration** ("argues both sides ... with a language model"), and the Studio tier (**Note Structurer**, **Research Gap Planner**). `/api/health` confirms a model is configured (`openrouter/auto`).
@@ -158,7 +158,7 @@ State this plainly whenever reporting a result:
 - A duplicate finder finds records that look alike. It does not establish that two records are one person. Identity resolution is Phase 6 of the enrichment workflow, and it needs correlated evidence from records, not field similarity.
 - A health score counts citations and completeness. It does not weigh evidence. A tree can score 95/100 and descend from the wrong man.
 - A validator proves the file is well formed. It says nothing about whether the file is true.
-- Merge Arbitration produces an argument, not a source. Its verdict is a lead under skill rule 1, exactly like a hint or an index match.
+- Merge Arbitration produces an argument, not a source. Its verdict is a lead under [workflow rule 1](gedcom-enrichment-workflow.md#non-negotiable-rules), exactly like a hint or an index match.
 
 ## Reporting contract
 

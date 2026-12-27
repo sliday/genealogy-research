@@ -4,7 +4,33 @@ This history covers changes to the skill since March 2026. You can read it offli
 
 ## 2026-12-27
 
-We ranked ideas in three rounds. The [eleventh review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-11.md) made these 67 changes.
+We ranked ideas in four rounds. The [twelfth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-12.md) made these 74 changes.
+
+### Family trees, fourth round
+
+- The check ends with the number of open privacy points. It keeps births such as `after 1910` and `1910s` under review and reads the notes of living couples.
+- It uses a baptism to check the age of a parent, and flags a year cut short, a life over 105 years and a marriage under 15.
+- A comparison lists replaced places. The check against the case register names parent roles and spouse links that differ.
+
+### Case registers and reports, fourth round
+
+- The audit questions a link that cites a claim about other people, and names an unknown ID in a rationale.
+- A written reason can settle contrary evidence, two entries on one scan, or a proof from indirect records.
+- The lists of files are shorter. They leave out book frames that the scan log covers.
+- An import keeps the search date, the people and the language, shows the new IDs and never reuses a deleted one. It names the repair for a semicolon file or a wrong encoding.
+- The PDF builder notes phone numbers, working marks such as TODO, and login pages saved as scans. It keeps private file types off the send list.
+
+### Scans and transcriptions, fourth round
+
+- `scan_log.py --year unknown` withdraws a wrong year. A resume lists the images that you jumped over.
+- A search ranks the name itself above longer names and pages with all terms on one line above others. A search for Марья finds Марія, and Böhm finds Boehm.
+- It says when an asterisk does nothing and when no term covers the script of a page.
+
+### Guides, fourth round
+
+- We separated the Austrian dates of civil registration from the German one, and explained how to export one page of a PDF or TIFF.
+
+The third round was the [eleventh review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-11.md) with 67 changes.
 
 ### Family trees, third round
 

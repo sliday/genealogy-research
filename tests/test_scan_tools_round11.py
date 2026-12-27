@@ -282,7 +282,7 @@ class Search(Folder):
         """Q976"""
         found = self.search({"p1.txt": "Die 4 Januarii 1791", "p2.txt": "Die 3 Januarii 1791\nfiliam Jan Kulesza"}, "Jan")
         self.assertEqual([m["page"] for m in found], ["p2", "p1"])
-        self.assertEqual(found[0]["terms"]["Jan"], {"edits": 0, "line": "filiam Jan Kulesza", "other_matching_lines": 1})
+        self.assertEqual(found[0]["terms"]["Jan"], {"edits": 0, "line": "filiam Jan Kulesza", "other_matching_lines": 1, "other_loose_lines": 1})
         self.assertTrue(found[1]["terms"]["Jan"]["inside_longer_word"])
         self.assertIn("[inside a longer word]", self.text)
 

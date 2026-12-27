@@ -11,10 +11,13 @@ Handles:
   - Cyrillic lookalike letters inside Latin words when searching Latin terms
   - Hyphenated word wraps, with the hyphen at the line end or the next line start
   - Word wraps without a hyphen (marked, exact spelling only, ranked below other hits)
+  - Word wraps in transcriptions that number their lines, as "[1] ... Nowa" and "[2] kowska"
+  - German umlauts written as two letters (Böhm finds Boehm), and Марья or Илья written Марія or Илія (exact spelling only)
   - Expansions that Transkribus stores for abbreviated words (marked, shown as written)
   - Slavic adjectival surname endings (-ski/-ska/-ский/-ская/-ского/...)
   - Matches that run across a word boundary, as Anna in "Jan Nakonieczny" (marked, ranked below other hits)
-  - Short terms inside a longer word, as Jan in "Januarii" (marked, shown and ranked after whole words)
+  - Terms inside a longer word, as Jan in "Januarii" or Nowak in "Nowakowski" (marked, shown and ranked after whole words)
+  - Several terms on one page (among equal hits, pages with the terms on the same or near lines come first)
   - Configurable edit-distance tolerance
 
 Triage only: always verify matched pages against the original scan image.
@@ -46,6 +49,7 @@ from pathlib import Path
 
 SUFFIXES = {".xml", ".json", ".txt"}
 HYPHENS = ("-", "‐", "—", "–", "¬", "=", "\u00ad", "\u2011", "\u2e17")
+LINE_NUMBER = re.compile(r"\s*(?:\[([0-9]{1,4})\]\s*|([0-9]{1,4})[.):]\s+)(?=\S)")
 LEADING_HYPHEN = re.compile(rf"\s*[{re.escape(''.join(HYPHENS))}]([^\W\d_])")
 IMAGE_SUFFIXES = {
     ".jpg", ".jpeg", ".jfif", ".png", ".tif", ".tiff", ".webp", ".jp2", ".gif", ".bmp", ".heic", ".heif", ".avif", ".djvu",
@@ -66,6 +70,7 @@ MIXED_SCRIPT = re.compile(r"[a-zß-ɏ][а-яѐ-ӿ]|[а-яѐ-ӿ][a-zß-ɏ]", re.I
 ABBREVIATION = re.compile(r"(?<![\w-])abbrev\s*\{([^{}]*)\}")
 MIXED_WORD = re.compile(r"[^\W\d_]+")
 CYRILLIC_ONLY_SHAPE = re.compile(r"[\u0400-\u04ff]")
+LATIN_LETTER = re.compile(r"[A-Za-zÀ-ÖØ-öø-ɏ]")
 OLD_VOWELS = re.compile("[ѡѧ]", re.I)
 LATIN_ONLY_SHAPE = re.compile(r"[dfgilnqrvwzß-ɏ]", re.I)
 CYRILLIC_FOLD = (
@@ -79,6 +84,15 @@ LATIN_EXTRA = (
 )
 CYRILLIC_RE = re.compile(r"[а-яѣієїѳґёѵѷѡѧ]")
 CYRILLIC_ADJ = re.compile(r"(ск|цк)(ии|ая|ого|аго|ои|ою|ую|ие|их|ими|ому|ее|еи|а|и|е|о)$")
+# Longer case endings and forms for a wife or daughter: Nowakowej, Nowakówna, Kowalskiemu, Müllersche.
+LONG_ENDINGS = re.compile(r"ow(?:n[aey]|nie|nej|ej|ie)|iem[iu]|inej|i?an(?:ka|ki|ke|ce)|sche[mnrs]?|ово[ию]")
+WILDCARD = re.compile(r"(?<=[^\W\d_])\.?\*+|(?<!\*)\*+(?=[^\W\d_])")
+UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue"})
+# An added spelling takes these case endings only. Boehmann, Boehme and Илияна are other names.
+RESPELLED_ENDINGS = (frozenset(("", "s", "es", "a", "u", "i", "em", "om", "owi", "ie", "ami", "ach")),
+                     frozenset(("", "а", "у", "е", "и", "ом", "им", "ем", "ои", "ою", "их", "ам", "ами", "ах", "ими", "ови")))
+FEMININE_ENDINGS = frozenset(("я", "и", "ю", "е", "еи", "ею"))
+SOFT_VOWEL = re.compile("ь(?=[аеиоуюяєії])")
 LATIN_ADJ = re.compile(r"(sk|ck)(iego|iej|ich|imi|im|ie|i|a|e|o)$")
 
 
@@ -96,9 +110,7 @@ def fold_latin(text: str) -> str:
     text = text.casefold()
     for old, new in LATIN_EXTRA:
         text = text.replace(old, new)
-    decomposed = unicodedata.normalize("NFKD", text)
-    stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
-    return re.sub(r"[^a-z]", "", stripped)
+    return re.sub(r"[^a-z]", "", unicodedata.normalize("NFKD", text))
 
 
 def fold_cyrillic(text: str) -> str:
@@ -482,10 +494,18 @@ def _alto_image(root: ET.Element) -> str:
     return ""
 
 
+def _unnumbered(first: str, second: str) -> tuple[str, str]:
+    """Drop the line numbers of two lines if the second number follows the first."""
+    if (one := LINE_NUMBER.match(first)) and (two := LINE_NUMBER.match(second)) and int(two[1] or two[2]) == int(one[1] or one[2]) + 1:
+        return first[one.end():], second[two.end():]
+    return first, second
+
+
 def _hyphen_wrap(first: str, second: str) -> bool:
     """Tell whether a hyphen joins two lines. List items with a hyphen before each capital stay apart."""
     if first.rstrip().endswith(HYPHENS):
         return True
+    first, second = _unnumbered(first, second)
     if not (opening := LEADING_HYPHEN.match(second)):
         return False
     item = LEADING_HYPHEN.match(first)
@@ -518,7 +538,7 @@ def _located_lines(lines: list[list[str]], cyrillic: bool) -> Iterator[tuple[str
         for normalized, raw in variants:
             yield normalized, raw, (number,)
     for number, (first_line, second_line) in enumerate(zip(folded, folded[1:]), 1):
-        opened = [entry for entry in second_line if LEADING_HYPHEN.match(entry[1])]
+        opened = [entry for entry in second_line if LEADING_HYPHEN.match(entry[1]) or LINE_NUMBER.match(entry[1])]
         for start, first in first_line:
             for end, second in second_line if first.rstrip().endswith(HYPHENS) else opened:
                 if _hyphen_wrap(first, second) and _same_reading(first, second):
@@ -547,7 +567,7 @@ def _unmarked_wraps(lines: list[list[str]], cyrillic: bool) -> Iterator[tuple[st
             for second in filter(_written_text, second_line):
                 if not _same_reading(first, second):
                     continue
-                head = second.split(None, 1)[0]
+                head = _unnumbered(first, second)[1].split(None, 1)[0]
                 if (_opens_with_capital(head) and not (head.isupper() and tail.isupper())) or _hyphen_wrap(first, second) \
                         or is_cyrillic_term(tail) != is_cyrillic_term(head):
                     continue
@@ -563,6 +583,13 @@ class Term:
     label: str
     patterns: list[tuple[str, bool]]  # (stemmed_pattern, is_cyrillic)
     gaps: dict[tuple[str, bool], set[int]] = field(default_factory=dict)  # Word boundaries inside each pattern.
+    # Added spellings and their case endings. None stands for the endings of an adjective. They match without edits.
+    respelled: dict[tuple[str, bool], frozenset[str] | None] = field(default_factory=dict)
+
+    def limit(self, pattern: tuple[str, bool], max_edits: int | None) -> int:
+        if pattern in self.respelled:
+            return 0
+        return default_edits(pattern[0]) if max_edits is None else max_edits
 
 
 @dataclass
@@ -572,6 +599,8 @@ class PageResult:
     terms: dict[str, tuple[int, str]] = field(default_factory=dict)
     locations: dict[str, tuple[int, ...]] = field(default_factory=dict, init=False, repr=False, compare=False)
     other_lines: dict[str, int] = field(default_factory=dict, init=False, repr=False, compare=False)
+    loose_lines: dict[str, int] = field(default_factory=dict, init=False, repr=False, compare=False)
+    line_span: int = field(default=0, init=False, repr=False, compare=False)
     unmarked: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
     expanded: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
     crossing: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
@@ -585,10 +614,26 @@ class PageResult:
         return (len(self.terms), -sum(d for d, _ in self.terms.values())
                 - 1000 * (len(self.unmarked) + len(self.crossing)) - len(self.inside) / 1000)
 
+    @property
+    def rank(self) -> tuple[int, float, int]:
+        """Order pages by terms found, then by how exact the hits are, then by how near the terms stand."""
+        return (*self.score, -self.line_span)
+
+    def is_loose(self, label: str) -> bool:
+        """Tell whether a hit may show another name."""
+        return self.terms[label][0] > 0 or any(label in marked for marked in (self.unmarked, self.crossing, self.inside))
+
+
+def _respelled(variant: str, cyrillic: bool) -> str:
+    """Write Марья as Мария, and Böhm as Boehm."""
+    text = unicodedata.normalize("NFC", variant).casefold()
+    return SOFT_VOWEL.sub("и", text) if cyrillic else text.translate(UMLAUTS)
+
 
 def parse_terms(values: list[str]) -> list[Term]:
     terms: list[Term] = []
     groups: dict[tuple[str, bool], str] = {}
+    spellings: list[list[str]] = []
     for value in values:
         variants = [v.strip() for v in value.split("|")]
         if "" in variants:
@@ -621,6 +666,22 @@ def parse_terms(values: list[str]) -> list[Term]:
                 )
             groups[pattern] = value
         terms.append(Term(variants[0], patterns, gaps))
+        spellings.append(variants)
+    for term, variants in zip(terms, spellings):
+        for v in variants:
+            cyr = is_cyrillic_term(v)
+            text = _respelled(v, cyr)
+            whole = normalize_for_script(text, cyr)
+            base = (CYRILLIC_ADJ if cyr else LATIN_ADJ).sub(r"\1", whole)
+            endings = RESPELLED_ENDINGS[cyr] if base == whole else None
+            if cyr and endings and (feminine := re.fullmatch("(.*и)(?:[яюеи]|е[ию])", whole)):  # Марія, Маріи, Марію
+                base, endings = feminine[1], FEMININE_ENDINGS
+            pattern = (base, cyr)
+            # A spelling that the user gave keeps its own rules, also in another term.
+            if whole != normalize_for_script(v, cyr) and groups.keys().isdisjoint((pattern, (stem(whole, cyr), cyr))):
+                term.respelled[pattern] = endings
+                term.gaps.setdefault(pattern, set()).update(_gap_offsets(re.split(r"[\W\d_]+", text), cyr)[1])
+        term.patterns += sorted(term.respelled)
     return terms
 
 
@@ -634,6 +695,7 @@ def term_notes(values: list[str]) -> list[str]:
     dropped: dict[str, None] = {}
     ordered: list[str] = []
     joined: list[str] = []
+    starred: dict[str, None] = {}
     split = ""
     for value in values:
         variants = [v.strip() for v in value.split("|")]
@@ -644,6 +706,8 @@ def term_notes(values: list[str]) -> list[str]:
             joined.append(f"{_first([repr(v) for v in listed])} (use --term {spellings!r})")
         orders = Counter(tuple(sorted(v.casefold().split())) for v in dict.fromkeys(variants))
         for v in variants:
+            if WILDCARD.search(v):
+                starred[f"{v!r} as {WILDCARD.sub('', v)!r}"] = None
             cyr = is_cyrillic_term(v)
             # The folds drop hard and soft signs and apostrophe letters on purpose.
             lost = "".join(
@@ -659,6 +723,9 @@ def term_notes(values: list[str]) -> list[str]:
     if joined:
         notes.append(f"Only '|' separates spellings, so the search reads each of these as one name: {_first(joined)}. "
                      "For different names, use one --term each.")
+    if starred:
+        notes.append(f"An asterisk (*) is no wildcard here and has no effect. The search reads {_first(list(starred))}. "
+                     "List the spellings with '|' instead, such as --term 'Kowalski|Kowalewski'.")
     if dropped:
         notes.append(f"Characters left out of the search: {_first(list(dropped))}. "
                      "The search compares basic letters of one script, Latin or Cyrillic.")
@@ -678,8 +745,8 @@ def _check_edit_limit(terms: list[Term], max_edits: int | None) -> None:
     if max_edits < 0:
         raise ValueError("--max-edits must be non-negative")
     for term in terms:
-        for pattern, _ in term.patterns:
-            if max_edits >= len(pattern):
+        for pattern, cyr in term.patterns:
+            if max_edits >= len(pattern) and (pattern, cyr) not in term.respelled:
                 raise ValueError(
                     f"--max-edits must be below {len(pattern)} for pattern {pattern!r} to avoid matching empty text"
                 )
@@ -693,11 +760,16 @@ def _for_page(terms: list[Term], lines: list[list[str]]) -> list[Term]:
     return [replace(term, patterns=[p for p in term.patterns if not p[1]]) for term in terms]
 
 
+@lru_cache(maxsize=65536)
+def _word_fold(word: str, cyrillic: bool, reading: int) -> str:
+    return [fold for fold, _ in _folds(word, cyrillic)][reading]
+
+
 def _gap_offsets(parts: list[str], cyrillic: bool, reading: int = 0) -> tuple[str, list[int]]:
     """Fold text part by part. Return the whole fold and the offset after each part."""
     text, offsets, size = [], [], 0
     for part in parts:
-        text.append([fold for fold, _ in _folds(part, cyrillic)][reading])
+        text.append(_word_fold(part, cyrillic, reading))
         size += len(text[-1])
         offsets.append(size)
     return "".join(text), offsets
@@ -707,13 +779,17 @@ WHOLE, ENDING, INSIDE, CROSSING = range(4)
 
 
 def _word_parts(raw: str, location: tuple[int, ...]) -> list[str]:
+    if len(location) == 2 and (number := LINE_NUMBER.match(raw)):
+        following = int(number[1] or number[2]) + 1
+        raw = re.sub(rf" \| (?:\[0*{following}\]\s*|0*{following}[.):]\s+)(?=\S)", " | ", raw, count=1)
     return WORD_GAP.split(WRAP_GAP.sub("", raw) if len(location) == 2 else raw)
 
 
 def _word_fit(term: Term, pattern: tuple[str, bool], raw: str, location: tuple[int, ...]) -> int:
-    """Tell how the best exact match in a line fits its words. A short pattern also shows whether it is part of a longer word."""
+    """Tell how the best exact match in a line fits its words. A short pattern must also start its word."""
     parts = _word_parts(raw, location)
     allowed = term.gaps.get(pattern, set())
+    long = len(pattern[0]) > 4
     best = CROSSING
     for reading in (0, -1):
         text, offsets = _gap_offsets(parts, pattern[1], reading)
@@ -725,11 +801,29 @@ def _word_fit(term: Term, pattern: tuple[str, bool], raw: str, location: tuple[i
                 at += 1
             if at == len(offsets) or offsets[at] >= end:
                 rest = offsets[at] - end if at < len(offsets) else 0
-                if len(pattern[0]) > 4 or (rest == 0 and start == (offsets[first - 1] if first else 0)):
+                if pattern in term.respelled:
+                    if start != (offsets[first - 1] if first else 0):
+                        start = text.find(pattern[0], start + 1)
+                        continue
+                    word = text[start:offsets[at]] if at < len(offsets) else text[start:]
+                    endings = term.respelled[pattern]
+                    fits = (CYRILLIC_ADJ if pattern[1] else LATIN_ADJ).sub(r"\1", word) == pattern[0] if endings is None \
+                        else word[len(pattern[0]):] in endings
+                    if fits:
+                        return ENDING if rest else WHOLE
+                    start = text.find(pattern[0], start + 1)
+                    continue
+                opens = long or start == (offsets[first - 1] if first else 0)
+                if rest == 0 and opens:
                     return WHOLE
                 # A case ending is short. The longest adjectival one, as in 'Buskiego', has four letters.
-                ending = start == (offsets[first - 1] if first else 0) and (
-                    rest <= 3 or rest == 4 and stem(text[start:offsets[at]], pattern[1]) == pattern[0])
+                # No ending starts with a double n, as the rest of Marianna does after Maria.
+                ending = opens and (
+                    rest <= 3 and (not long or text[end:end + 2] not in ("nn", "нн"))
+                    or rest == 4 and stem(text[start:offsets[at]], pattern[1]) == pattern[0]
+                    or long and rest <= 5 and LONG_ENDINGS.fullmatch(text, end, offsets[at]) is not None)
+                if ending and long:
+                    return WHOLE
                 best = min(best, ENDING if ending else INSIDE)
             start = text.find(pattern[0], start + 1)
     return best
@@ -741,7 +835,7 @@ def _near_word(
     """Find the nearest spelling that stays within as many words as the search term has."""
     best = None
     for pattern, cyr in term.patterns:
-        limit = default_edits(pattern) if max_edits is None else max_edits
+        limit = term.limit((pattern, cyr), max_edits)
         if not limit:
             continue
         measured = set()
@@ -762,6 +856,7 @@ def _near_word(
 def _best_hit(
     term: Term, lines: list[list[str]], max_edits: int | None,
     cache: dict[bool, list[tuple[str, str, tuple[int, ...]]]], page_text: dict[bool, str | None],
+    every: dict[bool, list[tuple[str, str, tuple[int, ...]]]],
 ) -> tuple[int, str, tuple[int, ...], int] | None:
     doubtful = None
     # Keep the original pattern and line order for ties in both passes.
@@ -779,6 +874,7 @@ def _best_hit(
             # With several readings per line, no single text holds all neighbors.
             page_text[cyr] = "".join(in_order) if len(in_order) == len(lines) else None
             cache[cyr] = list(unique.values())
+            every[cyr] = entries
         ending = None
         for normalized, raw, location in cache[cyr]:
             if pattern in normalized:
@@ -787,7 +883,7 @@ def _best_hit(
                     return 0, raw, location, fit
                 if fit == ENDING:
                     ending = ending or (0, raw, location, fit)
-                elif doubtful is None or fit < doubtful[3]:
+                elif (pattern, cyr) not in term.respelled and (doubtful is None or fit < doubtful[3]):
                     doubtful = (0, raw, location, fit)
         if ending:
             return ending
@@ -797,7 +893,7 @@ def _best_hit(
     best = None
     for pattern, cyr in term.patterns:
         measured = set()
-        limit = default_edits(pattern) if max_edits is None else max_edits
+        limit = term.limit((pattern, cyr), max_edits)
         if not limit:
             continue
         min_length = len(pattern) - limit
@@ -823,33 +919,68 @@ def _unmarked_hits(term: Term, lines: list[list[str]]) -> Iterator[tuple[str, tu
                     yield raw, location
 
 
-def count_other_lines(term: Term, lines: list[list[str]], max_edits: int | None, shown: tuple[int, ...]) -> int:
-    """Count matching lines besides the one shown. A name wrapped over two lines counts once."""
+def _line_span(terms: list[Term], result: PageResult, every: dict[bool, list[tuple[str, str, tuple[int, ...]]]]) -> int:
+    """Return the smallest distance in lines that holds one hit for each term found."""
+    points = []
+    for term in (t for t in terms if t.label in result.terms):
+        label = term.label
+        lines = set(result.locations[label])
+        if result.terms[label][0] == 0 and label not in result.unmarked and label not in result.crossing:
+            worst = INSIDE if label in result.inside else ENDING
+            single = set(lines) if len(lines) == 1 else set()
+            for pattern in term.patterns:
+                for normalized, raw, location in every.get(pattern[1], ()):
+                    # A wrap repeats the hits of its two lines.
+                    if pattern[0] in normalized and single.isdisjoint(location) and _word_fit(term, pattern, raw, location) <= worst:
+                        lines.update(location)
+                        if len(location) == 1:
+                            single.update(location)
+        points += [(line, label) for line in lines]
+    points.sort()
+    held: Counter[str] = Counter()
+    best, start = points[-1][0] - points[0][0], 0
+    for line, label in points:
+        held[label] += 1
+        while held[points[start][1]] > 1:
+            held[points[start][1]] -= 1
+            start += 1
+        if len(held) == len(result.terms):
+            best = min(best, line - points[start][0])
+    return best
+
+
+def count_other_lines(term: Term, lines: list[list[str]], max_edits: int | None, shown: tuple[int, ...]) -> tuple[int, int]:
+    """Count matching lines besides the one shown, and those of them that need edits or show a longer name. A wrapped name counts once."""
     term = _for_page([term], lines)[0]
     checked: dict[tuple[str, bool], bool] = {}
     found: set[tuple[int, ...]] = set()
     exact: Counter[tuple[int, ...]] = Counter()
+    named: set[tuple[int, ...]] = set()
     for cyr in dict.fromkeys(cyr for _, cyr in term.patterns):
-        patterns = [p for p, script in term.patterns if script == cyr]
-        for normalized, _, location in _located_lines(lines, cyr):
+        patterns = [p for p, script in term.patterns if script == cyr and (p, script) not in term.respelled]
+        respelled = [p for p in term.respelled if p[1] == cyr]
+        for normalized, raw, location in _located_lines(lines, cyr):
             key = (normalized, cyr)
             if key not in checked:
                 checked[key] = any(p in normalized for p in patterns) or any(
                     limit and len(normalized) >= len(p) - limit and substring_distance(p, normalized) <= limit
-                    for p in patterns for limit in [default_edits(p) if max_edits is None else max_edits]
+                    for p in patterns for limit in [term.limit((p, cyr), max_edits)]
                 )
-            if checked[key]:
+            added = sum(p[0] in normalized and _word_fit(term, p, raw, location) <= ENDING for p in respelled)
+            if checked[key] or added:
                 found.add(location)
-                exact[location] = max(exact[location], sum(normalized.count(p) for p in patterns))
+                exact[location] = max(exact[location], added + sum(normalized.count(p) for p in patterns))
+                if added or any(p in normalized and _word_fit(term, (p, cyr), raw, location) != INSIDE for p in patterns):
+                    named.add(location)
     if shown not in found:  # No line matches in full, so the hit shown is a join without a hyphen.
-        return len({location for _, location in _unmarked_hits(term, lines)} - {shown})
+        return len({location for _, location in _unmarked_hits(term, lines)} - {shown}), 0
     single = {place for place in found | {shown} if len(place) == 1}
-    return sum(
-        place != shown and (place[0] not in shown if len(place) == 1 else (
+    others = [
+        place for place in found if place != shown and (place[0] not in shown if len(place) == 1 else (
             # A complete name beside the wrap must not hide the wrapped one.
             not any((n,) in single for n in place) or exact[place] > sum(exact[(n,)] for n in place)))
-        for place in found
-    )
+    ]
+    return len(others), sum(place not in named for place in others)
 
 
 def search_page(
@@ -859,8 +990,10 @@ def search_page(
     result = PageResult(page)
     cache: dict[bool, list[tuple[str, str, tuple[int, ...]]]] = {}
     page_text: dict[bool, str | None] = {}
-    for term in _for_page(terms, lines):
-        hit = _best_hit(term, lines, max_edits, cache, page_text)
+    every: dict[bool, list[tuple[str, str, tuple[int, ...]]]] = {}
+    page_terms = _for_page(terms, lines)
+    for term in page_terms:
+        hit = _best_hit(term, lines, max_edits, cache, page_text, every)
         # The whole page as one string rules out nearly all pages at little cost.
         if hit is None and max_edits != 0 and any(
                 len(p) >= 6 and (page_text[cyr] is None or p in page_text[cyr])
@@ -878,7 +1011,20 @@ def search_page(
                 result.expanded.add(term.label)
             result.terms[term.label] = (dist, _written(raw))
             result.locations[term.label] = location
+    if len(result.terms) > 1:
+        result.line_span = _line_span(page_terms, result, every)
     return result
+
+
+def _missing_script(lines: list[list[str]], terms: list[Term]) -> str:
+    """Name the script that most letters of a page use if no search term has a spelling in it."""
+    scripts = {cyr for term in terms for _, cyr in term.patterns}
+    if len(scripts) != 1:
+        return ""
+    name, letter = ("Latin", LATIN_LETTER) if True in scripts else ("Cyrillic", CYRILLIC_ONLY_SHAPE)
+    text = " ".join(raw for variants in lines for raw in variants)
+    count = len(letter.findall(text))
+    return name if count and count * 2 > sum(map(str.isalpha, text)) else ""
 
 
 def _supported(path: Path) -> bool:
@@ -1002,11 +1148,14 @@ def check_known(
             missed.append(entry)
         else:
             found.append({**entry, "edits": hit[0], "matched_text": hit[1],
+                          **({"loose": True} if result.is_loose(terms[0].label) else {}),
                           **({"joined_without_hyphen": True} if result.unmarked else {}),
                           **({"from_expansion": True} if result.expanded else {}),
                           **({"crosses_words": True} if result.crossing else {}),
                           **({"inside_longer_word": True} if result.inside else {})})
-    return {"known_total": len(found) + len(missed) + len(unchecked), "found_count": len(found), "missed_count": len(missed),
+    loose = sum("loose" in entry for entry in found)
+    return {"known_total": len(found) + len(missed) + len(unchecked), "found_count": len(found),
+            "exact_count": len(found) - loose, "loose_count": loose, "missed_count": len(missed),
             "unchecked_count": len(unchecked), "found": found, "missed": missed, "unchecked": unchecked, "repeated": repeated,
             "read_as_utf8": list(dict.fromkeys(utf8_files))}
 
@@ -1093,8 +1242,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.json:
             print(json.dumps(report, ensure_ascii=False, indent=2))
         else:
-            print(f"Known names found: {report['found_count']} of {report['known_total']}")
-            for entry in report["found"]:
+            exact, loose = report["exact_count"], report["loose_count"]
+            print(f"Known names found: {report['found_count']} of {report['known_total']}"
+                  f"{f' ({exact} exact, {loose} loose: compare the text)' if loose else ''}")
+            for entry in sorted(report["found"], key=lambda entry: "loose" not in entry):
                 print(f"  found   {entry['file']}: {entry['term']} -> {entry['matched_text']} ({entry['edits']} edits"
                       f"{f', {UNMARKED_NOTE}' if entry.get('joined_without_hyphen') else ''}"
                       f"{f', {EXPANSION_NOTE}' if entry.get('from_expansion') else ''}"
@@ -1116,8 +1267,9 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  input error  {error}")
         return 1 if report["unchecked"] or input_errors else 0
 
-    ranked: list[tuple[tuple[int, float], int, PageResult]] = []
+    ranked: list[tuple[tuple[int, float, int], int, PageResult]] = []
     with_text = matched = 0
+    other_script: Counter[str] = Counter()
     found_terms: set[str] = set()
     empty: list[str] = []
     failed: list[str] = []
@@ -1146,6 +1298,8 @@ def main(argv: list[str] | None = None) -> int:
             failed.append(f"{path}: No searchable Latin or Cyrillic letters. Check the original scan.")
             continue
         with_text += 1
+        if script := _missing_script(lines, terms):
+            other_script[script] += 1
         res = search_page(path.stem, lines, terms, args.max_edits)
         found_terms.update(res.terms)
         if len(res.terms) < args.min_terms:
@@ -1154,13 +1308,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.top:
             res.source_file = str(path)
             res.image_file = image_names.get(path, "")
-            if len(ranked) < args.top or res.score > ranked[0][0]:
+            if len(ranked) < args.top or res.rank > ranked[0][0]:
                 for term in terms:
                     if term.label in res.terms:
-                        res.other_lines[term.label] = count_other_lines(
+                        res.other_lines[term.label], res.loose_lines[term.label] = count_other_lines(
                             term, lines, args.max_edits, res.locations[term.label])
             # Earlier files win ties, even at the cutoff.
-            entry = (res.score, -matched, res)
+            entry = (res.rank, -matched, res)
             if len(ranked) < args.top:
                 heapq.heappush(ranked, entry)
             else:
@@ -1194,6 +1348,7 @@ def main(argv: list[str] | None = None) -> int:
     summary = {
         "pages_total": page_count,
         "pages_with_text": with_text,
+        "pages_in_script_without_term": sum(other_script.values()),
         "pages_without_text": empty,
         "pages_failed": failed,
         "input_errors": input_errors,
@@ -1215,8 +1370,8 @@ def main(argv: list[str] | None = None) -> int:
                 "label": t.label,
                 "patterns": [p for p, _ in t.patterns],
                 "edit_limits": {
-                    p: (default_edits(p) if args.max_edits is None else args.max_edits)
-                    for p, _ in t.patterns
+                    p: t.limit((p, cyr), args.max_edits)
+                    for p, cyr in t.patterns
                 },
             }
             for t in terms
@@ -1245,6 +1400,8 @@ def main(argv: list[str] | None = None) -> int:
                     details[label]["inside_longer_word"] = True
                 if r.other_lines[label]:
                     details[label]["other_matching_lines"] = r.other_lines[label]
+                if r.loose_lines[label]:
+                    details[label]["other_loose_lines"] = r.loose_lines[label]
                 if args.locations:
                     details[label]["transcription_lines"] = r.locations[label]
             matches.append({"page": r.page, "source_file": r.source_file,
@@ -1286,10 +1443,13 @@ def main(argv: list[str] | None = None) -> int:
               "Split them at the form feeds into one file per page.")
     if utf8_files:
         print(_utf8_note(utf8_files, args.encoding))
+    for script, count in other_script.items():
+        print(f"Pages mainly in {script} letters: {count} of {with_text}. No term has a {script} spelling, so the search can "
+              "miss names there. Add that spelling to each term after '|'.")
     if args.max_edits is None:
         # A second form in the same script shows that the user has added spellings.
-        exact = [t.label for t in terms if len({cyr for _, cyr in t.patterns}) == len(t.patterns)
-                 and not any(default_edits(p) for p, _ in t.patterns)]
+        exact = [t.label for t in terms if len({cyr for _, cyr in t.patterns}) == len(t.patterns) - len(t.respelled)
+                 and not any(t.limit(p, None) for p in t.patterns)]
         if exact:
             print(f"Exact spelling only, because the search stem is short: {_first(exact)}. "
                   "Add other forms of the name, such as --term 'Anna|Anny'.")
@@ -1303,8 +1463,10 @@ def main(argv: list[str] | None = None) -> int:
             lines_note = ""
             if args.locations:
                 lines_note = f" [lines={'-'.join(map(str, r.locations[label]))}]"
-            others = r.other_lines[label]
-            more = f" (+{others} more line{'s' if others > 1 else ''})" if others else ""
+            # Beside a loose hit, the other loose lines are no looser.
+            looser = 0 if edits or label in r.inside else r.loose_lines[label]
+            more = "".join(f" (+{count} {word} line{'s' if count > 1 else ''})"
+                           for count, word in ((r.other_lines[label] - looser, "more"), (looser, "looser")) if count)
             guess = f" [{UNMARKED_NOTE}]" if label in r.unmarked else f" [{EXPANSION_NOTE}]" if label in r.expanded else ""
             guess += f" [{CROSSING_NOTE}]" if label in r.crossing else f" [{INSIDE_NOTE}]" if label in r.inside else ""
             entries.append(f"{label} [edits={edits}]{guess}{lines_note} {raw!r}{more}")

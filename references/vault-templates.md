@@ -416,7 +416,7 @@ When a lead becomes a verified record, change these fields in `artifact-register
 3. `originality`: `original`, `image-of-original` or `official-extract`.
 4. `provenance_level`: say where the record comes from. Fill in `archival_reference` too.
 5. `independence_group`: use one label for all copies and indexes of the same record.
-6. `sha256`: the hash of the scan that you saved. An imported lead can hold the hash of its search snapshot instead.
+6. `sha256`: the hash of the scan that you saved. An imported lead holds the hash of its search snapshot instead. Replace that hash and add the path of your scan to `access_notes`, such as `scan=sources/act-12.jpg`. The audit then checks the scan.
 
 Then grade the claim again. A verified record does not make a claim Proven by itself.
 
@@ -426,10 +426,11 @@ The tools read these values:
 - `source_type`: write `user-tree` for a page from an online family tree. The audit warns if a Proven or Probable grade rests on nothing else.
 - `legibility`: `clear`, `partial`, `poor` or `unreadable`. An unreadable record cannot support a Proven grade on its own.
 - `living_status`: `living`, `deceased` or `unknown`. The tree check asks for a privacy review of anyone not marked `deceased`.
-- `relationship_type`: `parent-of`, `spouse-of`. The first person in a `parent-of` row is the parent. The audit does not compare other types.
+- `relationship_type`: `parent-of`, `spouse-of`. The first person in a `parent-of` row is the parent. For a couple without a marriage, write `partner-of`, with `household` in the next field. The audit does not compare other types.
 - `biological_legal_household`: write `biological` for a birth tie, or `adoptive`, `step`, `legal` or `household`. Only `biological` turns on the check of a parent's age and the count of birth parents. A blank cell or `birth` turns them off.
 - `confidence`: `low`, `moderate`, `high`. Leave it blank if you use only the status.
-- `event_type`: `birth`, `death`. Any other type is free text, such as marriage or residence. Do not write “born” or “died”, because the audit compares the dates of these two. It also compares a `baptism` or `christening` with the birth and a `burial` with the death. It also flags a `marriage`, `divorce`, `census`, `residence`, `occupation`, `immigration`, `emigration` or `naturalization` outside the person's life.
+- `rationale`: name each contrary artifact by its ID and say why it does not change the grade. An ID alone settles nothing. For two entries on one scan, name both artifacts and say how the entries differ. If the proof rests on indirect records alone, start with `Indirect proof:` and give the argument. The audit accepts it with two independent chains of checked records.
+- `event_type`: `birth`, `death`. Use one row for each person, because the audit skips the date checks of a birth or death row with several people. Any other type is free text, such as marriage or residence. Do not write “born” or “died”, because the audit compares the dates of these two. It also compares a `baptism` or `christening` with the birth and a `burial` with the death. It also flags a `marriage`, `divorce`, `census`, `residence`, `occupation`, `immigration`, `emigration` or `naturalization` outside the person's life.
 
 Use one of these values for `result_status` in `search-log.csv`:
 
@@ -438,7 +439,7 @@ Use one of these values for `result_status` in `search-log.csv`:
 - `partial`: you saw only part of the results or pages.
 - `blocked`: a login, CAPTCHA, restriction or fault stopped the search. Name it in `blocker`.
 
-The audit warns if `result_status` is blank. It lists `partial` and `blocked` searches as unfinished.
+Write the reason in `blocker` or `notes`, and keep `result_status` to the one word. The audit warns if `result_status` is blank or misspelled. It lists `partial` and `blocked` searches as unfinished.
 
 Use the optional registers for a case with many scans, moves or events. Older cases stay valid without them.
 

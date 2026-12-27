@@ -288,6 +288,12 @@ def parse_box(value: str) -> tuple[float, float, float, float]:
     return x0, y0, x1, y1
 
 
+def whole_page_box(box: tuple[float, float, float, float], half: str) -> str:
+    """Convert a box measured on half a page to the whole page."""
+    shift = 0.5 if half == "right" else 0
+    return ",".join(f"{round(v, 6):g}" for v in (shift + box[0] / 2, box[1], shift + box[2] / 2, box[3]))
+
+
 def tiff_pages(path: Path) -> int:
     """Count the pages of a TIFF. Smaller copies and masks of a page do not count."""
     from PIL import Image
@@ -637,6 +643,10 @@ def main(argv: list[str] | None = None) -> int:
                   file=sys.stderr)
     elif shifts := step_shifts([frame_number(p) for p in present], args.step):
         print(shifts, file=sys.stderr)
+    if len(present) % args.step and present[-1] != frames[-1]:
+        print(f"The last group is shorter than --step {args.step}. The last sampled frame is {frame_number(frames[-1])}, "
+              f"and the last frame is {frame_number(present[-1])}. Open the frames after {frame_number(frames[-1])}, "
+              "or sample them in another run.", file=sys.stderr)
     if unread := unread_scans(directory, args.first, args.last, {frame_number(p) for p in present}):
         print(unread, file=sys.stderr)
     if args.half == "auto" and (left := sides["right"]):
@@ -644,6 +654,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"--half auto leaves out {left} left page{'s' if left > 1 else ''}. "
               f"To see {'them' if left > 1 else 'it'}, run again with --half left and another --prefix, such as left-.{portrait}",
               file=sys.stderr)
+    side = next((s for s in ("left", "right") if sides[s]), None)
+    if side and args.box != (0, 0, 1, 1):  # A strip of the whole half marks no entry.
+        print(f"Box on the whole page for artifact-region.csv, for the {side} half: {whole_page_box(args.box, side)}."
+              f"{' Full frames keep the --box values.' if sides['full'] else ''}", file=sys.stderr)
     print(f"Frames: {len(frames)}; sheets: {len(written)}", file=sys.stderr)
     return 0
 

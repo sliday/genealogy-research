@@ -4,7 +4,8 @@
 Reads artifact-region.csv in a case folder. For each region, saves:
   crops/REGION.png       the box plus a margin, at full resolution
   crops/REGION-page.jpg  the whole page with the box outlined
-  crops/REGION.json      artifact, locator, scan path, SHA-256 and pixel box.
+  crops/REGION.json      artifact, locator, scan path from the case folder, SHA-256 and pixel box.
+                         For a scan outside the case folder, the file name alone.
                          Login values in the locator and source link become [hidden].
 
 Boxes hold fractions of the upright image (after EXIF rotation, then `rotation`):
@@ -27,12 +28,13 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from evidence_audit import OPTIONAL_COLUMNS, ROTATIONS, SHA256_RE, case_path, duplicate_ids, parse_region_box, read_csv  # noqa: E402
+from evidence_audit import OPTIONAL_COLUMNS, ROTATIONS, SHA256_RE, case_path, duplicate_ids, note_image, parse_region_box, read_csv  # noqa: E402
 from gedcom_check import _clean_url  # noqa: E402
 from scan_montage import on_white, tiff_pages, to_gray  # noqa: E402
 
 REGISTER = "artifact-region.csv"
 PAGE_SIZE = 1600
+EXPORT_GUIDE = 'See "Export one page of a PDF or TIFF" in references/unindexed-scans-and-paleography.md.'
 
 
 def load_rows(case_dir: Path) -> tuple[list[dict[str, str]], dict[str, dict[str, str]]]:
@@ -60,7 +62,8 @@ def open_advice(source: Path, exc: Exception) -> str:
         head = handle.read(12)
     suffix = source.suffix.lower()
     if suffix in {".pdf", ".djvu"} or head.startswith(b"%PDF"):
-        return "Export the cited page to its own PNG or JPEG file and set image_path to it."
+        advice = "Export the cited page to its own PNG or JPEG file and set image_path to it."
+        return advice if suffix == ".djvu" else f"{advice} {EXPORT_GUIDE}"
     if suffix in {".heic", ".heif", ".avif"} or head[4:8] == b"ftyp":
         return "Save it as JPEG or PNG and set image_path to the new file."
     if "cannot identify" in str(exc):
@@ -113,7 +116,8 @@ def crop_region(
 
     try:
         if (pages := tiff_pages(source)) > 1:
-            raise ValueError(f"{source.name} holds {pages} pages. Export the cited page to its own file and set image_path to it.")
+            raise ValueError(f"{source.name} holds {pages} pages. Export the cited page to its own file and set image_path to it. "
+                             f"{EXPORT_GUIDE}")
         with Image.open(source) as opened:
             page = ImageOps.exif_transpose(opened)
             if page.mode.startswith("I"):
@@ -141,7 +145,7 @@ def crop_region(
         "region_id": region, "artifact_id": artifact_id, "locator": _clean_url(row.get("locator", "")),
         "archival_reference": _clean_url(artifacts[artifact_id].get("archival_reference", "")),
         "source_url_or_path": _clean_url(artifacts[artifact_id].get("source_url_or_path", "")),
-        "image_path": row["image_path"], "image_sha256": digest,
+        "image_path": note_image(case_dir, row["image_path"]), "image_sha256": digest,
         "matches_artifact_sha256": matches_artifact(case_dir, artifacts[artifact_id], digest),
         "image_size": [width, height], "rotation": rotation, "box": list(box),
         "box_pixels": list(marked), "crop_pixels": list(cut),
@@ -151,6 +155,10 @@ def crop_region(
     overview.info.clear()  # Pillow copies the comment of the source into a new JPEG.
     overview.save(page_path, quality=85)
     note_path.write_text(json.dumps(note, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    kept = case_dir / note["image_path"]
+    if not (kept.exists() and kept.samefile(source)):
+        print(f"Warning: {region}: the scan lies outside the case folder, so the crop note holds its file name alone. "
+              "Copy the scan into the case and set image_path to the copy.", file=sys.stderr)
     if note["matches_artifact_sha256"] is False:
         print(f"Warning: {region}: the scan does not match the sha256 of {artifact_id}. "
               "Check that image_path is that artifact or a page exported from it.", file=sys.stderr)
