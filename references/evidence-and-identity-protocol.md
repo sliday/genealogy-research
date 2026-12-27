@@ -154,6 +154,7 @@ For example, Ana → Ben is Proven and Ben → Cara is Possible. Ana’s descent
 Use DNA only when explicitly provided and authorized by the user.
 
 - **Consent & upload prohibition:** Never upload raw DNA files, segment tables, or match lists to third-party platforms without explicit user approval. Respect platform terms of service (e.g., automated scraping of match cabinets like GEDmatch is prohibited by ToS and risks account termination).
+- **Tested person and kit manager:** A match belongs to the person who gave the sample. Put that person in the match row and the manager in a contact field. If the profile does not say who was tested, ask the manager for that person's relation to the family, and ask nothing about living people beyond that.
 - **Separate observation from inference:** Record the platform, kit/match internal ID, analysis date/version (if shown), total shared cM, longest segment, segment count, and coordinates where available. The observation *"Platform X reports Match M shares Y cM with Kit K"* is distinct from any inferred genealogical path. A shared-cM figure fits several relationships at once; use the [range table](dating-estimation-and-kin-terms.md#5-shared-cm-and-relationship-ranges) to list them all before choosing.
 - **DNA independence groups:**
   - Re-uploading the same raw DNA kit to another site or viewing the same match on two platforms is **one** `independence_group`, not two.

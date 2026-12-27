@@ -213,7 +213,7 @@ class TestTreeRound7(unittest.TestCase):
                 self.assertEqual(notice, ["line 8: @I@ DEAT says living. Review privacy."])
                 undated = self.review("0 @I@ INDI\n" + death)
                 self.assertEqual(len(undated["privacy_not_assessed"]), 1)
-        for death in ("1 DEAT\n2 DATE Unknown", "1 DEAT\n2 PLAC Living Springs", "1 DEAT\n2 DATE 1999", "1 DEAT Y",
+        for death in ("1 DEAT\n2 PLAC Living Springs", "1 DEAT\n2 DATE 1999", "1 DEAT Y",
                       "1 DEAT\n2 PLAC \u017bywiec", "1 DEAT\n2 PLAC \u0416\u0438\u0432\u043e\u0442\u0438\u043d\u043e",
                       "1 DEAT\n2 PLAC Lebus"):
             with self.subTest(death=death):

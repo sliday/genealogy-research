@@ -72,6 +72,7 @@ def detect_kind(header: bytes) -> str:
     return "other"
 
 
+CUT_KINDS = {"jpeg", "png", "pdf", "tiff", "webp", "zip/docx"}
 END_MARKERS = {"jpeg": b"\xff\xd9", "pdf": b"%%EOF"}
 CUT_REASONS = {"tiff": "The tiff image data goes past the end of the file", "webp": "The webp file is shorter than its header says"}
 
@@ -168,7 +169,7 @@ def inspect_file(path: Path) -> dict:
             size += len(chunk)
         detected = detect_kind(header)
         # A few bytes hold a signature alone, and their size already shows the problem.
-        cut = detected in {"jpeg", "png", "pdf", "tiff", "webp", "zip/docx"} and size > 16 and missing_end(handle, detected)
+        cut = detected in CUT_KINDS and size > 16 and missing_end(handle, detected)
     suffix = path.suffix.lower()
     expected = EXT_GROUPS.get(suffix) or SCAN_GROUPS.get(suffix)
     page = suffix and suffix not in HTML_SUFFIXES and HTML_START.match(header)
@@ -177,6 +178,8 @@ def inspect_file(path: Path) -> dict:
         warning = "file is empty (0 bytes)"
     elif expected and detected != expected and not (page and suffix in SCAN_GROUPS):
         warning = f"extension {suffix} expects {expected}, but bytes look like {detected}"
+        if page:
+            warning += ". It starts like a web page. Check for a login or error page and download it again."
     elif page:
         warning = f"The {suffix} file starts with HTML. Check the export for a login or error page."
     elif cut:

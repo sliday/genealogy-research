@@ -30,7 +30,7 @@ from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from hash_artifact import HTML_START  # noqa: E402
+from hash_artifact import CUT_KINDS, HTML_START, detect_kind, missing_end  # noqa: E402
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".jfif", ".png", ".tif", ".tiff", ".webp", ".jp2"}
 # Formats that can hold a scan but do not open here. Text and tables beside the scans need no warning.
@@ -40,6 +40,11 @@ UNREAD_SUFFIXES = {
 }
 SYSTEM_FILES = {"thumbs.db", "desktop.ini"}
 COPY_SUFFIX = re.compile(r"(.*\d.*)( \(\d+\)| copy \d+)")
+# FamilySearch image IDs, such as 3QS7-89MR-SVKB-X, hold no vowel. A last group of digits alone may be a frame number.
+IMAGE_ID = re.compile(
+    r"(?<![^\W_])(?!(?:[A-Z]{1,3}\d{1,3}-){2,3}[A-Z]{1,3}\d{1,3}(?![^\W_]))(?:3[:_-]1[:_-])?(?=\d{0,3}[A-Z])(?=[A-Z]{0,3}\d)[0-9B-DF-HJ-NP-TV-Z]{4}-"
+    r"(?:(?!\d{4}-\d{4})(?:[0-9B-DF-HJ-NP-TV-Z]{4}-){2}[0-9B-DF-HJ-NP-TV-Z]"
+    r"|(?=\d{0,3}[A-Z])[0-9B-DF-HJ-NP-TV-Z]{4}-(?=\d{0,3}[A-Z])[0-9B-DF-HJ-NP-TV-Z]{2,4})(?![^\W_])", re.A)
 
 
 @lru_cache(maxsize=8)
@@ -80,13 +85,23 @@ def frame_token(path: Path) -> str | None:
             series = set()
         if (copy[1], "copy" in copy[2]) not in series:
             stem = copy[1]
-    match = re.search(r"(\d+)(?!.*\d)", stem)
+    match = re.search(r"(\d+)(?!.*\d)", IMAGE_ID.sub(" ", stem))
     return match[1] if match else None
 
 
 def frame_number(path: Path) -> int | None:
     token = frame_token(path)
     return int(token) if token is not None else None
+
+
+def image_id_advice(names: list[str]) -> str:
+    """Explain why a name with an image ID counts as a name without a frame number."""
+    found = [name for name in names if IMAGE_ID.search(name)]
+    if not found:
+        return ""
+    more = f" and {len(found) - 3} more" if len(found) > 3 else ""
+    return (f"The digits of an image ID are no frame number: {', '.join(found[:3])}{more}. "
+            "Add a frame number to each name, such as f_0001_ID.jpg.")
 
 
 def select_frames(
@@ -214,6 +229,7 @@ def audit_frames(directory: Path, first: int, last: int) -> dict:
     unnumbered: list[str] = []
     empty: list[str] = []
     web_pages: list[str] = []
+    cut: list[str] = []
     unsupported: Counter = Counter()
     outside: list[int] = []
     for path in sorted(directory.iterdir()):
@@ -236,8 +252,11 @@ def audit_frames(directory: Path, first: int, last: int) -> dict:
             continue
         try:
             with path.open("rb") as handle:
-                if HTML_START.match(handle.read(4096)):
+                header = handle.read(4096)
+                if HTML_START.match(header):
                     web_pages.append(path.name)
+                elif len(header) > 16 and (kind := detect_kind(header)) in CUT_KINDS and missing_end(handle, kind):
+                    cut.append(path.name)
         except OSError as exc:
             print(f"Could not check the content of {path.name}: {exc.strerror or exc}. Check file access.", file=sys.stderr)
     return {
@@ -250,6 +269,7 @@ def audit_frames(directory: Path, first: int, last: int) -> dict:
         "unnumbered": unnumbered,
         "empty_files": empty,
         "web_pages": web_pages,
+        "cut_files": cut,
         "unsupported_files": dict(sorted(unsupported.items())),
         "outside_range": {"count": len(outside), "lowest": min(outside, default=None), "highest": max(outside, default=None)},
     }
@@ -481,7 +501,7 @@ def main(argv: list[str] | None = None) -> int:
         codecs.register_error("jsonescape", lambda exc: (json.dumps(exc.object[exc.start:exc.end])[1:-1], exc.end))
         sys.stdout.reconfigure(errors="jsonescape")
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("directory", type=Path, help="Folder of scan images (frame number = last integer in stem, without a copy suffix such as ' (1)' or ' copy 2')")
+    ap.add_argument("directory", type=Path, help="Folder of scan images (frame number = last integer in stem, without a copy suffix such as ' (1)' or ' copy 2' or a FamilySearch image ID)")
     ap.add_argument("--out", type=Path, help="Output directory for contact-strip JPEGs")
     ap.add_argument("--box", type=parse_box, help="Fractional crop box after rotation: x0,y0,x1,y1. With --half, measure the box on the chosen half: "
                          "0.6,0.1,0.9,0.3 of the whole spread is 0.2,0.1,0.8,0.3 with --half right")
@@ -489,7 +509,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="Place --box of two facing pages side by side, by frame number")
     ap.add_argument("--right-box", type=parse_box, help="Crop box of the same height for the right page of --spread (default: --box)")
     ap.add_argument("--audit-only", action="store_true",
-                    help="List missing, duplicate, unnumbered and empty image files, and web pages saved as images, "
+                    help="List missing, duplicate, unnumbered and empty image files, web pages saved as images, "
+                         "and files that stopped downloading early, "
                          "from --first to --last. Count numbered files outside that range and files in other formats. "
                          "Writes nothing.")
     ap.add_argument("--first", type=int, help="First frame number to include")
@@ -528,7 +549,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Error: {exc}", file=sys.stderr)
             return 2
         print(json.dumps(report, ensure_ascii=False, indent=2))
-        return 1 if any(report[key] for key in ("missing", "duplicates", "unnumbered", "empty_files", "web_pages")) else 0
+        if advice := image_id_advice(report["unnumbered"]):
+            print(advice, file=sys.stderr)
+        return 1 if any(report[key] for key in ("missing", "duplicates", "unnumbered", "empty_files", "web_pages", "cut_files")) else 0
     if args.out is None or args.box is None:
         print("Error: --out and --box are required to build images.", file=sys.stderr)
         return 2
@@ -583,6 +606,8 @@ def main(argv: list[str] | None = None) -> int:
         if not frames:
             print(f"Error: no frames found in the requested range.{explain_no_frames(directory)}", file=sys.stderr)
             return 1
+        if advice := image_id_advice([p.name for p in skipped]):
+            print(advice, file=sys.stderr)
         out_dir.mkdir(parents=True, exist_ok=True)
         sides: Counter = Counter()
         written = build_sheets(

@@ -33,7 +33,7 @@ class TestProof(Case):
                           originality="original", provenance_level="verified", archival_reference="Act 12")
         self.second = dict(artifact_id="A-2", independence_group="List")
         self.claim = dict(claim_id="C-1", status="Probable", artifact_ids="A-1")
-        self.tie = dict(relationship_id="R-1", person_a_id="P-1", person_b_id="P-2",
+        self.tie = dict(relationship_id="R-1", relationship_type="parent-of", person_a_id="P-1", person_b_id="P-2",
                         status="Probable", claim_ids="C-1")
 
     def warnings(self):

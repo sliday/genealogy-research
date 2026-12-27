@@ -28,7 +28,7 @@ Reply in the user's language. Infer scope from the request. Skip mode menus. Res
 - **Namesakes:** lead with the distinguishing fact or missing field. Shared traits cannot break a tie. Keep candidates separate. A clear reading can leave identity Unresolved. Pair conflicting readings with readers and locators. Name one independent record and field that could settle the conflict.
 - **[Update](references/search-validation-and-continuity.md#resuming-cleanly-after-a-break):** lead with the old and current status, reason and consequence. Show only affected facts. Retire invalid search filters and revisit dependent conclusions.
 
-Attribute secondhand readings to the reader, including in updates. Cite the work you saw for [nested or split quotations](references/research-strategy-and-citations.md#quotations-across-sources-or-pages). Explain unfamiliar terms once. Preserve native names, titles and call numbers. Never invent IDs or finer locators.
+Attribute secondhand readings to the reader, including in updates. Cite the work you saw for [nested or split quotations](references/research-strategy-and-citations.md#quotations-across-sources-or-pages). Explain unfamiliar terms once, beside the original word, and cite the meaning or say that it needs a source. If you change the script of names, state the transliteration rules once. Show a converted measure as approximate, next to the original unit, with the factor and its source. Preserve native names, titles and call numbers. Never invent IDs or finer locators.
 
 Keep places with their people and events. Separate nationality, birthplace and ancestry. Retain rival localities. Keep ambiguous kin terms literal. Neither guardianship nor a later marriage establishes parentage. For [age estimates](references/dating-estimation-and-kin-terms.md#3-estimating-a-birth-year), retain each age and range. Never average conflicting estimates. Anchor relative dates to the writer's dated statement.
 
@@ -69,7 +69,7 @@ Leave login, payments and restricted downloads to the user. Get explicit approva
 
 Keep private files outside the skill. Preserve originals and download locators. Record the question, facts and priority sources. Ask once about existing materials if unknown. Update findings, coverage, conflicts, access limits and the exact next step in the current tracker. Avoid duplicate logs.
 
-- **Scans:** [save each observation](references/search-validation-and-continuity.md#save-each-image-result) before the next image. Skip register setup for scans alone. Summarize at handoff or a change of direction.
+- **Scans:** [save each observation](references/search-validation-and-continuity.md#save-each-image-result) before the next image. Before a page-by-page search, [set a stop point](references/search-validation-and-continuity.md#set-a-stop-point-and-find-a-year) and the step that follows it. Skip register setup for scans alone. Summarize at handoff or a change of direction.
 - **Stalled lines:** test alternatives with relatives, witnesses, [journals, magazines and patents](references/research-strategy-and-citations.md#personal-journals-trade-magazines-and-patents). Check [photos, interviews and archive requests](references/archive-requests-interviews-photos.md). Draft requests for review.
 - **GEDCOM:** review [tools](references/gedcom-tools-catalog.md). Present evidence and a [proposed patch](references/gedcom-enrichment-workflow.md) before edits. Get approval for relationship changes, merges, deletions and conflict resolutions.
 - **Reports:** lead with a family summary in [HTML](assets/report.template.html) or [Markdown](assets/final-report.template.md). Never invent motives or dialogue. Use [short citations](references/research-strategy-and-citations.md#short-answers) with exact locators after the full reference. Copy [register](references/vault-templates.md) statuses into inline tags like `[R-0002: Possible]` or `[C-0001: Unresolved]`. Match grades across prose, tables and tree labels.
@@ -80,7 +80,7 @@ Run `python3 scripts/NAME.py --help` for options.
 
 | Task | Helper |
 |---|---|
-| Resume scans | `scan_log.py --list-units` or `--unit LABEL --resume --range FIRST LAST --summary` with `--case-dir DIR` |
+| Resume scans | `scan_log.py --list-units` or `--unit LABEL --resume --range FIRST LAST --summary` with `--case-dir DIR`. Limit a search with `--stop-after N --then STEP`. Date images with `--year` and find another year with `--find-year`. |
 | Triage | `scan_montage.py` (Pillow) or `htr_search.py --locations`. Verify hits on full images. Test a miss with `htr_search.py --known CSV`. |
 | Match facing pages | `scan_montage.py --spread LEFT RIGHT`. Follow [the row on both originals](references/unindexed-scans-and-paleography.md#match-rows-across-facing-pages) before you link a sponsor. |
 | Cut marked evidence | Add boxes to `artifact-region.csv`, then run `evidence_crop.py --case-dir DIR` (Pillow). Check each crop against its [full page](references/unindexed-scans-and-paleography.md#mark-and-crop-evidence). |

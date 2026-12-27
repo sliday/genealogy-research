@@ -83,7 +83,7 @@ class TestConclusions(Case):
             self.assertRegex(self.warnings()[0], "conflicting grades")
 
     def test_negative_search_with_a_blocker(self):
-        self.write("search-log.csv", *(dict(search_id=f"S-{i}", result_status=status, blocker=blocker)
+        self.write("search-log.csv", *(dict(search_id=f"S-{i}", query="surname Mill", result_status=status, blocker=blocker)
                                        for i, (status, blocker) in enumerate((
                                            ("not-found", "Private"), ("partial", "Private"),
                                            ("blocked", "Private"), ("NOT-FOUND", "N/A")))))

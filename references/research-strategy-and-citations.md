@@ -52,6 +52,8 @@ Work down the list; cheaper steps come first.
 
 Do not repeat a search that already returned nothing with the same parameters, and do not fill the gap with a guessed parent.
 
+Before one more sweep on a stalled line, write its limit in hours, images or volumes. Write the result that ends it early, and what you do when the limit passes without one: send the archive request, move to another line or park the question.
+
 ### Children counted in a census
 
 Some censuses asked how many children a woman had borne and how many still lived. Compare the numbers with the children you have found.

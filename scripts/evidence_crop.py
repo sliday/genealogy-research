@@ -148,6 +148,7 @@ def crop_region(
     }
     out.mkdir(exist_ok=True)
     crop.save(crop_path)
+    overview.info.clear()  # Pillow copies the comment of the source into a new JPEG.
     overview.save(page_path, quality=85)
     note_path.write_text(json.dumps(note, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     if note["matches_artifact_sha256"] is False:
