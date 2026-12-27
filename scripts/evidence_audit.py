@@ -175,10 +175,10 @@ FOUR_DIGITS_RE = re.compile(r"(?<![0-9])[0-9]{4}(?![0-9])")
 YEAR_SPAN_RE = re.compile(r"[0-9]{4}(?:['’]?s\b|\s?-?(?:х|е|er|ые|ті)\b|/[0-9]{1,4}(?![0-9/])|\s?-\s?(?:1[3-9]|[2-9][0-9])(?![0-9-]))")
 # A limit, an age or an act number says little about the year of the event.
 LOOSE_DATE_RE = re.compile(
-    r"\b(?:before|after|by|przed|po|до|после|після|vor|nach|avant|après|aged?|old|year|lat|wiek\w*|years|лет|рок[иів]+|(?<![0-9])[0-9]{1,2} года?|jahre\w*|ans"
+    r"\b(?:before|after|by|przed|po|до|после|після|vor|nach|avant|après|aged?|old|year|lat|wiek\w*|years|лет|рок[иів]+|(?<![0-9])[0-9]{1,2} года?|jahr\w*|ans"
     r"|act|akt\w*|no|nr|дело|акт)\b|№", re.I)
 # "Im Jahre 1879" and "in the year 1879" give the year itself, not an age.
-YEAR_LABEL_RE = re.compile(r"(?:^|[,(]\s*|\b(?:im|dem|des|the)\s+)(?:year|jahre[ns]?)\s+(?=[0-9]{4}(?![0-9]))", re.I)
+YEAR_LABEL_RE = re.compile(r"(?:^|[,(]\s*|\b(?:im|dem|des|the)\s+)(?:year|jahr(?:e[ns]?)?)\s+(?=[0-9]{4}(?![0-9]))", re.I)
 MIN_PARENT_AGE = 14  # references/dating-estimation-and-kin-terms.md
 
 

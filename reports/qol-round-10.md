@@ -61,6 +61,8 @@ The estimates concern development priorities. They play no part in grading famil
 - Nobody has yet used the stop point in a real search of a long book.
 - The estimate for a year assumes an even pace between two dated images. Read the image to confirm it.
 - The privacy checks list people and lines to review. They can miss a person whom the report names in a new way.
+- Two rare report lines escape the grade check: “Proven, rather than Probable”, and a current list below a heading about earlier grades.
+- The audit can list Anna Mill for review if a report says “Jan MILL, Anna Berg”. We kept that, because a missed living person is worse.
 - An email address typed straight into a source line of a tree is not listed.
 
 ## Performance on fictional data
