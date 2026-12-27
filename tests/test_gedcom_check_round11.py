@@ -1,4 +1,6 @@
 """Fictional GEDCOM trees for the eleventh review of gedcom_check."""
+from __future__ import annotations
+
 import io
 import json
 import tempfile
@@ -39,10 +41,10 @@ class TestGedcomCheckRound11(unittest.TestCase):
     def review(self, body: str, old: str | None = None, version: str = "5.5.1", args: tuple[str, ...] = ()) -> dict:
         """The first line of body is line 4 of the file."""
         tree = "0 HEAD\n1 GEDC\n2 VERS " + version + "\n{}\n0 TRLR\n"
-        self.path.write_text(tree.format(body), encoding="utf-8", newline="")
+        self.path.write_bytes(tree.format(body).encode())
         if old is None:
             return self.run_main(*args)
-        self.baseline.write_text(tree.format(old), encoding="utf-8", newline="")
+        self.baseline.write_bytes(tree.format(old).encode())
         return self.run_main("--baseline", str(self.baseline), *args)
 
     def compare(self, old: str, new: str, version: str = "5.5.1") -> dict:

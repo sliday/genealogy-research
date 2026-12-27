@@ -3,6 +3,7 @@ import csv
 import hashlib
 import io
 import json
+import sys
 import tempfile
 import unicodedata
 import unittest
@@ -340,7 +341,9 @@ class TestCrops(Folder):
         """Q773"""
         lead = self.root / "lead.json"
         lead.write_bytes(b"{}")
-        for notes in ("", "snapshot=lead.json", "snapshot=gone.json", "snapshot=act7.png\0"):
+        # Python before 3.11 refuses a register with a NUL sign.
+        nul = ("snapshot=act7.png\0",) if sys.version_info >= (3, 11) else ()
+        for notes in ("", "snapshot=lead.json", "snapshot=gone.json", *nul):
             note, err = self.crop(digest="a" * 64, notes=notes)
             self.assertIs(note["matches_artifact_sha256"], False)
             self.assertIn("does not match", err)
