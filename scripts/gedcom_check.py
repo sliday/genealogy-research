@@ -1912,6 +1912,14 @@ def _lost_citation_parts(before: list[Node], after: list[Node], media: tuple[dic
     return lost
 
 
+_WORD_RE = re.compile(r"[^\W_]+")
+
+
+def _padded_words(text: str) -> str:
+    """Join the words with spaces on both ends, so that `in` finds whole words."""
+    return f" {' '.join(_WORD_RE.findall(text.casefold()))} "
+
+
 def _changed_citations(old: Node, new: Node) -> list[str]:
     """Name each page and quality mark that an edit replaced in a citation of a kept event. An unsure match stays out."""
     def squash(node: Node) -> str:
@@ -1946,7 +1954,7 @@ def _changed_citations(old: Node, new: Node) -> list[str]:
 
     def replaced(first: Node, second: Node) -> bool:
         # A page with more detail keeps the old text.
-        words = [f" {' '.join(re.findall(r'[^\W_]+', flatten_conc(n).casefold()))} " for n in (first, second)]
+        words = [_padded_words(flatten_conc(n)) for n in (first, second)]
         return squash(first) != squash(second) and not (words[0].strip() and words[0] in words[1])
 
     found = []
@@ -2063,14 +2071,14 @@ def _emptied_parts(before: list[Node], after: list[Node]) -> list[str]:
         return tuple(_plain_date(v) for v in event.values("DATE"))
 
     def words(node: Node) -> str:
-        return f" {' '.join(re.findall(r'[^\W_]+', ' '.join(flatten_conc(n) for n in node.walk() if n.tag not in {'CONC', 'CONT'}).casefold()))} "
+        return _padded_words(" ".join(flatten_conc(n) for n in node.walk() if n.tag not in {"CONC", "CONT"}))
 
     def facts(event: Node) -> dict[str, list[tuple[str, int]]]:
         found = defaultdict(list)
         text = flatten_conc(event).strip()
         # Y only says that the event took place. A date says that too.
         if text and text.upper() != "Y":
-            found["text"].append((f" {' '.join(re.findall(r'[^\W_]+', text.casefold()))} ", event.line_no))
+            found["text"].append((_padded_words(text), event.line_no))
         for n in event.children:
             if n.tag in FACT_PARTS and words(n).strip() and not (event.tag == "NAME" and n.tag == "TYPE" and n.value.strip().casefold() == "birth"):
                 found[n.tag].append((words(n), n.line_no))

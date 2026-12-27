@@ -1,4 +1,6 @@
 """Fictional GEDCOM trees for the seventh review."""
+from __future__ import annotations
+
 import io
 import json
 import tempfile

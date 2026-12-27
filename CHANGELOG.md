@@ -27,6 +27,10 @@ We ranked ideas in three rounds. The [eleventh review](https://github.com/sliday
 - `--find-year` no longer sends you back to an image that you dated or could not open. A new limit after a stop now gives the right number.
 - A search ranks whole words above parts of longer words and shows the scan's file name from ALTO files.
 
+### Python versions
+
+- The tree check, the crop tool and the PDF builder start again on Python 3.9 to 3.11. The eleventh review had broken them there.
+
 ### Guides, third round
 
 - We corrected the start of Italian civil registration by region and explained how to follow a person across Swedish household books.

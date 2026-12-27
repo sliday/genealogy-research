@@ -1,4 +1,6 @@
 """Fictional GEDCOM trees for the tenth review of gedcom_check."""
+from __future__ import annotations
+
 import io
 import json
 import tempfile
@@ -36,10 +38,10 @@ class TestGedcomCheckRound10(unittest.TestCase):
     def review(self, body: str, old: str | None = None) -> dict:
         """The first line of body is line 4 of the file."""
         tree = "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n{}\n0 TRLR\n"
-        self.path.write_text(tree.format(body), encoding="utf-8", newline="")
+        self.path.write_bytes(tree.format(body).encode())
         if old is None:
             return self.run_main()
-        self.baseline.write_text(tree.format(old), encoding="utf-8", newline="")
+        self.baseline.write_bytes(tree.format(old).encode())
         return self.run_main("--baseline", str(self.baseline))
 
     def contacts(self, body: str) -> list[str]:
