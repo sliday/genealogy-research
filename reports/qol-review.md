@@ -14,6 +14,8 @@ We estimated reach per 100 tasks over one quarter. We used the earlier mix of 20
 
 We used `reach × impact × confidence_pct / 100 ÷ effort_hours`. We ranked by full scores, then by stable idea ID. Each row gives the acceptance check and the original search position where applicable. These are planning estimates. We have no usage telemetry.
 
+Since 27 December 2026 a test sets the confidence of a tested idea, and several raters set the other factors. See the [ranking review](qol-ranking-review.md).
+
 | Factor | Scale |
 |---|---|
 | Impact | 0.5 for convenience, 1 for a useful step, 2 for a material correction, 3 for a major error or omission |
