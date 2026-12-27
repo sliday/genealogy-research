@@ -13,7 +13,9 @@ and strictly marks imported items as `lead-only` with blank `independence_group`
 takes the ID of a deleted one that a register, report, request, crop, vault note or photo list still names.
 The same holds for the ID of a deleted search. The output lists the IDs of new leads under "new_artifact_ids", and known
 leads whose status is no longer `lead-only` under "already_reviewed". --person and --language fill target_person_ids and
-language_locale in the search log.
+language_locale in the search log. A person who was merged into another one stops the import. A search that is marked complete
+stops if it holds no items but states results, or if it read fewer pages than there are. Points to review stand under "notes"
+and on the error output.
 
 Usage:
   python3 scripts/register_search.py --case-dir ~/family-cases/my-case --input search.json --research-goal "Check parish births 1875-1882"
@@ -58,6 +60,10 @@ PAGE_GAP_NAMES = ("unresolvedpages", "pagesunresolved", "unresolved", "blockedpa
 UNREAD_PAGES_RE = re.compile(r"(?:pages?|images?|frames?)?(?:missing|skipped|unread|unseen|not(?:loaded|read|seen))(?:pages?|images?|frames?)?|(?:pages?|images?|frames?)left")
 NO_PAGES = {"", "0", "no", "none", "brak", "nie", "нет", "немає", "keine"}
 PAGES_DONE = {"resolvedpages", "pagesresolved", "resolved", "unblockedpages", "pagesunblocked", "unblocked"}
+TOTAL_NAMES = {
+    "results": {"total", "totalresults", "resultstotal", "hitstotal", "totalhits"}, "results read": {"resultsread", "readresults"},
+    "pages": {"pagestotal", "totalpages"}, "pages read": {"pagesread", "readpages"},
+}
 FS_ARK = re.compile(
     r"(?:(?:(?:https?://)?(?:www\.)?familysearch\.org)?/?ark:/?61903/)?([0-9]:[0-9]:[A-Za-z0-9-]+(?:[?#/]\S*)?)",
     re.IGNORECASE,
@@ -108,6 +114,8 @@ An item needs "id" and "source_title". Leave out the other item fields that you 
 "source_type" is derivative, image-of-original, index, transcription, unknown or user-tree. Use user-tree for a page
 from an online family tree.
 Set "complete" to true only after you saw every result. For a search without results, use "items": [].
+If the site gives a number of results, write it in "coverage" as "total_results". If you read them all and saved only some
+or none, add "results_read" with the same number.
 If pages are left, list them in "coverage" as "unresolved_pages" or "blocked_pages", such as "unresolved_pages": [7, 8].
 "captured_at" is the date of the search. The search log shows it as the date of the check. A file with items stops if
 the date is no full date or lies in the future.
@@ -361,6 +369,36 @@ def refuse_misspelled_gaps(coverage: dict) -> None:
                             f"Accepted names: {', '.join(COVERAGE_KEYS)}. Correct the name, or remove the field")
 
 
+def whole_number(value: object) -> int | None:
+    if isinstance(value, list):
+        return len({canonical_json(v) for v in value})
+    if isinstance(value, str) and re.fullmatch(r"\s*[0-9]{1,12}\s*", value):
+        return int(value)
+    return int(value) if type(value) in (int, float) and value == int(value) else None
+
+
+def check_totals(coverage: dict, held: int) -> list[str]:
+    """Stop a complete search whose own numbers show a gap. If it holds some items, give a note, because the others may not fit."""
+    numbers: dict[str, tuple[str, int]] = {}
+    for name, value in coverage.items():
+        plain = re.sub(r"[\W_]+", "", name).casefold()
+        for kind, names in TOTAL_NAMES.items():
+            if plain in names and (number := whole_number(value)) is not None and (kind in ("pages read", "results read") or not isinstance(value, list)):
+                if kind not in numbers or number > numbers[kind][1]:
+                    numbers[kind] = (name, number)
+    if {"pages read", "pages"} <= numbers.keys() and numbers["pages read"][1] < numbers["pages"][1]:
+        raise RegisterError(f"coverage says complete, but {numbers['pages read'][0]} is {numbers['pages read'][1]} and {numbers['pages'][0]} is "
+                            f"{numbers['pages'][1]}. Read the other pages, or set \"complete\" to false and list them as \"unresolved_pages\"")
+    name, total = numbers.get("results", ("", 0))
+    if total <= max(held, numbers.get("results read", ("", 0))[1]):
+        return []
+    text = f"coverage says complete, but {name} is {total} and the file holds {held} item{'' if held == 1 else 's'}. "
+    advice = f"If you read all {total} results, add \"results_read\": {total} to coverage. If not, set \"complete\" to false"
+    if not held:
+        raise RegisterError(text + advice)
+    return [text + advice]
+
+
 def check_date(value: object) -> str:
     """Return a full ISO date or time that is not in the future, or an empty string."""
     match = re.fullmatch(r"([0-9]{4}-[0-9]{2}-[0-9]{2})(?:[T ](?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:\.[0-9]{1,9})?)?"
@@ -588,14 +626,59 @@ def has_query_value(value: object) -> bool:
     return type(value) in (int, float)
 
 
-def target_people(case: Path, persons: list[str]) -> list[str]:
-    """Check that the person register holds each ID. Commas and semicolons separate IDs too."""
+def refuse_merged(rows: dict[str, dict[str, str]], wanted: list[str], notes: list[str]) -> None:
+    """Stop for a person who was merged into another one. Note an excluded person and an unclear merge."""
+    if not any((rows[pid].get("candidate_status") or "").strip() for pid in wanted):
+        return
+    if (scripts := str(Path(__file__).resolve().parent)) not in sys.path:
+        sys.path.insert(0, scripts)
+    from evidence_audit import DENIAL_RE, MERGE_WORD_RE, MERGED_RE, REJECTED_RE  # Slow to load, and most imports do not need it.
+
+    def status(pid: str) -> str:
+        return (rows[pid].get("candidate_status") or "").strip()
+
+    def merge(pid: str) -> tuple[str, bool]:
+        """Give the person whom a merged row names, and whether the words fit the row of either person."""
+        match = MERGED_RE.match(status(pid))
+        named = next((word for word in re.findall(r"[\w-]+", status(pid)) if word in rows and word != pid), "") if match else ""
+        return named, bool(match and match["mutual"])
+
+    moved: dict[str, str] = {}
+    for pid in wanted:
+        text = status(pid)
+        other, mutual = merge(pid)
+        back, back_mutual = merge(other) if other else ("", False)
+        # "Merged with P-0002" can also stand in the row of the person who stays.
+        if mutual and back == pid and not back_mutual:
+            continue
+        unclear = "?" in text or back == pid and mutual == back_mutual
+        if other and not unclear:
+            seen = {pid, other}
+            while back and back not in seen and not (back_mutual and merge(back) == (other, False)):
+                other = back
+                seen.add(other)
+                back, back_mutual = merge(other)
+            moved[pid] = other
+        elif MERGED_RE.match(text) or MERGE_WORD_RE.match(text) and not DENIAL_RE.search(text):
+            named = other or next((word for word in re.findall(r"[\w-]+", text) if word in rows and word != pid), "")
+            notes.append(f"{pid}: candidate_status in person-register.csv speaks of a merge{f' and names {named}' if named else ', but names no other person of the register'}. "
+                         "Check which person the search is about")
+        elif REJECTED_RE.match(text):
+            notes.append(f"{pid}: candidate_status in person-register.csv says that this person was excluded. Check that the search is about this person")
+    if moved:
+        raise RegisterError(f"candidate_status in person-register.csv says that {', '.join(f'{pid} was merged into {other}' for pid, other in moved.items())}. "
+                            f"Use --person {' --person '.join(dict.fromkeys(moved.values()))}. Nothing was imported.")
+
+
+def target_people(case: Path, persons: list[str], notes: list[str]) -> list[str]:
+    """Check that the person register holds each ID and still uses it. Commas and semicolons separate IDs too."""
     wanted = list(dict.fromkeys(part.strip() for value in persons for part in re.split("[,;]", value) if part.strip()))
     if persons and not wanted:
         raise RegisterError("The person ID is blank. Supply an ID from person-register.csv, or leave out --person.")
-    known = {row["person_id"] for row in read_register(case / "person-register.csv", "person_id")[1]} if wanted else set()
+    known = {row["person_id"]: row for row in read_register(case / "person-register.csv", "person_id")[1]} if wanted else {}
     if unknown := [pid for pid in wanted if pid not in known]:
         raise RegisterError(f"person-register.csv has no person {', '.join(unknown)}. Correct the ID, or add the person first. Nothing was imported.")
+    refuse_merged(known, wanted, notes)
     return wanted
 
 
@@ -630,6 +713,7 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
     has_query = isinstance(query, (str, dict, list)) and has_query_value(query)
     if coverage.get("unresolved_pages") or coverage.get("blocked_pages") or (not items and not has_query):
         coverage = {**coverage, "complete": False}
+    notes = check_totals(coverage, len(items)) if coverage["complete"] and not data.get("blocked") else []
 
     for req_file in ("person-register.csv", "artifact-register.csv", "claims-register.csv",
                      "relationship-register.csv", "search-log.csv"):
@@ -652,7 +736,7 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
                               (artifact_path, required_artifact.difference(artifact_fields) if items else set())):
             if missing:
                 raise RegisterError(f"{path.name}: missing columns: {', '.join(sorted(missing))}")
-        targets = {"target_person_ids": ";".join(target_people(case, persons or [])), "language_locale": (language or "").strip()}
+        targets = {"target_person_ids": ";".join(target_people(case, persons or [], notes)), "language_locale": (language or "").strip()}
         targets = {field: value for field, value in targets.items() if value}
         if missing := targets.keys() - set(log_fields):
             raise RegisterError(f"{log_path.name}: missing columns: {', '.join(sorted(missing))}")
@@ -829,6 +913,7 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
             "claims_created": 0,
             "persons_created": 0,
             "relationships_created": 0,
+            "notes": notes,
         }
 
 
@@ -855,6 +940,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         out = register(args.case_dir, args.input, args.research_goal, args.person, args.language)
         print(json.dumps(out, indent=2, ensure_ascii=False))
+        for note in out["notes"]:
+            print(f"Note: {note}.", file=sys.stderr)
         return 0
     except (RegisterError, OSError, ValueError, KeyError) as exc:
         print(f"Error: {exc}", file=sys.stderr)

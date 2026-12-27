@@ -14,10 +14,10 @@ Security & quality checks run before printing:
   - Rejects a JPEG or PNG image that lost its end during download
   - Gives review notes, which do not stop the export: a plain number such as [7] beyond the source
     list, HTML comments, file paths that work on one computer only, escaped prompts, grade tags
-    without a color, links that lead nowhere, links to private case files or a family tree file, web
-    links that may hold a login or key, email addresses, phone numbers, hidden text, files outside
+    without a color, links that lead nowhere, links to private case files, DNA files or a family tree
+    file, links to interviews and recordings, web links that may hold a login or key or that share a cloud folder, email addresses, phone numbers, hidden text, files outside
     the report folder, a missing or wrong character encoding, listed sources that the text never
-    cites, linked scans that are no images, links to folders, working marks such as TODO, a source
+    cites, linked scans that are no images, linked documents that are empty, cut off or a web page, links to folders, working marks such as TODO, a source
     number in two lists, damaged letters such as Ã³ for ó, and with --check-only a PDF older than the report
   - Enforces strict Content-Security-Policy and disables browser networking
   - Uses atomic staging so a failed render never clobbers an existing PDF
@@ -53,7 +53,7 @@ from urllib.parse import SplitResult, quote, unquote, urlsplit
 from urllib.request import url2pathname
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gedcom_check import _PHONE_GAP, EMAIL_RE, EMPTY_URL_FIELD_RE, PHONE_RE, URL_RE, _clean_url  # noqa: E402
+from gedcom_check import _NO_PHONE, _PHONE_FILLER, _PHONE_GAP, EMAIL_RE, EMPTY_URL_FIELD_RE, PHONE_RE, URL_RE, _clean_url  # noqa: E402
 from hash_artifact import missing_end  # noqa: E402
 
 PLACEHOLDER_RE = re.compile(r"<[^<>\n]+>")
@@ -156,18 +156,38 @@ CASE_FILES = {
     "artifact-region.csv", "event-register.csv", "place-register.csv", "research-state.md", "case-intake.yaml", "scan-log.jsonl",
 }
 PRIVATE_NAME_RE = re.compile(
-    r"(?:process|sources)\.md|dna[-_ ]?match(?:es)?[-_ \w]{0,40}\.(?:csv|tsv|xlsx?)"
-    r"|.*\.(?:ged|gedcom|gramps|gpkg|ftm|ftmb|ftmpkg|mftpkg|rmtree|rmgc|rmgb|rmbackup|gdz|paf|gw|vcf|zip|7z|rar)", re.IGNORECASE | re.DOTALL)
-# A spreadsheet or backup copy of a register, such as person-register.xlsx, person-register (1).csv or person-register.csv.bak.
-CASE_COPY_RE = re.compile(
-    r"(?:" + "|".join(sorted(re.escape(name[:-4]) for name in CASE_FILES if name.endswith(".csv"))) + r")"
-    r"(?:[ _-]{0,3}(?:copy|\(?[0-9]{1,8}\)?)){0,2}(?:\.(?:csv|tsv|xlsx|xlsm|xls|ods|numbers))?(?:\.bak)?", re.IGNORECASE)
+    r"(?:process|sources)\.md|.*\.(?:vcf|zip|7z|rar|tar|tgz|tar\.gz)"
+    r"|.*\.(?:ged|uged|gedcom|gramps|gpkg|ftw|ftm|ftmb|ftmpkg|mftpkg|mftsql|rmtree|rmgc|rmgb|rmbackup|gdz|paf|gw|fdb|fh_data|ahn|familyfile[0-9]{0,2}|heredis)"
+    r"(?:~|\.(?:txt|gz|bak))?", re.IGNORECASE | re.DOTALL)
+# Raw data and match lists under the names that the testing companies give them.
+DNA_NAME_RE = re.compile(
+    r"dna[-_ ]{0,3}match|(?:ancestry|living)[-_ ]?dna|(?<![a-z])raw[-_ ]{0,3}dna|dna[-_ ]{0,3}raw(?![a-z])|shared[-_ ]{0,3}match|family[-_ ]?finder[-_ ]?match|\Agenome_", re.IGNORECASE)
+DNA_SUFFIX_RE = re.compile(r"\.(?:txt|csv|tsv|xlsx?)(?:\.gz)?\Z", re.IGNORECASE)
+# A copy of a working file, such as person-register.xlsx, "Copy of person-register.csv" or person-register.csv.bak. The endings belong to
+# the kind of the file. "research-state-archives.md" names an archive.
+TABLE_ENDINGS = {"csv", "tsv", "xlsx", "xlsm", "xls", "ods", "numbers"}
+CASE_COPIES = [
+    (re.compile(r"(?<![^\W_])(?:" + "|".join(sorted(re.escape(name[:-4]) for name in CASE_FILES if name.endswith(".csv"))) + r")(?![^\W_])"), TABLE_ENDINGS),
+    (re.compile(r"(?<![^\W_])research-state(?![^\W_]|[ _-](?:archiv|librar|museum|universit|record))"), {"md", "markdown"}),
+    (re.compile(r"(?<![^\W_])case-intake(?![^\W_])"), {"yaml", "yml"}), (re.compile(r"(?<![^\W_])scan-log(?![^\W_])"), {"jsonl"}),
+]
+BACKUP_RE = re.compile(r"(?:~|\.(?:bak|old|gz|txt))\Z")
 PRIVATE_FOLDERS = {"vault", "requests"}
+RECORDING_SUFFIXES = set(".mp3 .m4a .wav .aac .ogg .oga .opus .flac .wma .amr .aif .aiff .caf .mp4 .m4v .mov .avi .mkv .webm .wmv .3gp .mpg .mpeg".split())
+INTERVIEW_RE = re.compile(r"interview|entrevista|intervista|wywiad[ _-]z(?![^\W_])|интервью|інтерв", re.IGNORECASE)
+DOCUMENT_SUFFIXES = {".pdf", ".docx", ".xlsx", ".odt"}
 IMPORT_FOLDERS = {"manual", "familysearch", "gwar"}
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".svg", ".bmp", ".tif", ".tiff", ".jp2", ".heic"}
 # Keys of shared cloud files. A short or plain ticket number is no key.
 SHARE_KEY_RE = re.compile(
     r"[?&#;](?:(?:rlkey|resourcekey)=[^&#;\s\[]|ticket=(?=[^&#;]{0,200}[a-z])(?=[^&#;]{0,200}[0-9])[^&#;\s\[]{8})", re.IGNORECASE
+)
+# The whole address of a shared cloud folder or file is its key.
+SHARE_LINK_RE = re.compile(
+    r"//(?:www\.)?(?:drive\.google\.com/drive/(?:u/[0-9]+/)?folders/[^/?#\s]|(?:drive|docs)\.google\.com/[^?#\s]{1,300}\?(?:[^#\s]{0,300}&)?usp=(?:sharing|share_link|drive_link)"
+    r"|photos\.app\.goo\.gl/[^/?#\s]|photos\.google\.com/share/[^/?#\s]|1drv\.ms/[^?#\s]|onedrive\.live\.com/[^#\s]{0,300}[?&]authkey=[^&#\s]|[\w-]{1,63}\.sharepoint\.com/:[a-z]:/"
+    r"|icloud\.com/(?:iclouddrive/[^/?#\s]|(?:sharedalbum|photos)/[^#\s]{0,20}#[^\s])|share\.icloud\.com/[^/?#\s]{1,40}/[^/?#\s]"
+    r"|we\.tl/t-[^/?#\s]|wetransfer\.com/downloads/[^/?#\s]|mega(?:\.co)?\.nz/(?:(?:folder|file)/[^#\s]{1,100}#[^\s]|#F?![^\s]))", re.IGNORECASE
 )
 # A browser ends an open paragraph before each of these.
 ENDS_PARAGRAPH = set("address article aside blockquote details div dl fieldset figure footer form h1 h2 h3 h4 h5 h6 header hr main nav ol p pre section table ul".split())
@@ -176,15 +196,39 @@ STYLE_SHOW_RE = re.compile(r"(?:^|;)\s*(display|visibility)\s*:\s*([a-z-]+)(\s*!
 CHARSET_RE = re.compile(r"charset\s*=\s*[\"']?\s*([\w.:-]+)", re.IGNORECASE)
 UTF8_NAMES = {"utf-8", "utf8", "unicode-1-1-utf-8"}
 # Numbers that can cite a source: [2], [1, 2], [1-3] and "Source 2".
-CITED_NUMBERS_RE = re.compile(
-    r"\[\s{0,3}([0-9][^\[\]]{0,200})\]|\b(?:(?:sources?|źród\w{1,6}|quellen?|источник\w{0,3}|джерел\w{0,3}|fuentes?|font[ei]|fontes|kilder?|källa|källor"
-    r"|prameny?|zdroje?|bron(?:nen)?|források?|[הבלו]?מקור(?:ות)?)\s{1,3}|(?:źr|src|ист|джер)(?:\.\s{0,3}|\s{1,3}))([0-9][0-9,;\s\u2013-]{0,40})", re.IGNORECASE
+NUMBER_SIGN = r"(?:(?:(?:nos?|nr[ns]?|n[úu]ms?|n|number|numer|номер)\b\.?|№{1,2}|\#)\s{0,3}(?:[º°]|\[[oº°]\])?\s{0,3})"
+# "Source 1 and 2 children" names one source.
+NO_SOURCE_NEXT = (rf"(?![0-9]{{1,3}}(?:(?:st|nd|rd|th)\b|{COUNT_AFTER_RE.pattern}|{SUPPLIED_NUMBER_RE.pattern}"
+                  r"|\s{1,3}(?:sons?|daughters?|brothers?|sisters?|dzieci|syn\w*|cór\w*|kinder|söhne|töchter|дет\w+|сын\w*|доч\w+|діт\w+|син\w*)\b))")
+SOURCE_NUMBERS = (
+    r"\b(?:(?:sources?|źród\w{1,6}|quellen?|источник\w{0,3}|джерел\w{0,3}|fuentes?|font[ei]|fontes|kilder?|källa|källor"
+    r"|prameny?|zdroje?|bron(?:nen)?|források?|[הבלו]?מקור(?:ות)?)\s{1,3}|(?:źr|src|ист|джер)(?:\.\s{0,3}|\s{1,3}))"
+    rf"(?:{NUMBER_SIGN}(?=[0-9]){NO_SOURCE_NEXT})?"
+    r"([0-9](?:[0-9,;\s\u2013-]"
+    rf"|(?:&\s{{0,3}}{NUMBER_SIGN}?|(?<=[\s,;])(?:(?:and|und|u\.|oraz|et|og|och|en|та|[iyeиій])\s{{1,3}}{NUMBER_SIGN}?|{NUMBER_SIGN}))(?=[0-9]){NO_SOURCE_NEXT}){{0,40}})"
 )
+SOURCE_NUMBERS_RE = re.compile(SOURCE_NUMBERS, re.IGNORECASE)
+CITED_NUMBERS_RE = re.compile(r"\[\s{0,3}([0-9][^\[\]]{0,200})\]|" + SOURCE_NUMBERS, re.IGNORECASE)
+# Raised digits such as ¹ or ¹⁻³ cite a source, but ² and ³ after a unit do not.
+RAISED = "⁰¹²³⁴-⁹"
+PLAIN_DIGITS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
+RAISED_RE = re.compile(rf"((?<![^\W\d_])(?:[kcdm]?m|[кдсм]?м|ha|ft|in|yd|mi)\s?(?=[²³](?![{RAISED}])))?([{RAISED}]+)(?:[⁻–-][{RAISED}]+)?")
 
 # "Telefon do kuzynki Ewy: 601 234 567" has words between the phone word and a full number.
 PHONE_AFTER_WORDS_RE = re.compile(
     r"(?<![^\W_])(?:t[eé]l(?:efon\w{0,6}|ephone)?|phone|mobile|тел(?:ефон\w{0,3})?)\b[^\d\n:|]{1,40}:\s{0,3}\+?[0-9](?:[ ().-]{0,2}[0-9]){8,13}(?!\d)", re.IGNORECASE
 )
+# The same words in more languages. Words that also name a thing or a person need a full number.
+PHONE_WORDS = (r"tel(?:é|e\u0301?)fonos?|telefon[ei]|telefoon(?:nummer)?|telem(?:ó|o\u0301?)vel|m(?:ó|o\u0301?)vil|cellular[ei]|(?:matka)?puhelin(?:numero)?|tlf|whats ?app"
+               r"|τηλ(?:(?:[έε]|ε\u0301)φωνο)?|[הבלמו]?טלפון|(?:ال)?هاتف")
+MORE_PHONES_RE = re.compile(
+    rf"(?<![^\W_])(?:{PHONE_WORDS})\b{_PHONE_FILLER}{_NO_PHONE.replace('{G}', '1')}\d(?:{_PHONE_GAP}{{0,3}}\d){{5,14}}(?!\d)"
+    rf"|(?<![^\W_])(?:{PHONE_WORDS})\b[^\d\n:|]{{1,40}}:\s{{0,3}}\+?[0-9](?:[ ().-]{{0,2}}[0-9]){{8,13}}(?!\d)"
+    rf"|(?<![^\W_])(?:portable|celular|mobil(?:nummer|e?nr)?|mobiel|gsm|puh|κιν(?:ητ[όο])?|נייד|contact){_PHONE_FILLER}{_NO_PHONE.replace('{G}', '2')}"
+    rf"\d(?:{_PHONE_GAP}{{0,3}}\d){{8,14}}(?!\d)", re.IGNORECASE
+)
+# Parts of these words. A plain search for them spares most reports the slow one.
+PHONE_PARTS = "fono fone foni telefoon telem vil cellular puh tlf whats τηλ טלפון هاتف portable celular mobil mobiel gsm κιν נייד contact".split()
 # Each phone number holds six digits near each other. This quick test spares most reports the two slow searches.
 SIX_DIGITS_RE = re.compile(rf"\d(?:{_PHONE_GAP}{{0,3}}\d){{5}}")
 # Marks that an author leaves for the next session. Capitals only, because "todo" is a Spanish word.
@@ -261,6 +305,7 @@ class ReportInspector(html.parser.HTMLParser):
         self.images: list[tuple[str, int]] = []
         self.file_links: list[tuple[str, int]] = []
         self.login_links: list[int] = []
+        self.share_lines: set[int] = set()
         self.problems: list[str] = []
         self.notes: list[str] = []
         self.comments: list[int] = []
@@ -390,8 +435,12 @@ class ReportInspector(html.parser.HTMLParser):
     def uncited_sources(self, linked: set[str]) -> None:
         """Note the numbered sources with an ID that no link and no number in the text names."""
         cited: set[int] = set()
-        for match in CITED_NUMBERS_RE.finditer(" ".join(self.cited_text)):
-            text = PLACE_IN_SOURCE_RE.sub(" ", match[1]) if match[1] else match[2]
+        whole = " ".join(self.cited_text)
+        if re.search(f"[{RAISED}]", whole):
+            whole = RAISED_RE.sub(lambda m: m[0] if m[1] else f"[{m[0].translate(PLAIN_DIGITS)}]", whole)
+        for match in CITED_NUMBERS_RE.finditer(whole):
+            # In [source no. 2, p. 3] the 2 is a source.
+            text = " ".join([PLACE_IN_SOURCE_RE.sub(" ", match[1]), *SOURCE_NUMBERS_RE.findall(match[1])]) if match[1] else match[2]
             for first, last in re.findall(r"([0-9]{1,3})(?![0-9])(?:\s?[-\u2010-\u2014]\s?([0-9]{1,3})(?![0-9]))?", text):
                 cited.update(range(int(first), int(last or first) + 1))
         unused = [f"[{number}] on line {line}" for number, line, ids in self.source_entries if ids and number not in cited and not linked & {*ids}]
@@ -575,6 +624,9 @@ class ReportInspector(html.parser.HTMLParser):
                     self.file_links.append((value.strip(), self.getpos()[0]))
                 elif target.scheme in {"http", "https"} and holds_login(address):
                     self.login_links.append(self.getpos()[0])
+                elif target.scheme in {"http", "https"} and SHARE_LINK_RE.search(unquote(unquote(address))):
+                    self.login_links.append(self.getpos()[0])
+                    self.share_lines.add(self.getpos()[0])
         if tag == "style":
             self.in_style = True
         if tag in ("style", "script"):
@@ -743,6 +795,7 @@ IMAGE_SIGNATURES = (
     b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n", b"GIF87a", b"GIF89a", b"BM", b"\0\0\1\0", b"\0\0\2\0",
     b"\xff\x0a", b"\0\0\0\x0cJXL ",
 )
+WEB_PAGE_RE = re.compile(rb"(?:\xef\xbb\xbf)?\s*(?:(?:<!--(?:(?!-->).)*--|<\?xml(?:(?!\?>).)*\?)>\s*)*<(?:!doctype\s+html|html|head|body)\b", re.I | re.S)
 SVG_START_RE = re.compile(rb"(?:\xef\xbb\xbf|\xff\xfe|\xfe\xff)?\s*<(?:[\w.-]+:)?(?:svg\b|[?!].*?<(?:[\w.-]+:)?svg\b)", re.I | re.S)
 
 
@@ -765,7 +818,7 @@ def image_problem(path: Path) -> str:
         kind = "HEIC"
     elif head.startswith(b"%PDF-"):
         kind = "PDF"
-    elif re.match(rb"(?:\xef\xbb\xbf)?\s*(?:(?:<!--(?:(?!-->).)*--|<\?xml(?:(?!\?>).)*\?)>\s*)*<(?:!doctype\s+html|html|head|body)\b", head, re.I | re.S):
+    elif WEB_PAGE_RE.match(head):
         return "is a web page. Download the scan again"
     elif head.startswith(IMAGE_SIGNATURES) or head[4:8] == b"ftyp" or (head[:4] == b"RIFF" and head[8:12] == b"WEBP"):
         if head.startswith((b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")) and len(head) > 16:
@@ -778,6 +831,23 @@ def image_problem(path: Path) -> str:
     else:
         return "holds no image that this check knows. It may be a saved error message. Open the file to check, and download the scan again"
     return f"is {kind}, which most browsers cannot show. Convert a copy to JPEG or PNG and keep the original"
+
+
+def document_problem(path: Path) -> str:
+    """Name a linked PDF or office file that is empty, a saved web page or cut off."""
+    try:
+        with path.open("rb") as src:
+            head = src.read(65536)
+            if not head:
+                return "is empty. Download it again"
+            if WEB_PAGE_RE.match(head):
+                return "is a web page, such as a login page. Download the document again"
+            # A header without content is a stand-in, not a broken download.
+            if path.suffix.lower() == ".pdf" and head.startswith(b"%PDF-") and len(head.strip()) > 8 and missing_end(src, "pdf"):
+                return "has no end marker, so it looks incomplete. Download it again"
+    except OSError as exc:
+        return f"cannot be read ({exc.strerror})"
+    return ""
 
 
 def escaped_text(source: str) -> tuple[ReportInspector, list[tuple[str, int]]]:
@@ -919,7 +989,9 @@ def damaged_lines(parser: ReportInspector) -> list[int]:
 def find_phones(text: str) -> list[int]:
     if not SIX_DIGITS_RE.search(text):
         return []
-    return [m.start() for pattern in (PHONE_RE, PHONE_AFTER_WORDS_RE) for m in pattern.finditer(text)]
+    low = text.lower()
+    more = (MORE_PHONES_RE,) if any(part in low for part in PHONE_PARTS) else ()
+    return [m.start() for pattern in (PHONE_RE, PHONE_AFTER_WORDS_RE, *more) for m in pattern.finditer(text)]
 
 
 def contact_lines(parser: ReportInspector) -> list[int]:
@@ -970,9 +1042,48 @@ def on_lines(lines: list[int]) -> str:
     return f"on line{'s' if len(lines) > 1 else ''} {', '.join(map(str, lines[:10]))}{more}"
 
 
+def case_copy(name: str) -> bool:
+    """Recognize a register or another working file under the name of a copy, an export or a backup."""
+    name = name.lower()
+    plain = BACKUP_RE.sub("", name)
+    ending = plain.rpartition(".")[2]
+    return any((ending in endings or plain != name and pattern.search(ending)) and pattern.search(plain) for pattern, endings in CASE_COPIES)
+
+
+def in_own_vault(path: Path, html_path: Path) -> bool:
+    """Tell whether the report lies in a private folder of the case that holds this file too."""
+    home = html_path.parent
+    if not PRIVATE_FOLDERS & {part.lower() for part in home.parts}:
+        return False
+    try:
+        file = os.path.realpath(path).lower()
+    except (OSError, ValueError):
+        return False
+    start = os.path.realpath(home).lower()
+    # The report, a page beside it and any PDF, often a scan, can go to the reader.
+    if path.suffix.lower() == ".pdf" or (start + os.sep).startswith(file + os.sep) or file.startswith(start + os.sep) and path.suffix.lower() in {".html", ".htm"}:
+        return False
+    for folder in (home, *home.parents):
+        if (folder / "person-register.csv").is_file():  # A whole case can lie in a folder with the name Vault.
+            return False
+        if folder.name.lower() in PRIVATE_FOLDERS and file.startswith(os.path.realpath(folder).lower() + os.sep):
+            return True
+    return False
+
+
+def interview_file(path: Path, html_path: Path) -> bool:
+    """Recognize a recording, or a file with "interview" in its name or folder."""
+    parts = [path.name]
+    with contextlib.suppress(ValueError):
+        parts = os.path.relpath(path, html_path.parent).split(os.sep)
+    return path.suffix.lower() in RECORDING_SUFFIXES or any(map(INTERVIEW_RE.search, parts))
+
+
 def private_file(path: Path, html_path: Path) -> bool:
     """Recognize a working file of the case. A scan in a case folder may belong to the report."""
-    if path.name.lower() in CASE_FILES or PRIVATE_NAME_RE.fullmatch(path.name) or path.suffix and CASE_COPY_RE.fullmatch(path.name):
+    if path.name.lower() in CASE_FILES or PRIVATE_NAME_RE.fullmatch(path.name) or case_copy(path.name):
+        return True
+    if DNA_SUFFIX_RE.search(path.name) and DNA_NAME_RE.search(path.name):
         return True
     parts: list[str] = []
     with contextlib.suppress(ValueError):  # Windows gives no relative path to another drive.
@@ -980,7 +1091,7 @@ def private_file(path: Path, html_path: Path) -> bool:
     if parts[-2:] == ["photos", "readme.md"]:  # The photo list can name living people.
         return True
     suffix = path.suffix.lower()
-    return bool(PRIVATE_FOLDERS & {*parts}) and suffix not in IMAGE_SUFFIXES or suffix == ".json" and any(
+    return suffix not in IMAGE_SUFFIXES and (bool(PRIVATE_FOLDERS & {*parts}) or in_own_vault(path, html_path)) or suffix == ".json" and any(
         a == "sources" and b in IMPORT_FOLDERS for a, b in zip(parts, parts[1:]))
 
 
@@ -1067,7 +1178,9 @@ def inspect_html(
         notes.append(f"{remain}. A reader can see comments in the HTML file. Remove private or working notes before you share it")
     for line, count in Counter(parser.login_links).items():
         what = f"the {count} links on line {line}: their addresses" if count > 1 else f"the link on line {line}: its address"
-        notes.append(f"review {what} may hold a login or key, which each reader could use. Use a permanent link without it")
+        advice = ("A share link opens the folder or file for each person who has the address. Check who can open it, or link the page of the archive"
+                  if line in parser.share_lines else "Use a permanent link without it")
+        notes.append(f"review {what} may hold a login or key, which each reader could use. {advice}")
     # A fragment without <html>, <head>, <body> or <title> is no report to share yet.
     if parser.whole_page and (contacts := contact_lines(parser)):
         what = "email address, phone number or phone link" if parser.typed_phone else "email address or phone link"
@@ -1137,6 +1250,7 @@ def inspect_html(
     private: dict[str, list[int]] = {}
     folders: dict[str, list[int]] = {}
     scans: dict[str, tuple[Path, list[int]]] = {}
+    linked: dict[str, tuple[Path, list[int]]] = {}
     for href, line in parser.file_links:
         target = urlsplit(href)
         path = local_path(html_path, target)
@@ -1156,6 +1270,7 @@ def inspect_html(
             needs(unquote(target.path), line)
             if path.suffix.lower() in IMAGE_SUFFIXES and os.path.normpath(path) not in shown_bad:
                 scans.setdefault(unquote(target.path), (path, []))[1].append(line)
+            linked.setdefault(unquote(target.path), (path, []))[1].append(line)
         # A link to a folder that holds the report itself leads the reader back, not to a set of scans.
         elif os.path.isdir(path) and not in_case and not html_path.resolve().is_relative_to(path.resolve()):
             folders.setdefault(unquote(target.path), []).append(line)
@@ -1164,6 +1279,12 @@ def inspect_html(
         # A reader can download a TIFF, JPEG 2000 or HEIC file and open it in another program. One byte is a stand-in, not an error message.
         if problem and not re.match("is (?:TIFF|JPEG 2000|HEIC|PDF),", problem) and not (problem.startswith("holds no") and path.stat().st_size < 2):
             notes.append(f"review the link to {name} {on_lines(lines)}: the file {problem}")
+    for name, (path, lines) in linked.items():
+        if path.suffix.lower() in DOCUMENT_SUFFIXES and (problem := document_problem(path)):
+            notes.append(f"review the link to {name} {on_lines(lines)}: the file {problem}")
+        if interview_file(path, html_path):
+            notes.append(f"review the link to {name} {on_lines(lines)}: it may hold an interview or a recording of a living person. Consent to record "
+                         "covers your private notes only. Check that you have the consent to publish, or remove the link and do not send the file")
     for name, lines in folders.items():
         notes.append(f"the link to {name} {on_lines(lines)} opens a folder, which is not in the list of files to send. Link each scan that the "
                      "reader needs, or check what the folder holds and send it too. On a web server such a link may show nothing")

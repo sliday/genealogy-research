@@ -4,7 +4,39 @@ This history covers changes to the skill since March 2026. You can read it offli
 
 ## 2026-12-27
 
-We ranked ideas in five rounds. The [thirteenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-13.md) made these 79 changes.
+We ranked ideas in six rounds. The [fourteenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-14.md) made these 83 changes.
+
+### Family trees, sixth round
+
+- The check finds the old name of a hidden person in file names, facts, authors, nicknames and second given names.
+- It finds contact data in citations, occupations and causes of death, phone numbers with labels in more languages, and personal web pages.
+- It reads an unknown death place in 20 more languages, and birth dates such as "after 1910" in Swedish, Dutch, Hungarian, Romanian, Greek and the Baltic languages.
+- It counts family groups that no link joins to the main tree, and checks religious rites and a late burial against birth and death.
+- A comparison lists occupations and titles that another word replaced, lost ordinances, links and external IDs. The last line of the check counts these findings.
+
+### Case registers and reports, sixth round
+
+- The audit matches the name of a living person across apostrophes, hyphens, umlauts, Slavic and Baltic case endings, two surnames and table cells.
+- It counts WikiTree, Geni and more foreign tree names as family trees, and more words for an unknown source group.
+- It uses a burial as the end of life, checks events such as `birth (civil register)`, and questions a parent far above childbearing age.
+- It points to spreadsheet errors such as `#NAME?`, names with damaged letters, dates such as `15-Mar-05`, and register copies such as `Nowak - claims-register.csv`.
+- It compares the grade of a claim under a heading such as `## Proven`, and in task lists, wikilinks and callouts.
+- It keeps a search open if the result came on an earlier day, also with spreadsheet dates. It lists blocked images apart from the images that you read.
+- An import questions a complete search with fewer results than the site gave, and stops for a merged person.
+- The PDF builder keeps DNA files and tree files of more programs off the send list. It asks for consent before you send an interview, and notes share links to cloud drives.
+
+### Scans and transcriptions, sixth round
+
+- A search reads `[?]`, `[неразборчиво]` and `[nieczytelne]` as a gap in a name. The last two can also stand at its start or end. It skips notes such as `[sic]`.
+- It marks surnames that come from the given name you search, such as Hansen for Hans. The new option `--include-notes` searches Markdown notes.
+- It names pages with damaged letters, and pages in Hebrew, Greek or another script that it cannot read.
+- The scan check lists error messages, blank downloads, HEIC photos with a wrong name or a missing end, and copies such as `IMG_1234(1).jpg`.
+
+### Guides, sixth round
+
+- We corrected the calendar gap for Galician records before 1800 and the adoption marks for GEDCOM 7. The guides say how to log a register that an archive reports lost.
+
+The fifth round was the [thirteenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-13.md) with 79 changes.
 
 ### Family trees, fifth round
 

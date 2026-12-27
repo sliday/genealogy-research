@@ -4,7 +4,7 @@
 Stdlib only. Helps preserve provenance for downloaded scans, PDFs, exports,
 and photos—and catches silent failures where an archive returned an HTML login,
 CAPTCHA, or error page saved under another file extension, or where a JPEG, PNG,
-PDF, TIFF, WebP or ZIP download stopped early. Points out a text or JSON message
+PDF, TIFF, WebP, HEIC, AVIF, M4A, MP4, WAV or ZIP file stopped early. Points out a text or JSON message
 saved as a scan, and names the right extension for an image, PDF or ZIP file.
 
 Usage:
@@ -81,9 +81,34 @@ def detect_kind(header: bytes) -> str:
     return "other"
 
 
-CUT_KINDS = {"jpeg", "png", "pdf", "tiff", "webp", "zip/docx"}
+CUT_KINDS = {"jpeg", "png", "pdf", "tiff", "webp", "zip/docx", "heif"}
 END_MARKERS = {"jpeg": b"\xff\xd9", "pdf": b"%%EOF"}
-CUT_REASONS = {"tiff": "The tiff image data goes past the end of the file", "webp": "The webp file is shorter than its header says"}
+CUT_REASONS = {"tiff": "The tiff image data goes past the end of the file", "webp": "The webp file is shorter than its header says",
+               "heif": "The photo file is shorter than its header says", "other": "The recording is shorter than its header says"}
+
+
+def end_kind(header: bytes, detected: str) -> str:
+    """Name the check for the end of a file. Recordings have one, although their type counts as other."""
+    if detected == "other":
+        return "heif" if header[4:8] == b"ftyp" else "wav" if header[:4] == b"RIFF" and header[8:12] == b"WAVE" else ""
+    return detected if detected in CUT_KINDS else ""
+
+
+def box_passes_end(data) -> bool:
+    """Report a top-level box of an HEIC, AVIF, M4A or MP4 file that goes past the end of the file."""
+    at = 0
+    while at + 8 <= len(data):
+        length = int.from_bytes(data[at:at + 4], "big")
+        if not re.fullmatch(rb"[\w \xa9-]{4}", data[at + 4:at + 8]):  # Other bytes can follow the last box.
+            return False
+        if length == 1:
+            if at + 16 > len(data):
+                return True
+            length = int.from_bytes(data[at + 8:at + 16], "big")
+        if length < 8:  # Size 0 means to the end of the file. Other small sizes are damage of another kind.
+            return False
+        at += length
+    return at > len(data)
 
 
 def tiff_passes_end(data) -> bool:
@@ -149,6 +174,20 @@ def missing_end(handle, kind: str) -> bool:
                 length = int.from_bytes(data[at + 4:at + 8], "little")
                 at += 8 + length + length % 2
             return at != len(data) + 1 or not length % 2
+        if kind == "wav":
+            # A recorder that streams writes a size near the limit. Some programs count the 8 bytes of the header too.
+            size = int.from_bytes(data[4:8], "little")
+            if size >= 0x7FFFF000 or size + 8 <= len(data):
+                return False
+            at = 12
+            while at < len(data):
+                length = int.from_bytes(data[at + 4:at + 8], "little")
+                at += 8 + length
+                if at < len(data):
+                    at += length % 2
+            return at > len(data)
+        if kind == "heif":
+            return box_passes_end(data)
         if kind == "zip/docx":  # A comment of up to 65535 bytes can follow the 22 bytes of the end record.
             at = data.rfind(b"PK\x05\x06", max(0, len(data) - 65557))
             return at < 0 or at + 22 + int.from_bytes(data[at + 20:at + 22], "little") > len(data)
@@ -218,7 +257,8 @@ def inspect_file(path: Path) -> dict:
             zeros = zeros and not chunk.strip(b"\0")
         detected = detect_kind(header)
         # A few bytes hold a signature alone, and their size already shows the problem.
-        cut = detected in CUT_KINDS and size > 16 and missing_end(handle, detected)
+        kind = end_kind(header, detected)
+        cut = bool(kind) and size > 16 and missing_end(handle, kind)
     suffix = path.suffix.lower()
     expected = EXT_GROUPS.get(suffix) or SCAN_GROUPS.get(suffix)
     page = suffix and suffix not in HTML_SUFFIXES and HTML_START.match(header)

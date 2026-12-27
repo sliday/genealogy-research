@@ -580,7 +580,7 @@ class TestSearches(Case):
             with self.subTest(later=later):
                 self.assertEqual(len(left(dict(blocked, filters=imported(years)), dict(found, filters=imported(later)))["blocked"]), count)
         for first, second, count in (("2026-12-20", "2026-12-01T10:00:00Z", 1), ("2026-12-01T09:00:00Z", "2026-12-20", 0),
-                                     ("2026-12-20T09:00:00Z", "2026-12-20", 0), ("", "2026-12-01", 0), ("20.12.2026", "2026-12-01", 0)):
+                                     ("2026-12-20T09:00:00Z", "2026-12-20", 0), ("", "2026-12-01", 0), ("20.12.2026", "2026-12-01", 1)):
             with self.subTest(first=first, second=second):
                 self.assertEqual(len(left(dict(blocked, timestamp=first), dict(found, timestamp=second))["blocked"]), count)
 

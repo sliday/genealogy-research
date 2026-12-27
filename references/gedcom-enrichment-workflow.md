@@ -174,7 +174,7 @@ When applying:
 - **check a saved proposal against the current file:** read the current entry before you apply each row. If someone changed it after you wrote the proposal, keep the newer correction and show both versions to the user;
 - **find before create:** search the tree for an existing `REPO`, `SOUR`, place form, and person before adding one; show possible person matches to the user instead of creating a second record;
 - **enter in dependency order:** repository, then source, then citation, then event, then the people in it with their roles, then the family link the event evidences;
-- **keep the link type:** mark an adoptive or foster tie on the child's family link, with `2 PEDI adopted` or `2 PEDI foster` under `1 FAMC`, so an importer does not read it as a birth tie. `PEDI` has no value for a step tie. In 5.5.1, leave `PEDI` out and write `2 NOTE Stepchild of the husband`. In 7.0, write `2 PEDI OTHER` with `3 PHRASE Stepchild of the husband`;
+- **keep the link type:** mark an adoptive or foster tie on the child's family link, with `2 PEDI adopted` or `2 PEDI foster` under `1 FAMC` (in 7.0, `2 PEDI ADOPTED` or `2 PEDI FOSTER`), so an importer does not read it as a birth tie. `PEDI` has no value for a step tie. In 5.5.1, leave `PEDI` out and write `2 NOTE Stepchild of the husband`. In 7.0, write `2 PEDI OTHER` with `3 PHRASE Stepchild of the husband`;
 - **keep witnesses, godparents, and sureties as data** (`ASSO` with `RELA` in 5.5.1, `ASSO` with `ROLE` in 7.0) when the target program preserves them, with the same names in `NOTE` as a fallback; these associates feed later identity work;
 - **keep date qualifiers honest:** `ABT` for a date the record gives loosely, `EST` for your own estimate, `CAL` for a date computed from another value such as an age, `BEF`/`AFT`/`BET … AND …` for bounds; never write a computed year as an exact date;
 - **a tree in a live system** (FamilySearch, Gramps Web, or another program reached through a connected tool) follows the same gates: back up or export first, find before create, read back after each write;
@@ -226,6 +226,7 @@ Read these lists under `diff` before you deliver the file:
 - `removed_facts`: an event, note, picture, family link, adoption mark, associate, register ID, privacy mark, date qualifier, citation, page reference or custom tag that the edit lost, or a text that the edit cut short. Restore it or explain the removal.
 - `changed_dates`: a date of a birth, marriage, death, residence, emigration or similar event that another date replaced. Check the source and keep a conflicting date in a note.
 - `changed_places`: a place of such an event that another place replaced. Check the source and keep a conflicting place in a note.
+- `changed_facts`: an occupation, title, religion or similar fact that another value replaced. Check the source, and keep both if both are true.
 - `changed_names`: a record that now holds another name. Check that the ID still names the same person.
 - `changed_citations`: a page or quality mark that another value replaced in a citation. Check it against the source.
 - `lost_sources`: citations that went with a removed person or family and that no other record holds. Move them to the person who stays.
@@ -243,6 +244,8 @@ Read these lists at the top level too:
 
 - `identical_files`: both paths hold the same bytes, so you compared the wrong file.
 - `possible_duplicates`: people with one name and one full birth date. They can still be two people. Compare parents and sources before you propose a merge.
+- `parent_age_review` and `age_review`: a parent outside the usual ages, a spouse under 15 and a life over 105 years. Look for a wrong date or a namesake. A rare age can be true.
+- `children_to_find`: families whose recorded number of children is higher than the number of linked children.
 - `uncited_child_links`: a child with no citation on the link, the family or the birth.
 - `conflicting_dates`: a person with two birth or death dates that disagree. Compare the sources and keep both until you resolve the conflict.
 - `contact_details`: lines with a phone, an email address, the address of the submitter, an identity number, a DNA kit or a medical fact. The list leaves out the value. Remove such lines from a shared copy.
@@ -250,6 +253,7 @@ Read these lists at the top level too:
 - `restricted_records` and `full_file_paths`: records that someone marked confidential or private, and media paths that can show a user name. Settle both before you share the file.
 - `tree_only_facts` and `citations_without_page`: facts that rest on another family tree, and citations that name no page or entry. Look for the record itself.
 - `associates_only`: people whom only a godparent or witness link joins to the tree. Do not delete them as unlinked.
+- `separate_family_groups`: groups that no family link joins to the main tree. Ask the user whether they belong to it before you delete or join one.
 
 If the user imports the file into an online tree, check the site after the import. Look for duplicate people, old profiles that stay public, and match decisions that the import reset. Report them and let the user delete.
 

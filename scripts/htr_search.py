@@ -3,6 +3,7 @@
 
 Stdlib only. Reads line-level transcriptions in PAGE XML, ALTO XML, JSON, or
 UTF-8 TXT (one file per page) and ranks candidate pages for manual image review.
+Reads a Markdown note (.md) if you name it or add --include-notes.
 
 Handles:
   - Latin diacritics (e.g., Ł→l, ą→a, ę→e, ü→u, ß→ss, ș→s, ț→t)
@@ -12,13 +13,14 @@ Handles:
   - Hyphenated word wraps, with the hyphen at the line end or the next line start
   - Word wraps without a hyphen (marked, exact spelling only, ranked below other hits)
   - Word wraps in transcriptions that number their lines, as "[1] ... Nowa" and "[2] kowska"
-  - German umlauts written as two letters (Böhm finds Boehm), and Марья or Илья written Марія or Илія (exact spelling only)
+  - German umlauts and Danish ø written as two letters (Böhm finds Boehm, Bøgh finds Boegh), and Марья or Илья written Марія or Илія (exact spelling only)
   - Expansions that Transkribus stores for abbreviated words (marked, shown as written)
   - Slavic adjectival surname endings (-ski/-ska/-ский/-ская/-ского/...)
   - Matches that run across a word boundary, as Anna in "Jan Nakonieczny" (marked, ranked below other hits)
   - Terms inside a longer word, as Jan in "Januarii" or Nowak in "Nowakowski" (marked, shown and ranked after whole words)
-  - Patronymics and derived surnames, as Иванов in "Ивановичъ" or Peder in "Pedersen" (marked the same way)
-  - A name with an illegible part, as "Kow[illegible]ski", "Kow[...]ski" or "Kow…ski" (marked, ranked below full readings)
+  - Patronymics and derived surnames, as Иванов in "Ивановичъ", Иван in "Ивановъ" or Peder in "Pedersen" (marked the same way)
+  - A name with an illegible part, as "Kow[illegible]ski", "Kow[...]ski", "Kow[?]ski", "Кул[неразб.]ша" or "Lewand[illegible]" (marked, ranked below full readings)
+  - Editorial notes inside a name, as "Kowalski[sic]" or "Kow[tentative: a]lski"
   - Several terms on one page (among equal hits, pages with the terms on the same or near lines come first)
   - Configurable edit-distance tolerance
 
@@ -49,7 +51,10 @@ from functools import lru_cache
 from itertools import zip_longest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 SUFFIXES = {".xml", ".json", ".txt"}
+NOTE_SUFFIXES = {".md"}
 HYPHENS = ("-", "‐", "—", "–", "¬", "=", "\u00ad", "\u2011", "\u2e17")
 LINE_NUMBER = re.compile(r"\s*(?:\[([0-9]{1,4})\]\s*|([0-9]{1,4})[.):]\s+)(?=\S)")
 LEADING_HYPHEN = re.compile(rf"\s*[{re.escape(''.join(HYPHENS))}]([^\W\d_])")
@@ -73,6 +78,8 @@ ABBREVIATION = re.compile(r"(?<![\w-])abbrev\s*\{([^{}]*)\}")
 MIXED_WORD = re.compile(r"[^\W\d_]+")
 CYRILLIC_ONLY_SHAPE = re.compile(r"[\u0400-\u04ff]")
 LATIN_LETTER = re.compile(r"[A-Za-zÀ-ÖØ-öø-ɏ]")
+# Scripts that the folds drop, from Greek and Hebrew to Georgian and Chinese.
+OTHER_SCRIPT = re.compile("[\u0370-\u03ff\u0530-\u1c7f\u1f00-\u1fff\u2e80-\ua63f\ua800-\uab2f\uab70-\ufaff\ufb07-\ufdff\ufe70-\ufefc]")
 OLD_VOWELS = re.compile("[ѡѧ]", re.I)
 LATIN_ONLY_SHAPE = re.compile(r"[dfgilnqrvwzß-ɏ]", re.I)
 CYRILLIC_FOLD = (
@@ -92,11 +99,23 @@ LONG_ENDINGS = re.compile(r"ow(?:n[aey]|nie|nej|ej|ie)|iem[iu]|inej|i?an(?:ka|ki
 # After a name in -ov or -ev these letters make a patronymic. A surname takes others: Ивановымъ, Ивановыхъ.
 PATRONYMIC = re.compile(r"(?:ич[а-я]{0,3}|н(?:а|и|е|у|ои|ою))|(?:i(?:t?ch|cz|tsch|c)[a-z]{0,3}|(?<=v)n(?:a|y|i|e|u|o[ijy]|o[ijy]?u))")
 # A given name with one of these endings is a surname, such as Fernández, Williamson, Janik or Іванюк.
-DERIVED = re.compile(r"u?ez|sen|s?son|ia?k[aiu]?|i?uk[aiu]?|(?:[ияюу]|[чщ]у)к[аиу]?")
+DERIVED = re.compile(r"u?ez|sen|s?son|ia?k[aiu]?|i?uk[aiu]?|(?:[ияюу]|[чщ]у)к[аиу]?"
+                     # Dative Іванові, Polish Janowi, Czech wife Nováková and Polish wife Ковальчуковой are forms of the same name.
+                     r"|ов(?:[ауе]|[ио]м|их|ими)?|ев(?:[ауе]|[ио]м|их|ими|о[ию])?|[oe]v(?:[iy]mi?|[iy]k?h|o[ijy])?|ev[aeu]|[oe]ff")
+# After a given name in s these letters make a surname, as in Hansen and Nielsen.
+AFTER_S = frozenset(("en", "ens", "ene"))
+GAP_MARK = (r"[\[(](?:illegible|gap|\.{2,}|…|nieczyt(?:eln[aey]|\.)?|unles(?:erlich|bar|\.)|нрзб\.?|неразб(?:орчиво|\.)?|нерозб(?:ірливо|\.)?"
+            r"|illis(?:ible|\.)|ileg(?:ible|\.))[\])]")
 # An illegible part inside a word. Three dots before a capital end a sentence.
-GAP = re.compile(r"(?<=[^\W\d_])(?:\[(?:illegible|\.{2,}|…)\](?=[^\W\d_])|(?:…|\.{3,})(?=[^\W\d_]))", re.I)
+GAP = re.compile(rf"(?<=[^\W\d_])(?:{GAP_MARK}|…|\.{{3,}})(?=[^\W\d_])", re.I)
+# A name can also lose its first or last letters. There, dots end a sentence and [?] marks a doubtful reading.
+NAME_GAP = re.compile(rf"(?<=[^\W\d_])(?:{GAP_MARK}|(?:[\[(]\?{{1,3}}[\])]|…|\.{{3,}})(?=[^\W\d_]))|{GAP_MARK}(?=[^\W\d_])", re.I)
+GAP_SIGN = re.compile(rf"{GAP_MARK}|[\[(]\?{{1,3}}[\])]", re.I)
+WORD_END = re.compile(r"[ \t\n/]|\Z")
+# Notes of the person who transcribed the page. The letters of a tentative reading stay.
+EDITOR_NOTE = re.compile(r"[\[(]sic ?!?[\])]|\[(?:tentative|предположительно)(?: ?:([^\[\]]*))?\]", re.I)
 WILDCARD = re.compile(r"(?<=[^\W\d_])\.?\*+|(?<!\*)\*+(?=[^\W\d_])")
-UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue"})
+UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ø": "oe"})
 # An added spelling takes these case endings only. Boehmann, Boehme and Илияна are other names.
 RESPELLED_ENDINGS = (frozenset(("", "s", "es", "a", "u", "i", "em", "om", "owi", "ie", "ami", "ach")),
                      frozenset(("", "а", "у", "е", "и", "ом", "им", "ем", "ои", "ою", "их", "ам", "ами", "ах", "ими", "ови")))
@@ -410,7 +429,7 @@ def read_lines(
     utf8_files: list[str] | None = None, image_names: dict[Path, str] | None = None,
 ) -> list[list[str]]:
     suffix = path.suffix.lower()
-    if suffix == ".txt":
+    if suffix == ".txt" or suffix in NOTE_SUFFIXES:
         text = _utf8_text(path.read_bytes()) if _single_byte(text_encoding) else None
         if text is None:
             try:
@@ -433,6 +452,8 @@ def read_lines(
         except UnicodeDecodeError:
             raise ValueError("Not valid UTF-8. Save it as UTF-8. The --encoding option applies to .txt files.") from None
         page = None
+        # The strings of a 'lines' array are lines already.
+        split_strings = not isinstance(data, dict)
         if isinstance(data, dict):
             if "lines" not in data:
                 if {"region_id", "image_sha256", "box_pixels"} <= data.keys():
@@ -470,9 +491,11 @@ def read_lines(
                     value.encode("utf-8")
                 except UnicodeEncodeError:
                     raise ValueError(f"JSON row {row}: invalid Unicode in text") from None
-            if variants:
+            if page is not None or (split_strings or isinstance(item, dict)) and any(len(value.splitlines()) > 1 for value in variants):
+                lines.extend(_aligned(variants, item))
+            elif variants:
                 lines.append(variants)
-        return _aligned(lines[0], page) if page is not None and lines else lines
+        return lines
     if suffix != ".xml":
         raise ValueError("Unsupported format; expected .xml, .json, or .txt")
     parser = ET.XMLParser(target=NoDoctypeTreeBuilder())
@@ -545,13 +568,21 @@ def _hyphen_wrap(first: str, second: str) -> bool:
     return not (item and item[1].isupper() and opening[1].isupper())
 
 
+def _without_notes(raw: str) -> str:
+    """Drop [sic] and the label of [tentative: a] from a line."""
+    if "[" not in raw and "(" not in raw:
+        return raw
+    return EDITOR_NOTE.sub(lambda match: (match[1] or "").strip(), raw)
+
+
 def _folds(raw: str, cyrillic: bool) -> Iterator[tuple[str, str]]:
     """Fold a line. Where a doubtful letter was replaced, add the fold without it, so no match depends on the guess."""
-    folded = normalize_for_script(raw, cyrillic)
+    text = _without_notes(raw)
+    folded = normalize_for_script(text, cyrillic)
     yield folded, raw
-    if raw.isascii() or not (OLD_VOWELS if cyrillic else MIXED_SCRIPT).search(raw):
+    if text.isascii() or not (OLD_VOWELS if cyrillic else MIXED_SCRIPT).search(text):
         return
-    without = normalize_for_script((OLD_VOWELS if cyrillic else CYRILLIC_ONLY_SHAPE).sub("", raw), cyrillic)
+    without = normalize_for_script((OLD_VOWELS if cyrillic else CYRILLIC_ONLY_SHAPE).sub("", text), cyrillic)
     if without != folded:
         yield without, raw
 
@@ -724,11 +755,27 @@ def _stemmed(text: str) -> str:
     return stem(normalize_for_script(text, cyr), cyr)
 
 
+def _split_term(parts: list[str]) -> list[list[str]]:
+    """Group the names in one term. Near spellings of a script share a group. One group per script holds one name."""
+    groups: dict[bool, list[list[str]]] = {}
+    for part in parts:
+        cyr, base = is_cyrillic_term(part), _stemmed(part)
+        near, others = [], []
+        for group in groups.get(cyr, []):
+            fits = any(substring_distance(*sorted((base, _stemmed(p)), key=len, reverse=True)) <= max(1, len(base) // 3) for p in group)
+            (near if fits else others).append(group)
+        groups[cyr] = [*others, [*(p for group in near for p in group), part]]
+    if all(len(found) == 1 for found in groups.values()):
+        return [parts]
+    return sorted((sorted(group, key=parts.index) for found in groups.values() for group in found), key=lambda group: parts.index(group[0]))
+
+
 def term_notes(values: list[str]) -> list[str]:
     """Explain characters that a query drops, and word order that it requires."""
     dropped: dict[str, None] = {}
     ordered: list[str] = []
     joined: list[str] = []
+    different = False
     starred: dict[str, None] = {}
     split = ""
     for value in values:
@@ -736,8 +783,9 @@ def term_notes(values: list[str]) -> list[str]:
         parts = {v: [p.strip() for p in re.split("[/,;]", v) if len(_stemmed(p)) >= 3] for v in variants}
         listed = [v for v in variants if len(parts[v]) > 1]
         if listed:
-            spellings = "|".join(dict.fromkeys(p for v in variants for p in (parts[v] if v in listed else [v])))
-            joined.append(f"{_first([repr(v) for v in listed])} (use --term {spellings!r})")
+            names = _split_term(list(dict.fromkeys(p for v in variants for p in (parts[v] if v in listed else [v]))))
+            different = different or len(names) > 1
+            joined.append(f"{_first([repr(v) for v in listed])} (use {' '.join('--term ' + repr('|'.join(name)) for name in names)})")
         orders = Counter(tuple(sorted(v.casefold().split())) for v in dict.fromkeys(variants))
         for v in variants:
             if WILDCARD.search(v):
@@ -756,7 +804,8 @@ def term_notes(values: list[str]) -> list[str]:
     notes = []
     if joined:
         notes.append(f"Only '|' separates spellings, so the search reads each of these as one name: {_first(joined)}. "
-                     "For different names, use one --term each.")
+                     "For different names, use one --term each."
+                     + (" For spellings of one name, put '|' between them." if different else ""))
     if starred:
         notes.append(f"An asterisk (*) is no wildcard here and has no effect. The search reads {_first(list(starred))}. "
                      "List the spellings with '|' instead, such as --term 'Kowalski|Kowalewski'.")
@@ -818,36 +867,42 @@ def _word_parts(raw: str, location: tuple[int, ...]) -> list[str]:
         raw = re.sub(rf" \| (?:\[0*{following}\]\s*|0*{following}[.):]\s+)(?=\S)", " | ", raw, count=1)
     if len(location) == 2:
         raw = WRAP_GAP.sub("", raw)
+    raw = _without_notes(raw)
     return WORD_GAP.split(GAP.sub(" ", raw) if _may_have_gap(raw) else raw)
 
 
 def _may_have_gap(raw: str) -> bool:
-    return "[" in raw or "…" in raw or "..." in raw
+    return "…" in raw or "..." in raw or ("[" in raw or "(" in raw) and GAP_SIGN.search(raw) is not None
 
 
 def _gap_hits(term: Term, lines: list[list[str]]) -> Iterator[tuple[str, tuple[int, ...]]]:
-    """Find words with an illegible part whose readable parts fit the start and the end of a search term."""
+    """Find words with an illegible part whose readable parts fit a search term."""
     for number, variants in enumerate(lines, 1):
         for raw in variants:
             if _may_have_gap(raw) and any(
-                    _fits_gap(GAP.split(word), pattern) for word in WORD_GAP.split(raw) if _may_have_gap(word) for pattern in term.patterns):
+                    _fits_gap(NAME_GAP.split(word), pattern) for word in WORD_GAP.split(_without_notes(raw)) if _may_have_gap(word) for pattern in term.patterns):
                 yield raw, (number,)
 
 
 def _fits_gap(parts: list[str], pattern: tuple[str, bool]) -> bool:
     text, cyr = pattern
-    if len(parts) < 2 or text[0] != normalize_for_script(parts[0][:8], cyr)[:1]:
+    if len(parts) < 2 or not text.startswith(normalize_for_script(parts[0][:8], cyr)[:1]):
         return False
     head, *middle, tail = (normalize_for_script(part, cyr) for part in parts)
-    if not text.startswith(head) or not tail or len(head) + sum(map(len, middle)) + len(tail) < 5:
+    known = len(head) + sum(map(len, middle))
+    if not text.startswith(head) or known + len(tail) < 5:
         return False
+    # Without its start or its end, a name needs five letters and half of the pattern.
+    needed = 0 if head and tail else max(5, (len(text) + 1) // 2) - known
     at = len(head)
     for part in middle:
         if (at := text.find(part, at)) < 0:
             return False
         at += len(part)
+    if not tail:
+        return needed <= 0
     # The stem has lost the ending of the name, but the page shows it.
-    return any(text.endswith(tail[:size]) and at + size <= len(text)
+    return any(size >= needed and text.endswith(tail[:size]) and at + size <= len(text)
                and (size == len(tail) or stem(tail, cyr) == tail[:size] or tail[size:] in RESPELLED_ENDINGS[cyr] or tail[size:] in tuple("aeiouyаеиоуя"))
                for size in range(1, min(len(tail), len(text)) + 1))
 
@@ -888,6 +943,7 @@ def _word_fit(term: Term, pattern: tuple[str, bool], raw: str, location: tuple[i
                 # A patronymic or a derived surname is another name.
                 derived = rest and rest <= 6 and (
                     DERIVED.fullmatch(text, end, offsets[at])
+                    or pattern[0][-1] == "s" and text[end:offsets[at]] in AFTER_S
                     or pattern[0].endswith(("ов", "ев", "ov", "ev", "ow", "ew")) and PATRONYMIC.fullmatch(text, end, offsets[at]))
                 ending = opens and not derived and (
                     rest <= 3 and (not long or text[end:end + 2] not in ("nn", "нн"))
@@ -1126,12 +1182,48 @@ def _missing_script(lines: list[list[str]], terms: list[Term]) -> str:
     return name if count and count * 2 > sum(map(str.isalpha, text)) else ""
 
 
-def _supported(path: Path) -> bool:
+def _in_other_script(text: str) -> bool:
+    """Tell whether most letters of a page are neither Latin nor Cyrillic."""
+    if text.isascii() or not OTHER_SCRIPT.search(text):
+        return False
+    return 2 * sum(map(str.isalpha, OTHER_SCRIPT.findall(text))) > sum(map(str.isalpha, text))
+
+
+@lru_cache(maxsize=1)
+def _garbled_pair() -> re.Pattern[str]:
+    """Match the bytes of one UTF-8 letter as an older encoding shows them."""
+    def letters(first: int, last: int) -> str:
+        found = {bytes([n]).decode(charset, "ignore") or chr(n) for n in range(first, last + 1) for charset in ("cp1252", "cp1250", "cp1251", "latin-1")}
+        return re.escape("".join(sorted(found)))
+
+    two, three, tail = letters(0xC2, 0xDF), letters(0xE1, 0xE2), letters(0x80, 0xBF)
+    # A small Cyrillic letter behind the pair, as in Піотръ, is no such byte. The second byte is rarer in correct text, so look for it first.
+    return re.compile(f"[{tail}](?:(?<=[{two}].)|(?<=[{three}].)[{tail}])(?![аг-я])")
+
+
+def _is_garbled(text: str) -> bool:
+    """Tell whether a page holds a word from a wrong conversion."""
+    if text.isascii():
+        return False
+    end = 0
+    for match in _garbled_pair().finditer(text):
+        if match.start() < end:
+            continue
+        # Correct text has a few such pairs too. A no-break space can be half of a letter, so it ends no word.
+        start = max(text.rfind(space, end, match.start()) for space in " \t\n/") + 1 or end
+        end = WORD_END.search(text, match.end()).start()
+        from gedcom_check import _is_damaged_word
+        if _is_damaged_word(text[start:end]):
+            return True
+    return False
+
+
+def _supported(path: Path, notes: bool = False) -> bool:
     # macOS writes hidden "._" files beside the real ones on external drives.
-    return not path.name.startswith(".") and path.suffix.lower() in SUFFIXES and path.is_file()
+    return not path.name.startswith(".") and path.suffix.lower() in (SUFFIXES | NOTE_SUFFIXES if notes else SUFFIXES) and path.is_file()
 
 
-def find_unsearched(paths: list[Path], recursive: bool, files: list[Path]) -> tuple[list[str], list[str]]:
+def find_unsearched(paths: list[Path], recursive: bool, files: list[Path], notes: bool = False) -> tuple[list[str], list[str]]:
     """Name subfolders with pages left out of the search, and visible files in other formats."""
     searched = {p.resolve() for p in files}
     folders: dict[str, None] = {}
@@ -1145,10 +1237,11 @@ def find_unsearched(paths: list[Path], recursive: bool, files: list[Path]) -> tu
                     continue
                 if item.is_dir():
                     if not recursive and not item.is_symlink() and any(
-                        _supported(p) and p.resolve() not in searched for p in item.rglob("*")
+                        _supported(p, notes) and p.resolve() not in searched for p in item.rglob("*")
                     ):
                         folders[str(item)] = None
-                elif item.suffix.lower() not in SUFFIXES | IMAGE_SUFFIXES and item.name.lower() not in SYSTEM_FILES:
+                elif item.suffix.lower() not in SUFFIXES | IMAGE_SUFFIXES and item.name.lower() not in SYSTEM_FILES and not (
+                        item.suffix.lower() in NOTE_SUFFIXES and item.resolve() in searched):
                     skipped[str(item)] = None
         except OSError:
             continue  # collect_files reports a folder that it cannot read.
@@ -1160,7 +1253,7 @@ def _page_order(name: str) -> list[str | int]:
     return [int(part) if number % 2 else part for number, part in enumerate(re.split(r"([0-9]+)", name))]
 
 
-def collect_files(paths: list[Path], recursive: bool = False) -> tuple[list[Path], list[str]]:
+def collect_files(paths: list[Path], recursive: bool = False, notes: bool = False) -> tuple[list[Path], list[str]]:
     files: list[Path] = []
     errors: list[str] = []
     seen: set[Path] = set()
@@ -1171,13 +1264,16 @@ def collect_files(paths: list[Path], recursive: bool = False) -> tuple[list[Path
             folder = path if path.is_dir() else path.parent
             if path.is_dir():
                 iterator = path.rglob("*") if recursive else path.iterdir()
-                cands = [p for p in sorted(iterator) if _supported(p)]
+                cands = [p for p in sorted(iterator) if _supported(p, notes)]
                 if not cands:
                     errors.append(f"{path}: No supported transcription files (.xml, .json, .txt) found")
-            elif path.is_file() and path.suffix.lower() in SUFFIXES:
+            elif not path.is_file():
+                errors.append(f"{path}: file not found")
+                continue
+            elif path.suffix.lower() in SUFFIXES | NOTE_SUFFIXES:
                 cands = [path]
             else:
-                errors.append(f"{path}: file not found or unsupported extension")
+                errors.append(f"{path}: unsupported extension. Supply the page text as .xml, .json, .txt or .md")
                 continue
             for cand in cands:
                 ident = cand.resolve()
@@ -1296,7 +1392,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--json-field", action="append", dest="json_fields",
                     help="JSON line text field(s) to read (default: text)")
     ap.add_argument("-r", "--recursive", action="store_true", help="Recursively scan subdirectories")
-    ap.add_argument("--encoding", default="utf-8-sig", help="Encoding for .txt files (default: utf-8-sig; e.g., cp1251). "
+    ap.add_argument("--include-notes", action="store_true",
+                    help="Also search the Markdown notes (.md) in folders. A note that you name is always searched.")
+    ap.add_argument("--encoding", default="utf-8-sig", help="Encoding for .txt and .md files (default: utf-8-sig; e.g., cp1251). "
                     "With a single-byte encoding, files that hold valid UTF-8 are read as UTF-8 and named.")
     ap.add_argument("--top", type=int, default=50, help="Maximum ranked pages to return (default: 50)")
     ap.add_argument("--locations", action="store_true", help="Count nonempty transcription lines from 1 for each hit")
@@ -1324,8 +1422,8 @@ def main(argv: list[str] | None = None) -> int:
     for note in term_notes(args.term or []):
         print(note, file=sys.stderr)
 
-    files, input_errors = collect_files(args.paths, recursive=args.recursive)
-    unsearched, skipped = find_unsearched(args.paths, args.recursive, files)
+    files, input_errors = collect_files(args.paths, recursive=args.recursive, notes=args.include_notes)
+    unsearched, skipped = find_unsearched(args.paths, args.recursive, files, notes=args.include_notes)
     tables = [name for name in skipped if Path(name).suffix.lower() in TABLE_SUFFIXES]
     skipped = [name for name in skipped if Path(name).suffix.lower() not in TABLE_SUFFIXES]
 
@@ -1374,7 +1472,10 @@ def main(argv: list[str] | None = None) -> int:
     ranked: list[tuple[tuple[int, float, int], int, PageResult]] = []
     with_text = matched = 0
     other_script: Counter[str] = Counter()
+    in_other_script: list[str] = []
+    garbled: list[str] = []
     found_terms: set[str] = set()
+    matched_terms: set[str] = set()
     empty: list[str] = []
     failed: list[str] = []
     multipage: list[str] = []
@@ -1404,11 +1505,17 @@ def main(argv: list[str] | None = None) -> int:
         with_text += 1
         if script := _missing_script(lines, terms):
             other_script[script] += 1
+        page_text = "\n".join(raw for variants in lines for raw in variants)
+        if _in_other_script(page_text):
+            in_other_script.append(str(path))
+        if _is_garbled(page_text):
+            garbled.append(str(path))
         res = search_page(path.stem, lines, terms, args.max_edits)
         found_terms.update(res.terms)
         if len(res.terms) < args.min_terms:
             continue
         matched += 1
+        matched_terms.update(res.terms)
         if args.top:
             res.source_file = str(path)
             res.image_file = image_names.get(path, "")
@@ -1453,6 +1560,8 @@ def main(argv: list[str] | None = None) -> int:
         "pages_total": page_count,
         "pages_with_text": with_text,
         "pages_in_script_without_term": sum(other_script.values()),
+        "pages_in_other_script": in_other_script,
+        "garbled_files": garbled,
         "pages_without_text": empty,
         "pages_failed": failed,
         "input_errors": input_errors,
@@ -1463,7 +1572,7 @@ def main(argv: list[str] | None = None) -> int:
         "crop_notes": [str(p) for p in crop_notes],
         "multipage_files": multipage,
         "read_as_utf8": utf8_files,
-        "input_coverage_complete": not (input_errors or failed or empty or unsearched or skipped),
+        "input_coverage_complete": not (input_errors or failed or empty or unsearched or skipped or in_other_script or garbled),
         "pages_matched": matched,
         "matches_shown": len(hits),
         "terms_without_match": without_match,
@@ -1518,12 +1627,15 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"Pages: {page_count}, with text: {with_text}, matched (>={args.min_terms} terms): {matched}")
     if matched > len(hits):
-        print(f"Matches shown: {len(hits)}, omitted: {matched - len(hits)}. Increase --top to show more.")
+        print(f"Matches shown: {len(hits)}, omitted: {matched - len(hits)}."
+              f"{f' Increase --top to show more, or use --top {matched} to show all.' if args.top else ''}")
     if len(terms) > 1 and with_text:
         if without_match:
             print(f"Terms without a match on the searched pages: {', '.join(without_match)}.")
         if not_shown and args.top:
-            print(f"Terms found only on pages not shown: {', '.join(not_shown)}. Raise --top or lower --min-terms to see them.")
+            ways = [way for way, below in (("raise --top", False), ("lower --min-terms", True))
+                    if any((label not in matched_terms) == below for label in not_shown)]
+            print(f"Terms found only on pages not shown: {', '.join(not_shown)}. {' or '.join(ways).capitalize()} to see them.")
     if empty:
         print(f"Pages without text ({len(empty)}): {', '.join(empty[:20])}{' ...' if len(empty) > 20 else ''}")
     if unsearched:
@@ -1532,8 +1644,10 @@ def main(argv: list[str] | None = None) -> int:
         kinds = Counter(Path(name).suffix.lower() or "without extension" for name in skipped)
         pdfs = kinds[".pdf"]
         advice = "Extract the pages of each PDF, and save their text as one .txt file per page. " if pdfs else ""
-        if len(skipped) > pdfs:
-            advice += f"Convert {'the other files' if pdfs else 'them'} to .txt, or list them with --json."
+        if kinds[".md"]:
+            advice += "Add --include-notes to search the .md notes. "
+        if len(skipped) > pdfs + kinds[".md"]:
+            advice += f"Convert {'the other files' if pdfs or kinds['.md'] else 'them'} to .txt, or list them with --json."
         print(f"Files in other formats not searched: {len(skipped)} "
               f"({', '.join(f'{count} {kind}' for kind, count in sorted(kinds.items()))}). {advice}".rstrip())
     if tables:
@@ -1549,6 +1663,13 @@ def main(argv: list[str] | None = None) -> int:
               "Split them at the form feeds into one file per page.")
     if utf8_files:
         print(_utf8_note(utf8_files, args.encoding))
+    if garbled:
+        print(f"Files with letters garbled by a wrong conversion ({len(garbled)}): {', '.join(garbled[:20])}"
+              f"{' ...' if len(garbled) > 20 else ''}. The search can miss names there. Get a new export in UTF-8 and search again.")
+    if in_other_script:
+        print(f"Pages mainly in letters that are neither Latin nor Cyrillic: {len(in_other_script)} of {with_text} "
+              f"({', '.join(in_other_script[:20])}{' ...' if len(in_other_script) > 20 else ''}). "
+              "The search cannot read them. Check these pages yourself.")
     for script, count in other_script.items():
         print(f"Pages mainly in {script} letters: {count} of {with_text}. No term has a {script} spelling, so the search can "
               "miss names there. Add that spelling to each term after '|'.")
