@@ -9,6 +9,10 @@
 
 _https://x.com/dom_sipowicz FDE at Vercel, London/Kraków_
 
+<img width="584" height="112" alt="CleanShot 2026-12-28 at 22 01 45" src="https://github.com/user-attachments/assets/405f0bfd-a233-4433-ad2e-7ec1adc133b6" />
+
+_https://x.com/na_si_jia Auckland, New Zealand_
+
 <img width="447" height="121" alt="CleanShot 2026-12-27 at 01 21 07" src="https://github.com/user-attachments/assets/54006bb3-f7b2-4631-b5c4-42484a0dc9fd" />
 
 _https://x.com/Konst_Vatruba Serial Entrepreneur, Santiago, Chile_
@@ -27,7 +31,7 @@ _https://x.com/claudeyslav_
 
 Ask a question about a relative, a record or a family story. Get a clear answer with sources and a confidence grade for each conclusion.
 
-[![A family question leads to a quick lookup or a longer case. Both paths include identity and source checks before a graded answer with citations.](docs/research-workflow.webp)](docs/research-workflow.webp)
+<a href="docs/research-workflow.webp"><img src="docs/research-workflow.webp" width="450" alt="A family question leads to a quick lookup or a longer case. Both paths include identity and source checks before a graded answer with citations."></a>
 
 Ask in your own words. You can [look up one entry or continue a case](#choose-the-scope) without a setup menu.
 
