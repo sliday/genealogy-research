@@ -17,6 +17,7 @@
   Check links and card labels with python3 scripts/build_pdf.py --html <case-dir>/report.html --check-only
   Split sentences with different levels of support. Use one status per claim.
   Replace each <Status> with the claim or relationship status. Add its class to the tag.
+  On a family card, replace <Tag class> with the same class: ok, maybe or no.
   With case registers, replace each <Relationship ID> with the register ID, such as R-0001, so that evidence_audit.py compares the grade. Without registers, remove it.
   Tag classes:
     ok    — Proven or documented Probable (single strong record)
@@ -70,7 +71,10 @@ a.person-card:hover { background:var(--accent-soft); }
 .person-role { grid-column:1/-1; color:var(--muted); font:600 .75rem/1.4 var(--sans); letter-spacing:.07em; }
 .person-name { grid-column:1/-1; color:var(--ink); font:400 1.375rem/1.3 var(--serif); overflow-wrap:anywhere; }
 .person-years { color:var(--muted); font:.75rem/1.6 var(--sans); font-variant-numeric:tabular-nums; }
-.person-status { color:var(--accent); font:600 .75rem/1.6 var(--sans); }
+.person-status { color:var(--muted); font:600 .75rem/1.6 var(--sans); }
+.person-status.ok { color:var(--ok); background:none; }
+.person-status.maybe { color:var(--maybe); background:none; }
+.person-status.no { color:var(--no); background:none; }
 .person-card.subject { background:var(--accent-soft); border-top:3px solid var(--accent); border-bottom:1px solid var(--accent); padding-top:8px; }
 .person-card.subject .person-role { color:var(--accent); }
 .spouse-group { position:relative; }
@@ -221,13 +225,13 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
         <span class="person-role">Father</span>
         <bdi class="person-name" dir="auto"><Parent 1 Name></bdi>
         <span class="person-years"><Known years></span>
-        <span class="person-status"><Status></span>
+        <span class="person-status <Tag class>"><Status></span>
       </a>
       <a class="person-card" href="#relationship-parent-2">
         <span class="person-role">Mother</span>
         <bdi class="person-name" dir="auto"><Parent 2 Name></bdi>
         <span class="person-years"><Known years></span>
-        <span class="person-status"><Status></span>
+        <span class="person-status <Tag class>"><Status></span>
       </a>
     </div>
     <div class="tree-connectors" aria-hidden="true"><span class="mother-branch"></span></div>
@@ -241,7 +245,7 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
         <span class="person-role">Spouse</span>
         <bdi class="person-name" dir="auto"><Spouse Name></bdi>
         <span class="person-years"><Known years></span>
-        <span class="person-status"><Status></span>
+        <span class="person-status <Tag class>"><Status></span>
       </a>
     </div>
     <div class="tree-connectors" aria-hidden="true"></div>
@@ -250,7 +254,7 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
         <span class="person-role">Child</span>
         <bdi class="person-name" dir="auto"><Child Name></bdi>
         <span class="person-years"><Known years></span>
-        <span class="person-status"><Status></span>
+        <span class="person-status <Tag class>"><Status></span>
       </a>
     </div>
     <figcaption class="tree-caption" id="tree-description">Select a relative to check the evidence. A double line marks a marriage.<span><Key caveat, e.g., unverified maternal edge or living-person redaction></span></figcaption>
