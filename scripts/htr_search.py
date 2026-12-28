@@ -16,11 +16,12 @@ Handles:
   - German umlauts and Danish ø written as two letters (Böhm finds Boehm, Bøgh finds Boegh), and Марья or Илья written Марія or Илія (exact spelling only)
   - Expansions that Transkribus stores for abbreviated words (marked, shown as written)
   - Slavic adjectival surname endings (-ski/-ska/-ский/-ская/-ского/...), also of short names, as Бѣлая and Бѣлаго for Белый
-  - Latin case forms of names in -us, as Petri for Petrus (exact spelling only)
+  - Latin case forms of names in -us, as Petri for Petrus and Olai for Olaus (exact spelling only)
+  - Forms of short adjectival names, as Malá for Malý or Біла for Білий, and Polish forms that lose a vowel, as Krawca for Krawiec (exact spelling with a capital only)
   - Matches that run across a word boundary, as Anna in "Jan Nakonieczny" (marked, ranked below other hits)
   - Terms inside a longer word, as Jan in "Januarii", Nowak in "Nowakowski" or Иванов in "Селивановъ" (marked, shown and ranked after whole words)
-  - Patronymics and derived surnames, as Иванов in "Ивановичъ", Иван in "Ивановъ" or Peder in "Pedersen" (marked the same way)
-  - A name with an illegible part, as "Kow[illegible]ski", "Kow[...]ski", "Kow[?]ski", "Kow[--]ski", "Kow[illegible: 2 letters]ski", "Кул[неразб.]ша" or "Lewand[illegible]" (marked, ranked below full readings)
+  - Patronymics and derived surnames, as Иванов in "Ивановичъ", Иван in "Ивановъ", Peder in "Pedersen" or Adam in "Adamiec", and Karol in "Karolina" (marked the same way)
+  - A name with an illegible part, as "Kow[illegible]ski", "Kow[...]ski", "Kow[?]ski", "Kow[--]ski", "Kow[illegible: 2 letters]ski", "Kow[unclear]ski", "Kow___ski", "Кул[неразб.]ша" or "Lewand[illegible]" (marked, ranked below full readings)
   - Editorial notes inside a name, as "Kowalski[sic]" or "Kow[tentative: a]lski"
   - Several terms on one page (among equal hits, pages with the terms on the same or near lines come first)
   - Configurable edit-distance tolerance
@@ -104,19 +105,24 @@ PATRONYMIC = re.compile(r"(?:ич[а-я]{0,3}|н(?:а|и|е|у|ои|ою))|(?:i(
 DERIVED = re.compile(r"u?ez|sen|s?son|ia?k[aiu]?|i?uk[aiu]?|(?:[ияюу]|[чщ]у)к[аиу]?"
                      # Dative Іванові, Polish Janowi, Czech wife Nováková and Polish wife Ковальчуковой are forms of the same name.
                      r"|[sc]k(?:i|a|y|e|u|iego|iej|iemu|im|ich|imi|ie|ego|eho|ou)|[сц]к(?:ии|ая|ого|аго|ому|ои|ою|ую|им|их|ими|ие|а|у|е|и)"
-                     r"|ов(?:[ауе]|[ио]м|их|ими)?|ев(?:[ауе]|[ио]м|их|ими|о[ию])?|[oe]v(?:[iy]mi?|[iy]k?h|o[ijy])?|ev[aeu]|[oe]ff")
+                     r"|ов(?:[ауе]|[ио]м|их|ими)?|ев(?:[ауе]|[ио]м|их|ими|о[ию])?|[oe]v(?:[iy]mi?|[iy]k?h|o[ijy])?|ev[aeu]|[oe]ff"
+                     # Adamek, Adamiec, Романець and Péterfi.
+                     r"|i?e[ck](?:a|owi|iem)?|ff?(?:i|y|ia)|ец|ц(?:я|ю|а|у|ем|еви)")
+# These letters turn the name of a man into that of a woman, as in Karolina and Wilhelmine.
+FEMININE_NAME = re.compile(r"in(?:a|y|e|ie|o|en|ens|es)|ин(?:а|ы|и|е|у|ои|ою)")
 # These words before a surname name a branch of the same family or village, as in Nowokowalski.
 PLACE_PREFIXES = frozenset(("nowo", "staro", "ново", "старо"))
 # After a given name in s these letters make a surname, as in Hansen and Nielsen.
 AFTER_S = frozenset(("en", "ens", "ene"))
 GAP_MARK = (r"[\[(](?:illegible|gap|\.{2,}|…|nieczyt(?:eln[aey]|\.)?|unles(?:erlich|bar|\.)|нрзб\.?|неразб(?:орчиво|\.)?|нерозб(?:ірливо|\.)?"
-            r"|illis(?:ible|\.)|ileg(?:ible|\.)|illeggibil[ei]|ne[cč]\u030c?iteln[eé]\u0301?|nečitateľné|ul(?:æ|ae|e)seligt?|ol[aä]\u0308?sligt?|-{2,}|[–—]+)"
+            r"|illis(?:ible|\.)|ileg(?:ible|\.)|illeggibil[ei]|ne[cč]\u030c?iteln[eé]\u0301?|nečitateľné|ul(?:æ|ae|e)seligt?|ol[aä]\u0308?sligt?"
+            r"|unclear|nicht lesbar|не ?читается|ne[cč]\u030c?itko|olvashatatlan|(?-i:x{2,})|-{2,}|[–—]+)"
             # A length or a sign of doubt can follow, as in [illegible: 2 letters] and [illegible?].
             r"(?: ?: ?[^\[\]()\n]{1,30}|,? \d{1,2}(?:-\d{1,2})?(?: [^\W\d_]{1,15}\.?)?)?(?: ?\?)?[\])]")
 # An illegible part inside a word. Three dots before a capital end a sentence.
-GAP = re.compile(rf"(?<=[^\W\d_])(?:{GAP_MARK}|…|\.{{3,}})(?=[^\W\d_])", re.I)
+GAP = re.compile(rf"(?<=[^\W\d_])(?:{GAP_MARK}|…|\.{{3,}}|_{{2,}})(?=[^\W\d_])", re.I)
 # A name can also lose its first or last letters. There, dots end a sentence and [?] marks a doubtful reading.
-NAME_GAP = re.compile(rf"(?<=[^\W\d_])(?:{GAP_MARK}|(?:[\[(]\?{{1,3}}[\])]|…|\.{{3,}})(?=[^\W\d_]))|{GAP_MARK}(?=[^\W\d_])", re.I)
+NAME_GAP = re.compile(rf"(?<=[^\W\d_])(?:{GAP_MARK}|(?:[\[(]\?{{1,3}}[\])]|…|\.{{3,}}|_{{2,}})(?=[^\W\d_]))|{GAP_MARK}(?=[^\W\d_])", re.I)
 GAP_LABEL = re.compile(GAP_MARK, re.I)
 GAP_SIGN = re.compile(rf"{GAP_MARK}|[\[(]\?{{1,3}}[\])]", re.I)
 BLANK_PAGE = re.compile(r"\b(?:blank|empty|vacat|leere?[nrs]?|pust(?:[aeyoą]|ej)|prázdn[áéýouě]{1,2}|пуст(?:ая|ой|ые|а|о|і|ий)|порожн(?:я|ій|є|і|ьо)|без записей)\b", re.I)
@@ -130,10 +136,22 @@ RESPELLED_ENDINGS = (frozenset(("", "s", "es", "a", "u", "i", "em", "om", "owi",
                      frozenset(("", "а", "у", "е", "и", "ом", "им", "ем", "ои", "ою", "их", "ам", "ами", "ах", "ими", "ови")))
 LATIN_ENDINGS = frozenset(("us", "i", "o", "um"))
 # Kraus and Klaus are no Latin forms, but Paulus, Matthaeus and Nicolaus are.
-LATIN_NAME = re.compile(r"[a-z]{3,}(?<!a)us|[a-z]{5,}aus")
+LATIN_NAME = re.compile(r"[a-z]{3,}(?<!a)us|[a-z]{5,}aus|olaus")
 # The stem of Белый or Малый is too short to match without its ending. These endings make a whole word of it.
 SHORT_ADJ = re.compile(r"(?:ый|ий|ой|ая)$", re.I)
 SHORT_ADJ_ENDINGS = frozenset(("ии", "ои", "ая", "ое", "ие", "ия", "аго", "ого", "его", "ую", "ою", "ому", "ему", "им", "их", "ими"))
+# A Ukrainian name such as Білий has short endings too: Біла, Білу. Russian "была" would look the same without its ы.
+UKRAINIAN_LETTER = re.compile("[іїєґ]", re.I)
+UKRAINIAN_ENDINGS = frozenset(("а", "у", "и"))
+# Malý, Mały, Łysy and Nowy. Mary, Tony and Löwy are no adjectives.
+SHORT_LATIN_ADJ = re.compile(r"[^\W\d_]{3}ý|(?=.{0,2}[łśżźćńąę])[^\W\d_]{3}y|[^\W\d_äöüß]{2}wy", re.I)
+SHORT_LATIN_ENDINGS = frozenset("a e i y ej ou ym ych ymi eho emu ego".split())
+# Polish names that lose a vowel in their case forms: Krawiec, Krawca. The change of rz, ci and dzi comes with it.
+FLEETING = ((re.compile("(.{2,})rzec"), r"\1rc"), (re.compile("(.{3,})iec"), r"\1c"), (re.compile("(.{2,}z)ec"), r"\1c"),
+            (re.compile("(.{2,})cie[nń]"), r"\1tni"), (re.compile("(.{2,})dzie[nń]"), r"\1dni"), (re.compile("(.{3,})ie[nń]"), r"\1ni"),
+            (re.compile("(.{2,}cz)eń"), r"\1ni"),
+            (re.compile("(.{2,})cioł"), r"\1tl"), (re.compile("(.{2,})ioł"), r"\1l"), (re.compile("(.{1,})rzeł"), r"\1rl"), (re.compile("(.{2,}z)eł"), r"\1l"))
+FLEETING_ENDINGS = frozenset("a owi em u e y i om ami ach owie owa owej owna owny ownie".split())
 FEMININE_ENDINGS = frozenset(("я", "и", "ю", "е", "еи", "ею"))
 SOFT_VOWEL = re.compile("ь(?=[аеиоуюяєії])")
 LATIN_ADJ = re.compile(r"(sk|ck)(iego|iej|ich|imi|im|ie|i|a|e|o)$")
@@ -150,6 +168,10 @@ def fold_latin(text: str) -> str:
         return re.sub(r"[^a-z]", "", text.casefold())
     if MIXED_SCRIPT.search(text):
         text = MIXED_WORD.sub(_read_as_latin, text)
+    return _fold_one_script(text)
+
+
+def _fold_one_script(text: str) -> str:
     text = text.casefold()
     for old, new in LATIN_EXTRA:
         text = text.replace(old, new)
@@ -414,7 +436,7 @@ def _missing_fields(row: int, item: dict, data: list, fields: list[str]) -> str:
     if not item:
         return f"{message} The row holds no fields."
     message += f" Fields found: {', '.join(map(repr, list(item)[:10]))}{', ...' if len(item) > 10 else ''}."
-    texts = [k for k, v in item.items() if isinstance(v, str) and v.strip()]
+    texts = [k for k, v in item.items() if isinstance(v, str) and v.strip() and k.lower() not in ("error", "errors")]
     if texts:
         # The longest text is the likeliest reading. Other rows may still need the fields asked for.
         used = [k for k in fields if any(isinstance(other, dict) and k in other for other in data)]
@@ -432,7 +454,7 @@ def _missing_text(data: dict, fields: list[str]) -> str:
     others = len(data) - len(named)
     found = ", ".join([*map(repr, named), *([f"{others} other{'s' if others > 1 else ''}"] if others else [])])
     message += f" Keys found: {found}." if data else " It has no keys."
-    texts = [key for key in plain if isinstance(data[key], str) and data[key].strip()]
+    texts = [key for key in plain if isinstance(data[key], str) and data[key].strip() and key.lower() not in ("error", "errors", "message")]
     if texts:
         likely = max(texts, key=lambda key: len(data[key]))
         message += f" If {likely!r} holds the text, use --json-field {shlex.quote(likely)}."
@@ -457,10 +479,41 @@ def _is_error_reply(text: str) -> bool:
     return isinstance(data, dict) and any(data.get(key) for key in ("error", "errors", "message")) and not data.keys() & {"text", "lines"}
 
 
+def _is_refusal(data: object, fields: list[str]) -> bool:
+    """Tell whether a JSON object is an error message, and no field that the user asked for holds page text."""
+    from hash_artifact import is_error_object
+    if not is_error_object(data):
+        return False
+    asked = [key for key in fields if key in data and key.lower() not in ("error", "errors")]
+    # Without a request for the error itself, an empty text field stands for a page without text.
+    return not asked or len(asked) < sum(key in data for key in fields) and not any(isinstance(data[key], str) and data[key].strip() for key in asked)
+
+
+HEADING_RULE = re.compile(r"[=*#_~–—-]{2}|[\[<|#]")
+PAGE_HEADING = re.compile(
+    r"^[ \t=*#_~|<>\[(+–—-]{0,80}(?:page|seite|strona|страница|сторінка|лист|folio|fol\.)[ \t]{0,3}[.:#№]?[ \t]{0,3}(\d{1,5})(?:([rv])|[ \t]{0,2}(?:of|/|z|von|из)[ \t]{0,2}\d{1,5})?"
+    r"[ \t=*#_~|<>\])+.:–—-]{0,80}\r?$", re.I | re.M)
+
+
+def _has_page_headings(text: str) -> bool:
+    """Tell whether three headings such as '=== Page 7 ===' follow each other with rising numbers.
+
+    Without rule signs, the numbers must rise in small steps, because an index names pages at random.
+    """
+    before = rising = 0
+    for match in PAGE_HEADING.finditer(text):
+        number = 2 * int(match[1]) + (match[2] in ("v", "V"))
+        rising = rising + 1 if before and 0 < number - before <= (6 if not HEADING_RULE.search(match[0]) else number) else 0
+        if rising == 2:
+            return True
+        before = number
+    return False
+
+
 def read_lines(
     path: Path, json_fields: list[str], text_encoding: str = "utf-8-sig", multipage: list[str] | None = None,
     utf8_files: list[str] | None = None, image_names: dict[Path, str] | None = None,
-    empty_lines: dict[Path, tuple[int, int]] | None = None,
+    empty_lines: dict[Path, tuple[int, int]] | None = None, file_lines: dict[Path, list[int]] | None = None,
 ) -> list[list[str]]:
     suffix = path.suffix.lower()
     if suffix == ".txt" or suffix in NOTE_SUFFIXES:
@@ -479,14 +532,27 @@ def read_lines(
                              + _utf16_advice(path.read_bytes()))
         if suffix == ".txt" and _is_error_reply(text):
             raise ValueError(ERROR_REPLY)
-        if multipage is not None and sum(bool(part.strip()) for part in text.split("\f")) > 1:
+        if multipage is not None and (sum(bool(part.strip()) for part in text.split("\f")) > 1 or _has_page_headings(text)):
             multipage.append(str(path))
+        if file_lines is not None:
+            file_lines[path] = numbers = []
+            number = 1
+            for line in text.splitlines(keepends=True):
+                if line.strip():
+                    numbers.append(number)
+                number += line[-1] in "\r\n"  # Editors start no line at the other signs that Python splits at.
         return [[line] for line in text.splitlines() if line.strip()]
     if suffix == ".json":
         try:
-            data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique_fields)
+            text = path.read_text(encoding="utf-8-sig")
         except UnicodeDecodeError:
             raise ValueError("Not valid UTF-8. Save it as UTF-8. The --encoding option applies to .txt files.") from None
+        try:
+            data = json.loads(text, object_pairs_hook=_unique_fields)
+        except ValueError:
+            if _is_error_reply(text):
+                raise ValueError(ERROR_REPLY) from None
+            raise
         page = None
         # The strings of a 'lines' array are lines already.
         split_strings = not isinstance(data, dict)
@@ -495,12 +561,18 @@ def read_lines(
                 if {"region_id", "image_sha256", "box_pixels"} <= data.keys():
                     raise CropNote("This is a crop note without page text")
                 if not any(data.get(key) is None or isinstance(data[key], str) for key in json_fields if key in data):
-                    raise ValueError(_missing_text(data, json_fields))
+                    raise ValueError(ERROR_REPLY if _is_refusal(data, json_fields) else _missing_text(data, json_fields))
+                if _is_refusal(data, json_fields):
+                    raise ValueError(ERROR_REPLY)
                 page, data = data, [data]
             else:
                 data = data["lines"]
         if not isinstance(data, list):
             raise ValueError("JSON lines must be an array")
+        if data and page is None and {"error", "errors"} & set(json_fields) and all(_is_refusal(item, json_fields) for item in data):
+            raise ValueError(ERROR_REPLY)
+        if multipage is not None and len({str(row["page"]) for row in data if isinstance(row, dict) and isinstance(row.get("page"), (int, str)) and row["page"] != ""}) > 1:
+            multipage.append(str(path))
         lines: list[list[str]] = []
         fields = list(dict.fromkeys(json_fields))
         for row, item in enumerate(data, 1):
@@ -633,6 +705,9 @@ def _without_notes(raw: str) -> str:
 def _folds(raw: str, cyrillic: bool) -> Iterator[tuple[str, str]]:
     """Fold a line. Where a doubtful letter was replaced, add the fold without it, so no match depends on the guess."""
     text = _without_notes(raw)
+    if not cyrillic and not text.isascii() and not MIXED_SCRIPT.search(text):  # Most lines. One slow search is enough.
+        yield _fold_one_script(text), raw
+        return
     folded = normalize_for_script(text, cyrillic)
     yield folded, raw
     if text.isascii() or not (OLD_VOWELS if cyrillic else MIXED_SCRIPT).search(text):
@@ -704,6 +779,9 @@ class Term:
     gaps: dict[tuple[str, bool], set[int]] = field(default_factory=dict)  # Word boundaries inside each pattern.
     # Added spellings and their case endings. None stands for the endings of an adjective. They match without edits.
     respelled: dict[tuple[str, bool], frozenset[str] | None] = field(default_factory=dict)
+    # Endings that count only in a word with a capital, because Malá and Marca are also ordinary words.
+    capital: dict[tuple[str, bool], frozenset[str]] = field(default_factory=dict)
+    complete: set[tuple[str, bool]] = field(default_factory=set)  # Patterns that kept the last vowel of the name.
 
     def limit(self, pattern: tuple[str, bool], max_edits: int | None) -> int:
         if pattern in self.respelled:
@@ -761,9 +839,12 @@ def parse_terms(values: list[str]) -> list[Term]:
         patterns_set: set[tuple[str, bool]] = set()
         gaps: dict[tuple[str, bool], set[int]] = {}
         short = []
+        complete = set()
         for v in variants:
             cyr = is_cyrillic_term(v)
             pattern = stem(normalize_for_script(v, cyr), cyr)
+            if pattern == normalize_for_script(v, cyr):
+                complete.add((pattern, cyr))
             if len(pattern) >= 3:
                 patterns_set.add((pattern, cyr))
                 gaps.setdefault((pattern, cyr), set()).update(
@@ -785,7 +866,7 @@ def parse_terms(values: list[str]) -> list[Term]:
                     "Keep spelling variants in one --term."
                 )
             groups[pattern] = value
-        terms.append(Term(variants[0], patterns, gaps))
+        terms.append(Term(variants[0], patterns, gaps, complete=complete))
         spellings.append(variants)
     for term, variants in zip(terms, spellings):
         for v in variants:
@@ -802,8 +883,19 @@ def parse_terms(values: list[str]) -> list[Term]:
                 term.respelled[pattern] = endings
                 term.gaps.setdefault(pattern, set()).update(_gap_offsets(re.split(r"[\W\d_]+", text), cyr)[1])
             whole = normalize_for_script(v, cyr)
-            if cyr and len(whole) == 5 and SHORT_ADJ.search(unicodedata.normalize("NFC", v)):
+            written = unicodedata.normalize("NFC", v)
+            capital = frozenset()
+            if cyr and len(whole) == 5 and SHORT_ADJ.search(written):
                 pattern, endings = (whole[:3], cyr), SHORT_ADJ_ENDINGS
+                if UKRAINIAN_LETTER.search(written):
+                    capital = UKRAINIAN_ENDINGS
+                    endings |= capital
+            elif not cyr and len(whole) == 4 and SHORT_LATIN_ADJ.fullmatch(written):
+                pattern, endings = (whole[:3], cyr), SHORT_LATIN_ENDINGS
+                capital = endings
+            elif not cyr and (base := next((fold_latin(rule.sub(new, written.casefold())) for rule, new in FLEETING if rule.fullmatch(written.casefold())), "")):
+                pattern, endings = (base, cyr), FLEETING_ENDINGS
+                capital = endings
             elif not cyr and LATIN_NAME.fullmatch(whole):
                 pattern, endings = (whole[:-2], cyr), LATIN_ENDINGS
             else:
@@ -811,7 +903,8 @@ def parse_terms(values: list[str]) -> list[Term]:
             if pattern not in groups and pattern not in term.respelled:
                 own = groups[stem(whole, cyr), cyr]
                 term.respelled[pattern] = frozenset(e for e in endings if groups.get((stem(pattern[0] + e, cyr), cyr), own) == own)
-                term.gaps.setdefault(pattern, set()).update(_gap_offsets(re.split(r"[\W\d_]+", unicodedata.normalize("NFC", v)), cyr)[1])
+                term.capital[pattern] = capital
+                term.gaps.setdefault(pattern, set()).update(_gap_offsets(re.split(r"[\W\d_]+", written), cyr)[1])
         term.patterns += sorted(term.respelled)
     return terms
 
@@ -836,6 +929,34 @@ def _split_term(parts: list[str]) -> list[list[str]]:
     return sorted((sorted(group, key=parts.index) for found in groups.values() for group in found), key=lambda group: parts.index(group[0]))
 
 
+OPERATOR = re.compile(r"(?<!\S)(?:OR|AND|NOT|ИЛИ|И)(?!\S)")
+
+
+def _operators(text: str) -> str:
+    """Return a command in place of a query with OR, AND or NOT between two names, or ''."""
+    if not OPERATOR.search(text):
+        return ""
+    groups, left_out, before = [[[]]], set(), ""
+    for word in re.sub("[()\"“”„]", " ", text).split():
+        if not OPERATOR.fullmatch(word):
+            groups[-1][-1].append(word)
+            continue
+        # At the start or end, or beside an initial, such a word belongs to the name.
+        if len(_stemmed(" ".join(groups[-1][-1]))) < 3 and before != "AND":
+            return ""
+        if word in ("OR", "ИЛИ"):
+            groups[-1].append([])
+        else:
+            groups.append([[]])
+            if word == "NOT":
+                left_out.add(len(groups) - 1)
+        before = word
+    if not before or len(_stemmed(" ".join(groups[-1][-1]))) < 3:
+        return ""
+    kept = [[name for name in map(" ".join, group) if len(_stemmed(name)) >= 3] for number, group in enumerate(groups) if number not in left_out]
+    return " ".join(f"--term {'|'.join(group)!r}" for group in kept if group)
+
+
 def term_notes(values: list[str]) -> list[str]:
     """Explain characters that a query drops, and word order that it requires."""
     dropped: dict[str, None] = {}
@@ -844,8 +965,10 @@ def term_notes(values: list[str]) -> list[str]:
     different = False
     starred: dict[str, None] = {}
     split = ""
+    operators: dict[str, str] = {}
     for value in values:
         variants = [v.strip() for v in value.split("|")]
+        operators.update((v, command) for v in variants if (command := _operators(v)))
         parts = {v: [p.strip() for p in re.split("[/,;]", v) if len(_stemmed(p)) >= 3] for v in variants}
         listed = [v for v in variants if len(parts[v]) > 1]
         if listed:
@@ -864,10 +987,16 @@ def term_notes(values: list[str]) -> list[str]:
             for part in lost.split():
                 dropped[f"{part!r} in {v!r}"] = None
             words = [w for w in v.split() if len(stem(normalize_for_script(w, cyr), cyr)) >= 3]
-            if v not in listed and len(words) > 1 and orders[tuple(sorted(v.casefold().split()))] == 1:
+            if v not in listed and v not in operators and len(words) > 1 and orders[tuple(sorted(v.casefold().split()))] == 1:
                 ordered.append(repr(v))
                 split = split or " ".join(f"--term {w.strip(',;')!r}" for w in dict.fromkeys(words))
     notes = []
+    if operators:
+        text, command = next(iter(operators.items()))
+        notes.append(f"OR, AND and NOT do not work inside a term, so the search reads each of these as one name: {_first(list(map(repr, operators)))}. "
+                     f"Only '|' separates spellings or names. For {text!r}, use {command}."
+                     + (" Give each name that must stand on the page its own --term, with --min-terms." if " --term " in command else "")
+                     + (" The search cannot leave a name out." if " NOT " in text else ""))
     if joined:
         notes.append(f"Only '|' separates spellings, so the search reads each of these as one name: {_first(joined)}. "
                      "For different names, use one --term each."
@@ -945,7 +1074,7 @@ def _word_parts(raw: str, location: tuple[int, ...]) -> list[str]:
 
 
 def _may_have_gap(raw: str) -> bool:
-    return "…" in raw or "..." in raw or ("[" in raw or "(" in raw) and GAP_SIGN.search(raw) is not None
+    return "…" in raw or "..." in raw or "__" in raw or ("[" in raw or "(" in raw) and GAP_SIGN.search(raw) is not None
 
 
 def _gap_hits(term: Term, lines: list[list[str]]) -> Iterator[tuple[str, tuple[int, ...]]]:
@@ -980,13 +1109,31 @@ def _fits_gap(parts: list[str], pattern: tuple[str, bool]) -> bool:
                for size in range(1, min(len(tail), len(text)) + 1))
 
 
+@lru_cache(maxsize=65536)
+def _is_form(token: str, pattern: str, cyrillic: bool, endings: frozenset[str]) -> bool:
+    """Tell whether a token without a space holds the pattern with one of its endings as a word."""
+    return any(fold.startswith(pattern) and fold[len(pattern):] in endings
+               for word in WORD_GAP.split(token) for fold, _ in _folds(word, cyrillic))
+
+
+def _may_fit(term: Term, pattern: tuple[str, bool], raw: str, location: tuple[int, ...]) -> bool:
+    """Rule out most lines for an added spelling at little cost. A wrap, a note, a gap or a full name needs the full check."""
+    endings = term.respelled.get(pattern)
+    if endings is None or len(location) > 1 or "[" in raw or "(" in raw or "__" in raw or "..." in raw or "…" in raw \
+            or any(offset < len(pattern[0]) for offset in term.gaps.get(pattern, ())):
+        return True
+    return any(_is_form(token, *pattern, endings) for token in raw.split())
+
+
 def _word_fit(term: Term, pattern: tuple[str, bool], raw: str, location: tuple[int, ...]) -> int:
     """Tell how the best exact match in a line fits its words. A short pattern must also start its word."""
     parts = _word_parts(raw, location)
     allowed = term.gaps.get(pattern, set())
     long = len(pattern[0]) > 4
     best = CROSSING
-    for reading in (0, -1):
+    # Most lines hold no doubtful letter, so both readings are equal.
+    single = raw.isascii() or not (OLD_VOWELS if pattern[1] else MIXED_SCRIPT).search(" ".join(parts))
+    for reading in (0,) if single else (0, -1):
         text, offsets = _gap_offsets(parts, pattern[1], reading)
         start = text.find(pattern[0])
         while start >= 0:
@@ -1004,6 +1151,8 @@ def _word_fit(term: Term, pattern: tuple[str, bool], raw: str, location: tuple[i
                     endings = term.respelled[pattern]
                     fits = (CYRILLIC_ADJ if pattern[1] else LATIN_ADJ).sub(r"\1", word) == pattern[0] if endings is None \
                         else word[len(pattern[0]):] in endings
+                    if fits and word[len(pattern[0]):] in term.capital.get(pattern, ()):
+                        fits = _opens_with_capital(parts[first]) and "ы" not in parts[first].casefold()
                     if fits:
                         return ENDING if rest else WHOLE
                     start = text.find(pattern[0], start + 1)
@@ -1019,6 +1168,8 @@ def _word_fit(term: Term, pattern: tuple[str, bool], raw: str, location: tuple[i
                 # A patronymic or a derived surname is another name.
                 derived = rest and rest <= 6 and (
                     DERIVED.fullmatch(text, end, offsets[at])
+                    or pattern in term.complete and pattern[0][-1] not in "aeiouyаеиоуя" and FEMININE_NAME.fullmatch(text, end, offsets[at])
+                    or text[end:offsets[at]] == "ив" and re.search("[іi]в", parts[at], re.I)  # Романів, a surname from Роман.
                     or pattern[0][-1] == "s" and text[end:offsets[at]] in AFTER_S
                     or pattern[0].endswith(("ов", "ев", "ov", "ev", "ow", "ew")) and PATRONYMIC.fullmatch(text, end, offsets[at]))
                 ending = opens and not derived and (
@@ -1087,7 +1238,7 @@ def _best_hit(
             every[cyr] = entries
         ending = None
         for normalized, raw, location in cache[cyr]:
-            if pattern in normalized:
+            if pattern in normalized and _may_fit(term, (pattern, cyr), raw, location):
                 fit = _word_fit(term, (pattern, cyr), raw, location)
                 if fit == WHOLE:
                     return 0, raw, location, fit
@@ -1314,6 +1465,16 @@ def find_unsearched(paths: list[Path], recursive: bool, files: list[Path], notes
     known = SUFFIXES | IMAGE_SUFFIXES
     for path in paths:
         try:
+            # An export keeps the scans beside or above its folder of page texts.
+            whole = path if path.name not in ("", "..") else path.resolve()
+            if whole.name.casefold() in TEXT_FOLDERS and path.is_dir():
+                beside = [item for item in whole.parent.iterdir() if item.name.casefold() in IMAGE_FOLDERS and item.is_dir()]
+                for folder in (whole.parent, *sorted(beside)):
+                    images.update((item, None) for item in sorted(folder.iterdir())
+                                  if item.suffix.lower() in IMAGE_SUFFIXES and not item.name.startswith("."))
+        except OSError:
+            pass  # The folder above can be closed to the user.
+        try:
             if not path.is_dir():
                 continue
             for item in sorted(path.rglob("*") if recursive else path.iterdir()):
@@ -1334,24 +1495,35 @@ def find_unsearched(paths: list[Path], recursive: bool, files: list[Path], notes
     return list(folders), list(skipped), list(images)
 
 
+TEXT_FOLDERS = ("page", "txt", "text", "alto", "ocr")
+IMAGE_FOLDERS = ("images", "image", "img", "scans", "scan", "jpg", "jpeg", "tif", "tiff", "png")
+
+
 def scans_without_text(images: list[Path], pages: list[Path], image_names: dict[Path, str]) -> list[str]:
     """Name the scans that have no page file, in folders where other scans have one of the same name."""
     texts: dict[Path, set[str]] = {}
+    full = lru_cache(maxsize=None)(Path.resolve)  # One folder can have two spellings, such as '.' and its name.
     for page in pages:
-        texts.setdefault(page.parent, set()).add(page.stem.casefold())
-    named = {(page.parent, re.split(r"[/\\]", name)[-1].casefold()) for page, name in image_names.items()}
+        texts.setdefault(full(page.parent), set()).add(page.stem.casefold())
+    beside: dict[Path, list[Path]] = {}
+    for folder in texts:
+        if folder.name.casefold() in TEXT_FOLDERS:
+            beside.setdefault(folder.parent, []).append(folder)
+    named = {(full(page.parent), re.split(r"[/\\]", name)[-1].casefold()) for page, name in image_names.items()}
     scans: dict[Path, list[Path]] = {}
     for image in images:
-        scans.setdefault(image.parent, []).append(image)
+        scans.setdefault(full(image.parent), []).append(image)
     missing: list[str] = []
     for folder, found in scans.items():
-        places = [folder, *(folder / name for name in ("page", "txt", "text", "alto"))]
+        places = [folder, *(folder / name for name in TEXT_FOLDERS)]
         for place in places[1:]:
             try:
                 if place not in texts and place.is_dir():  # Without --recursive, the search leaves this folder out.
                     texts[place] = {p.stem.casefold() for p in place.iterdir() if _supported(p)}
             except OSError:
                 continue
+        if folder.name.casefold() in IMAGE_FOLDERS:
+            places += beside.get(folder.parent, ())
         stems = set().union(*(texts.get(place, ()) for place in places))
         # A text can carry more than the name of its scan, as f_0002.jpg.txt or f_0002_ocr.txt.
         own = {image.stem.casefold() for image in found}
@@ -1598,13 +1770,14 @@ def main(argv: list[str] | None = None) -> int:
     utf8_files: list[str] = []
     image_names: dict[Path, str] = {}
     empty_lines: dict[Path, tuple[int, int]] = {}
+    file_lines: dict[Path, list[int]] = {}
     texts: dict[bytes, list[Path]] = {}
     metadata: list[Path] = []
     crop_notes: list[Path] = []
     for path in files:
         try:
             lines = read_lines(path, args.json_fields or ["text"], text_encoding=args.encoding, multipage=multipage,
-                               utf8_files=utf8_files, image_names=image_names, empty_lines=empty_lines)
+                               utf8_files=utf8_files, image_names=image_names, empty_lines=empty_lines, file_lines=file_lines if args.locations else None)
         except ExportMetadata:
             metadata.append(path)
             continue
@@ -1724,6 +1897,12 @@ def main(argv: list[str] | None = None) -> int:
         "Count nonempty transcription lines from 1 on each page. "
         "Check the original scan for source locators."
     )
+    if any(numbers[-1:] != [len(numbers)] for numbers in file_lines.values()):
+        location_note += " Where blank lines shift a hit in a text file, the file lines count them too, as an editor does."
+
+    def in_file(result: PageResult, places: tuple[int, ...]) -> list[int]:
+        return [file_lines[Path(result.source_file)][number - 1] for number in places]
+
     if args.json:
         if args.locations:
             summary["location_note"] = location_note
@@ -1750,6 +1929,12 @@ def main(argv: list[str] | None = None) -> int:
                     details[label]["transcription_lines"] = r.locations[label]
                     if r.other_lines[label]:
                         details[label]["other_transcription_lines"] = r.other_lines[label]
+                    if Path(r.source_file) in file_lines:
+                        own, others = in_file(r, r.locations[label]), [in_file(r, place) for place in r.other_lines[label]]
+                        if own != list(r.locations[label]):
+                            details[label]["file_lines"] = own
+                        if others != list(map(list, r.other_lines[label])):
+                            details[label]["other_file_lines"] = others
             matches.append({"page": r.page, "source_file": r.source_file,
                             **({"image_file": r.image_file} if r.image_file else {}), "terms": details})
         summary["matches"] = matches
@@ -1805,7 +1990,7 @@ def main(argv: list[str] | None = None) -> int:
     if multipage:
         print(f"Text files with several pages ({len(multipage)}): {', '.join(multipage[:20])}"
               f"{' ...' if len(multipage) > 20 else ''}. Each counts as one page here. "
-              "Split them at the form feeds into one file per page.")
+              "Split them at the form feeds, page headings or 'page' values into one file per page.")
     if utf8_files:
         print(_utf8_note(utf8_files, args.encoding))
     if garbled:
@@ -1834,7 +2019,9 @@ def main(argv: list[str] | None = None) -> int:
         for label, (edits, raw) in r.terms.items():
             lines_note = ""
             if args.locations:
-                lines_note = f" [lines={'-'.join(map(str, r.locations[label]))}]"
+                places = "-".join(map(str, r.locations[label]))
+                physical = "-".join(map(str, in_file(r, r.locations[label]))) if Path(r.source_file) in file_lines else places
+                lines_note = f" [lines={places}]" if physical == places else f" [lines={places}] [file lines={physical}]"
             # Beside a loose hit, the other loose lines are no looser.
             looser = 0 if edits or label in r.inside or label in r.gapped else r.loose_lines[label]
             more = "".join(f" (+{count} {word} line{'s' if count > 1 else ''})"
