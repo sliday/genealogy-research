@@ -1199,10 +1199,11 @@ def case_path(base: Path, text: str) -> Path:
 def tool_command(script: str, case_dir: Path, *options: str) -> str:
     """Return a complete command for another script of this skill."""
     def quote(text: str) -> str:
-        return f'"{text}"' if os.name == "nt" else shlex.quote(text)
+        return '"' + text.replace('"', "") + '"' if os.name == "nt" else shlex.quote(text)  # No Windows name holds a quotation mark.
 
+    # A value from a register can start with "--" too, so each word gets quotes if it needs them.
     return " ".join(["python3", quote(str(Path(__file__).resolve().parent / script)), "--case-dir", quote(str(case_dir)),
-                     *(option if option.startswith("--") else quote(option) for option in options)])
+                     *map(quote, options)])
 
 
 def note_image(case_dir: Path, text: str) -> str:

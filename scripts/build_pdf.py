@@ -439,8 +439,10 @@ class ReportInspector(html.parser.HTMLParser):
             self.field = (*self.field[:2], self.field[2] + 1, *self.field[3:])
         elif not self.field and (kind := next((c for c in classes if c in {"person-name", "person-years"}), "")):
             self.field = (kind, tag, 1, len(self.chunks), line)
-        if tag == "tr":
+        if tag in {"tr", "tbody", "table"}:
             self.end_row()
+            if tag != "tr":
+                self.spanned = 0
         if tag in {"td", "th"}:
             self.end_cell()
             span = (attrs.get("rowspan") or "").strip()
@@ -887,6 +889,8 @@ class ReportInspector(html.parser.HTMLParser):
             self.card = self.summary = ""
         if tag in {"tr", "tbody", "table"}:
             self.end_row()
+            if tag != "tr":
+                self.spanned = 0
         if tag == "style":
             self.in_style = False
         if tag in ("style", "script") and self.skip:

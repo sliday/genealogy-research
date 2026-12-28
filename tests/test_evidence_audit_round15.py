@@ -428,6 +428,12 @@ class TestFiles(Case):
             done = subprocess.run([sys.executable, *words[1:]], capture_output=True, text=True)
             self.assertEqual(done.returncode, 0, (words, done.stderr))
 
+    def test_command_quotes_each_value(self):
+        for value in ("--x$(touch y)", "--x;y", "a b", "`y`", "--x\ny"):
+            command = audit.tool_command("evidence_crop.py", self.case, "--region", value)
+            self.assertEqual(shlex.split(command)[-2:], ["--region", value])
+            self.assertIn(shlex.quote(value), command)
+
     def test_crop_without_its_note(self):
         """Q1469"""
         self.write("artifact-region.csv", dict(region_id="X-1", artifact_id="A-1", image_path="sources/s.jpg", box="0,0,1,1", locator="f. 3"))

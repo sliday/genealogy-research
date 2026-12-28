@@ -40,6 +40,8 @@ A model from another family read each group of changes and ran its own examples.
 
 A last review of all changes found five more points. We corrected all five with tests. The source list could show a home folder path in the author field, “presumed dead” hid a recent birth, and an extreme table cell stopped the report check.
 
+The automatic review on GitHub found six more. We corrected all six. The one that matters for safety: the audit printed a command with an unquoted ID from the case file, so a crafted ID could run other code if you pasted the command.
+
 ## Limits
 
 - Older tests fix some behavior, so these ideas give less than planned. Q1448 accepts a sorted day within a week of the right one. Q1443 needs `Gregorian` in the calendar column. Q1435 stays quiet if two people share the maiden name. Q1431 accepts a claim about an excluded person alone. Q1420 also says "missing" for a reversed parent row. Q1421 needs a parent row for the absent person. Q1408 keeps its old sentence for a comparison that only adds records. Q1468 does not list a first jump at `--resume`. Q1477 reads only whole translated grades, and Q1478 leaves Google Docs edit links out.

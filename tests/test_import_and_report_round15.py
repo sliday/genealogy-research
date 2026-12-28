@@ -75,6 +75,10 @@ class TestReportRound15(Folder):
             self.assertIn("row on line 3:", self.notes(page(name.format(source))))
         linked = '<tr id="relationship-a"><td rowspan="2"><a href="#source-1">act 12</a></td><td><span class="tag ok">Proven</span></td></tr>' + row("b", "x")
         self.notes(page(linked), 0)
+        # A span ends with its table and its group of rows.
+        cited = row("a", "x").replace("<td>", '<td rowspan="3">Act [1]</td><td>', 1)
+        for between in ("</table><table>", "</tbody><tbody>", "<tbody>"):
+            self.assertIn("kinship row on line", self.notes(page(cited + between + row("b", "x"))))
         # A link to another row is no source, and rows without end tags count too.
         self.assertIn("on line 3", self.notes(page(row("a", 'See <a href="#relationship-a">the row</a>'))))
         self.assertIn("rows on lines 3, 4:", self.notes(page(row("a", "Act"), row("b", "Act")).replace("</tr>", "")))
