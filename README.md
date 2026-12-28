@@ -31,7 +31,7 @@ _https://x.com/claudeyslav_
 
 Ask a question about a relative, a record or a family story. Get a clear answer with sources and a confidence grade for each conclusion.
 
-<a href="docs/research-workflow.webp"><img src="docs/research-workflow.webp" width="450" alt="A family question leads to a quick lookup or a longer case. Both paths include identity and source checks before a graded answer with citations."></a>
+[![A family question leads to a quick lookup or a longer case. Both paths include identity and source checks before a graded answer with citations.](docs/research-workflow.webp)](docs/research-workflow.webp)
 
 Ask in your own words. You can [look up one entry or continue a case](#choose-the-scope) without a setup menu.
 
