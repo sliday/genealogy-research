@@ -48,7 +48,7 @@ A last review of all changes found five more points. We corrected all five with 
 - The tree check skips identity numbers in source titles and page references, because archive titles hold such numbers too.
 - It misses a birth written as `Ida (b 1988)`, and a wrong year after a month name in another language, such as `5 MAI 188O`.
 - The scan log questions a leap of 30 years or more. The search compares page texts of 20 letters or more.
-- The report check counts one citation in a merged table cell once, and reads `/home/anna` as a path only with a folder below it.
+- The report check reads `/home/anna` as a path only with a folder below it.
 - We compared old and new answers on 3 of the 30 scenario files, those with changed guides, and measured no change. This cannot rule out a loss of a few points.
 
 ## Performance on fictional data

@@ -69,6 +69,12 @@ class TestReportRound15(Folder):
         self.assertIn("row on line 4:", self.notes(page(spans)))
         self.assertIn("row on line 4:", self.notes(page(spans.replace('"2"', '" 2 "'))))
         self.notes(page(spans.replace('"2"', f'"{"9" * 4301}"')), 0)
+        # A name that spans rows cites nothing for them.
+        name = '<tr id="relationship-a"><td rowspan="2">Jan Mill</td><td>{}</td><td><span class="tag ok">Proven</span></td></tr>' + row("b", "x")
+        for source in ("Act [1]", '<a href="#source-1">act 12</a>'):
+            self.assertIn("row on line 3:", self.notes(page(name.format(source))))
+        linked = '<tr id="relationship-a"><td rowspan="2"><a href="#source-1">act 12</a></td><td><span class="tag ok">Proven</span></td></tr>' + row("b", "x")
+        self.notes(page(linked), 0)
         # A link to another row is no source, and rows without end tags count too.
         self.assertIn("on line 3", self.notes(page(row("a", 'See <a href="#relationship-a">the row</a>'))))
         self.assertIn("rows on lines 3, 4:", self.notes(page(row("a", "Act"), row("b", "Act")).replace("</tr>", "")))

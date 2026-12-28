@@ -401,8 +401,9 @@ class ReportInspector(html.parser.HTMLParser):
         self.odd_years: list[tuple[int, str]] = []
         self.row_heads: dict[str, str] = {}
         self.row_from = (0, 0, 0)
-        self.row_cited = False
-        self.row_span = self.spanned = 0
+        self.row_cited = self.cell_cited = False
+        self.cell = (0, 0)  # The rows that a cell spans, and where its text starts.
+        self.row_span = self.spanned = 0  # The rows that a cell with a source covers.
         self.uncited_rows: list[int] = []
         self.home_paths: list[int] = []
 
@@ -424,7 +425,7 @@ class ReportInspector(html.parser.HTMLParser):
             if fragment:
                 self.fragments.setdefault(fragment, line)
             if self.row and href not in {"", "#"} and not re.match(r"(?:mailto|tel):|#(?:relationship-|person-|tree-|[^0-9]*$)", href, re.IGNORECASE):
-                self.row_cited = True
+                self.row_cited = self.cell_cited = True
             if tag == "a":
                 if name := attrs.get("name"):
                     self.named_anchors.add(name)
@@ -438,10 +439,13 @@ class ReportInspector(html.parser.HTMLParser):
             self.field = (*self.field[:2], self.field[2] + 1, *self.field[3:])
         elif not self.field and (kind := next((c for c in classes if c in {"person-name", "person-years"}), "")):
             self.field = (kind, tag, 1, len(self.chunks), line)
-        if tag in {"td", "th"} and (attrs.get("rowspan") or "").strip().isdecimal():
-            self.row_span = max(self.row_span, min(int(attrs["rowspan"].strip()[:9]), 1000))
         if tag == "tr":
             self.end_row()
+        if tag in {"td", "th"}:
+            self.end_cell()
+            span = (attrs.get("rowspan") or "").strip()
+            self.cell = (min(int(span[:9]), 1000) if span.isdecimal() else 1, len(self.cited_text))
+        if tag == "tr":
             self.row_from = (len(self.cited_text), len(self.chunks), line)
             self.row = anchor if anchor.startswith("relationship-") else ""
             if self.row:
@@ -508,6 +512,18 @@ class ReportInspector(html.parser.HTMLParser):
             self.notes.append(f"review the sources {groups}{more}: their entries have the same text, so a reader may count one record as two. If they are one record, "
                               "keep one entry and cite its number. If not, add what differs, such as the act or page number")
 
+    def names_source(self, start: int) -> bool:
+        """Tell whether the text from here on cites a source by its number."""
+        text = numbers_in_brackets(" ".join(self.cited_text[start:]))
+        return bool(CITED_NUMBERS_RE.search(text) or re.search(r"(?<![\w-])A-[0-9]{3,}(?![0-9])", text))
+
+    def end_cell(self) -> None:
+        """Remember how many rows a cell with a source covers."""
+        span, start = self.cell
+        if span > max(self.row_span, 1) and (self.cell_cited or self.names_source(start)):
+            self.row_span = span
+        self.cell, self.cell_cited = (0, 0), False
+
     def end_row(self) -> None:
         """Remember a kinship row with a strong grade that names no source. A cell can cite for the rows below it too."""
         start, _, line = self.row_from
@@ -516,12 +532,10 @@ class ReportInspector(html.parser.HTMLParser):
         spanned, self.spanned = self.spanned, max(0, self.spanned - 1)
         cited = self.row_cited
         strong = self.row and any(plain_grade(label) in {"proven", "probable"} for label in self.rows[self.row])
-        if (strong or self.row_span > 1) and not cited:
-            text = numbers_in_brackets(" ".join(self.cited_text[start:]))
-            cited = bool(CITED_NUMBERS_RE.search(text) or re.search(r"(?<![\w-])A-[0-9]{3,}(?![0-9])", text))
-        if strong and not cited and not spanned:
+        self.end_cell()
+        if strong and not cited and not spanned and not self.names_source(start):
             self.uncited_rows.append(line)
-        if cited and self.row_span > 1:
+        if self.row_span > 1:
             self.spanned = max(self.spanned, self.row_span - 1)
         self.row, self.row_from, self.row_cited, self.row_span = "", (0, 0, 0), False, 0
 
