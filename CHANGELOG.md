@@ -32,6 +32,12 @@ The [fifteenth review](https://github.com/sliday/genealogy-research/blob/main/re
 - The scan log says at once when a save jumps over images, leaps in years or starts a unit with almost the same name.
 - Phone photos from Dropbox and Telegram sort by time. Contact sheets work for narrow columns.
 
+### Sources
+
+- The guides know that Ireland put its death images for 1864–1870 online in December 2026, free. They also say where to search New York arrivals before 1892 when castlegarden.org is down.
+- New York City's free name indexes to 11.6 million birth, death and marriage rows (1855–1948) give the certificate number and the marriage partner. The guide shows the search that finds a name.
+- The Queensland State Archives publish over 100 open datasets, most of them name indexes. The guide links them and shows the search that works.
+
 ## 2026-12-27
 
 We ranked ideas in six rounds. The [fourteenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-14.md) made these 83 changes.
