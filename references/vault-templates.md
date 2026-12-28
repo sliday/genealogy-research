@@ -417,6 +417,7 @@ When a lead becomes a verified record, change these fields in `artifact-register
 4. `provenance_level`: say where the record comes from. Fill in `archival_reference` too.
 5. `independence_group`: use one label for all copies and indexes of the same record.
 6. `sha256`: the hash of the scan that you saved. An imported lead holds the hash of its search snapshot instead. Replace that hash and add the path of your scan to `access_notes`, such as `scan=sources/act-12.jpg`. The audit then checks the scan.
+7. `source_type`, `repository_or_archive`, `summary` and `reliability_notes`: an imported lead still says `index`, `verify from source` and `Unverified lead` here. Write the kind of record, the archive that holds it, what the record says and what limits its value.
 
 Then grade the claim again. A verified record does not make a claim Proven by itself.
 
@@ -449,4 +450,4 @@ Use the optional registers for a case with many scans, moves or events. Older ca
 
 The audit does not check region, event or place IDs in `final-report.md`. Cite artifact and claim IDs there.
 
-The audit compares each grade in `final-report.md` with its register. Use `[C-0001: Possible]`, or `[C-0001, C-0002: Possible]` for one shared grade. It also reads `C-0001 (Possible)`, `Possible (C-0001)`, `(Possible, C-0001)`, a list line such as `- C-0001: Possible`, a grade at the end of a heading, a `**Status:**` line under a heading, and a grade column or an “Event and status” column in a table. It checks that each `S-` ID is in `search-log.csv`. In `report.html` it compares only the grades beside register IDs. It also compares a heading such as `R-0001: P-0001 parent-of P-0002` with its register row.
+The audit compares each grade in `final-report.md` with its register. Use `[C-0001: Possible]`, or `[C-0001, C-0002: Possible]` for one shared grade. It also reads `C-0001 (Possible)`, `Possible (C-0001)`, `(Possible, C-0001)`, a list line such as `- C-0001: Possible`, a grade at the end of a heading, a `**Status:**` line under a heading, and a grade column or an “Event and status” column in a table. It checks that each `S-` ID is in `search-log.csv`. It reads a range such as `[C-0001–C-0003: Possible]`, and compares the date in a sentence with the event of its claim. In `report.html` it compares the grades beside register IDs and the rows of tables. It also compares a heading such as `R-0001: P-0001 parent-of P-0002` with its register row.

@@ -228,6 +228,7 @@ Read these lists under `diff` before you deliver the file:
 - `changed_places`: a place of such an event that another place replaced. Check the source and keep a conflicting place in a note.
 - `changed_facts`: an occupation, title, religion or similar fact that another value replaced. Check the source, and keep both if both are true.
 - `changed_names`: a record that now holds another name. Check that the ID still names the same person.
+- `changed_marks`: a sex, register ID, privacy mark or associate that another value replaced. Check that the change was on purpose.
 - `changed_citations`: a page or quality mark that another value replaced in a citation. Check it against the source.
 - `lost_sources`: citations that went with a removed person or family and that no other record holds. Move them to the person who stays.
 - `header_changes`: a new GEDCOM version or character set. Check names with special letters.
@@ -243,14 +244,16 @@ Read these lists under `diff` before you deliver the file:
 Read these lists at the top level too:
 
 - `identical_files`: both paths hold the same bytes, so you compared the wrong file.
-- `possible_duplicates`: people with one name and one full birth date. They can still be two people. Compare parents and sources before you propose a merge.
-- `parent_age_review` and `age_review`: a parent outside the usual ages, a spouse under 15, a life or event over 105 years after the birth, and a child born decades from the marriage. `format_warnings` names a couple who are siblings or parent and child. Look for a wrong date or a namesake. A rare age can be true.
+- `possible_duplicates`: people with one name and one full birth date, also when the names differ only in order, accents or old spelling. They can still be two people. Compare parents and sources before you propose a merge.
+- `parent_age_review` and `age_review`: a parent outside the usual ages, a spouse under 15, a life or event over 105 years after the birth, a burial over 60 days after the death, and a child born decades from the marriage. `format_warnings` names a couple who are siblings or parent and child. Look for a wrong date or a namesake. A rare age can be true.
 - `children_to_find`: families whose recorded number of children is higher than the number of linked children.
+- `more_children_than_recorded`: families with more linked children than the recorded number. Look for a stepchild, a namesake or a child entered twice.
 - `uncited_child_links`: a child with no citation on the link, the family or the birth.
 - `conflicting_dates`: a person with two birth or death dates that disagree. Compare the sources and keep both until you resolve the conflict.
 - `contact_details`: lines with a phone, an email address, the address of the submitter, an identity number, a DNA kit or a medical fact. The list leaves out the value. Remove such lines from a shared copy.
 - `births_in_notes`: notes that give a birth recent enough for a living person. The list leaves out the text. Remove the birth from a shared copy.
 - `living_couple_events`: a marriage, divorce or other family event with a date, place or note and a spouse who may be living. Remove these details from a shared copy.
+- `hidden_records_with_details`: people with a hidden name whose record still holds dates, places or notes. Remove these from a shared copy.
 - `restricted_records` and `full_file_paths`: records that someone marked confidential or private, and media paths that can show a user name. Settle both before you share the file.
 - `tree_only_facts` and `citations_without_page`: facts that rest on another family tree, and citations that name no page or entry. Look for the record itself.
 - `associates_only`: people whom only a godparent or witness link joins to the tree. Do not delete them as unlinked.
