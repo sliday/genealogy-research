@@ -341,6 +341,10 @@ def numbers_in_brackets(text: str) -> str:
     return text
 
 
+# The state of a report table that has no open row.
+NO_ROW = {"row": "", "row_from": (0, 0, 0), "row_cited": False, "cell_cited": False, "cell": (0, 0), "row_span": 0, "spanned": 0}
+
+
 class ReportInspector(html.parser.HTMLParser):
     """Collect visible text and images while rejecting active HTML and unknown tags."""
 
@@ -404,6 +408,7 @@ class ReportInspector(html.parser.HTMLParser):
         self.row_cited = self.cell_cited = False
         self.cell = (0, 0)  # The rows that a cell spans, and where its text starts.
         self.row_span = self.spanned = 0  # The rows that a cell with a source covers.
+        self.outer_rows: list[dict[str, object]] = []  # The open rows around a table in a cell.
         self.uncited_rows: list[int] = []
         self.home_paths: list[int] = []
 
@@ -424,8 +429,10 @@ class ReportInspector(html.parser.HTMLParser):
             fragment = href[1:].partition(":~:")[0] if href.startswith("#") else ""
             if fragment:
                 self.fragments.setdefault(fragment, line)
-            if self.row and href not in {"", "#"} and not re.match(r"(?:mailto|tel):|#(?:relationship-|person-|tree-|[^0-9]*$)", href, re.IGNORECASE):
+            if (self.row or self.outer_rows) and href not in {"", "#"} and not re.match(r"(?:mailto|tel):|#(?:relationship-|person-|tree-|[^0-9]*$)", href, re.IGNORECASE):
                 self.row_cited = self.cell_cited = True
+                for outer in self.outer_rows:
+                    outer["row_cited"] = outer["cell_cited"] = True
             if tag == "a":
                 if name := attrs.get("name"):
                     self.named_anchors.add(name)
@@ -439,9 +446,12 @@ class ReportInspector(html.parser.HTMLParser):
             self.field = (*self.field[:2], self.field[2] + 1, *self.field[3:])
         elif not self.field and (kind := next((c for c in classes if c in {"person-name", "person-years"}), "")):
             self.field = (kind, tag, 1, len(self.chunks), line)
-        if tag in {"tr", "tbody", "table"}:
+        if tag == "table":
+            self.outer_rows.append({name: getattr(self, name) for name in NO_ROW})
+            vars(self).update(NO_ROW)
+        elif tag in {"tr", "tbody"}:
             self.end_row()
-            if tag != "tr":
+            if tag == "tbody":
                 self.spanned = 0
         if tag in {"td", "th"}:
             self.end_cell()
@@ -889,8 +899,10 @@ class ReportInspector(html.parser.HTMLParser):
             self.card = self.summary = ""
         if tag in {"tr", "tbody", "table"}:
             self.end_row()
-            if tag != "tr":
+            if tag == "tbody":
                 self.spanned = 0
+            elif tag == "table":
+                vars(self).update(self.outer_rows.pop() if self.outer_rows else NO_ROW)
         if tag == "style":
             self.in_style = False
         if tag in ("style", "script") and self.skip:

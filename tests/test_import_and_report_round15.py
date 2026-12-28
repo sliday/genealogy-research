@@ -79,6 +79,12 @@ class TestReportRound15(Folder):
         cited = row("a", "x").replace("<td>", '<td rowspan="3">Act [1]</td><td>', 1)
         for between in ("</table><table>", "</tbody><tbody>", "<tbody>"):
             self.assertIn("kinship row on line", self.notes(page(cited + between + row("b", "x"))))
+        # A table in a cell belongs to that cell. Its sources count for the row around it.
+        for inner in ("<caption>Act [1]</caption>", "<tr><td>Act [1]</td></tr>", '<tr><td><a href="#source-1">act 12</a></td></tr>'):
+            nested = '<td rowspan="2"><table>' + inner + "</table></td><td>"
+            first = row("a", "x").replace("<td>", nested, 1)
+            self.notes(page(first + row("b", "x")), 0)
+            self.assertIn("kinship row on line", self.notes(page(first + row("b", "x") + row("c", "x"))))
         # A link to another row is no source, and rows without end tags count too.
         self.assertIn("on line 3", self.notes(page(row("a", 'See <a href="#relationship-a">the row</a>'))))
         self.assertIn("rows on lines 3, 4:", self.notes(page(row("a", "Act"), row("b", "Act")).replace("</tr>", "")))
