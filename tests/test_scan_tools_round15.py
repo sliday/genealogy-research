@@ -354,6 +354,12 @@ class TestLog(Log):
         self.clear()
         self.save(48, 47)
         self.assertIn("No entry yet for images 47, 49 to 59.", self.save(60, 61))
+        # An image above all earlier ones fills no gap.
+        self.clear()
+        self.save(48, 47)
+        self.save(46, 45)
+        self.assertIn("49 to 59", self.save(60, 61))
+        self.assertIn(["49", "59"], self.resume()["skipped"])
 
     def test_second_copy_of_the_log(self):
         """Q1466"""

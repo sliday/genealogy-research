@@ -218,10 +218,13 @@ def runs_backward(row: dict) -> bool:
     return number is not None and due is not None and 0 < number - due <= FAR
 
 
-def fills_gap(earlier: dict | None, row: dict, number: int) -> bool:
-    """Tell whether an image after this entry goes back up to a gap, in a review from the last image to the first."""
+def fills_gap(earlier: dict | None, row: dict, number: int, top: int) -> bool:
+    """Tell whether an image after this entry goes back up to a gap, in a review from the last image to the first.
+
+    An image above `top`, the highest one so far, fills no gap.
+    """
     last, before = frame_number(row["image"]), frame_number(earlier["image"]) if earlier else None
-    return before is not None and runs_backward(row) and before > last and number > last
+    return before is not None and runs_backward(row) and before > last and last < number <= top
 
 
 def save_notes(rows: list[dict], entry: dict) -> list[str]:
@@ -246,7 +249,7 @@ def save_notes(rows: list[dict], entry: dict) -> list[str]:
     year_search = entry.get("year") and entry["status"] == "triaged"
     passed = None
     if due is not None and not year_search and all(frame_number(row["image"]) != due for row in rows):
-        filling = fills_gap(rows[-2] if len(rows) > 1 else None, rows[-1], number)
+        filling = fills_gap(rows[-2] if len(rows) > 1 else None, rows[-1], number, max((n for row in rows if (n := frame_number(row["image"])) is not None), default=0))
         if due < number and not filling and not (following is not None and following <= due):
             passed = due, number - 1
         elif number < due and runs_backward(rows[-1]) and not (following is not None and following >= due):
@@ -289,11 +292,13 @@ def skipped_ranges(rows: list[dict]) -> list[list[str]]:
             start, end = (max(start, current + 1), end) if backward and downward else (start, min(end, current - 1))
         passed.append((start, end, len(label) if label.startswith("0") else 0))
 
+    top = 0
     for earlier, row, later in zip([None, *rows], rows, rows[1:]):
+        top = max(top, frame_number(row["image"]) or 0)
         due, number = frame_number(row["next"]), frame_number(later["image"])
         if due is None or number is None:
             continue
-        if due < number and not fills_gap(earlier, row, number):
+        if due < number and not fills_gap(earlier, row, number, top):
             leave_out(due, number - 1, row["next"])
         elif number < due and runs_backward(row):
             leave_out(number + 1, due, row["next"], backward=True)

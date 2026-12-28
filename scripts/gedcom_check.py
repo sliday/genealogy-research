@@ -1673,7 +1673,7 @@ def _recent_birth_lines(node: Node, record: Node, first_year: int, last_year: in
             died = DIED_AFTER_RE.search(after)
             between = after[:died.start()] if died else ""
             words = _WORD_RE.findall(between.casefold())
-            if not died or len(words) > 6 or not KIN_WORDS.isdisjoint(words) or BORN_RE.search(between) or NEXT_PERSON_RE.search(between) or DEATH_DOUBT_RE.search(between[-25:]):
+            if not died or len(words) > 6 or not KIN_WORDS.isdisjoint(words) or BORN_RE.search(between) or NEXT_PERSON_RE.search(between) or DEATH_DOUBT_RE.search(between[-25:]) or re.match(r"\s?\(?\?", after[died.end():]):
                 return True
         return False
 

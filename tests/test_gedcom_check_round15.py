@@ -470,7 +470,7 @@ class TestGedcomCheckRound15(unittest.TestCase):
         for note in ("Granddaughter Ida Berg, born 12 MAY 1988, now a teacher in Bielsk.", "Ida Berg ur. 1988", "Ида Берг, род. 1988", "Ida Berg geb. 12.5.1988", "Ida Berg, née en 1988", "Ida, née le 12 mai 1988 à Lyon",
                      "Ida urodzona w Bielsku w 1988 r.", "Ида родилась 12 мая 1988 г.", "Ида Берг, 1988 г.р.", "Іда народилася у 1988", "Іда, 1988 р.н.", "Ida, geboren am 12. Mai 1988", "Ida b. 1988", "Ida, date of birth: 12/05/1988",
                      "Jan born 1850, granddaughter Ida born 1988", "Ida born 1988, her mother died 1990", "Ada born 1950, died 1990. Ida born 1988.", "Ida born 1988. Jan died 1990.",
-                     "Ida ur. 1988. Jan zmarł 1990.", "Ида род. 1988. Иван умер в 1990.", "Ida geb. 1988. Johann gestorben 1990.", "Ida born 1988\n2 CONT Jan died 1990", "Іван народжений 1988 року.", "Ida born\n2 CONT 1988", "Ida Berg, born 1988, presumed dead", "Ida born 1988, probably died 1990"):
+                     "Ida ur. 1988. Jan zmarł 1990.", "Ида род. 1988. Иван умер в 1990.", "Ida geb. 1988. Johann gestorben 1990.", "Ida born 1988\n2 CONT Jan died 1990", "Іван народжений 1988 року.", "Ida born\n2 CONT 1988", "Ida Berg, born 1988, presumed dead", "Ida born 1988, probably died 1990", "Ida born 1988, died?", "Ida ur. 1988, zm. (?)"):
             with self.subTest(note=note):
                 self.assertEqual(lines(note), ["line 8: @I1@ NOTE. The text gives a birth within the privacy window. Review it before you share the tree."])
                 self.assertIn("1 note line with a recent birth", self.last())
