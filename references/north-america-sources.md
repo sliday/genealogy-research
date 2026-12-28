@@ -26,7 +26,7 @@ Search the state, province or territory first. Use the directories below to reac
 | **BLM General Land Office Records** — https://glorecords.blm.gov/ | US federal land patents, survey plats and tract books | Official/manual images/data; useful for residence, associates and property identity, not direct kinship unless stated. |
 | **California Digital Newspaper Collection** — https://cdnc.ucr.edu/ | California historical newspapers | OCR/manual; verify page. |
 | **Ellis Island** — heritage.statueofliberty.org | Immigration records (1892–1957) | Free |
-| **Pre-Ellis Island arrivals (1820–1891)** — familysearch.org / archives.gov | New York passenger lists; castlegarden.org is offline | Free |
+| **Pre-Ellis Island arrivals (1820–1891)** — familysearch.org / heritage.statueofliberty.org / archives.gov | New York passenger lists: indexes and images. castlegarden.org holds an index without images and was offline for months in 2026; try it, but do not depend on it | Free |
 | **Fold3** — fold3.com | Military records | Subscription |
 | **Newspapers.com** — newspapers.com | Historical newspapers | Subscription |
 | **SSDI** — familysearch.org | Social Security Death Index | Free |
