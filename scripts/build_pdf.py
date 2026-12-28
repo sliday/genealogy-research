@@ -430,9 +430,11 @@ class ReportInspector(html.parser.HTMLParser):
             if fragment:
                 self.fragments.setdefault(fragment, line)
             if (self.row or self.outer_rows) and href not in {"", "#"} and not re.match(r"(?:mailto|tel):|#(?:relationship-|person-|tree-|[^0-9]*$)", href, re.IGNORECASE):
-                self.row_cited = self.cell_cited = True
+                if self.row:
+                    self.row_cited = self.cell_cited = True
                 for outer in self.outer_rows:
-                    outer["row_cited"] = outer["cell_cited"] = True
+                    if outer["row"]:
+                        outer["row_cited"] = outer["cell_cited"] = True
             if tag == "a":
                 if name := attrs.get("name"):
                     self.named_anchors.add(name)
