@@ -4,6 +4,8 @@ This history covers changes to the skill since March 2026. You can read it offli
 
 ## 2026-12-28
 
+A claim supported only by an index or another derivative stays Possible until you check the original.
+
 The [fifteenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-15.md) made these 87 changes. The list of ideas now holds 1,500, and 1,000 of them are done.
 
 ### Family trees
