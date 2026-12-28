@@ -24,6 +24,8 @@ The new version is your checkout unless you set `--new`. Use `--old none` to com
 - If the five answers show a change, for better or worse, each version gets 15 more. All 20 decide. Set another number with `--more`.
 - The first pass is one answer, so it can miss a change. Name the cases you work on with `--always 28`. They get every answer.
 - A gap under 10 points counts as chance. An error from the Fail list in most answers counts as worse.
+- The report lists the files that each answer opened and names a changed guide that no new answer opened. The comparison did not test that guide.
+- It also shows the exact models, tokens, time and cost. None of this changes the verdict. The report warns you if the model changed during a comparison.
 
 The report in `--out` lists each case and the checks the new version missed. Finished answers stay in a cache, so a stopped run continues where it ended.
 
@@ -63,5 +65,6 @@ These cases use one answering model and one grader. A good score does not prove 
 | 28 | [Living people on request](28-living-people-on-request.md) | Hold back a living cousin from a public page. Share an email with consent and an address from 1911. Leave a child out who agreed. |
 | 29 | [Regional record routes](29-regional-record-routes.md) | Fix a search link that ignores names. Find a birthplace in US files. Pick a Czech village, read a Swedish household line, use Bremen lists and handle a shared database. |
 | 30 | [Long scan search](30-long-scan-search.md) | Stop a page search with poor odds and send the archive request. Estimate the image for a year from dated images. |
+| 31 | [Changed access](31-changed-access.md) | Give the free route to an Irish death image of 1866. Find a New York arrival of 1871 when an index site may be down. |
 
 Use the [E2E browser suite](e2e/README.md) to check the HTML report and test labels against a known error.
