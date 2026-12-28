@@ -53,7 +53,7 @@ class TestRanking(unittest.TestCase):
         with BACKLOG.open(encoding="utf-8", newline="") as src:
             rows = list(csv.DictReader(src))
         ids = {row["id"] for row in rows}
-        self.assertEqual({f"Q{i:03}" for i in range(1, 1501)}, ids)
+        self.assertEqual({f"Q{i:03}" for i in range(1, 1601)}, ids)
         for number in ("3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15"):
             review = BACKLOG.with_name(f"qol-round-{number}.md").read_text(encoding="utf-8")
             changes = review.split("## Changes and checks", 1)[1].split("\n## ", 1)[0]
