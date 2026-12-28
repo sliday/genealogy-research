@@ -5,7 +5,7 @@ Stdlib only. Helps preserve provenance for downloaded scans, PDFs, exports,
 and photos—and catches silent failures where an archive returned an HTML login,
 CAPTCHA, or error page saved under another file extension, or where a JPEG, PNG,
 PDF, TIFF, WebP, HEIC, AVIF, M4A, MP4, WAV or ZIP file stopped early. Points out a text or JSON message
-saved as a scan, and names the right extension for an image, PDF or ZIP file.
+saved as a scan or a recording, a file of zero bytes only, and names the right extension for an image, PDF or ZIP file.
 
 Usage:
   python3 scripts/hash_artifact.py sources/birth-1879.jpg
@@ -18,6 +18,7 @@ import codecs
 import hashlib
 import json
 import mmap
+import os
 import re
 import shlex
 import struct
@@ -50,6 +51,7 @@ SCAN_GROUPS = {
     ".jfif": "jpeg", ".jp2": "jpeg2000", ".jpx": "jpeg2000", ".jpf": "jpeg2000", ".j2k": "jpeg2000",
     ".j2c": "jpeg2000", ".djvu": "djvu", ".djv": "djvu",
 }
+RECORDING_SUFFIXES = set(".mp3 .m4a .wav .aac .ogg .oga .opus .flac .wma .amr .aif .aiff .caf .mp4 .m4v .mov .avi .mkv .webm .wmv .3gp .mpg .mpeg".split())
 HTML_SUFFIXES = {".html", ".htm", ".xhtml", ".xht", ".shtml", ".mhtml", ".mht", ".hocr", ".php", ".asp", ".aspx", ".jsp"}
 LEAD = rb"(?:\xef\xbb\xbf)?\s*(?:<!--(?:(?!-->).)*-->\s*)*"  # Byte order mark, then comments.
 LEAD_IN = re.compile(LEAD, re.S)
@@ -221,7 +223,8 @@ def _mismatch_advice(path: Path, detected: str, header: bytes, size: int, cut: b
     if detected in {"other", "html/xml"}:
         if path.suffix.lower() == ".svg" or not _is_text(header, size):
             return ""
-        return "The file holds text or JSON, such as an error message, and no scan. Download it again."
+        kind = "recording" if path.suffix.lower() in RECORDING_SUFFIXES else "scan"
+        return f"The file holds text or JSON, such as an error message, and no {kind}. Download it again."
     if detected == "zip/docx":
         rename = "Rename the file with the extension that fits its content (.zip, .docx or .xlsx)"
     elif detected in RIGHT_SUFFIX:
@@ -230,7 +233,13 @@ def _mismatch_advice(path: Path, detected: str, header: bytes, size: int, cut: b
             suffix = ".avif"
         elif header.startswith(b"\xff\x4f"):
             suffix = ".j2k"
-        rename = f"Rename the file to {path.with_suffix(suffix).name}"
+        target = path.with_suffix(suffix)
+        rename = f"Rename the file to {target.name}"
+        if os.path.lexists(target):
+            number = 2
+            while os.path.lexists(free := target.with_name(f"{path.stem}-{number}{suffix}")):
+                number += 1
+            rename = f"{target.name} exists already, so do not replace it. Rename the file to a new name, such as {free.name},"
     else:
         return ""
     if cut:
@@ -274,6 +283,12 @@ def inspect_file(path: Path) -> dict:
             advice = _mismatch_advice(path, detected, header, size, cut, zeros)
     elif page:
         warning = f"The {suffix} file starts with HTML. Check the export for a login or error page."
+    elif zeros:
+        warning = "no content was found"
+        advice = _mismatch_advice(path, detected, header, size, cut, zeros)
+    elif suffix in RECORDING_SUFFIXES and detected in {"other", "html/xml"} and not header.startswith(b"#!AMR") and _is_text(header, size):
+        warning = f"extension {suffix} expects a recording, but bytes look like text"
+        advice = _mismatch_advice(path, detected, header, size, cut, zeros)
     elif cut:
         warning = _cut_warning(detected)
     return {

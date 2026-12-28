@@ -14,8 +14,9 @@ takes the ID of a deleted one that a register, report, request, crop, vault note
 The same holds for the ID of a deleted search. The output lists the IDs of new leads under "new_artifact_ids", and known
 leads whose status is no longer `lead-only` under "already_reviewed". --person and --language fill target_person_ids and
 language_locale in the search log. A person who was merged into another one stops the import. A search that is marked complete
-stops if it holds no items but states results, or if it read fewer pages than there are. Points to review stand under "notes"
-and on the error output.
+stops if it holds no items but states results, or if it read fewer pages than there are. A name instead of an ID in --person stops
+the import too, and the message names the ID. A FamilySearch record whose link holds another ID gives a note. Points to review
+stand under "notes" and on the error output.
 
 Usage:
   python3 scripts/register_search.py --case-dir ~/family-cases/my-case --input search.json --research-goal "Check parish births 1875-1882"
@@ -36,6 +37,7 @@ import re
 import shlex
 import sys
 import tempfile
+import unicodedata
 import urllib.parse
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -68,6 +70,13 @@ FS_ARK = re.compile(
     r"(?:(?:(?:https?://)?(?:www\.)?familysearch\.org)?/?ark:/?61903/)?([0-9]:[0-9]:[A-Za-z0-9-]+(?:[?#/]\S*)?)",
     re.IGNORECASE,
 )
+# The ID of a record as FamilySearch writes it. A plain number can be a label of the collector.
+FS_ID = re.compile(r"[a-z0-9]{2,8}-[a-z0-9]{2,8}")
+# A number with grouped thousands or a word such as results after it.
+WRITTEN_NUMBER = re.compile(
+    r"\s*([0-9]{1,12}|[0-9]{1,3}(?:([,.'’\s])[0-9]{3})(?:\2[0-9]{3}){0,2})\s{0,3}(?:(?:results?|hits?|matches|records?|entries|items|pages?|images?"
+    r"|wynik(?:i|ów)?|rekord(?:y|ów)?|stron[ay]?|treffer|ergebnisse?|seiten?|résultats?|результат(?:а|ов|и|ів)?|запис(?:ь|и|ей|ів)|страниц[аы]?|сторін(?:ка|ки|ок))\s*)?", re.I)
+READ_RANGE = re.compile(r"\s*(?:pages?\s{1,3})?0*1\s{0,3}[-\u2010-\u2015]\s{0,3}([0-9]{1,12})\s*", re.I)
 # A film number, a frame and a row, such as 004567890:45:3. FamilySearch has no page for it.
 FILM_LABEL = re.compile(r"[0-9]{6,9}:[0-9]+(?::[0-9]+)?")
 NEXT_STEPS = {
@@ -369,11 +378,16 @@ def refuse_misspelled_gaps(coverage: dict) -> None:
                             f"Accepted names: {', '.join(COVERAGE_KEYS)}. Correct the name, or remove the field")
 
 
-def whole_number(value: object) -> int | None:
+def whole_number(value: object, kind: str = "") -> int | None:
     if isinstance(value, list):
         return len({canonical_json(v) for v in value})
-    if isinstance(value, str) and re.fullmatch(r"\s*[0-9]{1,12}\s*", value):
-        return int(value)
+    if isinstance(value, str):
+        value = value.strip()
+        if kind.endswith("read") and (span := READ_RANGE.fullmatch(value)):
+            return int(span[1])
+        # Pages "1,234" can be two pages.
+        if (match := WRITTEN_NUMBER.fullmatch(value)) and not (kind == "pages read" and match[2]):
+            return int(re.sub(r"[^0-9]", "", match[1]))
     return int(value) if type(value) in (int, float) and value == int(value) else None
 
 
@@ -383,7 +397,7 @@ def check_totals(coverage: dict, held: int) -> list[str]:
     for name, value in coverage.items():
         plain = re.sub(r"[\W_]+", "", name).casefold()
         for kind, names in TOTAL_NAMES.items():
-            if plain in names and (number := whole_number(value)) is not None and (kind in ("pages read", "results read") or not isinstance(value, list)):
+            if plain in names and (number := whole_number(value, kind)) is not None and (kind in ("pages read", "results read") or not isinstance(value, list)):
                 if kind not in numbers or number > numbers[kind][1]:
                     numbers[kind] = (name, number)
     if {"pages read", "pages"} <= numbers.keys() and numbers["pages read"][1] < numbers["pages"][1]:
@@ -465,6 +479,24 @@ def manual_items(data: dict) -> list[dict]:
 
 def valid_collector_id(value: object) -> bool:
     return (isinstance(value, str) and bool(value.strip())) or (type(value) is int and value > 0)
+
+
+def last_id(address: object) -> str:
+    """Give the ID at the end of a FamilySearch address or ARK."""
+    return re.split("[?#]", urllib.parse.unquote(str(address)))[0].rstrip("/ ").rpartition("/")[2].rpartition(":")[2].strip().casefold()
+
+
+def link_mismatch(rid: object, record: dict) -> str:
+    """Name the record ID and the ID in its link if they differ. The link can also name a person of the record."""
+    if (record.get("browser_url") or ":").endswith((":", f":{rid}")):  # Most links need no closer look.
+        return ""
+    link = re.split("[?#]", urllib.parse.unquote(record["browser_url"]))[0].rstrip("/ ")
+    page = re.search(r"/1:1:([a-z0-9-]{4,20})\Z", link, re.I)
+    if not page or record.get("identifier_kind") == "local-browser-observation" or not FS_ID.fullmatch(last_id(rid)):
+        return ""
+    if page[1].casefold() in {last_id(rid), *map(last_id, record["persons"]), *(last_id(p.get("ark", "")) for p in record["persons"].values())}:
+        return ""
+    return f"{last_id(rid).upper()} has a link to {page[1].upper()}"
 
 
 def fs_items(data: dict) -> list[dict]:
@@ -552,6 +584,7 @@ def fs_items(data: dict) -> list[dict]:
             "source_title": f"FamilySearch {'image observation' if observed else 'index entry'} {rid}"
             + (f": {'; '.join(titles)}" if titles else ""),
             "principal_doubt": doubt,
+            "link_mismatch": link_mismatch(rid, record),
             "source_url_or_path": url,
             "repository_or_archive": "FamilySearch; verify holding archive",
             "archival_reference": json.dumps(ref, ensure_ascii=False, sort_keys=True),
@@ -670,6 +703,25 @@ def refuse_merged(rows: dict[str, dict[str, str]], wanted: list[str], notes: lis
                             f"Use --person {' --person '.join(dict.fromkeys(moved.values()))}. Nothing was imported.")
 
 
+def known_people(asked: list[str], rows: dict[str, dict[str, str]]) -> list[str]:
+    """Say which ID each unknown value may mean: an ID in another spelling, or a name in any word order."""
+    def plain_id(text: str) -> str:
+        return re.sub(r"(?<![0-9])0+(?=[0-9])", "", re.sub(r"[\W_]+", "", text.casefold()))
+
+    def plain_name(text: str) -> tuple[str, ...]:
+        return tuple(sorted(re.findall(r"\w+", unicodedata.normalize("NFC", text).casefold())))
+
+    found = []
+    for pid, row in rows.items():
+        names = {plain_name(name) for field in ("preferred_label", "names_as_written") for name in re.split("[;|]", row.get(field) or "")}
+        for value in asked:
+            if plain_id(value) and plain_id(value) == plain_id(pid):
+                found.append(f"{value} looks like {pid}")
+            elif plain_name(value) in names - {()}:
+                found.append(f"{pid} is {value}")
+    return found
+
+
 def target_people(case: Path, persons: list[str], notes: list[str]) -> list[str]:
     """Check that the person register holds each ID and still uses it. Commas and semicolons separate IDs too."""
     wanted = list(dict.fromkeys(part.strip() for value in persons for part in re.split("[,;]", value) if part.strip()))
@@ -677,6 +729,11 @@ def target_people(case: Path, persons: list[str], notes: list[str]) -> list[str]
         raise RegisterError("The person ID is blank. Supply an ID from person-register.csv, or leave out --person.")
     known = {row["person_id"]: row for row in read_register(case / "person-register.csv", "person_id")[1]} if wanted else {}
     if unknown := [pid for pid in wanted if pid not in known]:
+        # "Mill, Ada" is one name, although a comma separates IDs.
+        whole = [value.strip() for value in persons if "," in value and any(part.strip() in unknown for part in re.split("[,;]", value))]
+        if people := known_people(list(dict.fromkeys(whole + unknown)), known):
+            raise RegisterError(f"person-register.csv has no person ID {', '.join(unknown)}. {'. '.join(people[:10])}. "
+                                "Check that this is the person you mean, and use the ID with --person. Nothing was imported.")
         raise RegisterError(f"person-register.csv has no person {', '.join(unknown)}. Correct the ID, or add the person first. Nothing was imported.")
     refuse_merged(known, wanted, notes)
     return wanted
@@ -714,6 +771,10 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
     if coverage.get("unresolved_pages") or coverage.get("blocked_pages") or (not items and not has_query):
         coverage = {**coverage, "complete": False}
     notes = check_totals(coverage, len(items)) if coverage["complete"] and not data.get("blocked") else []
+    if differing := list(dict.fromkeys(item["link_mismatch"] for item in items if item.get("link_mismatch"))):
+        more = f" and {len(differing) - 10} more" if len(differing) > 10 else ""
+        notes.append(f"FamilySearch record {', '.join(differing[:10])}{more}, so the citation may lead to another record. "
+                     "Compare \"rid\" with \"browser_url\" in the search file. Leave it if the link opens a person of the same record")
 
     for req_file in ("person-register.csv", "artifact-register.csv", "claims-register.csv",
                      "relationship-register.csv", "search-log.csv"):

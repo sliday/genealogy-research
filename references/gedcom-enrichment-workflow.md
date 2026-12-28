@@ -224,7 +224,7 @@ Leave out `--case-dir CASE_DIR` if the case has no registers. The 110 years incl
 Read these lists under `diff` before you deliver the file:
 
 - `removed_facts`: an event, note, picture, family link, adoption mark, associate, register ID, privacy mark, date qualifier, citation, page reference or custom tag that the edit lost, or a text that the edit cut short. Restore it or explain the removal.
-- `changed_dates`: a date of a birth, marriage, death, residence, emigration or similar event that another date replaced. Check the source and keep a conflicting date in a note.
+- `changed_dates`: a date of a birth, marriage, death, residence, occupation, emigration or similar event that another date replaced. Check the source and keep a conflicting date in a note.
 - `changed_places`: a place of such an event that another place replaced. Check the source and keep a conflicting place in a note.
 - `changed_facts`: an occupation, title, religion or similar fact that another value replaced. Check the source, and keep both if both are true.
 - `changed_names`: a record that now holds another name. Check that the ID still names the same person.
@@ -236,7 +236,7 @@ Read these lists under `diff` before you deliver the file:
 - `new_privacy_review`: people whom the edit exposes. Review them before you share the file. `new_privacy_review_people` gives their names and the reason.
 - `redacted_names_in_text`: notes, citations and source titles that still name a person whom you hid or removed. Remove the name there too.
 - `new_format_warnings`, `new_chronology_warnings`, `new_conflicting_dates`, `new_parent_age_review` and `new_age_review`: problems that the edit added. Correct them or explain them.
-- `comparison_limits`: records and lines that the comparison could not judge. Compare them by hand.
+- `comparison_limits`: records and lines that the comparison could not judge, and a hint if you may have swapped the two files. Compare them by hand.
 
 `restamped` lists records with only a new change date. They need no review.
 
@@ -244,11 +244,12 @@ Read these lists at the top level too:
 
 - `identical_files`: both paths hold the same bytes, so you compared the wrong file.
 - `possible_duplicates`: people with one name and one full birth date. They can still be two people. Compare parents and sources before you propose a merge.
-- `parent_age_review` and `age_review`: a parent outside the usual ages, a spouse under 15 and a life over 105 years. Look for a wrong date or a namesake. A rare age can be true.
+- `parent_age_review` and `age_review`: a parent outside the usual ages, a spouse under 15, a life or event over 105 years after the birth, and a child born decades from the marriage. `format_warnings` names a couple who are siblings or parent and child. Look for a wrong date or a namesake. A rare age can be true.
 - `children_to_find`: families whose recorded number of children is higher than the number of linked children.
 - `uncited_child_links`: a child with no citation on the link, the family or the birth.
 - `conflicting_dates`: a person with two birth or death dates that disagree. Compare the sources and keep both until you resolve the conflict.
 - `contact_details`: lines with a phone, an email address, the address of the submitter, an identity number, a DNA kit or a medical fact. The list leaves out the value. Remove such lines from a shared copy.
+- `births_in_notes`: notes that give a birth recent enough for a living person. The list leaves out the text. Remove the birth from a shared copy.
 - `living_couple_events`: a marriage, divorce or other family event with a date, place or note and a spouse who may be living. Remove these details from a shared copy.
 - `restricted_records` and `full_file_paths`: records that someone marked confidential or private, and media paths that can show a user name. Settle both before you share the file.
 - `tree_only_facts` and `citations_without_page`: facts that rest on another family tree, and citations that name no page or entry. Look for the record itself.

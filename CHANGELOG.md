@@ -2,6 +2,36 @@
 
 This history covers changes to the skill since March 2026. You can read it offline. The links open the original reviews and commits on GitHub.
 
+## 2026-12-28
+
+The [fifteenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-15.md) made these 87 changes. The list of ideas now holds 1,500, and 1,000 of them are done.
+
+### Family trees
+
+- The check questions a couple who are siblings or parent and child, a child born decades from the marriage, and an event over 105 years after the birth. It finds duplicates whose names differ in order or accents.
+- It flags years such as `188O` and `18880`, dates that hang on a person, and places with damaged letters. It reads trees in Cyrillic and Central European code pages.
+- It lists notes with a recent birth, home folder paths, identity numbers and DNA kit numbers, without the value.
+- The source list shows archive, call number and author.
+- A comparison lists replaced dates of occupations, schools and confirmations, and says when you may have swapped the two files. Its last line counts new people and new warnings.
+- The check against the case registers covers marriages, baptisms, burials and emigration. It names a relative, birth or death that the tree lacks, and a parent row that stands the wrong way round.
+
+### Case registers and reports
+
+- The audit reads dates such as `15 December 1879`, `le 15 mars 1879` and `marzec 1879`, and names a missing sorted date.
+- It questions a claim about another person than its records or subjects, a person entered twice, and a birth that rests only on earlier records.
+- It finds a living woman under her maiden name, and says when a living person has no name to search for.
+- It compares dates, people and records in the report with the registers. It accepts a grade such as `Prawdopodobne (Probable)`.
+- It names a register saved with semicolons or tabs, a second copy of the scan log, a crop without its note, and hashes that it could not compare. Its advice prints complete commands.
+- The PDF builder notes links to more cloud drives, more DNA files, phone signs, home folder paths, and a kinship row without a source. It questions `Not proven` in the green of Proven.
+- An import reads totals such as `1,234` and names the ID of a person. The file check warns about recordings that hold only zeros.
+
+### Scans and transcriptions
+
+- A search for `Белый` finds `Бѣлая`, and one for `Petrus` finds `Petri`. It reads `[illegible: 2 letters]` as a gap, and marks `Kowalski` as a longer name when you search `Kowal`.
+- It names scans without text, lines without text, pages with the same text, and a login page saved as a page.
+- The scan log says at once when a save jumps over images, leaps in years or starts a unit with almost the same name.
+- Phone photos from Dropbox and Telegram sort by time. Contact sheets work for narrow columns.
+
 ## 2026-12-27
 
 We ranked ideas in six rounds. The [fourteenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-14.md) made these 83 changes.

@@ -15,11 +15,12 @@ Handles:
   - Word wraps in transcriptions that number their lines, as "[1] ... Nowa" and "[2] kowska"
   - German umlauts and Danish ø written as two letters (Böhm finds Boehm, Bøgh finds Boegh), and Марья or Илья written Марія or Илія (exact spelling only)
   - Expansions that Transkribus stores for abbreviated words (marked, shown as written)
-  - Slavic adjectival surname endings (-ski/-ska/-ский/-ская/-ского/...)
+  - Slavic adjectival surname endings (-ski/-ska/-ский/-ская/-ского/...), also of short names, as Бѣлая and Бѣлаго for Белый
+  - Latin case forms of names in -us, as Petri for Petrus (exact spelling only)
   - Matches that run across a word boundary, as Anna in "Jan Nakonieczny" (marked, ranked below other hits)
-  - Terms inside a longer word, as Jan in "Januarii" or Nowak in "Nowakowski" (marked, shown and ranked after whole words)
+  - Terms inside a longer word, as Jan in "Januarii", Nowak in "Nowakowski" or Иванов in "Селивановъ" (marked, shown and ranked after whole words)
   - Patronymics and derived surnames, as Иванов in "Ивановичъ", Иван in "Ивановъ" or Peder in "Pedersen" (marked the same way)
-  - A name with an illegible part, as "Kow[illegible]ski", "Kow[...]ski", "Kow[?]ski", "Кул[неразб.]ша" or "Lewand[illegible]" (marked, ranked below full readings)
+  - A name with an illegible part, as "Kow[illegible]ski", "Kow[...]ski", "Kow[?]ski", "Kow[--]ski", "Kow[illegible: 2 letters]ski", "Кул[неразб.]ша" or "Lewand[illegible]" (marked, ranked below full readings)
   - Editorial notes inside a name, as "Kowalski[sic]" or "Kow[tentative: a]lski"
   - Several terms on one page (among equal hits, pages with the terms on the same or near lines come first)
   - Configurable edit-distance tolerance
@@ -35,6 +36,7 @@ from __future__ import annotations
 import argparse
 import codecs
 import csv
+import hashlib
 import heapq
 import io
 import json
@@ -101,16 +103,23 @@ PATRONYMIC = re.compile(r"(?:ич[а-я]{0,3}|н(?:а|и|е|у|ои|ою))|(?:i(
 # A given name with one of these endings is a surname, such as Fernández, Williamson, Janik or Іванюк.
 DERIVED = re.compile(r"u?ez|sen|s?son|ia?k[aiu]?|i?uk[aiu]?|(?:[ияюу]|[чщ]у)к[аиу]?"
                      # Dative Іванові, Polish Janowi, Czech wife Nováková and Polish wife Ковальчуковой are forms of the same name.
+                     r"|[sc]k(?:i|a|y|e|u|iego|iej|iemu|im|ich|imi|ie|ego|eho|ou)|[сц]к(?:ии|ая|ого|аго|ому|ои|ою|ую|им|их|ими|ие|а|у|е|и)"
                      r"|ов(?:[ауе]|[ио]м|их|ими)?|ев(?:[ауе]|[ио]м|их|ими|о[ию])?|[oe]v(?:[iy]mi?|[iy]k?h|o[ijy])?|ev[aeu]|[oe]ff")
+# These words before a surname name a branch of the same family or village, as in Nowokowalski.
+PLACE_PREFIXES = frozenset(("nowo", "staro", "ново", "старо"))
 # After a given name in s these letters make a surname, as in Hansen and Nielsen.
 AFTER_S = frozenset(("en", "ens", "ene"))
 GAP_MARK = (r"[\[(](?:illegible|gap|\.{2,}|…|nieczyt(?:eln[aey]|\.)?|unles(?:erlich|bar|\.)|нрзб\.?|неразб(?:орчиво|\.)?|нерозб(?:ірливо|\.)?"
-            r"|illis(?:ible|\.)|ileg(?:ible|\.))[\])]")
+            r"|illis(?:ible|\.)|ileg(?:ible|\.)|illeggibil[ei]|ne[cč]\u030c?iteln[eé]\u0301?|nečitateľné|ul(?:æ|ae|e)seligt?|ol[aä]\u0308?sligt?|-{2,}|[–—]+)"
+            # A length or a sign of doubt can follow, as in [illegible: 2 letters] and [illegible?].
+            r"(?: ?: ?[^\[\]()\n]{1,30}|,? \d{1,2}(?:-\d{1,2})?(?: [^\W\d_]{1,15}\.?)?)?(?: ?\?)?[\])]")
 # An illegible part inside a word. Three dots before a capital end a sentence.
 GAP = re.compile(rf"(?<=[^\W\d_])(?:{GAP_MARK}|…|\.{{3,}})(?=[^\W\d_])", re.I)
 # A name can also lose its first or last letters. There, dots end a sentence and [?] marks a doubtful reading.
 NAME_GAP = re.compile(rf"(?<=[^\W\d_])(?:{GAP_MARK}|(?:[\[(]\?{{1,3}}[\])]|…|\.{{3,}})(?=[^\W\d_]))|{GAP_MARK}(?=[^\W\d_])", re.I)
+GAP_LABEL = re.compile(GAP_MARK, re.I)
 GAP_SIGN = re.compile(rf"{GAP_MARK}|[\[(]\?{{1,3}}[\])]", re.I)
+BLANK_PAGE = re.compile(r"\b(?:blank|empty|vacat|leere?[nrs]?|pust(?:[aeyoą]|ej)|prázdn[áéýouě]{1,2}|пуст(?:ая|ой|ые|а|о|і|ий)|порожн(?:я|ій|є|і|ьо)|без записей)\b", re.I)
 WORD_END = re.compile(r"[ \t\n/]|\Z")
 # Notes of the person who transcribed the page. The letters of a tentative reading stay.
 EDITOR_NOTE = re.compile(r"[\[(]sic ?!?[\])]|\[(?:tentative|предположительно)(?: ?:([^\[\]]*))?\]", re.I)
@@ -119,6 +128,12 @@ UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ø": "oe"})
 # An added spelling takes these case endings only. Boehmann, Boehme and Илияна are other names.
 RESPELLED_ENDINGS = (frozenset(("", "s", "es", "a", "u", "i", "em", "om", "owi", "ie", "ami", "ach")),
                      frozenset(("", "а", "у", "е", "и", "ом", "им", "ем", "ои", "ою", "их", "ам", "ами", "ах", "ими", "ови")))
+LATIN_ENDINGS = frozenset(("us", "i", "o", "um"))
+# Kraus and Klaus are no Latin forms, but Paulus, Matthaeus and Nicolaus are.
+LATIN_NAME = re.compile(r"[a-z]{3,}(?<!a)us|[a-z]{5,}aus")
+# The stem of Белый or Малый is too short to match without its ending. These endings make a whole word of it.
+SHORT_ADJ = re.compile(r"(?:ый|ий|ой|ая)$", re.I)
+SHORT_ADJ_ENDINGS = frozenset(("ии", "ои", "ая", "ое", "ие", "ия", "аго", "ого", "его", "ую", "ою", "ому", "ему", "им", "их", "ими"))
 FEMININE_ENDINGS = frozenset(("я", "и", "ю", "е", "еи", "ею"))
 SOFT_VOWEL = re.compile("ь(?=[аеиоуюяєії])")
 LATIN_ADJ = re.compile(r"(sk|ck)(iego|iej|ich|imi|im|ie|i|a|e|o)$")
@@ -306,7 +321,7 @@ def _region_lines(region: ET.Element) -> list[list[str]]:
     readings = _page_readings(region)
     if not readings or any(
             _page_readings(el) or _page_word_runs(el)
-            for el in region.iter() if el is not region and _local(el.tag) in {"TextLine", "TextRegion"}):
+            for el in region.iter() if el is not region and _local(el.tag) in {"TextLine", "TextRegion", "TableCell"}):
         return []
     return _aligned(readings, region)
 
@@ -424,9 +439,28 @@ def _missing_text(data: dict, fields: list[str]) -> str:
     return message
 
 
+ERROR_REPLY = "The file is a web page or an error message. Download the page text again"
+
+
+def _is_error_reply(text: str) -> bool:
+    """Tell whether a text file holds a login page or the JSON error of a server instead of a transcription."""
+    opening = text[:200].lstrip("\ufeff \t\r\n")[:1]
+    if opening == "<":
+        from hash_artifact import HTML_START
+        return HTML_START.match(text[:4096].lstrip("\ufeff").encode("utf-8", "replace")) is not None
+    if opening != "{" or len(text) > 100_000:
+        return False
+    try:
+        data = json.loads(text.lstrip("\ufeff"))
+    except (ValueError, RecursionError):
+        return False
+    return isinstance(data, dict) and any(data.get(key) for key in ("error", "errors", "message")) and not data.keys() & {"text", "lines"}
+
+
 def read_lines(
     path: Path, json_fields: list[str], text_encoding: str = "utf-8-sig", multipage: list[str] | None = None,
     utf8_files: list[str] | None = None, image_names: dict[Path, str] | None = None,
+    empty_lines: dict[Path, tuple[int, int]] | None = None,
 ) -> list[list[str]]:
     suffix = path.suffix.lower()
     if suffix == ".txt" or suffix in NOTE_SUFFIXES:
@@ -443,6 +477,8 @@ def read_lines(
         if "\x00" in text:
             raise ValueError("Embedded NUL in text. Check the file encoding and specify --encoding."
                              + _utf16_advice(path.read_bytes()))
+        if suffix == ".txt" and _is_error_reply(text):
+            raise ValueError(ERROR_REPLY)
         if multipage is not None and sum(bool(part.strip()) for part in text.split("\f")) > 1:
             multipage.append(str(path))
         return [[line] for line in text.splitlines() if line.strip()]
@@ -499,7 +535,17 @@ def read_lines(
     if suffix != ".xml":
         raise ValueError("Unsupported format; expected .xml, .json, or .txt")
     parser = ET.XMLParser(target=NoDoctypeTreeBuilder())
-    root = ET.fromstring(path.read_bytes(), parser=parser)
+    data = path.read_bytes()
+    try:
+        root = ET.fromstring(data, parser=parser)
+        page_root = _local(root.tag).lower() != "html"
+    except ET.ParseError:
+        from hash_artifact import HTML_START
+        if not HTML_START.match(data[:4096]):
+            raise
+        page_root = False
+    if not page_root:
+        raise ValueError(ERROR_REPLY)
     if _local(root.tag) in {"mets", "trpDocMetadata"}:
         raise ExportMetadata("Export metadata without page text")
     if _local(root.tag) not in {"PcGts", "alto"}:
@@ -513,10 +559,15 @@ def read_lines(
     if image_names is not None and _local(root.tag) == "alto" and (image_name := _alto_image(root)):
         image_names[path] = image_name
     lines = []
+    total = blank = 0
+    covered: set[ET.Element] = set()  # The text of a region stands for its empty lines.
     for el in pages[0].iter():
-        if _local(el.tag) == "TextRegion" and _local(root.tag) == "PcGts":
-            lines.extend(_region_lines(el))
+        if _local(el.tag) in {"TextRegion", "TableCell"} and _local(root.tag) == "PcGts":
+            if found := _region_lines(el):
+                lines.extend(found)
+                covered.update(line for line in el.iter() if _local(line.tag) == "TextLine")
         elif _local(el.tag) == "TextLine":
+            total += 1
             variants = _page_readings(el)
             if variants and "abbrev" in (custom := el.get("custom", "")):
                 variants += _expanded(variants[0], custom)
@@ -529,6 +580,10 @@ def read_lines(
                     variants.append(text)
             if variants:
                 lines.append(list(dict.fromkeys(variants)))
+            elif el not in covered:
+                blank += 1
+    if empty_lines is not None and lines and blank:
+        empty_lines[path] = (blank, total)
     return lines
 
 
@@ -662,7 +717,7 @@ class PageResult:
     source_file: str = ""
     terms: dict[str, tuple[int, str]] = field(default_factory=dict)
     locations: dict[str, tuple[int, ...]] = field(default_factory=dict, init=False, repr=False, compare=False)
-    other_lines: dict[str, int] = field(default_factory=dict, init=False, repr=False, compare=False)
+    other_lines: dict[str, list[tuple[int, ...]]] = field(default_factory=dict, init=False, repr=False, compare=False)
     loose_lines: dict[str, int] = field(default_factory=dict, init=False, repr=False, compare=False)
     line_span: int = field(default=0, init=False, repr=False, compare=False)
     unmarked: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
@@ -746,6 +801,17 @@ def parse_terms(values: list[str]) -> list[Term]:
             if whole != normalize_for_script(v, cyr) and groups.keys().isdisjoint((pattern, (stem(whole, cyr), cyr))):
                 term.respelled[pattern] = endings
                 term.gaps.setdefault(pattern, set()).update(_gap_offsets(re.split(r"[\W\d_]+", text), cyr)[1])
+            whole = normalize_for_script(v, cyr)
+            if cyr and len(whole) == 5 and SHORT_ADJ.search(unicodedata.normalize("NFC", v)):
+                pattern, endings = (whole[:3], cyr), SHORT_ADJ_ENDINGS
+            elif not cyr and LATIN_NAME.fullmatch(whole):
+                pattern, endings = (whole[:-2], cyr), LATIN_ENDINGS
+            else:
+                continue
+            if pattern not in groups and pattern not in term.respelled:
+                own = groups[stem(whole, cyr), cyr]
+                term.respelled[pattern] = frozenset(e for e in endings if groups.get((stem(pattern[0] + e, cyr), cyr), own) == own)
+                term.gaps.setdefault(pattern, set()).update(_gap_offsets(re.split(r"[\W\d_]+", unicodedata.normalize("NFC", v)), cyr)[1])
         term.patterns += sorted(term.respelled)
     return terms
 
@@ -858,6 +924,13 @@ def _gap_offsets(parts: list[str], cyrillic: bool, reading: int = 0) -> tuple[st
     return "".join(text), offsets
 
 
+@lru_cache(maxsize=4096)
+def _inner_starts(word: str, cyrillic: bool, reading: int) -> frozenset[int]:
+    """Return the folded offsets where a name starts inside a word: behind a hyphen, or at a capital as in 'ЯнИванов'."""
+    cuts = [n for n in range(1, len(word)) if word[n - 1] in HYPHENS or word[n].isupper() and not word[n - 1].isupper()]
+    return frozenset(_gap_offsets([word[a:b] for a, b in zip([0, *cuts], cuts)], cyrillic, reading)[1])
+
+
 WHOLE, ENDING, INSIDE, CROSSING, GAPPED = range(5)
 
 
@@ -880,7 +953,7 @@ def _gap_hits(term: Term, lines: list[list[str]]) -> Iterator[tuple[str, tuple[i
     for number, variants in enumerate(lines, 1):
         for raw in variants:
             if _may_have_gap(raw) and any(
-                    _fits_gap(NAME_GAP.split(word), pattern) for word in WORD_GAP.split(_without_notes(raw)) if _may_have_gap(word) for pattern in term.patterns):
+                    _fits_gap(NAME_GAP.split(word), pattern) for word in WORD_GAP.split(GAP_LABEL.sub("[...]", _without_notes(raw))) if _may_have_gap(word) for pattern in term.patterns):
                 yield raw, (number,)
 
 
@@ -935,7 +1008,10 @@ def _word_fit(term: Term, pattern: tuple[str, bool], raw: str, location: tuple[i
                         return ENDING if rest else WHOLE
                     start = text.find(pattern[0], start + 1)
                     continue
-                opens = long or start == (offsets[first - 1] if first else 0)
+                begin = offsets[first - 1] if first else 0
+                opens = start == begin or long and (
+                    start - begin in _inner_starts(parts[first], pattern[1], reading)
+                    or start - begin <= 5 and text[begin:start] in PLACE_PREFIXES)
                 if rest == 0 and opens:
                     return WHOLE
                 # A case ending is short. The longest adjectival one, as in 'Buskiego', has four letters.
@@ -1101,8 +1177,8 @@ def _line_span(terms: list[Term], result: PageResult, every: dict[bool, list[tup
     return best
 
 
-def count_other_lines(term: Term, lines: list[list[str]], max_edits: int | None, shown: tuple[int, ...]) -> tuple[int, int]:
-    """Count matching lines besides the one shown, and those of them that need edits or show a longer name. A wrapped name counts once."""
+def count_other_lines(term: Term, lines: list[list[str]], max_edits: int | None, shown: tuple[int, ...]) -> tuple[list[tuple[int, ...]], int]:
+    """List matching lines besides the one shown, and count those of them that need edits or show a longer name. A wrapped name counts once."""
     term = _for_page([term], lines)[0]
     checked: dict[tuple[str, bool], bool] = {}
     found: set[tuple[int, ...]] = set()
@@ -1126,14 +1202,14 @@ def count_other_lines(term: Term, lines: list[list[str]], max_edits: int | None,
                     named.add(location)
     found.update(location for _, location in _gap_hits(term, lines))
     if shown not in found:  # No line matches in full, so the hit shown is a join without a hyphen.
-        return len({location for _, location in _unmarked_hits(term, lines)} - {shown}), 0
+        return sorted({location for _, location in _unmarked_hits(term, lines)} - {shown}), 0
     single = {place for place in found | {shown} if len(place) == 1}
     others = [
         place for place in found if place != shown and (place[0] not in shown if len(place) == 1 else (
             # A complete name beside the wrap must not hide the wrapped one.
             not any((n,) in single for n in place) or exact[place] > sum(exact[(n,)] for n in place)))
     ]
-    return len(others), sum(place not in named for place in others)
+    return sorted(others), sum(place not in named for place in others)
 
 
 def search_page(
@@ -1218,16 +1294,24 @@ def _is_garbled(text: str) -> bool:
     return False
 
 
+def _is_page_content(text: str) -> bool:
+    """Tell whether a text is long enough to belong to one page only. Blank pages repeat their short label."""
+    letters = sum(map(str.isalpha, text))
+    return letters >= 80 or letters >= 20 and not BLANK_PAGE.search(text)
+
+
 def _supported(path: Path, notes: bool = False) -> bool:
     # macOS writes hidden "._" files beside the real ones on external drives.
     return not path.name.startswith(".") and path.suffix.lower() in (SUFFIXES | NOTE_SUFFIXES if notes else SUFFIXES) and path.is_file()
 
 
-def find_unsearched(paths: list[Path], recursive: bool, files: list[Path], notes: bool = False) -> tuple[list[str], list[str]]:
-    """Name subfolders with pages left out of the search, and visible files in other formats."""
+def find_unsearched(paths: list[Path], recursive: bool, files: list[Path], notes: bool = False) -> tuple[list[str], list[str], list[Path]]:
+    """Name subfolders with pages left out of the search, visible files in other formats, and images."""
     searched = {p.resolve() for p in files}
     folders: dict[str, None] = {}
     skipped: dict[str, None] = {}
+    images: dict[Path, None] = {}
+    known = SUFFIXES | IMAGE_SUFFIXES
     for path in paths:
         try:
             if not path.is_dir():
@@ -1240,12 +1324,44 @@ def find_unsearched(paths: list[Path], recursive: bool, files: list[Path], notes
                         _supported(p, notes) and p.resolve() not in searched for p in item.rglob("*")
                     ):
                         folders[str(item)] = None
-                elif item.suffix.lower() not in SUFFIXES | IMAGE_SUFFIXES and item.name.lower() not in SYSTEM_FILES and not (
-                        item.suffix.lower() in NOTE_SUFFIXES and item.resolve() in searched):
+                elif (suffix := item.suffix.lower()) in IMAGE_SUFFIXES:
+                    images[item] = None
+                elif suffix not in known and item.name.lower() not in SYSTEM_FILES and not (
+                        suffix in NOTE_SUFFIXES and item.resolve() in searched):
                     skipped[str(item)] = None
         except OSError:
             continue  # collect_files reports a folder that it cannot read.
-    return list(folders), list(skipped)
+    return list(folders), list(skipped), list(images)
+
+
+def scans_without_text(images: list[Path], pages: list[Path], image_names: dict[Path, str]) -> list[str]:
+    """Name the scans that have no page file, in folders where other scans have one of the same name."""
+    texts: dict[Path, set[str]] = {}
+    for page in pages:
+        texts.setdefault(page.parent, set()).add(page.stem.casefold())
+    named = {(page.parent, re.split(r"[/\\]", name)[-1].casefold()) for page, name in image_names.items()}
+    scans: dict[Path, list[Path]] = {}
+    for image in images:
+        scans.setdefault(image.parent, []).append(image)
+    missing: list[str] = []
+    for folder, found in scans.items():
+        places = [folder, *(folder / name for name in ("page", "txt", "text", "alto"))]
+        for place in places[1:]:
+            try:
+                if place not in texts and place.is_dir():  # Without --recursive, the search leaves this folder out.
+                    texts[place] = {p.stem.casefold() for p in place.iterdir() if _supported(p)}
+            except OSError:
+                continue
+        stems = set().union(*(texts.get(place, ()) for place in places))
+        # A text can carry more than the name of its scan, as f_0002.jpg.txt or f_0002_ocr.txt.
+        own = {image.stem.casefold() for image in found}
+        for text in stems - own:  # The longest name counts: f_0001_2_ocr.txt belongs to f_0001_2.jpg.
+            stems.update([text[:cut.start()] for cut in re.finditer(r"[\W_]", text) if text[:cut.start()] in own][-1:])
+        without = [image for image in found if image.stem.casefold() not in stems
+                   and not any((place, image.name.casefold()) in named for place in places)]
+        if len(without) < len(found):
+            missing += map(str, without)
+    return missing
 
 
 def _page_order(name: str) -> list[str | int]:
@@ -1397,7 +1513,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--encoding", default="utf-8-sig", help="Encoding for .txt and .md files (default: utf-8-sig; e.g., cp1251). "
                     "With a single-byte encoding, files that hold valid UTF-8 are read as UTF-8 and named.")
     ap.add_argument("--top", type=int, default=50, help="Maximum ranked pages to return (default: 50)")
-    ap.add_argument("--locations", action="store_true", help="Count nonempty transcription lines from 1 for each hit")
+    ap.add_argument("--locations", action="store_true", help="Count nonempty transcription lines from 1 for each hit, and list the other matching lines")
     ap.add_argument("--json", action="store_true", help="Emit JSON output")
     args = ap.parse_args(argv)
 
@@ -1423,7 +1539,7 @@ def main(argv: list[str] | None = None) -> int:
         print(note, file=sys.stderr)
 
     files, input_errors = collect_files(args.paths, recursive=args.recursive, notes=args.include_notes)
-    unsearched, skipped = find_unsearched(args.paths, args.recursive, files, notes=args.include_notes)
+    unsearched, skipped, images = find_unsearched(args.paths, args.recursive, files, notes=args.include_notes)
     tables = [name for name in skipped if Path(name).suffix.lower() in TABLE_SUFFIXES]
     skipped = [name for name in skipped if Path(name).suffix.lower() not in TABLE_SUFFIXES]
 
@@ -1481,12 +1597,14 @@ def main(argv: list[str] | None = None) -> int:
     multipage: list[str] = []
     utf8_files: list[str] = []
     image_names: dict[Path, str] = {}
+    empty_lines: dict[Path, tuple[int, int]] = {}
+    texts: dict[bytes, list[Path]] = {}
     metadata: list[Path] = []
     crop_notes: list[Path] = []
     for path in files:
         try:
             lines = read_lines(path, args.json_fields or ["text"], text_encoding=args.encoding, multipage=multipage,
-                               utf8_files=utf8_files, image_names=image_names)
+                               utf8_files=utf8_files, image_names=image_names, empty_lines=empty_lines)
         except ExportMetadata:
             metadata.append(path)
             continue
@@ -1510,6 +1628,10 @@ def main(argv: list[str] | None = None) -> int:
             in_other_script.append(str(path))
         if _is_garbled(page_text):
             garbled.append(str(path))
+        same = texts.setdefault(hashlib.sha1(page_text.encode("utf-8", "replace")).digest(), [])
+        # Two exports of one page, as f_1.txt and f_1.xml, are no copies.
+        if not same or _is_page_content(page_text) and (same[0].stem, same[0].suffix == path.suffix) != (path.stem, False):
+            same.append(path)
         res = search_page(path.stem, lines, terms, args.max_edits)
         found_terms.update(res.terms)
         if len(res.terms) < args.min_terms:
@@ -1552,6 +1674,9 @@ def main(argv: list[str] | None = None) -> int:
         if not input_errors and len(files) == len(crop_notes):
             input_errors.append("Only crop notes found. Supply the page files.")
 
+    no_pages = {*metadata, *crop_notes}
+    no_text = scans_without_text(images, [p for p in files if p not in no_pages], image_names) if images else []
+    copies = [{"file": str(same[0]), "copies": [str(p) for p in same[1:]]} for same in texts.values() if len(same) > 1]
     page_count = len(files) - len(metadata) - len(crop_notes)
     hits = [entry[2] for entry in sorted(ranked, reverse=True)]
     without_match = [t.label for t in terms if t.label not in found_terms]
@@ -1563,6 +1688,9 @@ def main(argv: list[str] | None = None) -> int:
         "pages_in_other_script": in_other_script,
         "garbled_files": garbled,
         "pages_without_text": empty,
+        "pages_with_empty_lines": [{"file": str(p), "lines_without_text": blank, "lines": total} for p, (blank, total) in empty_lines.items()],
+        "scans_without_text": no_text,
+        "same_text_files": copies,
         "pages_failed": failed,
         "input_errors": input_errors,
         "unsearched_folders": unsearched,
@@ -1572,7 +1700,8 @@ def main(argv: list[str] | None = None) -> int:
         "crop_notes": [str(p) for p in crop_notes],
         "multipage_files": multipage,
         "read_as_utf8": utf8_files,
-        "input_coverage_complete": not (input_errors or failed or empty or unsearched or skipped or in_other_script or garbled),
+        "input_coverage_complete": not (input_errors or failed or empty or unsearched or skipped or in_other_script or garbled
+                                            or empty_lines or no_text),
         "pages_matched": matched,
         "matches_shown": len(hits),
         "terms_without_match": without_match,
@@ -1614,11 +1743,13 @@ def main(argv: list[str] | None = None) -> int:
                 if label in r.gapped:
                     details[label]["gap_in_reading"] = True
                 if r.other_lines[label]:
-                    details[label]["other_matching_lines"] = r.other_lines[label]
+                    details[label]["other_matching_lines"] = len(r.other_lines[label])
                 if r.loose_lines[label]:
                     details[label]["other_loose_lines"] = r.loose_lines[label]
                 if args.locations:
                     details[label]["transcription_lines"] = r.locations[label]
+                    if r.other_lines[label]:
+                        details[label]["other_transcription_lines"] = r.other_lines[label]
             matches.append({"page": r.page, "source_file": r.source_file,
                             **({"image_file": r.image_file} if r.image_file else {}), "terms": details})
         summary["matches"] = matches
@@ -1638,6 +1769,20 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Terms found only on pages not shown: {', '.join(not_shown)}. {' or '.join(ways).capitalize()} to see them.")
     if empty:
         print(f"Pages without text ({len(empty)}): {', '.join(empty[:20])}{' ...' if len(empty) > 20 else ''}")
+    if empty_lines:
+        blank, total = map(sum, zip(*empty_lines.values()))
+        names = list(map(str, empty_lines))
+        print(f"{blank} of {total} lines have no text on {len(names)} page{'s' if len(names) > 1 else ''}: {', '.join(names[:20])}"
+              f"{' ...' if len(names) > 20 else ''}. The search cannot find names there. Read those lines on the image, or run the recognition again.")
+    if no_text:
+        print(f"Scans without page text ({len(no_text)}): {', '.join(no_text[:20])}{' ...' if len(no_text) > 20 else ''}. "
+              "The search did not read them. Transcribe them, or read them yourself.")
+    if copies:
+        shown = "; ".join(f"{', '.join(entry['copies'][:20])}{' ...' if len(entry['copies']) > 20 else ''} as {entry['file']}"
+                          for entry in copies[:5])
+        print(f"Page files with the same text as another page ({sum(len(entry['copies']) for entry in copies)}): {shown}"
+              f"{f'; and {len(copies) - 5} more groups' if len(copies) > 5 else ''}. "
+              "Compare them with their scans. If the download gave one page under several names, download those pages again.")
     if unsearched:
         print(_unsearched_note(unsearched))
     if skipped:
@@ -1693,7 +1838,9 @@ def main(argv: list[str] | None = None) -> int:
             # Beside a loose hit, the other loose lines are no looser.
             looser = 0 if edits or label in r.inside or label in r.gapped else r.loose_lines[label]
             more = "".join(f" (+{count} {word} line{'s' if count > 1 else ''})"
-                           for count, word in ((r.other_lines[label] - looser, "more"), (looser, "looser")) if count)
+                           for count, word in ((len(r.other_lines[label]) - looser, "more"), (looser, "looser")) if count)
+            if args.locations and r.other_lines[label]:
+                more += f" [other lines={', '.join('-'.join(map(str, place)) for place in r.other_lines[label])}]"
             guess = f" [{UNMARKED_NOTE}]" if label in r.unmarked else f" [{EXPANSION_NOTE}]" if label in r.expanded else ""
             guess += f" [{CROSSING_NOTE}]" if label in r.crossing else f" [{INSIDE_NOTE}]" if label in r.inside else ""
             guess += f" [{GAP_NOTE}]" if label in r.gapped else ""

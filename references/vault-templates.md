@@ -422,7 +422,7 @@ Then grade the claim again. A verified record does not make a claim Proven by it
 
 The tools read these values:
 
-- `candidate_status`: write `merged into P-0001`, `duplicate of P-0001`, `excluded` or `rejected: REASON` for a person who left the tree. The audit then questions each established claim or relationship that still names them.
+- `candidate_status`: write `merged into P-0001`, `duplicate of P-0001`, `excluded` or `rejected: REASON` for a person who left the tree. The audit then questions each established claim or relationship that still names a merged person. For an excluded person it questions the relationships, and a claim or event that also names someone else or rests on records about others. Facts of their own may stay.
 - `source_type`: write `user-tree` for a page from an online family tree. The audit warns if a Proven or Probable grade rests on nothing else.
 - `legibility`: `clear`, `partial`, `poor` or `unreadable`. An unreadable record cannot support a Proven grade on its own.
 - `living_status`: `living`, `deceased` or `unknown`. The tree check asks for a privacy review of anyone not marked `deceased`.

@@ -3,7 +3,8 @@
 
 A stop point (--stop-after with --then) stays in the log and speaks up when the search reaches it.
 Years read on images (--year) let --find-year estimate where another year starts. --year unknown withdraws a year.
-A save names skipped images, years that run backward and a read image that changes status."""
+A save names skipped images, a --next far ahead, years that run backward or leap ahead, a unit label close to an
+earlier one and a read image that changes status."""
 from __future__ import annotations
 
 import argparse
@@ -11,6 +12,7 @@ import codecs
 import difflib
 import json
 import os
+import re
 import sys
 import unicodedata
 from bisect import bisect_left
@@ -19,6 +21,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
+LEAP = 30  # So many years between two near images are more often a typo than a sparse book.
+FAR = 10  # A --next further away than this leaves images out, or returns from a detour.
 STATUSES = ("read", "partial", "unreadable", "blocked", "triaged", "skipped")
 
 
@@ -45,6 +49,8 @@ def whole_number(value: str) -> int:
 def full_year(value: str) -> int:
     if not (value.isascii() and value.isdigit() and len(value) == 4 and value > "0999"):
         raise argparse.ArgumentTypeError("Give the year with four digits, such as 1770.")
+    if int(value) > datetime.now().year:
+        raise argparse.ArgumentTypeError("This year lies in the future. Read the date again.")
     return int(value)
 
 
@@ -132,10 +138,12 @@ def observations(path: Path) -> Iterator[dict[str, str]]:
             yield row
 
 
-def saved_rows(path: Path, unit: str) -> tuple[bool, list[dict], int | None]:
-    """Tell whether this unit label is new in a log with entries. Return its rows and the first line that looks damaged."""
+def saved_rows(path: Path, unit: str) -> tuple[bool, list[dict], int | None, dict[str, str]]:
+    """Tell whether this unit label is new in a log with entries. Return its rows, the first line that looks damaged
+    and the last image under each other label."""
+    others: dict[str, str] = {}
     if not path.is_file():
-        return False, [], None
+        return False, [], None, others
     unit = composed(unit)
     entries, found, rows, damaged = False, False, [], None
     with path.open("rb") as log:
@@ -155,7 +163,28 @@ def saved_rows(path: Path, unit: str) -> tuple[bool, list[dict], int | None]:
                 found = True
                 if all(isinstance(row.get(key), str) for key in ("image", "status", "next")):
                     rows.append(row)
-    return entries and not found, rows, damaged
+            elif isinstance(row.get("unit"), str) and isinstance(row.get("image"), str):
+                others[row["unit"]] = row["image"]
+    return entries and not found, rows, damaged, others
+
+
+def close_label(unit: str, others: dict[str, str]) -> str | None:
+    """Find an earlier label that may be the same one with a typo. Other numbers name another volume or year."""
+    def numbers(label: str) -> list[str]:
+        return re.findall(r"[0-9]+", label)
+
+    folded = {composed(label).casefold(): label for label in others if numbers(label) == numbers(unit)}
+    close = difflib.get_close_matches(composed(unit).casefold(), folded, 1, 0.9)
+    return folded[close[0]] if close else None
+
+
+def other_logs(case: Path) -> list[str]:
+    """Name files that look like a second copy of the scan log, as a sync service writes them."""
+    try:
+        names = sorted(p.name for p in case.iterdir() if p.suffix.lower() == ".jsonl" and "scan-log" in p.name.lower() and p.name != "scan-log.jsonl")
+    except OSError:
+        return []
+    return [re.sub(r"[^\s()@]+@[^\s()@]+", "[hidden]", name) for name in names]
 
 
 def frame_number(image: str) -> int | None:
@@ -175,6 +204,26 @@ def stop_point(rows: list[dict]) -> tuple[dict, dict] | None:
              "then": limit.get("then")}, {"read": read, "pending": len(images) - read})
 
 
+def image_gaps(rows: list[dict], start: int, end: int, image: str) -> tuple[str, bool]:
+    """List the images without an entry from start to end, padded like the given one, and tell whether there are several."""
+    seen = {frame for row in rows if (frame := frame_number(row["image"])) is not None and start <= frame <= end}
+    gaps = unlogged_ranges((start, end, len(image) if image.startswith("0") else 0), seen)
+    names = ", ".join(first if first == last else f"{first} to {last}" for first, last in gaps[:3])
+    return names + (", ..." if len(gaps) > 3 else ""), bool(gaps) and gaps[0][0] != gaps[-1][1]
+
+
+def runs_backward(row: dict) -> bool:
+    """Tell whether an entry names an image shortly before its own as the next one. A longer way back ends a detour."""
+    number, due = frame_number(row["image"]), frame_number(row["next"])
+    return number is not None and due is not None and 0 < number - due <= FAR
+
+
+def fills_gap(earlier: dict | None, row: dict, number: int) -> bool:
+    """Tell whether an image after this entry goes back up to a gap, in a review from the last image to the first."""
+    last, before = frame_number(row["image"]), frame_number(earlier["image"]) if earlier else None
+    return before is not None and runs_backward(row) and before > last and number > last
+
+
 def save_notes(rows: list[dict], entry: dict) -> list[str]:
     """Compare a new entry with the earlier ones of its unit."""
     notes = []
@@ -182,19 +231,30 @@ def save_notes(rows: list[dict], entry: dict) -> list[str]:
     before = next((row["status"] for row in reversed(rows) if composed(row["image"]) == composed(image)), None)
     if before == "read" != entry["status"]:
         notes.append(f"Image {image} was logged as read. It is now {entry['status']}. Check the image number.")
+    following = frame_number(entry["next"])
+    # After a next step in words, such as 'folio 5', the user follows another plan.
+    if number is not None and following is not None and following - number > FAR and entry["status"] != "triaged" and (
+            not rows or frame_number(rows[-1]["next"]) is not None):
+        left_out, several = image_gaps(rows, number + 1, following - 1, image)
+        if left_out:
+            notes.append(f"--next {entry['next']} would leave out image{'s' if several else ''} {left_out}. Check --next. "
+                         "If it is wrong, log this image again with the right one.")
     if number is None or not rows:
         return notes
-    due, following = frame_number(rows[-1]["next"]), frame_number(entry["next"])
+    due = frame_number(rows[-1]["next"])
     # A year search jumps ahead to date one image, or names the way back.
     year_search = entry.get("year") and entry["status"] == "triaged"
-    if due is not None and due < number and not year_search and not (following is not None and following <= due):
-        seen = {frame for row in rows if (frame := frame_number(row["image"])) is not None and due <= frame < number}
-        if due not in seen:
-            gaps = unlogged_ranges((due, number - 1, len(image) if image.startswith("0") else 0), seen)
-            names = ", ".join(first if first == last else f"{first} to {last}" for first, last in gaps[:3])
-            notes.append(f"No entry yet for image{'s' if gaps[0][0] != gaps[-1][1] else ''} {names}"
-                         f"{', ...' if len(gaps) > 3 else ''}. The last entry named {rows[-1]['next']} as the next image. "
-                         "Log what you skipped, or go back to it.")
+    passed = None
+    if due is not None and not year_search and all(frame_number(row["image"]) != due for row in rows):
+        filling = fills_gap(rows[-2] if len(rows) > 1 else None, rows[-1], number)
+        if due < number and not filling and not (following is not None and following <= due):
+            passed = due, number - 1
+        elif number < due and runs_backward(rows[-1]) and not (following is not None and following >= due):
+            passed = number + 1, due
+    if passed:
+        names, several = image_gaps(rows, *passed, image)
+        notes.append(f"No entry yet for image{'s' if several else ''} {names}. The last entry named {rows[-1]['next']} as the next image. "
+                     "Log what you skipped, or go back to it.")
     if year := entry.get("year"):
         years = {frame: (row["image"], row["year"]) for row in rows
                  if "year" in row and (frame := frame_number(row["image"])) is not None}
@@ -207,22 +267,40 @@ def save_notes(rows: list[dict], entry: dict) -> list[str]:
         if against:
             notes.append(f"Years run backward: image {image} is dated {year}, but {' and '.join(against)}. "
                          "Read the dates again. A new section may start there.")
+        elif below is not None and year - years[below][1] >= LEAP and number - below < year - years[below][1]:
+            notes.append(f"Years leap ahead: image {image} is dated {year}, but image {years[below][0]} is dated {years[below][1]}. "
+                         "Read both dates again. A new section may start there.")
     return notes
 
 
 def skipped_ranges(rows: list[dict]) -> list[list[str]]:
     """List images without an entry that the log passed over: an entry named one of them next, but a later image came.
 
+    A review that runs backward passes over images in the same way. In a run of images, a --next far ahead counts too.
     Images from the current next one onward may still follow, so they do not count.
     """
     seen = sorted({frame for row in rows if (frame := frame_number(row["image"])) is not None})
     current = frame_number(rows[-1]["next"])
+    downward = runs_backward(rows[-1])
     passed = []
-    for row, later in zip(rows, rows[1:]):
+
+    def leave_out(start: int, end: int, label: str, backward: bool = False) -> None:
+        if current is not None:
+            start, end = (max(start, current + 1), end) if backward and downward else (start, min(end, current - 1))
+        passed.append((start, end, len(label) if label.startswith("0") else 0))
+
+    for earlier, row, later in zip([None, *rows], rows, rows[1:]):
         due, number = frame_number(row["next"]), frame_number(later["image"])
-        if due is not None and number is not None and due < number:
-            end = number - 1 if current is None else min(number, current) - 1
-            passed.append((due, end, len(row["next"]) if row["next"].startswith("0") else 0))
+        if due is None or number is None:
+            continue
+        if due < number and not fills_gap(earlier, row, number):
+            leave_out(due, number - 1, row["next"])
+        elif number < due and runs_backward(row):
+            leave_out(number + 1, due, row["next"], backward=True)
+        following, own = frame_number(later["next"]), frame_number(row["image"])
+        if own is not None and due == number and 0 < number - own <= FAR and following is not None and following - number > FAR \
+                and later["status"] != "triaged" and "year" not in later:
+            leave_out(number + 1, following - 1, later["image"])
     gaps, reached = [], -1
     for start, end, width in sorted(passed):
         start = max(start, reached + 1)
@@ -308,7 +386,7 @@ def find_year(years: dict[str, int], target: int, pending: dict[str, str] | None
             check += f"it seems to be the first image. {target} may stand in an earlier volume."
         else:
             check += (f"no image lies between it and image {label(bottom - 1)}, dated {known[after - 1]}. "
-                      f"Look for {target} on these two images, or in another section or volume.")
+                      f"Look for {target} on these two images, or in another section or volume, or read both dates again.")
     elif bounds and not bounds[0] <= guess <= bounds[1]:
         side, limit = ("past the range end", bounds[1]) if guess > bounds[1] else ("before the range start", bounds[0])
         extra["outside_range"] = str(limit).zfill(bounds[2])
@@ -479,6 +557,9 @@ def main(argv: list[str] | None = None) -> int:
         if SKILL_ROOT in path.parents or path.is_symlink():
             raise ValueError("Use a private case outside the skill and a log file without a symlink.")
         if args.list_units or args.resume:
+            if copies := other_logs(case):
+                print(f"Other scan logs beside scan-log.jsonl: {', '.join(copies[:5])}{f' and {len(copies) - 5} more' if len(copies) > 5 else ''}. "
+                      "Images logged there do not count here. If two computers logged this case, compare the files and add the missing lines.", file=sys.stderr)
             try:
                 path.stat()
             except FileNotFoundError:
@@ -500,12 +581,15 @@ def main(argv: list[str] | None = None) -> int:
                 "note": args.note, "next": args.next,
                 **{key: None if value == "unknown" and key == "year" else value for key, value in optional.items() if value},
             }
-            new_unit, rows, damaged = saved_rows(path, args.unit)
+            new_unit, rows, damaged, others = saved_rows(path, args.unit)
             append_image(path, entry)
             notes = []
             if damaged:
                 notes.append(f"Line {damaged} of {path} is damaged. This image is saved, but --resume stops there. Correct that line.")
-            if new_unit:
+            if new_unit and (close := close_label(args.unit, others)):
+                notes.append(f"New unit label in this log: {args.unit!r}. It is close to {close!r}, with image {others[close]} as its last entry. "
+                             "If it is the same source, log this image again under that label. Use --list-units to see all labels.")
+            elif new_unit:
                 notes.append(f"New unit label in this log: {args.unit!r}. Use --list-units to compare it with earlier labels.")
             notes += save_notes(rows, entry)
             if (limit := stop_point([*rows, entry])) and limit[0]["reached"]:
