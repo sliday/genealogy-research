@@ -144,7 +144,7 @@ python3 scripts/scan_log.py --case-dir "$CASE" --unit "Parish C, baptisms, no in
 
 From the 60th image on, each save and `--resume` name that step (`stop_point`). The limit counts every image logged in this unit, also blocked ones. `stop_point_images` tells how many you read. Give the user your recommendation there: the step you saved, the pages read and the odds that remain. Raise the limit only if a finding gives a reason, and write the new total: `--stop-after 100` for 40 more.
 
-Without `--range`, `--resume` lists images that you jumped over in `skipped`. Add `--year` when you read a date on an image. If you misread it, log the image again with `--year unknown`. Then ask where another year starts:
+Without `--range`, `--resume` lists images that you jumped over in `skipped`. If the log has a second copy, such as `scan-log 2.jsonl`, the helper names it. Compare the two before you go on. Add `--year` when you read a date on an image. The helper questions a year 30 or more years after the dated image before it. If you misread it, log the image again with `--year unknown`. Then ask where another year starts:
 
 ```sh
 python3 scripts/scan_log.py --case-dir "$CASE" --unit "Parish C, baptisms, no index" --resume --find-year 1767

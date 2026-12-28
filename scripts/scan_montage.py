@@ -51,6 +51,11 @@ IMAGE_ID = re.compile(
 # A phone names a photo by its date and time. A time after midnight without the camera's prefix may be a frame number.
 PHOTO_STAMP = re.compile(r"(?<!\d)(20\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))[_-]"
                          r"((?:(?<=IMG_\d{8}_)|(?<=PXL_\d{8}_)|(?!00))(?:[01]\d|2[0-3])[0-5]\d[0-5]\d(?:\d{3})?)(?!\d)(?!.*\d)")
+# Dropbox, Telegram and Android put signs between the parts, and Windows between the parts of the date.
+SEPARATED_STAMP = re.compile(r"(?<!\d)(20\d\d)([-._])(0[1-9]|1[0-2])\2(0[1-9]|[12]\d|3[01])[ _-]"
+                             r"(?:([01]\d|2[0-3])([-._])([0-5]\d)\6([0-5]\d)|((?:(?<=Screenshot \d{4}-\d\d-\d\d )|(?!00))(?:[01]\d|2[0-3])[0-5]\d[0-5]\d))(?!\d)(?!.*\d)")
+# Telegram Desktop numbers the photos of an export, as in 'photo_3@12-05-2024_14-03-22'.
+EXPORT_TIME = re.compile(r"(?<=\d)@\d\d-\d\d-\d{4}_\d\d-\d\d-\d\d(?!\d)")
 STAMP_TOKEN = re.compile(r"20\d{12}(?:\d{3})?")
 # As in 'Screenshot 2026-05-12 at 14.03.22'. The word before the time depends on the language.
 SCREENSHOT_TIME = re.compile(r"(?<!\d)20\d\d-\d\d-\d\d\s[^\W\d_]{1,4}\s\d{1,2}[.:]\d\d[.:]\d\d(?!\d)")
@@ -113,9 +118,11 @@ def frame_token(path: Path) -> str | None:
             series, original = set(), not copy[2].startswith("(")
         if original and (copy[1], "copy" in copy[2]) not in series:
             stem = copy[1]
-    stem = SCREENSHOT_TIME.sub(" ", IMAGE_ID.sub(" ", stem))
+    stem = EXPORT_TIME.sub(" ", SCREENSHOT_TIME.sub(" ", IMAGE_ID.sub(" ", stem)))
     if stamp := PHOTO_STAMP.search(stem):
         return stamp[1] + stamp[2]
+    if stamp := SEPARATED_STAMP.search(stem):
+        return "".join(part for part in stamp.group(1, 3, 4, 5, 7, 8, 9) if part)
     match = re.search(r"(\d+)(?!.*\d)", stem)
     return match[1] if match else None
 
@@ -510,6 +517,49 @@ def build_spread(
     return target
 
 
+JPEG_LIMIT = 65500  # Pixels on one side.
+
+
+def strip_size(path: Path, box: tuple[float, float, float, float], half: str, rotate: int) -> tuple[int, int]:
+    """Return the size of a crop from the image header alone. An unreadable scan stops the build later."""
+    from PIL import Image
+
+    try:
+        with Image.open(path) as image:
+            w, h = image.size
+            if (image.getexif().get(0x0112, 1) in {5, 6, 7, 8}) != (rotate in {90, -90}):
+                w, h = h, w
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError):
+        return 1, 0
+    if half in {"left", "right"} or half == "auto" and w > h:
+        w = w // 2 if half == "left" else w - w // 2
+    across, down = int(w * box[2]) - int(w * box[0]), int(h * box[3]) - int(h * box[1])
+    return (across, down) if across > 0 else (1, 0)
+
+
+def check_sheet_height(frames: list[Path], box: tuple[float, float, float, float], half: str, rotate: int, width: int, per_sheet: int) -> None:
+    """Stop before any work if a sheet would be higher than a JPEG can be. Name settings that fit."""
+    sizes = [strip_size(path, box, half, rotate) for path in frames]
+
+    def tallest(count: int, wide: int) -> int:
+        rows = [max(36, round(wide * down / across) + 4) for across, down in sizes]
+        return max(sum(rows[i:i + count]) for i in range(0, len(rows), count))
+
+    if (height := tallest(per_sheet, width)) <= JPEG_LIMIT:
+        return
+    ways = []
+    if fits := next((n for n in range(min(per_sheet, len(frames), JPEG_LIMIT // 36 + 1) - 1, 0, -1) if tallest(n, width) <= JPEG_LIMIT), None):
+        ways.append(f"--per-sheet {fits}")
+    low, high = 49, width  # The width 49 stands for none.
+    while high - low > 1:
+        middle = (low + high) // 2
+        low, high = (middle, high) if tallest(per_sheet, middle) <= JPEG_LIMIT else (low, middle)
+    if low >= 50:
+        ways.append(f"--width {low}")
+    advice = f"Use {' or '.join(ways)}" if ways else "Use a smaller --per-sheet with a smaller --width, or a wider or lower --box"
+    raise ValueError(f"a sheet would be {height} pixels high, and a JPEG holds at most {JPEG_LIMIT}. {advice}.")
+
+
 class MontageFailure(Exception):
     def __init__(self, cause: Exception, next_frame: int, failed_source: Path | None):
         super().__init__(str(cause))
@@ -548,6 +598,7 @@ def build_sheets(
             raise FileExistsError(f"output already exists (overwrite refused): {target}. "
                                   "To keep both sheets, use another --prefix, such as test-, or another --out folder.")
 
+    check_sheet_height(frames, box, half, rotate, width, per_sheet)
     font = ImageFont.load_default()
     tokens = {path: frame_token(path) for path in frames}
     label_width = max(70, max((font.getbbox(t)[2] + 10 for t in tokens.values() if t), default=0))
@@ -593,7 +644,7 @@ def main(argv: list[str] | None = None) -> int:
         codecs.register_error("jsonescape", lambda exc: (json.dumps(exc.object[exc.start:exc.end])[1:-1], exc.end))
         sys.stdout.reconfigure(errors="jsonescape")
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("directory", type=Path, help="Folder of scan images (frame number = last integer in stem, without a copy suffix such as ' (1)' or ' copy 2', or '(1)' beside the original, or a FamilySearch image ID. A photo name such as IMG_20240512_143022 counts by date and time, and a screenshot time does not count)")
+    ap.add_argument("directory", type=Path, help="Folder of scan images (frame number = last integer in stem, without a copy suffix such as ' (1)' or ' copy 2', or '(1)' beside the original, or a FamilySearch image ID. A photo name such as IMG_20240512_143022 or '2024-05-12 14.30.22' counts by date and time, and a screenshot time does not count)")
     ap.add_argument("--out", type=Path, help="Output directory for contact-strip JPEGs")
     ap.add_argument("--box", type=parse_box, help="Fractional crop box after rotation: x0,y0,x1,y1. With --half, measure the box on the chosen half: "
                          "0.6,0.1,0.9,0.3 of the whole spread is 0.2,0.1,0.8,0.3 with --half right")

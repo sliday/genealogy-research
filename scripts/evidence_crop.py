@@ -28,7 +28,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from evidence_audit import OPTIONAL_COLUMNS, ROTATIONS, SHA256_RE, case_path, duplicate_ids, note_image, parse_region_box, read_csv  # noqa: E402
+from evidence_audit import EXPORTED_RE, OPTIONAL_COLUMNS, ROTATIONS, SHA256_RE, case_path, duplicate_ids, names_other_file, note_image, parse_region_box, read_csv  # noqa: E402
 from gedcom_check import _clean_url  # noqa: E402
 from scan_montage import on_white, pillow_advice, tiff_pages, to_gray  # noqa: E402
 
@@ -85,6 +85,15 @@ def matches_artifact(case_dir: Path, artifact: dict[str, str], digest: str) -> b
         except (OSError, ValueError):
             pass  # Without the record, the hash may describe the scan.
     return False
+
+
+def is_changed_scan(case_dir: Path, artifact: dict[str, str], row: dict[str, str], digest: str) -> bool:
+    """Tell whether a scan that differs from the stored SHA-256 needs a check. A page exported from a PDF or TIFF has its own hash."""
+    source = re.split(r"[/\\]", re.split(r"[?#]", artifact.get("source_url_or_path", ""))[0])[-1]
+    same_file = source == re.split(r"[/\\]", row["image_path"])[-1]
+    # The notes 'scan=PATH' and 'snapshot=PATH' name the file that the hash describes, not an export.
+    artifact = {**artifact, "access_notes": re.sub(r"(?:^|;)\s*(?:scan|snapshot)=[^;]*", "", artifact.get("access_notes", ""))}
+    return names_other_file(artifact, row, digest, case_dir) or same_file and not EXPORTED_RE.search(row.get("notes", ""))
 
 
 def crop_region(
@@ -159,7 +168,7 @@ def crop_region(
     if not (kept.exists() and kept.samefile(source)):
         print(f"Warning: {region}: the scan lies outside the case folder, so the crop note holds its file name alone. "
               "Copy the scan into the case and set image_path to the copy.", file=sys.stderr)
-    if note["matches_artifact_sha256"] is False:
+    if note["matches_artifact_sha256"] is False and is_changed_scan(case_dir, artifacts[artifact_id], row, digest):
         print(f"Warning: {region}: the scan does not match the sha256 of {artifact_id}. "
               "Check that image_path is that artifact or a page exported from it.", file=sys.stderr)
     return crop_path

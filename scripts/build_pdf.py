@@ -18,7 +18,9 @@ Security & quality checks run before printing:
     file, links to interviews and recordings, web links that may hold a login or key or that share a cloud folder, email addresses, phone numbers, hidden text, files outside
     the report folder, a missing or wrong character encoding, listed sources that the text never
     cites, linked scans that are no images, linked documents that are empty, cut off or a web page, links to folders, working marks such as TODO, a source
-    number in two lists, damaged letters such as Ã³ for ó, and with --check-only a PDF older than the report
+    number in two lists, damaged letters such as Ã³ for ó, two source entries with the same text, a Proven or Probable kinship
+    row without a citation, two family cards that open one evidence row, life years that run backwards, a denied or translated
+    grade in the wrong color, the path of a home folder, and with --check-only a PDF older than the report
   - Enforces strict Content-Security-Policy and disables browser networking
   - Uses atomic staging so a failed render never clobbers an existing PDF
   - Keeps a complete PDF when the browser does not close, and prints closed <details> sections open
@@ -54,7 +56,7 @@ from urllib.request import url2pathname
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gedcom_check import _NO_PHONE, _PHONE_FILLER, _PHONE_GAP, EMAIL_RE, EMPTY_URL_FIELD_RE, PHONE_RE, URL_RE, _clean_url  # noqa: E402
-from hash_artifact import missing_end  # noqa: E402
+from hash_artifact import RECORDING_SUFFIXES, missing_end  # noqa: E402
 
 PLACEHOLDER_RE = re.compile(r"<[^<>\n]+>")
 # Text such as Aged &lt;5 is no prompt. A character that no text uses stands in for each escaped bracket.
@@ -99,6 +101,30 @@ BARE_ATTRS = set(
 GRADE_CLASSES = {
     "proven": "ok", "probable": "ok", "possible": "maybe", "unresolved": "no", "disproven": "no",
 }
+# The end of a grade word: a bracket or a stop follows. In "Possible father" the word may be no grade.
+GRADE_END_RE = re.compile(r"\W*[^\W\d_]+(?:$|\s*[^\w\s'’-]|\s+-)")
+# The five grades in other languages, as whole labels.
+TRANSLATED_GRADES_RE = re.compile(
+    r"(?P<proven>udowodnion[yea]|dowiedzion[yea]|доказан[оаы]?|доведен[оаі]?|bewiesen|nachgewiesen|prouvée?|probad[oa]|provat[oa]|comprovad[oa]|bewezen|prokázán[oay]?|bevisad)"
+    r"|(?P<probable>prawdopodobn[yea]|вероятн(?:о|ый|ая|ое)|[йі]мовірн(?:о|ий|а|е)|wahrscheinlich|probabile|provável|waarschijnlijk|pravděpodobn[ýáéě]|sannolik)"
+    r"|(?P<possible>możliw[yea]|возможн(?:о|ый|ая|ое)|можлив(?:о|ий|а|е)|möglich|posible|possibile|possível|mogelijk|možn[ýáéě]|möjlig)"
+    r"|(?P<unresolved>nierozstrzygnięt[yea]|niewyjaśnion[yea]|не реш[её]н[оаы]?|невыяснен[оаы]?|не вирішен[оаі]?|нез['’]ясован[оаі]?|ungeklärt|ungelöst|non résolue?|no resuelt[oa]"
+    r"|irrisolt[oa]|non risolt[oa]|onopgelost)"
+    r"|(?P<disproven>obalon[yea]|опровергнут[оаы]?|спростован[оаі]?|widerlegt|réfutée?|refutad[oa]|confutat[oa]|weerlegd|vyvrácen[oaéý]?)", re.IGNORECASE)
+# Labels that deny or doubt a claim. Words such as Undisputed say the opposite.
+DENIED_GRADE_RE = re.compile(
+    r"\W*(?:not (?:yet )?(?:been )?(?:proven|proved|confirmed|verified|supported|established|certain|probable|likely|possible)"
+    r"|un(?:proven|proved|confirmed|verified|supported|likely|certain)|refuted|disproved|improbable|impossible|(?P<open>hypothes[ie]s|hypothetical)"
+    r"|nie ?udowodnion[yea]|не ?(?:доказан[оаы]?|доведен[оаі]?)|(?:nicht |un)bewiesen|non (?:prouvée?|provat[oa])|no probad[oa])\b", re.IGNORECASE)
+YEAR_RE = re.compile(r"(?<![0-9])[0-9]{4}(?![0-9])")
+# A dash or a death sign between two years. The dashes of 1879-03-01 belong to the date.
+LIFE_SPAN_RE = re.compile(r"[-\u2010-\u2015\u2212†✝]|\b(?:died|d\.|zm\.|gest\.|ум\.)", re.IGNORECASE)
+# One evidence row can be about all of these people.
+SHARED_ROW_RE = re.compile(r"(?<![a-z])(?:grand|god|step)?(?:parents|children|siblings|brothers|sisters|sons|daughters|twins|spouses|wives|husbands)(?![a-z])")
+# A home folder names the user. /Users/Shared and an address such as example.org/home/page/ do not.
+HOME_PATH_RE = re.compile(
+    r"(?:(?<![\w./~:-])|(?<=file://)|(?<=file:)|(?<=localhost))(?:/Users/(?!Shared\b)[^\s/<>\"']|/home/[^\s/<>\"'][^/\n<>\"]{0,60}/[^\s<>\"'])"
+    r"|(?<![^\W_])(?i:[a-z]:[\\/](?:Users|Documents and Settings)[\\/](?!(?:Public|Default|All Users)\b))[^\s\\/<>\"']")
 PRINT_CSP = (
     "default-src 'none'; script-src 'none'; connect-src 'none'; "
     "frame-src 'none'; object-src 'none'; media-src 'none'; "
@@ -161,7 +187,8 @@ PRIVATE_NAME_RE = re.compile(
     r"(?:~|\.(?:txt|gz|bak))?", re.IGNORECASE | re.DOTALL)
 # Raw data and match lists under the names that the testing companies give them.
 DNA_NAME_RE = re.compile(
-    r"dna[-_ ]{0,3}match|(?:ancestry|living)[-_ ]?dna|(?<![a-z])raw[-_ ]{0,3}dna|dna[-_ ]{0,3}raw(?![a-z])|shared[-_ ]{0,3}match|family[-_ ]?finder[-_ ]?match|\Agenome_", re.IGNORECASE)
+    r"dna[-_ ]{0,3}match|(?:ancestry|living)[-_ ]?dna|(?<![a-z])raw[-_ ]{0,3}dna|dna[-_ ]{0,3}raw(?![a-z])|shared[-_ ]{0,3}match|family[-_ ]?finder[-_ ]?match|\Agenome_"
+    r"|(?:autosomal|x[-_ ]?chromosome)[-_ ]{0,3}o3[678](?![0-9])|(?<![a-z])chrom[-_ ](?:autosomal|x)(?![a-z])|(?<![a-z])one[-_ ]?to[-_ ]?many(?![a-z])", re.IGNORECASE)
 DNA_SUFFIX_RE = re.compile(r"\.(?:txt|csv|tsv|xlsx?)(?:\.gz)?\Z", re.IGNORECASE)
 # A copy of a working file, such as person-register.xlsx, "Copy of person-register.csv" or person-register.csv.bak. The endings belong to
 # the kind of the file. "research-state-archives.md" names an archive.
@@ -173,7 +200,6 @@ CASE_COPIES = [
 ]
 BACKUP_RE = re.compile(r"(?:~|\.(?:bak|old|gz|txt))\Z")
 PRIVATE_FOLDERS = {"vault", "requests"}
-RECORDING_SUFFIXES = set(".mp3 .m4a .wav .aac .ogg .oga .opus .flac .wma .amr .aif .aiff .caf .mp4 .m4v .mov .avi .mkv .webm .wmv .3gp .mpg .mpeg".split())
 INTERVIEW_RE = re.compile(r"interview|entrevista|intervista|wywiad[ _-]z(?![^\W_])|интервью|інтерв", re.IGNORECASE)
 DOCUMENT_SUFFIXES = {".pdf", ".docx", ".xlsx", ".odt"}
 IMPORT_FOLDERS = {"manual", "familysearch", "gwar"}
@@ -185,6 +211,8 @@ SHARE_KEY_RE = re.compile(
 # The whole address of a shared cloud folder or file is its key.
 SHARE_LINK_RE = re.compile(
     r"//(?:www\.)?(?:drive\.google\.com/drive/(?:u/[0-9]+/)?folders/[^/?#\s]|(?:drive|docs)\.google\.com/[^?#\s]{1,300}\?(?:[^#\s]{0,300}&)?usp=(?:sharing|share_link|drive_link)"
+    r"|drive\.google\.com/(?:a/[^/?#\s]{1,80}/)?(?:file/(?:u/[0-9]{1,3}/)?d/[^/?#\s]|(?:open|uc)\?(?:[^#\s]{0,300}&)?id=[^&#\s])"
+    r"|(?:dl\.|m\.)?dropbox(?:usercontent)?\.com/sh?/[^/?#\s]|(?:disk\.(?:360\.)?yandex\.[a-z.]{2,6}|yadi\.sk|yadi\.sh)/[dia]/[^/?#\s]|cloud\.mail\.ru/public/[^/?#\s]"
     r"|photos\.app\.goo\.gl/[^/?#\s]|photos\.google\.com/share/[^/?#\s]|1drv\.ms/[^?#\s]|onedrive\.live\.com/[^#\s]{0,300}[?&]authkey=[^&#\s]|[\w-]{1,63}\.sharepoint\.com/:[a-z]:/"
     r"|icloud\.com/(?:iclouddrive/[^/?#\s]|(?:sharedalbum|photos)/[^#\s]{0,20}#[^\s])|share\.icloud\.com/[^/?#\s]{1,40}/[^/?#\s]"
     r"|we\.tl/t-[^/?#\s]|wetransfer\.com/downloads/[^/?#\s]|mega(?:\.co)?\.nz/(?:(?:folder|file)/[^#\s]{1,100}#[^\s]|#F?![^\s]))", re.IGNORECASE
@@ -196,13 +224,16 @@ STYLE_SHOW_RE = re.compile(r"(?:^|;)\s*(display|visibility)\s*:\s*([a-z-]+)(\s*!
 CHARSET_RE = re.compile(r"charset\s*=\s*[\"']?\s*([\w.:-]+)", re.IGNORECASE)
 UTF8_NAMES = {"utf-8", "utf8", "unicode-1-1-utf-8"}
 # Numbers that can cite a source: [2], [1, 2], [1-3] and "Source 2".
-NUMBER_SIGN = r"(?:(?:(?:nos?|nr[ns]?|n[úu]ms?|n|number|numer|номер)\b\.?|№{1,2}|\#)\s{0,3}(?:[º°]|\[[oº°]\])?\s{0,3})"
+NUMBER_SIGN = r"(?:(?:(?:nos?|nr[ns]?|n[úu]ms?|n|č|number|numer|номер)\b\.?|№{1,2}|\#)\s{0,3}(?:[º°]|\[[oº°]\])?\s{0,3})"
 # "Source 1 and 2 children" names one source.
 NO_SOURCE_NEXT = (rf"(?![0-9]{{1,3}}(?:(?:st|nd|rd|th)\b|{COUNT_AFTER_RE.pattern}|{SUPPLIED_NUMBER_RE.pattern}"
                   r"|\s{1,3}(?:sons?|daughters?|brothers?|sisters?|dzieci|syn\w*|cór\w*|kinder|söhne|töchter|дет\w+|сын\w*|доч\w+|діт\w+|син\w*)\b))")
+# In "Sources: 2 birth acts" the 2 is a count.
+SOURCE_COLON = rf"\s{{0,3}}:\s{{0,3}}(?!{NUMBER_SIGN}?[0-9]{{1,3}}\s{{1,3}}(?!oraz\b)[^\W\d_]{{4}}){NO_SOURCE_NEXT}"
 SOURCE_NUMBERS = (
     r"\b(?:(?:sources?|źród\w{1,6}|quellen?|источник\w{0,3}|джерел\w{0,3}|fuentes?|font[ei]|fontes|kilder?|källa|källor"
-    r"|prameny?|zdroje?|bron(?:nen)?|források?|[הבלו]?מקור(?:ות)?)\s{1,3}|(?:źr|src|ист|джер)(?:\.\s{0,3}|\s{1,3}))"
+    r"|prameny?|zdroje?|bron(?:nen)?|források?|[הבלו]?מקור(?:ות)?)"
+    rf"(?:{SOURCE_COLON}|\s{{1,3}})|(?:źr|src|ист|джер)(?:\.?{SOURCE_COLON}|\.\s{{0,3}}|\s{{1,3}}))"
     rf"(?:{NUMBER_SIGN}(?=[0-9]){NO_SOURCE_NEXT})?"
     r"([0-9](?:[0-9,;\s\u2013-]"
     rf"|(?:&\s{{0,3}}{NUMBER_SIGN}?|(?<=[\s,;])(?:(?:and|und|u\.|oraz|et|og|och|en|та|[iyeиій])\s{{1,3}}{NUMBER_SIGN}?|{NUMBER_SIGN}))(?=[0-9]){NO_SOURCE_NEXT}){{0,40}})"
@@ -220,15 +251,16 @@ PHONE_AFTER_WORDS_RE = re.compile(
 )
 # The same words in more languages. Words that also name a thing or a person need a full number.
 PHONE_WORDS = (r"tel(?:é|e\u0301?)fonos?|telefon[ei]|telefoon(?:nummer)?|telem(?:ó|o\u0301?)vel|m(?:ó|o\u0301?)vil|cellular[ei]|(?:matka)?puhelin(?:numero)?|tlf|whats ?app"
-               r"|τηλ(?:(?:[έε]|ε\u0301)φωνο)?|[הבלמו]?טלפון|(?:ال)?هاتف")
+               r"|viber|t(?:ā|a\u0304)lr(?:unis)?|τηλ(?:(?:[έε]|ε\u0301)φωνο)?|[הבלמו]?טלפון|(?:ال)?هاتف")
 MORE_PHONES_RE = re.compile(
     rf"(?<![^\W_])(?:{PHONE_WORDS})\b{_PHONE_FILLER}{_NO_PHONE.replace('{G}', '1')}\d(?:{_PHONE_GAP}{{0,3}}\d){{5,14}}(?!\d)"
     rf"|(?<![^\W_])(?:{PHONE_WORDS})\b[^\d\n:|]{{1,40}}:\s{{0,3}}\+?[0-9](?:[ ().-]{{0,2}}[0-9]){{8,13}}(?!\d)"
-    rf"|(?<![^\W_])(?:portable|celular|mobil(?:nummer|e?nr)?|mobiel|gsm|puh|κιν(?:ητ[όο])?|נייד|contact){_PHONE_FILLER}{_NO_PHONE.replace('{G}', '2')}"
-    rf"\d(?:{_PHONE_GAP}{{0,3}}\d){{8,14}}(?!\d)", re.IGNORECASE
+    rf"|(?<![^\W_])(?:portable|celular|signal|mobil(?:nummer|e?nr)?|mobiel|gsm|puh|κιν(?:ητ[όο])?|נייד|contact){_PHONE_FILLER}{_NO_PHONE.replace('{G}', '2')}"
+    rf"\d(?:{_PHONE_GAP}{{0,3}}\d){{8,14}}(?!\d)"
+    rf"|[☎☏✆📞📱]\ufe0f?{_PHONE_FILLER}{_NO_PHONE.replace('{G}', '3')}\d(?:{_PHONE_GAP}{{0,3}}\d){{5,14}}(?!\d)", re.IGNORECASE
 )
 # Parts of these words. A plain search for them spares most reports the slow one.
-PHONE_PARTS = "fono fone foni telefoon telem vil cellular puh tlf whats τηλ טלפון هاتف portable celular mobil mobiel gsm κιν נייד contact".split()
+PHONE_PARTS = "viber signal tālr ta\u0304lr ☎ ☏ ✆ 📞 📱 fono fone foni telefoon telem vil cellular puh tlf whats τηλ טלפון هاتف portable celular mobil mobiel gsm κιν נייד contact".split()
 # Each phone number holds six digits near each other. This quick test spares most reports the two slow searches.
 SIX_DIGITS_RE = re.compile(rf"\d(?:{_PHONE_GAP}{{0,3}}\d){{5}}")
 # Marks that an author leaves for the next session. Capitals only, because "todo" is a Spanish word.
@@ -293,6 +325,26 @@ def holds_login(url: str) -> bool:
 PLACE_IN_SOURCE_RE = re.compile(r"\b(?!źr|src|ист|джер)[^\W\d_]{1,4}\.?\s?[0-9]+\w{0,3}(?:\s?[-\u2010-\u2014]\s?[0-9]+)?", re.IGNORECASE)
 
 
+def plain_grade(label: str) -> str:
+    """Give the grade of a label such as "Probable (one record)", or nothing if the label has a doubt or a second grade."""
+    words = re.findall(r"[^\W\d_]+", label.casefold())
+    if words and words[0] in GRADE_CLASSES and "?" not in label and len(GRADE_CLASSES.keys() & words) == 1 and GRADE_END_RE.match(label):
+        return words[0]
+    translated = TRANSLATED_GRADES_RE.fullmatch(label)
+    return translated.lastgroup or "" if translated else ""
+
+
+def numbers_in_brackets(text: str) -> str:
+    """Write raised citation numbers such as \u00b9 as [1]."""
+    if re.search(f"[{RAISED}]", text):
+        return RAISED_RE.sub(lambda m: m[0] if m[1] else f"[{m[0].translate(PLAIN_DIGITS)}]", text)
+    return text
+
+
+# The state of a report table that has no open row.
+NO_ROW = {"row": "", "row_from": (0, 0, 0), "row_cited": False, "cell_cited": False, "cell": (0, 0), "row_span": 0, "spanned": 0}
+
+
 class ReportInspector(html.parser.HTMLParser):
     """Collect visible text and images while rejecting active HTML and unknown tags."""
 
@@ -346,6 +398,19 @@ class ReportInspector(html.parser.HTMLParser):
         self.source_lists = 0
         self.number_lines: dict[int, list[tuple[int, int]]] = {}
         self.cited_text: list[str] = []
+        self.entry_starts: list[tuple[int, int, int, int]] = []
+        self.entries: list[tuple[int, int, int, str]] = []
+        self.cards: list[tuple[str, int, list[str]]] = []
+        self.field: tuple[str, str, int, int, int] | None = None
+        self.odd_years: list[tuple[int, str]] = []
+        self.row_heads: dict[str, str] = {}
+        self.row_from = (0, 0, 0)
+        self.row_cited = self.cell_cited = False
+        self.cell = (0, 0)  # The rows that a cell spans, and where its text starts.
+        self.row_span = self.spanned = 0  # The rows that a cell with a source covers.
+        self.outer_rows: list[dict[str, object]] = []  # The open rows around a table in a cell.
+        self.uncited_rows: list[int] = []
+        self.home_paths: list[int] = []
 
     def collect_links(self, tag: str, attrs: dict[str, str | None]) -> None:
         line = self.getpos()[0]
@@ -364,14 +429,38 @@ class ReportInspector(html.parser.HTMLParser):
             fragment = href[1:].partition(":~:")[0] if href.startswith("#") else ""
             if fragment:
                 self.fragments.setdefault(fragment, line)
+            if (self.row or self.outer_rows) and href not in {"", "#"} and not re.match(r"(?:mailto|tel):|#(?:relationship-|person-|tree-|[^0-9]*$)", href, re.IGNORECASE):
+                if self.row:
+                    self.row_cited = self.cell_cited = True
+                for outer in self.outer_rows:
+                    if outer["row"]:
+                        outer["row_cited"] = outer["cell_cited"] = True
             if tag == "a":
                 if name := attrs.get("name"):
                     self.named_anchors.add(name)
                 self.card = fragment if "person-card" in classes else ""
+                if self.card:
+                    self.cards.append((fragment, line, []))
                 self.summary = fragment if "tag" in classes and not self.row else ""
                 if fragment and unquote(fragment).startswith("source-"):
                     self.citation = (fragment, len(self.chunks), line, attrs.get("aria-label") or "")
+        if self.field and self.field[1] == tag:
+            self.field = (*self.field[:2], self.field[2] + 1, *self.field[3:])
+        elif not self.field and (kind := next((c for c in classes if c in {"person-name", "person-years"}), "")):
+            self.field = (kind, tag, 1, len(self.chunks), line)
+        if tag == "table":
+            self.outer_rows.append({name: getattr(self, name) for name in NO_ROW})
+            vars(self).update(NO_ROW)
+        elif tag in {"tr", "tbody"}:
+            self.end_row()
+            if tag == "tbody":
+                self.spanned = 0
+        if tag in {"td", "th"}:
+            self.end_cell()
+            span = (attrs.get("rowspan") or "").strip()
+            self.cell = (min(int(span[:9]), 1000) if span.isdecimal() else 1, len(self.cited_text))
         if tag == "tr":
+            self.row_from = (len(self.cited_text), len(self.chunks), line)
             self.row = anchor if anchor.startswith("relationship-") else ""
             if self.row:
                 self.rows.setdefault(self.row, [])
@@ -403,18 +492,98 @@ class ReportInspector(html.parser.HTMLParser):
                 start = attrs.get("start") or ""
                 self.source_number = int(start) if re.fullmatch(r"-?[0-9]{1,9}", start) else 1
         elif tag == "li" and self.source_list == 1:
+            self.end_entry()
             value = attrs.get("value") or ""
             if re.fullmatch(r"-?[0-9]{1,9}", value):
                 self.source_number = int(value)
             self.source_item = self.source_number
             self.last_source = max(self.source_item, self.last_source or self.source_item)
             self.source_entries.append((self.source_item, self.getpos()[0], []))
+            self.entry_starts = [(self.source_lists, self.source_item, self.getpos()[0], len(self.chunks))]
             self.number_lines.setdefault(self.source_item, []).append((self.source_lists, self.getpos()[0]))
             self.source_number += 1
         if self.source_list and anchor and tag != "ol":
             self.source_numbers[anchor] = self.source_item
             if self.source_entries:
                 self.source_entries[-1][2].append(anchor)
+
+    def end_entry(self) -> None:
+        """Keep the text of the source entry that ends here."""
+        for place, number, line, start in self.entry_starts:
+            self.entries.append((place, number, line, " ".join("".join(self.chunks[start:]).split())))
+        self.entry_starts = []
+
+    def repeated_entries(self) -> None:
+        """Note the entries of one source list that a reader cannot tell apart."""
+        same: dict[tuple[int, str], list[tuple[int, int]]] = {}
+        for place, number, line, text in self.entries:
+            if text := unicodedata.normalize("NFC", text).casefold().rstrip(" ."):
+                same.setdefault((place, text), []).append((number, line))
+        found = [entries for entries in same.values() if len(entries) > 1]
+        if found:
+            groups = "; ".join(" and ".join(f"[{number}] on line {line}" for number, line in entries[:10]) for entries in found[:10])
+            more = f" and {len(found) - 10} more groups" if len(found) > 10 else ""
+            self.notes.append(f"review the sources {groups}{more}: their entries have the same text, so a reader may count one record as two. If they are one record, "
+                              "keep one entry and cite its number. If not, add what differs, such as the act or page number")
+
+    def names_source(self, start: int) -> bool:
+        """Tell whether the text from here on cites a source by its number."""
+        text = numbers_in_brackets(" ".join(self.cited_text[start:]))
+        return bool(CITED_NUMBERS_RE.search(text) or re.search(r"(?<![\w-])A-[0-9]{3,}(?![0-9])", text))
+
+    def end_cell(self) -> None:
+        """Remember how many rows a cell with a source covers."""
+        span, start = self.cell
+        if span > max(self.row_span, 1) and (self.cell_cited or self.names_source(start)):
+            self.row_span = span
+        self.cell, self.cell_cited = (0, 0), False
+
+    def end_row(self) -> None:
+        """Remember a kinship row with a strong grade that names no source. A cell can cite for the rows below it too."""
+        start, _, line = self.row_from
+        if not line:  # The end tag has closed this row.
+            return
+        spanned, self.spanned = self.spanned, max(0, self.spanned - 1)
+        cited = self.row_cited
+        strong = self.row and any(plain_grade(label) in {"proven", "probable"} for label in self.rows[self.row])
+        self.end_cell()
+        if strong and not cited and not spanned and not self.names_source(start):
+            self.uncited_rows.append(line)
+        if self.row_span > 1:
+            self.spanned = max(self.spanned, self.row_span - 1)
+        self.row, self.row_from, self.row_cited, self.row_span = "", (0, 0, 0), False, 0
+
+    def end_field(self) -> None:
+        """Read the name or the life years of a family card."""
+        kind, _, _, start, line = self.field or ("", "", 0, 0, 0)
+        text = " ".join("".join(self.chunks[start:]).split())
+        self.field = None
+        if kind == "person-name":
+            if self.card and self.cards:
+                self.cards[-1][2].append(unicodedata.normalize("NFC", text).casefold())
+            return
+        years = list(YEAR_RE.finditer(text))
+        if len(years) != 2 or not LIFE_SPAN_RE.search(re.sub(r"-[0-9]{1,2}(?![0-9])", "", text[years[0].end():years[1].start()])):
+            return
+        first, last = (int(year[0]) for year in years)
+        now = time.localtime().tm_year
+        # Two years that both lie ahead belong to another calendar.
+        if last < first <= 2999 or first <= now < last:
+            self.odd_years.append((line, f"{first}\u2013{last}"))
+
+    def shared_cards(self, resolved: dict[str, str]) -> None:
+        """Note the cards of several relatives that open one evidence row, unless the row is about all of them."""
+        opened: dict[str, list[tuple[int, str]]] = {}
+        for fragment, line, names in self.cards:
+            if (target := resolved[fragment]) in self.rows:
+                opened.setdefault(target, []).append((line, " ".join(names)))
+        for target, cards in opened.items():
+            names = {name for _, name in cards}
+            sides = re.split("[→←↔⇒]|->", self.row_heads.get(target, ""))
+            if len(cards) < 2 or names != {""} and (len(names) == 1 or any(all(name and name in side for name in names) for side in sides)) or SHARED_ROW_RE.search(target):
+                continue
+            self.notes.append(f"review the family cards {on_lines([line for line, _ in cards])}: they open the same evidence row #{target}, so a reader may see the "
+                              "evidence for another relative. Link each card to the row of its own relative. Leave it if the row is about all of them")
 
     def repeated_numbers(self) -> None:
         """Name the first number that two sources share. In two lists it can be correct, so that is a note."""
@@ -435,9 +604,7 @@ class ReportInspector(html.parser.HTMLParser):
     def uncited_sources(self, linked: set[str]) -> None:
         """Note the numbered sources with an ID that no link and no number in the text names."""
         cited: set[int] = set()
-        whole = " ".join(self.cited_text)
-        if re.search(f"[{RAISED}]", whole):
-            whole = RAISED_RE.sub(lambda m: m[0] if m[1] else f"[{m[0].translate(PLAIN_DIGITS)}]", whole)
+        whole = numbers_in_brackets(" ".join(self.cited_text))
         for match in CITED_NUMBERS_RE.finditer(whole):
             # In [source no. 2, p. 3] the 2 is a source.
             text = " ".join([PLACE_IN_SOURCE_RE.sub(" ", match[1]), *SOURCE_NUMBERS_RE.findall(match[1])]) if match[1] else match[2]
@@ -480,6 +647,8 @@ class ReportInspector(html.parser.HTMLParser):
         self.hiding = None
 
     def check_links(self) -> None:
+        self.end_row()
+        self.end_entry()
         # Resolve forward references after parsing, with literal targets before decoded ones.
         targets = self.ids.keys() | self.named_anchors
         for (attr, target), line in self.aria_refs.items():
@@ -487,6 +656,16 @@ class ReportInspector(html.parser.HTMLParser):
                 self.problems.append(f"missing {attr} target #{target} on line {line}")
         resolved = {f: f if f in targets else unquote(f) for f in self.fragments}
         self.repeated_numbers()
+        self.repeated_entries()
+        self.shared_cards(resolved)
+        if self.uncited_rows:
+            many = len(set(self.uncited_rows)) > 1
+            self.notes.append(f"review the kinship row{'s' if many else ''} {on_lines(self.uncited_rows)}: the grade is Proven or Probable, but the row names no source. "
+                              "Add the link or number of the source, such as [1], or lower the grade")
+        if self.odd_years:
+            more = f" and {len(self.odd_years) - 10} more" if len(self.odd_years) > 10 else ""
+            self.notes.append(f"review the life years {', '.join(f'{years} on line {line}' for line, years in self.odd_years[:10])}{more}: the last year is before the "
+                              "first one or lies in the future. Compare them with the evidence")
         if self.whole_page:
             self.uncited_sources(set(resolved.values()))
         for fragment, target in resolved.items():
@@ -531,7 +710,8 @@ class ReportInspector(html.parser.HTMLParser):
                 self.problems.append(f"missing evidence grade for summary target #{target}")
             elif len(labels) > 1 and target not in checked:
                 self.problems.append(f"multiple evidence grades for #{target}")
-            elif len(labels) == 1 and labels[0] and grade and grade.casefold() != labels[0].casefold():
+            elif len(labels) == 1 and labels[0] and grade and grade.casefold() != labels[0].casefold() and not (
+                    plain_grade(grade) and plain_grade(grade) == plain_grade(labels[0])):
                 self.problems.append(
                     f"status mismatch for #{fragment}: {origin} says {grade!r}, "
                     f"evidence row says {labels[0]!r}"
@@ -564,6 +744,8 @@ class ReportInspector(html.parser.HTMLParser):
                 if phone or EMAIL_RE.search(value):
                     self.contacts.append(self.getpos()[0])
                     self.typed_phone |= phone
+                if HOME_PATH_RE.search(value):
+                    self.home_paths.append(self.getpos()[0])
         self.whole_page = self.whole_page or tag in {"html", "head", "body", "title"}
         self.track_hidden(tag, attr_map)
         if tag == "meta" and not self.charset:
@@ -662,6 +844,14 @@ class ReportInspector(html.parser.HTMLParser):
             self.superscripts.pop()
         if self.source_list and tag in {"ol", "ul", "menu"}:
             self.source_list -= 1
+            if not self.source_list:
+                self.end_entry()
+        if self.field and tag == self.field[1]:
+            self.field = (*self.field[:2], self.field[2] - 1, *self.field[3:])
+            if not self.field[2]:
+                self.end_field()
+        if tag in {"td", "th"} and self.row and self.row not in self.row_heads:
+            self.row_heads[self.row] = unicodedata.normalize("NFC", " ".join("".join(self.chunks[self.row_from[1]:]).split())).casefold()
         if self.badge and tag == self.badge[0]:
             self.badge_depth -= 1
             if not self.badge_depth:
@@ -709,8 +899,12 @@ class ReportInspector(html.parser.HTMLParser):
                     self.check_spoken(number[1], spoken, line)
                 self.citation = None
             self.card = self.summary = ""
-        if tag == "tr":
-            self.row = ""
+        if tag in {"tr", "tbody", "table"}:
+            self.end_row()
+            if tag == "tbody":
+                self.spanned = 0
+            elif tag == "table":
+                vars(self).update(self.outer_rows.pop() if self.outer_rows else NO_ROW)
         if tag == "style":
             self.in_style = False
         if tag in ("style", "script") and self.skip:
@@ -720,6 +914,17 @@ class ReportInspector(html.parser.HTMLParser):
         """Compare the color of a label such as "Possible (one index)" with its first word."""
         label = EMAIL_RE.sub("[address]", label)
         words = re.findall(r"[^\W\d_]+", label.casefold())
+        if translated := TRANSLATED_GRADES_RE.fullmatch(unicodedata.normalize("NFC", label)):
+            grade = translated.lastgroup or ""
+            if (right := GRADE_CLASSES[grade]) != color:
+                self.notes.append(f"review the grade {label!r} on line {line}: its color class is {color!r}, but the word means {grade.capitalize()}, which has {right!r}")
+            return
+        denied = DENIED_GRADE_RE.match(label) if color == "ok" else None
+        # In "Not proven in 2020, now Proven" the last grade counts.
+        if denied and not re.search(r"(?<!not )\b(?:proven|probable)\b", label[denied.end():].casefold()):
+            self.notes.append(f"review the grade {denied[0].strip()!r} on line {line}: it denies or doubts the claim, but its color class is 'ok', the color of Proven. "
+                              f"Use {'maybe' if denied['open'] else 'no'!r}")
+            return
         right = GRADE_CLASSES.get(words[0], color) if words else color
         if right == color or len(GRADE_CLASSES.keys() & words) > 1:
             return
@@ -727,8 +932,7 @@ class ReportInspector(html.parser.HTMLParser):
         # "Proven?" and "Disproven?" may stay in the color of a hypothesis.
         if "?" in label and (order.index(color) > order.index(right) or (color, right) == ("maybe", "no")):
             return
-        # A bracket or a stop ends the grade. In "Possible father" the word may be no grade.
-        ended = re.match(r"\W*[^\W\d_]+(?:$|\s*[^\w\s'’-]|\s+-)", label)
+        ended = GRADE_END_RE.match(label)
         if ended and order.index(color) < order.index(right):
             self.problems.append(f"grade {label!r} on line {line} has the color class {color!r}; use {right!r}")
         else:
@@ -1036,6 +1240,23 @@ def contact_lines(parser: ReportInspector) -> list[int]:
     return sorted(lines)
 
 
+def home_path_lines(parser: ReportInspector) -> list[int]:
+    """Give the lines of home folder paths in the text and in the attributes that a reader can see."""
+    lines = {*parser.home_paths}
+    text = "".join(parser.chunks)
+    if re.search(r"/home/|[\\/](?:users|documents and settings)[\\/]", text, re.IGNORECASE):
+        found = [m.start() for m in HOME_PATH_RE.finditer(URL_RE.sub(lambda url: " " * len(url[0]), text))]
+        starts, at = [], 0
+        for chunk in parser.chunks:
+            starts.append(at)
+            at += len(chunk)
+        ends = [m.start() for m in re.finditer("\n", text)] if found else []
+        for place in found:
+            index = bisect.bisect_right(starts, place) - 1
+            lines.add(parser.chunk_lines[index] + bisect.bisect_left(ends, place) - bisect.bisect_left(ends, starts[index]))
+    return sorted(lines)
+
+
 def on_lines(lines: list[int]) -> str:
     lines = list(dict.fromkeys(lines))
     more = f" and {len(lines) - 10} more" if len(lines) > 10 else ""
@@ -1186,6 +1407,9 @@ def inspect_html(
         what = "email address, phone number or phone link" if parser.typed_phone else "email address or phone link"
         notes.append(f"review the {what} {on_lines(contacts)}: each reader of the report can see and use it. "
                      "Remove the contact details of a living person before you share the report")
+    if paths := home_path_lines(parser):
+        notes.append(f"review the text {on_lines(paths)}: it holds the path of a home folder, which shows a user name and helps no reader. "
+                     "Write the file name or the archive reference instead")
     if marks := working_marks(parser):
         names = list(dict.fromkeys(name for name, _ in marks))
         notes.append(f"review the working mark{'s' if len(names) > 1 else ''} {', '.join(names)} {on_lines([line for _, line in marks])}: "
