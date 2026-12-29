@@ -22,7 +22,7 @@ Handles:
   - Matches that run across a word boundary, as Anna in "Jan Nakonieczny" (marked, ranked below other hits)
   - Terms inside a longer word, as Jan in "Januarii", Nowak in "Nowakowski" or Иванов in "Селивановъ" (marked, shown and ranked after whole words, unless another term stands for that word)
   - One part of a hyphenated name, as Wilk in "Kowalska-Wilk" (a whole word)
-  - Patronymics and derived surnames, as Иванов in "Ивановичъ", Иван in "Ивановъ", Peder in "Pedersen", Petros in "Petrosyan" or Adam in "Adamiec", and Karol in "Karolina" (marked the same way)
+  - Patronymics and derived surnames, as Иванов in "Ивановичъ", Иван in "Ивановъ", Peder in "Pedersen", Anders in "Andersd:r", Petros in "Petrosyan" or Adam in "Adamiec", and Karol in "Karolina" (marked the same way)
   - A name with an illegible part, as "Kow[illegible]ski", "Kow[...]ski", "Kow[?]ski", "Kow[--]ski", "Kow[illegible: 2 letters]ski", "Kow[unclear]ski", "Kow___ski", "Кул[неразб.]ша" or "Lewand[illegible]" (marked, ranked below full readings)
   - Editorial notes inside a name, as "Kowalski[sic]" or "Kow[tentative: a]lski"
   - All people of a register at once (--people): full names grouped by person, and surnames alone as a weaker lead. A hit never identifies a person
@@ -47,6 +47,7 @@ import hashlib
 import heapq
 import io
 import json
+import os
 import re
 import shlex
 import sys
@@ -54,7 +55,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from collections import Counter
 from bisect import bisect_left, bisect_right
-from collections.abc import Container, Iterator
+from collections.abc import Container, Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from itertools import zip_longest
@@ -118,7 +119,9 @@ DERIVED = re.compile(r"u?ez|sen|s?son|ia?k[aiu]?|i?uk[aiu]?|(?:[ияюу]|[чщ]
                      r"|[sc]k(?:i|a|y|e|u|iego|iej|iemu|im|ich|imi|ie|ego|eho|ou)|[сц]к(?:ии|ая|ого|аго|ому|ои|ою|ую|им|их|ими|ие|а|у|е|и)"
                      r"|ов(?:[ауе]|[ио]м|их|ими)?|ев(?:[ауе]|[ио]м|их|ими|о[ию])?|[oe]v(?:[iy]mi?|[iy]k?h|o[ijy])?|ev[aeu]|[oe]ff"
                      # Adamek, Adamiec, Романець and Péterfi.
-                     r"|i?e[ck](?:a|owi|iem)?|ff?(?:i|y|ia)|ец|ц(?:я|ю|а|у|ем|еви)")
+                     r"|i?e[ck](?:a|owi|iem)?|ff?(?:i|y|ia)|ец|ц(?:я|ю|а|у|ем|еви)"
+                     # Short forms of Andersdotter: Andersd:r, Andersdtr, Olofsd. A colon ends the word.
+                     r"|(?:s|(?<=s))d(?:t?r|t|ot|at)?")
 # After a full given name these letters make an Armenian, Croatian or Dutch surname.
 # Tomasz and Ferencz are the Polish and the old Hungarian form of Tomas and Ferenc.
 SURNAME_END = re.compile(r"[iey]an(?:ts)?|ян[цауе]?|v?ic[aeu]?|(?<![gk])v?ich|в?ич[аеу]?|(?<![cs])s?z|s?dr")
@@ -1027,8 +1030,14 @@ def _operators(text: str) -> str:
     return " ".join(f"--term {_quoted('|'.join(group))}" for group in kept if group)
 
 
-def term_notes(values: list[str]) -> list[str]:
-    """Explain characters that a query drops, and word order that it requires."""
+def term_notes(values: list[str], places: dict[str, str] | None = None, ordered_well: Container[str] = ()) -> list[str]:
+    """Explain characters that a query drops, and word order that it requires.
+
+    For a table, `places` holds the place of each spelling, and `ordered_well` the terms whose word order fits the page.
+    """
+    def name(variant: str) -> str:
+        return repr(variant) + (places or {}).get(variant, "")
+
     dropped: dict[str, None] = {}
     ordered: list[str] = []
     joined: list[str] = []
@@ -1045,28 +1054,28 @@ def term_notes(values: list[str]) -> list[str]:
         if listed:
             names = _split_term(list(dict.fromkeys(p for v in variants for p in (parts[v] if v in listed else [v]))))
             different = different or len(names) > 1
-            joined.append(f"{_first([repr(v) for v in listed])} (use {' '.join('--term ' + _quoted('|'.join(name)) for name in names)})")
+            joined.append(f"{_first([name(v) for v in listed])} (use {' '.join('--term ' + _quoted('|'.join(spellings)) for spellings in names)})")
         orders = Counter(tuple(sorted(v.casefold().split())) for v in dict.fromkeys(variants))
         for v in variants:
             plain = LETTER_SET.sub(r"\1\2", v)
             if plain != v or WILDCARD.search(v):
                 signs.update("[" if plain != v else "", *WILDCARD.findall(plain))
-                starred[f"{v!r} as {WILDCARD.sub('', plain)!r}"] = None
+                starred[f"{name(v)} as {WILDCARD.sub('', plain)!r}"] = None
             cyr = is_cyrillic_term(v)
             # The folds drop hard and soft signs and apostrophe letters on purpose.
             lost = "".join(
                 ch if ch.isalnum() and unicodedata.category(ch) != "Lm" and ch not in "ъьЪЬ"
                 and not normalize_for_script(ch, cyr) else " " for ch in v)
             for part in lost.split():
-                dropped[f"{part!r} in {v!r}"] = None
+                dropped[f"{part!r} in {name(v)}"] = None
             words = [w for w in v.split() if len(stem(normalize_for_script(w, cyr), cyr)) >= 3]
-            if v not in listed and v not in operators and len(words) > 1 and orders[tuple(sorted(v.casefold().split()))] == 1:
-                ordered.append(repr(v))
+            if v not in listed and v not in operators and len(words) > 1 and orders[tuple(sorted(v.casefold().split()))] == 1 and value not in ordered_well:
+                ordered.append(name(v))
                 split = split or " ".join(f"--term {_quoted(w.strip(',;'))}" for w in dict.fromkeys(words))
     notes = []
     if operators:
         text, command = next(iter(operators.items()))
-        notes.append(f"OR, AND and NOT do not work inside a term, so the search reads each of these as one name: {_first(list(map(repr, operators)))}. "
+        notes.append(f"OR, AND and NOT do not work inside a term, so the search reads each of these as one name: {_first(list(map(name, operators)))}. "
                      f"Only '|' separates spellings or names. For {text!r}, use {command}."
                      + (" Give each name that must stand on the page its own --term, with --min-terms." if " --term " in command else "")
                      + (" The search cannot leave a name out." if " NOT " in text else ""))
@@ -1619,6 +1628,11 @@ def _is_garbled(text: str) -> bool:
     return False
 
 
+def _is_unread(lines: list[list[str]]) -> bool:
+    """Tell whether a page holds only notes such as [illegible]."""
+    return not any(map(str.isalnum, (ch for variants in lines for raw in variants for ch in GAP_LABEL.sub("", raw))))
+
+
 def _is_page_content(text: str) -> bool:
     """Tell whether a text is long enough to belong to one page only. Blank pages repeat their short label."""
     letters = sum(map(str.isalpha, text))
@@ -1673,17 +1687,36 @@ TEXT_FOLDERS = ("page", "txt", "text", "alto", "ocr")
 IMAGE_FOLDERS = ("images", "image", "img", "scans", "scan", "jpg", "jpeg", "tif", "tiff", "png")
 
 
+def _file_name(path: str) -> str:
+    """Return the last part of a path from any system."""
+    return re.split(r"[/\\]", path)[-1]
+
+
+def _volume(folders: tuple[str, ...]) -> tuple[str, ...]:
+    """Return the folder of a volume. Its scans and page texts can stand in folders of their own."""
+    while folders and folders[-1].casefold() in TEXT_FOLDERS + IMAGE_FOLDERS:
+        folders = folders[:-1]
+    return folders
+
+
 def scans_without_text(images: list[Path], pages: list[Path], image_names: dict[Path, str]) -> list[str]:
-    """Name the scans that have no page file, in folders where other scans have one of the same name."""
+    """Name the scans that have no page file, in folders where other scans have one of the same name.
+
+    A page belongs to the scan that its XML names. If that scan is not there, the name of the page file decides.
+    """
     texts: dict[Path, set[str]] = {}
+    links: dict[Path, list[tuple[str, str]]] = {}
     full = lru_cache(maxsize=None)(Path.resolve)  # One folder can have two spellings, such as '.' and its name.
     for page in pages:
-        texts.setdefault(full(page.parent), set()).add(page.stem.casefold())
+        stems = texts.setdefault(full(page.parent), set())
+        if page in image_names:
+            links.setdefault(full(page.parent), []).append((page.stem.casefold(), _file_name(image_names[page]).casefold()))
+        else:
+            stems.add(page.stem.casefold())
     beside: dict[Path, list[Path]] = {}
     for folder in texts:
         if folder.name.casefold() in TEXT_FOLDERS:
             beside.setdefault(folder.parent, []).append(folder)
-    named = {(full(page.parent), re.split(r"[/\\]", name)[-1].casefold()) for page, name in image_names.items()}
     scans: dict[Path, list[Path]] = {}
     for image in images:
         scans.setdefault(full(image.parent), []).append(image)
@@ -1699,12 +1732,13 @@ def scans_without_text(images: list[Path], pages: list[Path], image_names: dict[
         if folder.name.casefold() in IMAGE_FOLDERS:
             places += beside.get(folder.parent, ())
         stems = set().union(*(texts.get(place, ()) for place in places))
+        here = {image.name.casefold() for image in found}
+        stems.update(name.rpartition(".")[0] if name in here else stem for place in places for stem, name in links.get(place, ()))
         # A text can carry more than the name of its scan, as f_0002.jpg.txt or f_0002_ocr.txt.
         own = {image.stem.casefold() for image in found}
         for text in stems - own:  # The longest name counts: f_0001_2_ocr.txt belongs to f_0001_2.jpg.
             stems.update([text[:cut.start()] for cut in re.finditer(r"[\W_]", text) if text[:cut.start()] in own][-1:])
-        without = [image for image in found if image.stem.casefold() not in stems
-                   and not any((place, image.name.casefold()) in named for place in places)]
+        without = [image for image in found if image.stem.casefold() not in stems]
         if len(without) < len(found):
             missing += map(str, without)
     return missing
@@ -1846,20 +1880,120 @@ def _closest_line(term: Term, lines: list[list[str]], max_edits: int | None) -> 
     return {"closest_line": _written(best[1]), "closest_edits": best[0][1], "edit_limit": best[2]} if best else {}
 
 
+class KnownPages:
+    """Page files by the names that a table can give them: the file name, a path that ends with it, or the scan of the same name."""
+
+    def __init__(self, files: list[Path]) -> None:
+        self.names: dict[str, list[Path]] = {}
+        self.stems: dict[str, list[Path]] = {}
+        self.below: dict[str, dict[tuple[bool, tuple[str, ...]], dict[Path, list[tuple[str, ...]]]]] = {}
+        self.volume = lru_cache(maxsize=None)(lambda folder: _volume(folder.resolve().parts))
+        self.volume_of = lru_cache(maxsize=None)(lambda page: self.volume(page.parent))
+        for path in files:  # macOS can store ą as two characters.
+            self.names.setdefault(unicodedata.normalize("NFC", path.name), []).append(path)
+            self.stems.setdefault(unicodedata.normalize("NFC", path.stem), []).append(path)
+
+    def find(self, name: str) -> tuple[list[Path], str]:
+        """Return the pages for a name. If it names a scan, return the name of the scan without its suffix too."""
+        name = unicodedata.normalize("NFC", name)
+        if found := self.names.get(name) or self.stems.get(name):
+            return found, ""
+        *steps, last = re.split(r"[/\\]", name)
+        if last in ("", ".", ".."):
+            return [], ""
+        if ".." in steps and os.path.isabs("/".join(steps)):
+            steps = [unicodedata.normalize("NFC", part.strip("/\\")) for part in Path(os.path.realpath("/".join(steps))).parts]
+        steps = [part for part in steps if part not in ("", ".")]
+        up = next((at for at, part in enumerate(steps) if part != ".."), len(steps))  # The table can stand in another folder.
+        steps, folders, kept, left = steps[up:], [], 0, 0
+        for at, part in enumerate(steps, 1):
+            if part != "..":
+                folders.append(part)
+            elif folders:
+                folders.pop()
+                kept, left = len(folders), at
+            else:
+                return [], ""  # The path leaves a folder without its name.
+        way = [steps[:left], folders[:kept]]
+        scan = last.rpartition(".")[0] if Path(last).suffix.lower() in IMAGE_SUFFIXES else ""
+        found = self.names.get(last) or self.stems.get(last) or self.stems.get(scan, [])
+        if not folders and not left:
+            return found, scan
+        if last not in self.below:
+            self.below[last] = self._by_folder(found, bool(scan))
+        keys = [(False, tuple(folders))]
+        if scan:
+            keys += [(False, tuple(folders[:-1]))] if folders and folders[-1].casefold() in IMAGE_FOLDERS else []
+            keys.append((True, _volume(tuple(folders))))
+        pages: list[Path] = []
+        held: set[tuple[str, ...]] = set()
+        for key in keys:  # In each volume, a page in the folder of the scan comes first.
+            new = [page for page, bases in self.below[last].get(key, {}).items() if self.volume_of(page) not in held
+                   and (not left or any(self._same_folder(*(Path(*base, *part) for part in way)) for base in bases))]
+            pages += new
+            held.update(map(self.volume_of, new))
+        return pages, scan
+
+    @staticmethod
+    def _same_folder(one: Path, other: Path) -> bool:
+        """Test a path with '..' on the disk: the page a/b/p.txt also ends with b/p.txt, but a/../b/p.txt is another page."""
+        return os.path.isdir(one) and os.path.realpath(one) == os.path.realpath(other)
+
+    @staticmethod
+    def _by_folder(found: list[Path], beside: bool) -> dict[tuple[bool, tuple[str, ...]], dict[Path, list[tuple[str, ...]]]]:
+        """Index pages by each ending of the path of their folder (False) and of their volume (True), with the start of that path.
+
+        A scan can stand beside the folder of page texts.
+        """
+        ends: dict[tuple[bool, tuple[str, ...]], dict[Path, list[tuple[str, ...]]]] = {}
+        for path in found:
+            for place in {path.absolute(), path.resolve()}:
+                own = tuple(unicodedata.normalize("NFC", part.strip("/\\")) for part in place.parent.parts)
+                folders = [(False, own)]
+                if beside:
+                    folders += [(False, own[:-1])] if own[-1].casefold() in TEXT_FOLDERS else []
+                    folders.append((True, _volume(own)))
+                for whole, folder in folders:
+                    for at in range(len(folder) + 1):
+                        ends.setdefault((whole, folder[at:]), {}).setdefault(path, []).append(place.parts[:at])
+        return ends
+
+
 def check_known(
-    rows: list[tuple[str, str]], files: list[Path], max_edits: int | None, json_fields: list[str], encoding: str
+    rows: list[tuple[str, str]], files: list[Path], max_edits: int | None, json_fields: list[str], encoding: str, scans: Iterable[Path] = ()
 ) -> dict:
-    """Test how many verified names the same search settings recover."""
+    """Test how many verified names the same search settings recover. `scans` are the images near the pages."""
     found: list[dict] = []
     missed: list[dict] = []
     unchecked: list[dict] = []
     utf8_files: list[str] = []
     repeated: list[dict] = []
+    other_script: list[dict] = []
     seen: dict[tuple, str] = {}
+    pages = KnownPages(files)
+    near = {(pages.volume(image.parent), unicodedata.normalize("NFC", image.name).casefold()) for image in scans}
+
+    @lru_cache(maxsize=None)
+    def linked(page: Path) -> str:
+        """Return the name of the scan that the XML of a page names, if that scan is in the same volume."""
+        links: dict[Path, str] = {}
+        try:
+            if page.suffix.lower() == ".xml":
+                read_lines(page, json_fields, text_encoding=encoding, image_names=links)
+        except (ET.ParseError, ValueError, LookupError, OSError):
+            return ""  # The test of the page reports the fault.
+        link = unicodedata.normalize("NFC", _file_name(links.get(page, "")))
+        return link if (pages.volume_of(page), link.casefold()) in near else ""
+
     for name, value in rows:
         entry = {"file": name, "term": value}
-        matches = [p for p in files if p.name == name] or [p for p in files if p.stem == name]
         try:
+            matches, scan = pages.find(name)
+            if scan and near and len(set(map(pages.volume_of, matches))) == 1:
+                other = [page for page in matches if linked(page) and linked(page).rpartition(".")[0].casefold() != scan.casefold()]
+                matches = [page for page in matches if page not in other]
+                if other and not any(map(linked, matches)):
+                    raise ValueError(f"{other[0].name} holds the text of {linked(other[0])}. To test that page, write its own name in the table")
             if len(matches) > 1:
                 matches = _one_page(matches, json_fields, encoding)
             if len(matches) != 1:
@@ -1880,6 +2014,8 @@ def check_known(
         hit = result.terms.get(terms[0].label)
         if hit is None:
             missed.append({**entry, **_closest_line(terms[0], lines, max_edits)})
+            if script := _missing_script(lines, terms):
+                other_script.append({**entry, "page_script": script})
         else:
             found.append({**entry, "edits": hit[0], "matched_text": hit[1],
                           **({"loose": True} if result.is_loose(terms[0].label) else {}),
@@ -1892,7 +2028,22 @@ def check_known(
     return {"known_total": len(found) + len(missed) + len(unchecked), "found_count": len(found),
             "exact_count": len(found) - loose, "loose_count": loose, "missed_count": len(missed),
             "unchecked_count": len(unchecked), "found": found, "missed": missed, "unchecked": unchecked, "repeated": repeated,
-            "read_as_utf8": list(dict.fromkeys(utf8_files))}
+            "missed_in_other_script": other_script, "read_as_utf8": list(dict.fromkeys(utf8_files))}
+
+
+def known_notes(rows: list[tuple[str, str]], report: dict) -> list[str]:
+    """Explain faults in the terms of a known-names table, with the files of each term."""
+    files: dict[str, dict[str, None]] = {}
+    for name, term in rows:
+        for variant in term.split("|"):
+            files.setdefault(variant.strip(), {})[name] = None
+    places = {variant: f" (file{'s' if len(names) > 1 else ''} {_first(list(names))})" for variant, names in files.items()}
+    terms = dict.fromkeys(term for _, term in rows)
+    notes = term_notes(list(terms), places, terms.keys() - {entry["term"] for entry in (*report["missed"], *report["unchecked"])})
+    if other := report["missed_in_other_script"]:
+        named = [f"{entry['term']!r} (file {entry['file']}, mainly {entry['page_script']} letters)" for entry in other]
+        notes.append(f"These terms have no spelling in the script of their page: {_first(named)}. Add that spelling to the term after '|'.")
+    return notes
 
 
 def _utf8_note(names: list[str], encoding: str) -> str:
@@ -1960,6 +2111,7 @@ class Person:
     given: dict[str, str] = field(default_factory=dict)
     surnames: dict[str, str] = field(default_factory=dict)
     forms: list[frozenset[str]] = field(default_factory=list)  # All words of each name form.
+    longest: int = 0  # The words of the longest form, with words such as "de".
 
     @property
     def name(self) -> str:
@@ -2051,6 +2203,7 @@ def read_people(path: Path, named: list[str]) -> tuple[list[Person], int, dict, 
             given, surnames, words = _name_parts(name)
             if words and words not in person.forms:
                 person.forms.append(words)
+            person.longest = max(person.longest, len(re.findall(r"\w+", name)))
             if given.keys() & person.surnames.keys() and surnames.keys() & person.given.keys():
                 given, surnames = surnames, given  # "Nowak Anna" beside "Anna Nowak".
             for known, found in ((person.given, given), (person.surnames, surnames)):
@@ -2060,14 +2213,20 @@ def read_people(path: Path, named: list[str]) -> tuple[list[Person], int, dict, 
     # "Merged with P-0002" can also stand in the row of the person who stays.
     gone = {key for key, text in status.items() if REJECTED_RE.match(text) or key in merged and not (
         MERGED_RE.match(text)["mutual"] and merged.get(merged[key]) == key)}
-    for value in named:
+    private = living - gone
+    for number, value in enumerate(named, 1):
         wanted = [_name_parts(name) for name in value.split("|")]
         same = set()
         for given, surnames, words in wanted:
             fits = {key: max((_names_person(words, form) for form in person.forms), default=0) for key, person in people.items()
                     if given.keys() & person.given.keys() and surnames.keys() & person.surnames.keys()}
             best = max(fits.values(), default=0)  # A person with exactly this name leaves out one with a longer name.
-            same |= {key for key, fit in fits.items() if fit and fit == best}
+            chosen = {key for key, fit in fits.items() if fit and fit == best}
+            if best == 1 and len(chosen & private) > 1:
+                raise ValueError(f"--term{f' number {number}' if len(named) > 1 else ''} fits {len(chosen & private)} people of {path.name} who are or may be living, "
+                                 "so it selects nobody. Give the full name of one of them, with each given name"
+                                 + (", also in each spelling after '|'." if len(wanted) > 1 else "."))
+            same |= chosen
         if not same:
             raise ValueError(f"--term {value!r} names nobody in {path.name}. With --people, a term is the full name of a living person of the register. "
                              "Search for other names without --people.")
@@ -2242,6 +2401,15 @@ def _word_stream(lines: list[str]) -> tuple[list[str], list[str], list[tuple[int
     return words, marks, places, rows
 
 
+def _without_slashes(mark: str, before: bool, behind: bool) -> str:
+    """Take the closing slash at the start of a mark and the opening slash at its end away."""
+    breaks = mark[:len(mark) - len(mark.lstrip("\n"))]
+    if before and mark.strip("\n ").startswith("/"):
+        mark = breaks + mark.lstrip("\n ").lstrip("/")
+    slash = mark.rstrip("\n ")
+    return slash.rstrip("/") + mark[len(slash):].strip(" ") if behind and slash.endswith("/") else mark
+
+
 def _goes_on(words: list[str], marks: list[str], at: int) -> bool:
     """Tell whether a word with a capital stands here on the same line, without a mark before it."""
     return at < len(words) and _plain(marks[at]) and _opens_with_capital(words[at])
@@ -2262,6 +2430,8 @@ class PeopleSearch:
         self.withheld = withheld
         self.hidden: PeopleSearch | None = None  # Finds the names of the withheld people. Built for the first page with a hit.
         self.hiding = hiding  # A search for names to hide reads longer names, and any middle name.
+        # The words before a surname in which its given name can stand. A line end can cut two of them.
+        self.reach = max(10, *(person.longest + 2 for person in people)) if hiding and people else 4
         self.particles = SURNAME_JOINS - {"i", "e", "y"}  # These three also stand for "and".
         self.max_edits = max_edits
         used = Counter(name for person in people for name in person.given)
@@ -2299,6 +2469,9 @@ class PeopleSearch:
                         self.whole.add((name, surname))
         self.full: dict[int, list[tuple]] = {}
         self.weak: dict[int, list[tuple]] = {}
+        # A word can fit Nowak and Nowakowa. The groups number each surname on a page with the people of all surnames that fit the word.
+        self.groups: dict[tuple[int, tuple[int, ...]], int] = {}
+        self.bearers: dict[tuple[int, ...], int] = {}
         # People whose names stand in one script only miss the pages in the other one.
         self.one_script = {}
         for script, other in (("Cyrillic", False), ("Latin", True)):
@@ -2317,7 +2490,7 @@ class PeopleSearch:
     def _beside(self, words: list[str], marks: list[str], first: int, last: int) -> Iterator[tuple[int, int]]:
         """Yield the places where the given name of a surname can stand, with the count of words between them."""
         crossed, one_name = False, True
-        for at in range(first - 1, max(first - (10 if self.hiding else 4), -1), -1):
+        for at in range(first - 1, max(first - self.reach, -1), -1):
             mark, between = marks[at + 1], first - 1 - at
             crossed = crossed or "\n" in mark
             one_name = one_name and (not between or _opens_with_capital(words[at + 1]) or words[at + 1].casefold() in self.particles)
@@ -2343,6 +2516,31 @@ class PeopleSearch:
         return any(one != other and not (edits or more) and not self.families[one].isdisjoint(self.families[other])
                    for one, edits, _ in self.surnames.fits(first) for other, more, _ in self.surnames.fits(second))
 
+    def _surname_slashes(self, words: list[str], marks: list[str]) -> tuple[set[int], set[int]]:
+        """Return the words after an opening slash and those before a closing one, as in "Inês /Prata/". A date and "Jan/Johann" have none.
+
+        Slashes with spaces inside, as in "Inês / Prata /", count around a surname only. Others stand between people.
+        """
+        opened, closed, spent = set(), set(), set()
+        for at in (at for at, mark in enumerate(marks) if mark.rstrip("\n ").endswith("/") and not words[at][0].isdigit()):
+            if at - 1 in spent and not _without_slashes(marks[at], True, False).rstrip("\n ").endswith("/"):
+                continue  # In "/Prata/ Inês / Jan" the second slash opens nothing.
+            end = next((n for n in range(at, min(at + 12, len(words))) if n + 1 == len(words) or marks[n + 1].strip()), at)
+            following = marks[end + 1].lstrip("\n") if end + 1 < len(words) else "/ "  # A name that a hyphen joins has the line break behind it.
+            # The slash in "Prata i /Lis/" opens the next surname.
+            closing = following.strip(" ").startswith("/") and (following[-1] != "/" or marks[end + 1].startswith("//") or following.strip(" ").strip("/") != "")
+            loose = marks[at][-1] != "/" or following.startswith(" ")
+            if closing and loose:
+                names = [word for word in words[at:end + 1] if _opens_with_capital(word)]
+                closing = len(names) == 1 or bool(names) and all(map(self.words.fits, names)) and not any(map(self.given.fits, names))
+            if closing:
+                closed.add(end)
+                if (not loose or _opens_with_capital(words[end])) and not "".join(marks[end + 1:end + 2]).startswith("\n"):  # A sure end of a surname.
+                    spent.add(end)
+            if closing or marks[at][-1] == "/" and (marks[at] != "/" or not at or not words[at - 1][-1].isalnum()):  # Without its second slash.
+                opened.add(at)
+        return opened, closed
+
     def _surnames(self, words: list[str], marks: list[str]) -> Iterator[tuple[int, int, tuple[tuple[int, int, bool], ...]]]:
         """Yield the first and last word of each surname with the names that fit."""
         for at, word in enumerate(words):
@@ -2366,13 +2564,14 @@ class PeopleSearch:
         return [(given_edits + edits, gap or given_gap, person) for given, given_edits, given_gap in self.given.fits(word)
                 for surname, edits, gap in surnames for person in self.pairs.get((given, surname), ())]
 
-    def _names(self, words: list[str], marks: list[str], first: int, last: int, surnames: tuple[tuple[int, int, bool], ...]
-               ) -> Iterator[tuple[int, int, bool, tuple[int, int], list[int], list[tuple[int, int]]]]:
+    def _names(self, words: list[str], marks: list[str], first: int, last: int, surnames: tuple[tuple[int, int, bool], ...],
+               ends: dict[tuple[int, frozenset[tuple[int, int]]], dict[int, int]]) -> Iterator[tuple[int, int, bool, tuple[int, int], list[int], list[tuple[int, int]]]]:
         """Yield each name beside a surname, with the words around it that the same people bear.
 
         A name has its first and last word, a mark for one run of capitals, its distance, the words inside that these people do not bear,
         and the pairs of given name and surname that fit.
         The distance holds the edits, and how often only a part of a word fits, as Anna in Anna-Zofia.
+        `ends` keeps the ends of the names of these words, because a page can repeat one name many times.
         """
         joined = "".join(HYPHENS)
 
@@ -2390,24 +2589,41 @@ class PeopleSearch:
             def borne(place: int) -> bool:
                 return any(name in others for name, _, _ in self.words.fits(words[place]))
 
-            def follows(place: int, mark: str) -> bool:  # The next line can hold another person, so a name that stays must not grow over it.
-                return _opens_with_capital(words[place]) and borne(place) and not re.search("[,;:/|]" if self.hiding else "[,;:/|\n]", mark)
+            def end_of_name(place: int, step: int) -> int:
+                known = ends.setdefault((step, frozenset(pair for _, pair in fits)), {})
+                passed = []
+                while place not in known:
+                    passed.append(place)
+                    after = place + step
+                    # The next line can hold another person, so a name that stays must not grow over it.
+                    if not (0 <= after < len(words) and _opens_with_capital(words[after]) and borne(after)
+                            and not re.search("[,;:/|]" if self.hiding else "[,;:/|\n]", marks[max(place, after)])):
+                        break
+                    place = after
+                known.update(dict.fromkeys(passed, known.get(place, place)))
+                return known[place]
 
             inner = range(at + 1, first)
             strange = [place for place in inner if not borne(place)]
             if self.hiding and any("\n" in marks[place] for place in range(at + 1, first + 1)) and _goes_on(words, marks, last + 1) and (strange or not inner):
                 continue  # Two rows of a list.
-            start, end = min(at, first), max(at, last)
-            while start and follows(start - 1, marks[start]):
-                start -= 1
-            while end + 1 < len(words) and follows(end + 1, marks[end + 1]):
-                end += 1
+            start, end = end_of_name(min(at, first), -1), end_of_name(max(at, last), 1)
             yield start, end, all(_plain(marks[place]) and _opens_with_capital(words[place]) for place in inner), min(fits)[0], strange, [pair for _, pair in fits]
 
-    def _unlike(self, words: list[str], pairs: list[tuple[int, int]]) -> int:
-        """Compare a name on the page with the nearest whole name of these people: the words that the page lacks, less the shared ones."""
-        held = {name for word in words for name, _, _ in self.words.fits(word)}
-        return min(len(form - held) - len(form & held) for pair in pairs for form in self.names[pair])
+    def _unlike(self, words: list[str], pairs: list[tuple[int, int]]) -> tuple[int, int]:
+        """Compare a name on the page with the nearest whole name of these people: the edits, then the words that the page lacks, less the shared ones."""
+        fits = [self.words.fits(word) for word in words]
+
+        def distance(form: frozenset[int]) -> tuple[int, int]:
+            held, total = set(), 0
+            for found in fits:  # Maria on the page is no second hit for Marta.
+                near = [(edits, name) for name, edits, _ in found if name in form]
+                least = min(near)[0] if near else 3
+                held.update(name for edits, name in near if edits == least)
+                total += least
+            return total, len(form) - 2 * len(held)
+
+        return min(distance(form) for pair in pairs for form in self.names[pair])
 
     def _without_wraps(self, words: list[str], marks: list[str], starts: list[int]) -> tuple[list[str], list[str], list[int]] | None:
         """Join the parts of a word at a line end without a hyphen where they give a name of these people, or return None.
@@ -2437,44 +2653,15 @@ class PeopleSearch:
     def _redacted(self, words: list[str], marks: list[str], rows: list[tuple[list[str], int]], searched: list[tuple[int, int, tuple]]) -> dict[int, str]:
         """Return the lines with a name of a withheld person, without that name.
 
-        `searched` holds the surnames of searched people on the page. A name that fits these people at least as well stays, also inside
-        a longer name: Maria Lis in Anna Maria Lis.
+        `searched` holds the surnames of searched people on the page.
         """
         if self.hidden is None:
             self.hidden = PeopleSearch(self.withheld or [], None, hiding=True)
-        streams = [(words, marks, range(len(words) + 1)), self.hidden._without_wraps(words, marks, [word for _, word in rows])]
-        candidates = [(texts, signs, places, first, last, name) for texts, signs, places in filter(None, streams)
-                      for first, last, surnames in self.hidden._surnames(texts, signs) for name in self.hidden._names(texts, signs, first, last, surnames)]
-        if not candidates:
-            return {}
-        own: dict[int, list[tuple]] = {}  # The names of searched people by their surname.
-        for first, last, surnames in searched:
-            own.setdefault(first, []).extend(self._names(words, marks, first, last, surnames))
-        taken: dict[int, set[int]] = {}  # The surnames of searched people whose exact name holds a word.
-        for surname, names in own.items():
-            for start, end, one_name, (edits, _), _, _ in names:
-                for place in range(start, end + 1) if one_name and not edits else ():
-                    taken.setdefault(place, set()).add(surname)
-        found: list[tuple[int, int]] = []
-        for texts, signs, places, first, last, (start, end, _, distance, strange, pairs) in candidates:
-            if any(taken.get(places[place], set()) - {places[first]} for place in strange):  # In "Jan Lis Anna Wrona" two people stand side by side.
-                continue
-            names, surname_end = own.get(places[first], ()), places[last + 1] - 1
-            if end > last and "," in signs[last + 1] and _plain(signs[first]) and any(
-                    one_name and nearest <= distance and right == surname_end and left < places[first] for left, right, one_name, nearest, *_ in names):
-                continue  # In "Jan Lis, Anna Wrona" the surname belongs to Jan.
-            text = texts[start:end + 1]
-            start, end = places[start], places[end + 1] - 1
-            for left, right, one_name, nearest, unknown, own_pairs in names:
-                if (left, right) != (start, end):
-                    stays = one_name and nearest <= distance and left <= start and end <= right
-                else:
-                    ours, theirs = (nearest, len(unknown)), (distance, len(strange))
-                    stays = ours < theirs or ours == theirs and self._unlike(text, own_pairs) <= self.hidden._unlike(text, pairs)
-                if stays:
-                    break
-            else:
-                found.append((start, end))
+        found = self._withheld_names(words, marks, rows, searched)
+        opened, closed = self.hidden._surname_slashes(words, marks) if "/" in "".join(marks) else ((), ())
+        if opened:  # Only here. A search must not find more people because of such slashes. They can also stand between people, so both ways count.
+            found += self._withheld_names(words, [_without_slashes(mark, at - 1 in closed, at in opened) if "/" in mark else mark
+                                                  for at, mark in enumerate(marks)], rows, searched)
         spans: dict[int, int] = {}  # The first word of the name that holds a word.
         name = reached = -1
         for start, end in sorted(found):
@@ -2486,6 +2673,8 @@ class PeopleSearch:
             text, open_name = "", -1
             for mark, part in zip(["", *parts[1::2]], parts[::2]):
                 name = spans.get(word, -1) if part else -1
+                if opened:
+                    mark = _without_slashes(mark, open_name >= 0 and word - 1 in closed, name >= 0 and word in opened)
                 if name < 0:
                     text += mark + part
                 elif name != open_name:
@@ -2495,6 +2684,64 @@ class PeopleSearch:
             if WITHHELD in text:
                 shown[number] = text.strip()
         return shown
+
+    def _withheld_names(self, words: list[str], marks: list[str], rows: list[tuple[list[str], int]], searched: list[tuple[int, int, tuple]]
+                        ) -> list[tuple[int, int]]:
+        """Return the first and last word of each name of a withheld person.
+
+        A name that fits the searched people at least as well stays, also inside a longer name: Maria Lis in Anna Maria Lis.
+        """
+        streams = [(words, marks, range(len(words) + 1)), self.hidden._without_wraps(words, marks, [word for _, word in rows])]
+        candidates = [(texts, signs, places, first, last, name) for texts, signs, places in filter(None, streams) for ends in ({},)
+                      for first, last, surnames in self.hidden._surnames(texts, signs) for name in self.hidden._names(texts, signs, first, last, surnames, ends)]
+        if not candidates:
+            return []
+        own: dict[int, list[tuple]] = {}  # The names of searched people by their surname.
+        ends: dict[tuple[int, frozenset[tuple[int, int]]], dict[int, int]] = {}
+        for first, last, surnames in searched:
+            own.setdefault(first, []).extend(self._names(words, marks, first, last, surnames, ends))
+        taken: dict[int, set[int]] = {}  # The surnames of searched people whose exact name holds a word.
+        holders: dict[tuple[int, int], set[int]] = {}
+        for surname, names in own.items():
+            for start, end, one_name, (edits, _), _, _ in names:
+                held = holders.setdefault((start, end), set())
+                if one_name and not edits and len(held) < 2 and surname not in held:  # Two tell enough: one of them is another surname.
+                    held.add(surname)
+                    for place in range(start, end + 1):
+                        taken.setdefault(place, set()).add(surname)
+
+        @lru_cache(maxsize=None)
+        def unlike(hidden: bool, joined: bool, start: int, end: int, pairs: tuple[tuple[int, int], ...]) -> tuple[int, int]:
+            return (self.hidden if hidden else self)._unlike((streams[1][0] if joined else words)[start:end + 1], pairs)
+
+        found: list[tuple[int, int]] = []
+        for texts, signs, places, first, last, (start, end, _, distance, strange, pairs) in candidates:
+            if any(taken.get(places[place], set()) - {places[first]} for place in strange):  # In "Jan Lis Anna Wrona" two people stand side by side.
+                continue
+            names, surname_end = own.get(places[first], ()), places[last + 1] - 1
+            if end > last and "," in signs[last + 1] and _plain(signs[first]) and any(
+                    one_name and nearest <= distance and right == surname_end and left < places[first] for left, right, one_name, nearest, *_ in names):
+                continue  # In "Jan Lis, Anna Wrona" the surname belongs to Jan.
+            text = (texts is not words, start, end)
+            start, end = places[start], places[end + 1] - 1
+            for left, right, one_name, nearest, unknown, own_pairs in names:
+                if (left, right) != (start, end):
+                    stays = one_name and nearest <= distance and left <= start and end <= right
+                else:
+                    ours, theirs = (nearest, len(unknown)), (distance, len(strange))
+                    stays = ours < theirs or ours == theirs and unlike(False, *text, tuple(own_pairs)) <= unlike(True, *text, tuple(pairs))
+                if stays:
+                    break
+            else:
+                found.append((start, end))
+        return found
+
+    def _group(self, surnames: tuple[int, ...]) -> int:
+        """Return the number of the first of these surnames together with the people who bear one of them."""
+        if (known := self.bearers.get(surnames)) is None:
+            people = tuple(sorted(set().union(*(self.families[surname] for surname in surnames))))
+            known = self.bearers[surnames] = self.groups.setdefault((surnames[0], people), len(self.groups))
+        return known
 
     def page(self, path: Path, lines: list[list[str]], image: str) -> bool:
         """Keep the hits of one page. Tell whether it holds a full name."""
@@ -2521,12 +2768,10 @@ class PeopleSearch:
                     alone = [surname for surname, edits, gap in surnames if surname in self.alone and not edits and not gap]
                     # Nowakowo is a village.
                     if alone and (not words[first].endswith(("owo", "ewo")) or self.surnames.names[alone[0]].endswith(("owo", "ewo"))):
-                        # A word can fit Nowak and Nowakowa. List it once, for the people of both.
-                        weak.setdefault(alone[0], {}).setdefault(places[first], (0, False, False, 0, reading))
-                        self.families[alone[0]].update(*(self.families[surname] for surname in alone[1:]))
+                        weak.setdefault(self._group(tuple(alone)), {}).setdefault(places[first], (0, False, False, 0, reading))
         if len(readings) > 1:  # Another reading of the line can hold the full name.
             complete = {place for found in full.values() for place in found}
-            weak = {surname: rest for surname, found in weak.items() if (rest := {place: hit for place, hit in found.items() if place not in complete})}
+            weak = {group: rest for group, found in weak.items() if (rest := {place: hit for place, hit in found.items() if place not in complete})}
         redacted = {reading: self._redacted(*streams[reading]) for reading in {
             hit[4] for hits in (full, weak) for found in hits.values() for _, hit in _best_places(found)}} if self.withheld else {}
         for kept, hits in ((self.full, full), (self.weak, weak)):
@@ -2570,8 +2815,9 @@ class PeopleSearch:
         return {
             "people": [{"person_id": self.people[n].key, "name": self.people[n].name, "pages_matched": len(entries), "matches": matches(entries)}
                        for n, (entries, _) in ranked.items()],
-            "surname_only": [{"surname": self.surnames.names[n], "person_ids": [self.people[member].key for member in sorted(self.families[n])],
-                              "pages_matched": len(self.weak[n]), "matches": matches(self._ranked(self.weak[n])[0])} for n in sorted(self.weak)],
+            "surname_only": [{"surname": self.surnames.names[surname], "person_ids": [self.people[member].key for member in members],
+                              "pages_matched": len(self.weak[n]), "matches": matches(self._ranked(self.weak[n])[0])}
+                             for (surname, members), n in sorted(self.groups.items()) if n in self.weak],
             "repeated_lines": [{"person_id": self.people[n].key, "line": line, "edits": edits, "pages": pages}
                                for n, (_, common) in ranked.items() for line, (edits, pages) in common.items()],
             "people_without_match": [person.key for n, person in enumerate(self.people) if n not in self.full],
@@ -2632,7 +2878,7 @@ def main(argv: list[str] | None = None) -> int:
                     "The signs * ? _ and [ ] are no wildcards.")
     ap.add_argument("--known", type=Path, metavar="CSV",
                     help="Test the search on names you verified on the image. Columns: file, term, separated by commas, semicolons or tabs. "
-                    "A missed name shows the closest line. Use without --term.")
+                    "The file can be a page file, its path or the scan of the same name. A missed name shows the closest line. Use without --term.")
     ap.add_argument("--people", type=Path, metavar="CSV",
                     help="Search for each person in person-register.csv at once and group the pages by person. Needs a given name beside a surname. "
                          "Lists a surname alone apart, in its exact spelling only. Leaves out merged and excluded people and those who may be living. "
@@ -2703,7 +2949,9 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, ValueError, csv.Error) as exc:
             print(f"Error: {args.known}: {exc}", file=sys.stderr)
             return 2
-        report = check_known(known, files, args.max_edits, args.json_fields or ["text"], args.encoding)
+        report = check_known(known, files, args.max_edits, args.json_fields or ["text"], args.encoding, images)
+        for note in known_notes(known, report):
+            print(f"{args.known.name}: {note}", file=sys.stderr)
         report["input_errors"] = input_errors
         report["unsearched_folders"] = unsearched
         if args.json:
@@ -2791,6 +3039,9 @@ def main(argv: list[str] | None = None) -> int:
             continue
         if not any(fold_latin(raw) or fold_cyrillic(raw) for variants in lines for raw in variants):
             failed.append(f"{path}: No searchable Latin or Cyrillic letters. Check the original scan.")
+            continue
+        if _is_unread(lines):
+            empty.append(str(path))
             continue
         with_text += 1
         if script := _missing_script(lines, terms):
@@ -2891,6 +3142,11 @@ def main(argv: list[str] | None = None) -> int:
             input_errors.append("Only crop notes found. Supply the page files.")
 
     no_pages = {*metadata, *crop_notes}
+    for kept, others in other_formats.items():
+        group = (kept, *others)
+        if link := next((image_names[path] for path in group if path in image_names), ""):
+            for path in group:
+                image_names.setdefault(path, link)
     no_text = scans_without_text(images, [p for p in files if p not in no_pages], image_names) if images else []
     copies = [{"file": str(same[0]), "copies": [str(p) for p in same[1:]]} for same in texts.values() if len(same) > 1]
     repeats = sum(map(len, other_formats.values()))
