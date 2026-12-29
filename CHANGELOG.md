@@ -2,6 +2,44 @@
 
 This history covers changes to the skill since March 2026. You can read it offline. The links open the original reviews and commits on GitHub.
 
+## 2026-12-29: family tree pictures
+
+The [seventeenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-17.md) made these 82 changes. The list of ideas now holds 1,652, and 1,171 of them are done.
+
+### Family tree pictures
+
+- `family_tree.py` draws a whole family from a GEDCOM file as one page that works offline and prints as a poster. Half-siblings, several marriages, adoptions and side branches stay in one connected tree. Each marriage has a number and a color. Click a person to see parents, partners, children, and full, half and step-siblings.
+- `ancestor_fan.py` draws up to ten generations of one person's ancestors as a round poster.
+- Both speak English, Russian, Ukrainian, Polish, Latvian, German, Spanish and French. Both hide people who may be living, in the page source too.
+- A [guide](references/family-tree-pictures.md) says which picture to choose, how to turn notes into one family file, and what to check before you share it.
+
+### Family trees
+
+- `--kinship` says how two people are related, with the path and each link without a citation. `--list-gaps` lists the ancestors where each line ends.
+- The check names a person who is their own ancestor, a sex that conflicts with a role, a couple born 40 or more years apart, and an event that stands twice.
+- A comparison lists facts that vanished with a merged person. The source list groups pages under one source and names sources that no fact cites.
+
+### Case registers and reports
+
+- The audit counts one scan once when two links differ only in zoom. It questions an exact birth date that rests on an age, and a quotation that differs from the saved reading.
+- It gives the last access state of each site, and says where a report names a living person.
+- It reads `[C-0001: Proven; C-0002: Possible]`, and reports a loop of parents or a merge into a missing person. A long bracket of names in italics no longer stops it.
+- The report builder warns when a photo holds the place where someone took it, and gives the size of the files to send.
+
+### Scans and transcriptions
+
+- `htr_search.py --people` searches the saved pages for all people of a case at once. A test with known names shows the closest line for each name that the search missed.
+- `scan_montage.py --tiles 2x2` cuts pages into overlapping parts for small script. `--number-regex` reads the frame number from names such as `f_0036_300dpi.jpg`.
+- The scan log counts `001-012` as 12 images, and open images by reason.
+- An import keeps the scan location that arrives with a known lead. The file check finds a PDF that stops in a later part.
+
+### Guides and evals
+
+- The skill offers three or four goals when you name none, and ranks leads by what each could settle.
+- A checkpoint has four parts: new, confirmed, corrected and open.
+- The FamilySearch guide gives the site's rules for apps and AI. The Africa guide links the Montefiore censuses of Egypt.
+- A new test checks that an ancestor known only from online trees stays Possible.
+
 ## 2026-12-29
 
 The [sixteenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-16.md) made these 89 changes. The list of ideas now holds 1,600, and 1,089 of them are done.

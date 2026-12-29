@@ -29,7 +29,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from evidence_audit import EXPORTED_RE, MULTIPAGE_RE, OPTIONAL_COLUMNS, ROTATIONS, SHA256_RE, case_path, duplicate_ids, names_other_file, note_image, parse_region_box, read_csv  # noqa: E402
+from evidence_audit import EXPORTED_RE, MULTIPAGE_RE, OPTIONAL_COLUMNS, REQUIRED_COLUMNS, ROTATIONS, SHA256_RE, case_path, duplicate_ids, names_other_file, no_registers, note_image, parse_region_box, read_csv, tool_command  # noqa: E402
 from gedcom_check import _clean_url  # noqa: E402
 from scan_montage import on_white, pillow_advice, tiff_pages, to_gray  # noqa: E402
 
@@ -40,6 +40,11 @@ EXPORT_GUIDE = 'See "Export one page of a PDF or TIFF" in references/unindexed-s
 
 def load_rows(case_dir: Path) -> tuple[list[dict[str, str]], dict[str, dict[str, str]]]:
     rows, errors = read_csv(case_dir / REGISTER, OPTIONAL_COLUMNS[REGISTER])
+    if not (case_dir / REGISTER).exists():
+        if not any((case_dir / name).exists() for name in REQUIRED_COLUMNS):
+            raise ValueError(no_registers(case_dir))
+        errors = [f"{REGISTER} is missing. To add an empty one, run {tool_command('evidence_audit.py', case_dir, '--init')}. "
+                  "It keeps your other files. Then add one row for each region"]
     artifacts, artifact_errors = read_csv(case_dir / "artifact-register.csv", {"artifact_id"})
     errors += artifact_errors
     for name, table, field in ((REGISTER, rows, "region_id"), ("artifact-register.csv", artifacts, "artifact_id")):
@@ -240,6 +245,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     case_dir = args.case_dir.expanduser().resolve()
+    if not case_dir.is_dir():
+        print(f"Error: case directory not found: {case_dir}", file=sys.stderr)
+        return 2
     try:
         rows, artifacts = load_rows(case_dir)
     except ValueError as exc:
@@ -248,10 +256,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.region:
         missing = sorted(set(args.region) - {row["region_id"] for row in rows})
         if missing:
-            print(f"Error: unknown region: {', '.join(missing)}", file=sys.stderr)
+            print(f"Error: unknown region: {', '.join(missing)}{'' if rows else f'. {REGISTER} has no regions'}", file=sys.stderr)
             return 2
         rows = [row for row in rows if row["region_id"] in args.region]
 
+    if not rows:
+        print(f"Crops: 0; failed: 0. {REGISTER} has no regions. Add one row for each region that you want to cut.", file=sys.stderr)
+        return 0
     failed = 0
     for row in rows:
         try:

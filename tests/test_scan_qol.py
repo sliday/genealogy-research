@@ -50,6 +50,7 @@ class TestScanRecovery(unittest.TestCase):
         self.assertEqual(self.view(*self.summary, "004", "008"), {
             "planned": 5, "read": 1, "pending": 2, "unlogged": 2,
             "first_unlogged": "005", "first_incomplete": "006",
+            "pending_by_status": {"unreadable": 1, "triaged": 1},
         })
 
     def test_summary_complete_and_unstarted_plans(self) -> None:
@@ -57,10 +58,12 @@ class TestScanRecovery(unittest.TestCase):
         self.assertEqual(self.view(*self.summary, "0", "0"), {
             "planned": 1, "read": 1, "pending": 0, "unlogged": 0,
             "first_unlogged": None, "first_incomplete": None,
+            "pending_by_status": {},
         })
         self.assertEqual(self.view(*self.summary, "01", "02"), {
             "planned": 2, "read": 0, "pending": 0, "unlogged": 2,
             "first_unlogged": "01", "first_incomplete": None,
+            "pending_by_status": {},
         })
 
     def test_large_sparse_plan_uses_numeric_order(self) -> None:
@@ -69,6 +72,7 @@ class TestScanRecovery(unittest.TestCase):
         self.assertEqual(self.view(*self.summary, "9", "1000000000000"), {
             "planned": 999999999992, "read": 0, "pending": 2, "unlogged": 999999999990,
             "first_unlogged": "11", "first_incomplete": "9",
+            "pending_by_status": {"partial": 1, "skipped": 1},
         })
 
     def test_list_units_reports_only_labels_and_latest_counts(self) -> None:

@@ -8,10 +8,11 @@ Reads a Markdown note (.md) if you name it or add --include-notes.
 Handles:
   - Latin diacritics (e.g., Ł→l, ą→a, ę→e, ü→u, ß→ss, ș→s, ț→t)
   - Pre-reform & modern Cyrillic (ѣ→е, і/ї→и, є→е, ѳ→ф, ё→е, ґ→г, ѵ→и, ѡ→о, ѧ/ꙗ→я, ꙋ/ѹ→у, ѯ→кс, drops ъ/ь)
+  - Belarusian, Serbian and Macedonian Cyrillic (ў→у, ј→и, ђ/џ→дж, љ→л, њ→н, ћ→ч, ѓ→г, ќ→к, ѕ→з)
   - Mixed Latin/Cyrillic homoglyphs when searching Cyrillic terms, on pages with a Cyrillic letter
   - Cyrillic lookalike letters inside Latin words when searching Latin terms
-  - Hyphenated word wraps, with the hyphen at the line end or the next line start
-  - Word wraps without a hyphen (marked, exact spelling only, ranked below other hits)
+  - Hyphenated word wraps, with the hyphen at the line end or the next line start, and no blank row between the lines
+  - Word wraps without a hyphen (marked, exact spelling only, ranked below other hits, also named beside a loose hit)
   - Word wraps in transcriptions that number their lines, as "[1] ... Nowa" and "[2] kowska"
   - German umlauts and Danish ø written as two letters (Böhm finds Boehm, Bøgh finds Boegh), and Марья or Илья written Марія or Илія (exact spelling only)
   - Expansions that Transkribus stores for abbreviated words (marked, shown as written)
@@ -19,11 +20,15 @@ Handles:
   - Latin case forms of names in -us, as Petri for Petrus and Olai for Olaus (exact spelling only)
   - Forms of short adjectival names, as Malá for Malý or Біла for Білий, and Polish forms that lose a vowel, as Krawca for Krawiec (exact spelling with a capital only)
   - Matches that run across a word boundary, as Anna in "Jan Nakonieczny" (marked, ranked below other hits)
-  - Terms inside a longer word, as Jan in "Januarii", Nowak in "Nowakowski" or Иванов in "Селивановъ" (marked, shown and ranked after whole words)
-  - Patronymics and derived surnames, as Иванов in "Ивановичъ", Иван in "Ивановъ", Peder in "Pedersen" or Adam in "Adamiec", and Karol in "Karolina" (marked the same way)
+  - Terms inside a longer word, as Jan in "Januarii", Nowak in "Nowakowski" or Иванов in "Селивановъ" (marked, shown and ranked after whole words, unless another term stands for that word)
+  - One part of a hyphenated name, as Wilk in "Kowalska-Wilk" (a whole word)
+  - Patronymics and derived surnames, as Иванов in "Ивановичъ", Иван in "Ивановъ", Peder in "Pedersen", Petros in "Petrosyan" or Adam in "Adamiec", and Karol in "Karolina" (marked the same way)
   - A name with an illegible part, as "Kow[illegible]ski", "Kow[...]ski", "Kow[?]ski", "Kow[--]ski", "Kow[illegible: 2 letters]ski", "Kow[unclear]ski", "Kow___ski", "Кул[неразб.]ша" or "Lewand[illegible]" (marked, ranked below full readings)
   - Editorial notes inside a name, as "Kowalski[sic]" or "Kow[tentative: a]lski"
+  - All people of a register at once (--people): full names grouped by person, and surnames alone as a weaker lead. A hit never identifies a person
   - Several terms on one page (among equal hits, pages with the terms on the same or near lines come first)
+  - One loose hit on ten or more pages, such as a signature (named once, those pages ranked last)
+  - One page in several formats, as page/1.xml, alto/1.xml and txt/1.txt with the same text (counted once)
   - Configurable edit-distance tolerance
 
 Triage only: always verify matched pages against the original scan image.
@@ -31,6 +36,7 @@ Zero hits never proves absence from the underlying document.
 
 Usage:
   python3 scripts/htr_search.py pages_dir/ --term "Kulesza|Кулеша|Кулеш" --term "Иван|Jan" --json
+  python3 scripts/htr_search.py pages_dir/ --people person-register.csv
 """
 from __future__ import annotations
 
@@ -47,8 +53,8 @@ import sys
 import unicodedata
 import xml.etree.ElementTree as ET
 from collections import Counter
-from bisect import bisect_right
-from collections.abc import Iterator
+from bisect import bisect_left, bisect_right
+from collections.abc import Container, Iterator
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from itertools import zip_longest
@@ -91,6 +97,11 @@ CYRILLIC_FOLD = (
     ("ѵ", "и"), ("ѷ", "и"), ("ѡ", "о"), ("ѧ", "я"),
     ("ꙗ", "я"), ("ꙋ", "у"), ("ѹ", "у"), ("ѯ", "кс"),
 )
+# Belarusian, Serbian and Macedonian letters, as a Russian clerk would write them.
+CYRILLIC_LETTERS = {**LATIN_TO_CYRILLIC, **str.maketrans({
+    **dict(CYRILLIC_FOLD),
+    "ў": "у", "ј": "и", "ђ": "дж", "џ": "дж", "љ": "л", "њ": "н", "ћ": "ч", "ѓ": "г", "ќ": "к", "ѕ": "з", "ѐ": "е", "ѝ": "и",
+})}
 LATIN_EXTRA = (
     ("ł", "l"), ("ß", "ss"), ("ø", "o"), ("đ", "d"), ("æ", "ae"),
     ("œ", "oe"), ("ı", "i"), ("þ", "th"), ("ð", "d"),
@@ -108,6 +119,9 @@ DERIVED = re.compile(r"u?ez|sen|s?son|ia?k[aiu]?|i?uk[aiu]?|(?:[ияюу]|[чщ]
                      r"|ов(?:[ауе]|[ио]м|их|ими)?|ев(?:[ауе]|[ио]м|их|ими|о[ию])?|[oe]v(?:[iy]mi?|[iy]k?h|o[ijy])?|ev[aeu]|[oe]ff"
                      # Adamek, Adamiec, Романець and Péterfi.
                      r"|i?e[ck](?:a|owi|iem)?|ff?(?:i|y|ia)|ец|ц(?:я|ю|а|у|ем|еви)")
+# After a full given name these letters make an Armenian, Croatian or Dutch surname.
+# Tomasz and Ferencz are the Polish and the old Hungarian form of Tomas and Ferenc.
+SURNAME_END = re.compile(r"[iey]an(?:ts)?|ян[цауе]?|v?ic[aeu]?|(?<![gk])v?ich|в?ич[аеу]?|(?<![cs])s?z|s?dr")
 # These letters turn the name of a man into that of a woman, as in Karolina and Wilhelmine.
 FEMININE_NAME = re.compile(r"in(?:a|y|e|ie|o|en|ens|es)|ин(?:а|ы|и|е|у|ои|ою)")
 # These words before a surname name a branch of the same family or village, as in Nowokowalski.
@@ -129,7 +143,9 @@ BLANK_PAGE = re.compile(r"\b(?:blank|empty|vacat|leere?[nrs]?|pust(?:[aeyoą]|ej
 WORD_END = re.compile(r"[ \t\n/]|\Z")
 # Notes of the person who transcribed the page. The letters of a tentative reading stay.
 EDITOR_NOTE = re.compile(r"[\[(]sic ?!?[\])]|\[(?:tentative|предположительно)(?: ?:([^\[\]]*))?\]", re.I)
-WILDCARD = re.compile(r"(?<=[^\W\d_])\.?\*+|(?<!\*)\*+(?=[^\W\d_])")
+WILDCARD = re.compile(r"(?<=[^\W\d_])\.?[?_*]+(?=[^\W\d_])|(?<=[^\W\d_])\.?\*+|(?<!\*)\*+(?=[^\W\d_])")
+LETTER_SET = re.compile(r"(?<=[^\W\d_])\[([\w^-]{1,20})\]|\[([\w^-]{1,20})\](?=[^\W\d_])")
+WILDCARD_NAMES = {"*": "an asterisk (*)", "?": "a question mark (?)", "_": "an underscore (_)", "[": "a pair of brackets ([ ])"}
 UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ø": "oe"})
 # An added spelling takes these case endings only. Boehmann, Boehme and Илияна are other names.
 RESPELLED_ENDINGS = (frozenset(("", "s", "es", "a", "u", "i", "em", "om", "owi", "ie", "ami", "ach")),
@@ -179,9 +195,7 @@ def _fold_one_script(text: str) -> str:
 
 
 def fold_cyrillic(text: str) -> str:
-    text = text.casefold().translate(LATIN_TO_CYRILLIC)
-    for old, new in CYRILLIC_FOLD:
-        text = text.replace(old, new)
+    text = text.casefold().translate(CYRILLIC_LETTERS)
     return re.sub(r"[^а-я]", "", text)
 
 
@@ -277,6 +291,7 @@ def _page_readings(element: ET.Element) -> list[str]:
 def _aligned(readings: list[str], region: object) -> list[list[str]]:
     """Pair the lines of alternative readings by number. Note which readings hold each line."""
     rows = []
+    filled = []
     for row in zip_longest(*(text.splitlines() for text in readings), fillvalue=""):
         variants: dict[str, RegionLine] = {}
         for number, text in enumerate(row):
@@ -286,8 +301,12 @@ def _aligned(readings: list[str], region: object) -> list[list[str]]:
                 line = variants[text] = RegionLine(text)
                 line.region, line.readings = region, set()
             variants[text].readings.add(number)
+        filled.append(bool(variants))
         if variants:
             rows.append(list(variants.values()))
+    for number in _below_blank(filled) if len(rows) < len(filled) else ():
+        for line in rows[number]:
+            line.below_blank = True
     return rows
 
 
@@ -302,6 +321,21 @@ class RegionLine(str):
 
     region: object
     readings: set[int]
+    below_blank = False
+
+
+class BelowBlank(str):
+    """A line of a text file that stands below a blank row."""
+
+    below_blank = True
+
+
+def _below_blank(filled: list[bool]) -> list[int]:
+    """Number the filled rows that stand below a true blank row. Where a blank row follows each line, it is only spacing."""
+    rows = [number for number, full in enumerate(filled) if full]
+    gaps = [second - first for first, second in zip(rows, rows[1:])]
+    spacing = min(gaps) if len(gaps) > 2 else 1
+    return [number for number, gap in enumerate(gaps, 1) if gap > spacing]
 
 
 def _same_reading(first: str, second: str) -> bool:
@@ -381,6 +415,19 @@ class CropNote(ValueError):
     """A JSON note that evidence_crop.py saved beside a crop. It holds no page text."""
 
 
+CROP_KEYS = {"region_id", "image_sha256", "box_pixels"}
+
+
+def _is_crop_note(path: Path) -> bool:
+    if path.suffix.lower() != ".json":
+        return False
+    try:
+        data = json.loads(path.read_bytes())
+    except (OSError, ValueError, RecursionError):
+        return False
+    return isinstance(data, dict) and "lines" not in data and CROP_KEYS <= data.keys()
+
+
 def _encoding_advice(data: bytes, exc: UnicodeDecodeError) -> str:
     """Name the likely encoding of a text file that is not valid UTF-8."""
     message = f"Not valid UTF-8 (byte 0x{exc.object[exc.start]:02x} at position {exc.start})."
@@ -441,7 +488,7 @@ def _missing_fields(row: int, item: dict, data: list, fields: list[str]) -> str:
         # The longest text is the likeliest reading. Other rows may still need the fields asked for.
         used = [k for k in fields if any(isinstance(other, dict) and k in other for other in data)]
         likely = max(texts, key=lambda k: len(item[k]))
-        options = " ".join(f"--json-field {shlex.quote(k)}" for k in [*used, likely])
+        options = " ".join(f"--json-field {_quoted_field(k)}" for k in [*used, likely])
         message += f" If {likely!r} holds the text, use {options}."
     return message
 
@@ -457,7 +504,7 @@ def _missing_text(data: dict, fields: list[str]) -> str:
     texts = [key for key in plain if isinstance(data[key], str) and data[key].strip() and key.lower() not in ("error", "errors", "message")]
     if texts:
         likely = max(texts, key=lambda key: len(data[key]))
-        message += f" If {likely!r} holds the text, use --json-field {shlex.quote(likely)}."
+        message += f" If {likely!r} holds the text, use --json-field {_quoted_field(likely)}."
     return message
 
 
@@ -541,7 +588,11 @@ def read_lines(
                 if line.strip():
                     numbers.append(number)
                 number += line[-1] in "\r\n"  # Editors start no line at the other signs that Python splits at.
-        return [[line] for line in text.splitlines() if line.strip()]
+        rows = text.splitlines()
+        lines = [[line] for line in rows if line.strip()]
+        for number in _below_blank([bool(line.strip()) for line in rows]) if len(lines) < len(rows) else ():
+            lines[number] = [BelowBlank(lines[number][0])]
+        return lines
     if suffix == ".json":
         try:
             text = path.read_text(encoding="utf-8-sig")
@@ -558,7 +609,7 @@ def read_lines(
         split_strings = not isinstance(data, dict)
         if isinstance(data, dict):
             if "lines" not in data:
-                if {"region_id", "image_sha256", "box_pixels"} <= data.keys():
+                if CROP_KEYS <= data.keys():
                     raise CropNote("This is a crop note without page text")
                 if not any(data.get(key) is None or isinstance(data[key], str) for key in json_fields if key in data):
                     raise ValueError(ERROR_REPLY if _is_refusal(data, json_fields) else _missing_text(data, json_fields))
@@ -686,6 +737,8 @@ def _unnumbered(first: str, second: str) -> tuple[str, str]:
 
 def _hyphen_wrap(first: str, second: str) -> bool:
     """Tell whether a hyphen joins two lines. List items with a hyphen before each capital stay apart."""
+    if getattr(second, "below_blank", False):
+        return False
     if first.rstrip().endswith(HYPHENS):
         return True
     first, second = _unnumbered(first, second)
@@ -803,6 +856,9 @@ class PageResult:
     crossing: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
     inside: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
     gapped: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
+    split: dict[str, tuple[str, tuple[int, ...]]] = field(default_factory=dict, init=False, repr=False, compare=False)
+    common: dict[str, str] = field(default_factory=dict, init=False, repr=False, compare=False)  # Best lines that many pages share.
+    repeated: set[str] = field(default_factory=set, init=False, repr=False, compare=False)  # Terms that match on such a line alone.
     image_file: str = field(default="", init=False, repr=False, compare=False)
 
     @property
@@ -815,7 +871,8 @@ class PageResult:
     @property
     def rank(self) -> tuple[int, float, int]:
         """Order pages by terms found, then by how exact the hits are, then by how near the terms stand."""
-        return (*self.score, -self.line_span)
+        found, exact = self.score
+        return found - len(self.repeated), exact, -self.line_span
 
     def is_loose(self, label: str) -> bool:
         """Tell whether a hit may show another name."""
@@ -854,7 +911,7 @@ def parse_terms(values: list[str]) -> list[Term]:
         if short:
             rejected = ", ".join(map(repr, short))
             usable = "|".join(v for v in variants if v not in short)
-            suggestion = f" Try --term {usable!r}." if usable else ""
+            suggestion = f" Try --term {_quoted(usable)}." if usable else ""
             raise argparse.ArgumentTypeError(
                 f"Term too short after stemming: {rejected}. Use at least three letters per stem.{suggestion}"
             )
@@ -929,6 +986,19 @@ def _split_term(parts: list[str]) -> list[list[str]]:
     return sorted((sorted(group, key=parts.index) for found in groups.values() for group in found), key=lambda group: parts.index(group[0]))
 
 
+SHELL_SIGNS = re.compile(r'[\x00-\x1f\x7f"$`\\!%“”„]+')
+
+
+def _quoted(value: str) -> str:
+    """Quote a suggested term for cmd.exe, PowerShell, bash and zsh. The search ignores the signs that they would expand."""
+    return '"' + " ".join(SHELL_SIGNS.sub(" ", value).split()) + '"'
+
+
+def _quoted_field(name: str) -> str:
+    """Quote a suggested field name. It must stay exact, so one with signs that a shell expands stands in the single quotes of bash."""
+    return shlex.quote(name) if SHELL_SIGNS.search(name) or shlex.quote(name) == name else f'"{name}"'
+
+
 OPERATOR = re.compile(r"(?<!\S)(?:OR|AND|NOT|ИЛИ|И)(?!\S)")
 
 
@@ -954,7 +1024,7 @@ def _operators(text: str) -> str:
     if not before or len(_stemmed(" ".join(groups[-1][-1]))) < 3:
         return ""
     kept = [[name for name in map(" ".join, group) if len(_stemmed(name)) >= 3] for number, group in enumerate(groups) if number not in left_out]
-    return " ".join(f"--term {'|'.join(group)!r}" for group in kept if group)
+    return " ".join(f"--term {_quoted('|'.join(group))}" for group in kept if group)
 
 
 def term_notes(values: list[str]) -> list[str]:
@@ -964,6 +1034,7 @@ def term_notes(values: list[str]) -> list[str]:
     joined: list[str] = []
     different = False
     starred: dict[str, None] = {}
+    signs: set[str] = set()
     split = ""
     operators: dict[str, str] = {}
     for value in values:
@@ -974,11 +1045,13 @@ def term_notes(values: list[str]) -> list[str]:
         if listed:
             names = _split_term(list(dict.fromkeys(p for v in variants for p in (parts[v] if v in listed else [v]))))
             different = different or len(names) > 1
-            joined.append(f"{_first([repr(v) for v in listed])} (use {' '.join('--term ' + repr('|'.join(name)) for name in names)})")
+            joined.append(f"{_first([repr(v) for v in listed])} (use {' '.join('--term ' + _quoted('|'.join(name)) for name in names)})")
         orders = Counter(tuple(sorted(v.casefold().split())) for v in dict.fromkeys(variants))
         for v in variants:
-            if WILDCARD.search(v):
-                starred[f"{v!r} as {WILDCARD.sub('', v)!r}"] = None
+            plain = LETTER_SET.sub(r"\1\2", v)
+            if plain != v or WILDCARD.search(v):
+                signs.update("[" if plain != v else "", *WILDCARD.findall(plain))
+                starred[f"{v!r} as {WILDCARD.sub('', plain)!r}"] = None
             cyr = is_cyrillic_term(v)
             # The folds drop hard and soft signs and apostrophe letters on purpose.
             lost = "".join(
@@ -989,7 +1062,7 @@ def term_notes(values: list[str]) -> list[str]:
             words = [w for w in v.split() if len(stem(normalize_for_script(w, cyr), cyr)) >= 3]
             if v not in listed and v not in operators and len(words) > 1 and orders[tuple(sorted(v.casefold().split()))] == 1:
                 ordered.append(repr(v))
-                split = split or " ".join(f"--term {w.strip(',;')!r}" for w in dict.fromkeys(words))
+                split = split or " ".join(f"--term {_quoted(w.strip(',;'))}" for w in dict.fromkeys(words))
     notes = []
     if operators:
         text, command = next(iter(operators.items()))
@@ -1002,8 +1075,10 @@ def term_notes(values: list[str]) -> list[str]:
                      "For different names, use one --term each."
                      + (" For spellings of one name, put '|' between them." if different else ""))
     if starred:
-        notes.append(f"An asterisk (*) is no wildcard here and has no effect. The search reads {_first(list(starred))}. "
-                     "List the spellings with '|' instead, such as --term 'Kowalski|Kowalewski'.")
+        *others, last = (name for sign, name in WILDCARD_NAMES.items() if sign in signs)
+        named = f"{', '.join(others)} and {last} are no wildcards here and have" if others else f"{last} is no wildcard here and has"
+        notes.append(f"{named[0].upper()}{named[1:]} no effect. The search reads {_first(list(starred))}. "
+                     f"List the spellings with '|' instead, such as --term {_quoted('Kowalski|Kowalewski')}.")
     if dropped:
         notes.append(f"Characters left out of the search: {_first(list(dropped))}. "
                      "The search compares basic letters of one script, Latin or Cyrillic.")
@@ -1058,6 +1133,15 @@ def _inner_starts(word: str, cyrillic: bool, reading: int) -> frozenset[int]:
     """Return the folded offsets where a name starts inside a word: behind a hyphen, or at a capital as in 'ЯнИванов'."""
     cuts = [n for n in range(1, len(word)) if word[n - 1] in HYPHENS or word[n].isupper() and not word[n - 1].isupper()]
     return frozenset(_gap_offsets([word[a:b] for a, b in zip([0, *cuts], cuts)], cyrillic, reading)[1])
+
+
+@lru_cache(maxsize=4096)
+def _name_edges(word: str, cyrillic: bool, reading: int) -> list[int]:
+    """Return the folded offsets of a hyphen or bracket before a capital, as in 'Kowalska-Wilk' or 'Jan(Johann)'."""
+    if GAP_LABEL.search(word):
+        return []
+    cuts = [n for n in range(1, len(word) - 1) if word[n] in (*HYPHENS, *"()[]") and word[n - 1].isalpha() and word[n + 1].isupper()]
+    return _gap_offsets([word[a:b] for a, b in zip([0, *cuts], cuts)], cyrillic, reading)[1]
 
 
 WHOLE, ENDING, INSIDE, CROSSING, GAPPED = range(5)
@@ -1158,7 +1242,12 @@ def _word_fit(term: Term, pattern: tuple[str, bool], raw: str, location: tuple[i
                     start = text.find(pattern[0], start + 1)
                     continue
                 begin = offsets[first - 1] if first else 0
-                opens = start == begin or long and (
+                stop = end + rest
+                if rest and (edges := _name_edges(parts[at], pattern[1], reading)):
+                    last = offsets[at - 1] if at else 0
+                    stop = last + next(iter(edges[bisect_left(edges, end - last):]), stop - last)
+                    rest = stop - end
+                opens = start == begin or start - begin in _name_edges(parts[first], pattern[1], reading) or long and (
                     start - begin in _inner_starts(parts[first], pattern[1], reading)
                     or start - begin <= 5 and text[begin:start] in PLACE_PREFIXES)
                 if rest == 0 and opens:
@@ -1167,15 +1256,16 @@ def _word_fit(term: Term, pattern: tuple[str, bool], raw: str, location: tuple[i
                 # No ending starts with a double n, as the rest of Marianna does after Maria.
                 # A patronymic or a derived surname is another name.
                 derived = rest and rest <= 6 and (
-                    DERIVED.fullmatch(text, end, offsets[at])
-                    or pattern in term.complete and pattern[0][-1] not in "aeiouyаеиоуя" and FEMININE_NAME.fullmatch(text, end, offsets[at])
-                    or text[end:offsets[at]] == "ив" and re.search("[іi]в", parts[at], re.I)  # Романів, a surname from Роман.
-                    or pattern[0][-1] == "s" and text[end:offsets[at]] in AFTER_S
-                    or pattern[0].endswith(("ов", "ев", "ov", "ev", "ow", "ew")) and PATRONYMIC.fullmatch(text, end, offsets[at]))
+                    DERIVED.fullmatch(text, end, stop)
+                    or pattern in term.complete and SURNAME_END.fullmatch(text, end, stop)
+                    or pattern in term.complete and pattern[0][-1] not in "aeiouyаеиоуя" and FEMININE_NAME.fullmatch(text, end, stop)
+                    or text[end:stop] == "ив" and re.search("[іi]в", parts[at], re.I)  # Романів, a surname from Роман.
+                    or pattern[0][-1] == "s" and text[end:stop] in AFTER_S
+                    or pattern[0].endswith(("ов", "ев", "ov", "ev", "ow", "ew")) and PATRONYMIC.fullmatch(text, end, stop))
                 ending = opens and not derived and (
                     rest <= 3 and (not long or text[end:end + 2] not in ("nn", "нн"))
-                    or rest == 4 and stem(text[start:offsets[at]], pattern[1]) == pattern[0]
-                    or long and rest <= 5 and LONG_ENDINGS.fullmatch(text, end, offsets[at]) is not None)
+                    or rest == 4 and stem(text[start:stop], pattern[1]) == pattern[0]
+                    or long and rest <= 5 and LONG_ENDINGS.fullmatch(text, end, stop) is not None)
                 if ending and long:
                     return WHOLE
                 best = min(best, ENDING if ending else INSIDE)
@@ -1266,6 +1356,15 @@ def _gap_hit(term: Term, lines: list[list[str]]) -> tuple[int, str, tuple[int, .
     return next(((0, raw, location, GAPPED) for raw, location in _gap_hits(term, lines)), None)
 
 
+@lru_cache(maxsize=1024)
+def _pieces(pattern: str, limit: int) -> tuple[str, ...]:
+    """Cut a pattern into one piece more than it may have edits. A line within the limit holds one of them unchanged."""
+    size = len(pattern) // (limit + 1)
+    if size < 3:  # Such short pieces stand in most lines.
+        return ("",)
+    return (*(pattern[n * size:(n + 1) * size] for n in range(limit)), pattern[limit * size:])
+
+
 def _nearest(
     term: Term, max_edits: int | None, cache: dict[bool, list[tuple[str, str, tuple[int, ...]]]],
 ) -> tuple[int, str, tuple[int, ...], int] | None:
@@ -1276,8 +1375,14 @@ def _nearest(
         if not limit:
             continue
         min_length = len(pattern) - limit
+        pieces = _pieces(pattern, limit)
         for normalized, raw, location in cache[cyr]:
             if len(normalized) < min_length or normalized in measured:
+                continue
+            for piece in pieces:
+                if piece in normalized:
+                    break
+            else:
                 continue
             measured.add(normalized)
             dist = substring_distance(pattern, normalized)
@@ -1294,8 +1399,57 @@ def _unmarked_hits(term: Term, lines: list[list[str]]) -> Iterator[tuple[str, tu
         if patterns:
             for normalized, raw, location in _unmarked_wraps(lines, cyr):
                 # A case ending is short. A longer rest, as in 'Kowal' and 'skarżył', is another word.
-                if any(p in normalized and len(normalized.partition(p)[2]) <= 4 for p in patterns):
+                if any(p in normalized and len(normalized.partition(p)[2]) <= 4
+                       and not any(p in normalize_for_script(part, cyr) for part in raw.split(" | ")) for p in patterns):
                     yield raw, location
+
+
+def _outside_longer_names(
+    term: Term, terms: list[Term], hit: tuple[int, str, tuple[int, ...], int], lines: list[list[str]], max_edits: int | None,
+    cache: dict[bool, list[tuple[str, str, tuple[int, ...]]]], page_text: dict[bool, str | None],
+    every: dict[bool, list[tuple[str, str, tuple[int, ...]]]],
+) -> tuple[int, str, tuple[int, ...], int] | None:
+    """Search again if the hit lies in a word that stands for a longer term, as Jan in 'Januszewski'."""
+    longer = [(other, pattern, p) for other in terms if other is not term for pattern in other.patterns
+              for p, cyr in term.patterns if cyr == pattern[1] and len(p) < len(pattern[0]) and p in pattern[0]]
+    if not longer or hit[3] != INSIDE and not any(
+            len(location) == 2 and location[0] == hit[2][0] for entries in cache.values() for _, _, location in entries):
+        return hit
+
+    def is_other(word: str, cyr: bool) -> bool:
+        text = _word_fold(word, cyr, 0)
+        for other, pattern, p in longer:
+            if pattern[1] != cyr or p not in text:
+                continue
+            if pattern[0] in text:
+                if p not in text.replace(pattern[0], " ") and (pattern not in other.respelled or _word_fit(other, pattern, word, (1,)) <= ENDING):
+                    return True
+            elif text.count(p) == 1 and _word_distance(pattern[0], text) <= other.limit(pattern, max_edits):
+                return True
+        return False
+
+    written: dict[str, str] = {}
+    left = {}
+    for cyr, entries in cache.items():
+        # The start of a wrapped name, as 'Иван-' before 'овъ', is no name of its own.
+        wrapped = {location[0] for _, raw, location in entries if len(location) == 2
+                   and any(word not in raw and is_other(word, cyr) for word in _word_parts(raw, location))}
+        left[cyr] = []
+        for normalized, raw, location in entries:
+            text = raw
+            for word in _word_parts(raw, location) if any(p in normalized for _, _, p in longer) else ():
+                if is_other(word, cyr):
+                    text = text.replace(word, " ") if word in raw else ""
+            if len(location) == 1 and location[0] in wrapped:
+                text = " ".join(text.split()[:-1])
+            if text != raw:
+                written[text] = raw
+                normalized = normalize_for_script(text, cyr)
+            left[cyr].append((normalized, text, location))
+    if hit[1] not in written.values():
+        return hit
+    found = _best_hit(term, lines, max_edits, left, page_text, every)
+    return found and (found[0], written.get(found[1], found[1]), *found[2:])
 
 
 def _line_span(terms: list[Term], result: PageResult, every: dict[bool, list[tuple[str, str, tuple[int, ...]]]]) -> int:
@@ -1364,8 +1518,9 @@ def count_other_lines(term: Term, lines: list[list[str]], max_edits: int | None,
 
 
 def search_page(
-    page: str, lines: list[list[str]], terms: list[Term], max_edits: int | None
+    page: str, lines: list[list[str]], terms: list[Term], max_edits: int | None, common: Container[tuple[str, str]] = (),
 ) -> PageResult:
+    """Search one page. A loose hit on a line in 'common', such as a signature, gives way to any other hit."""
     _check_edit_limit(terms, max_edits)
     result = PageResult(page)
     cache: dict[bool, list[tuple[str, str, tuple[int, ...]]]] = {}
@@ -1374,13 +1529,32 @@ def search_page(
     page_terms = _for_page(terms, lines)
     for term in page_terms:
         hit = _best_hit(term, lines, max_edits, cache, page_text, every)
+        if hit is not None and hit[0] == 0 and hit[3] <= INSIDE and len(page_terms) > 1:
+            hit = _outside_longer_names(term, page_terms, hit, lines, max_edits, cache, page_text, every)
+        shared = None
+        if hit is not None and hit[0] and (term.label, _written(hit[1])) in common:
+            shared = hit
+            limits = [(p, cyr, term.limit((p, cyr), max_edits)) for p, cyr in term.patterns]
+            others = {script: [entry for entry in entries if any(cyr == script and _word_distance(p, entry[0]) <= limit for p, cyr, limit in limits)
+                               and (term.label, _written(entry[1])) not in common] for script, entries in cache.items()}
+            hit = _best_hit(term, lines, max_edits, others, page_text, every)
+            if hit is not None and hit[3] == CROSSING:
+                hit = None
         # The whole page as one string rules out nearly all pages at little cost.
-        if hit is None and max_edits != 0 and any(
+        if (hit is None or hit[0] or hit[3] > ENDING) and max_edits != 0 and any(
                 len(p) >= 6 and (page_text[cyr] is None or p in page_text[cyr])
                 for p, cyr in term.patterns):
             if (wrap := next(_unmarked_hits(term, lines), None)) is not None:
-                hit = (0, *wrap, WHOLE)
-                result.unmarked.add(term.label)
+                if hit is None:
+                    hit = (0, *wrap, WHOLE)
+                    result.unmarked.add(term.label)
+                else:
+                    result.split[term.label] = wrap
+        if shared is not None:
+            result.common[term.label] = _written(shared[1])
+            if hit is None:
+                hit = shared
+                result.repeated.add(term.label)
         if hit is not None:
             dist, raw, location, fit = hit
             if fit == CROSSING:
@@ -1482,7 +1656,7 @@ def find_unsearched(paths: list[Path], recursive: bool, files: list[Path], notes
                     continue
                 if item.is_dir():
                     if not recursive and not item.is_symlink() and any(
-                        _supported(p, notes) and p.resolve() not in searched for p in item.rglob("*")
+                        _supported(p, notes) and p.resolve() not in searched and not _is_crop_note(p) for p in item.rglob("*")
                     ):
                         folders[str(item)] = None
                 elif (suffix := item.suffix.lower()) in IMAGE_SUFFIXES:
@@ -1576,17 +1750,76 @@ def collect_files(paths: list[Path], recursive: bool = False, notes: bool = Fals
     return sorted(files, key=order.__getitem__), errors
 
 
+def page_formats(files: list[Path]) -> dict[Path, list[Path]]:
+    """Group the files of one name in one folder, or in its folders 'page', 'alto' and 'txt'. The PAGE file comes first."""
+    stems = Counter(path.stem for path in files)
+    if len(stems) == len(files):
+        return {}
+    groups: dict[tuple[Path, str], list[Path]] = {}
+    for path in files:
+        if stems[path.stem] > 1:
+            folder = path.parent
+            groups.setdefault((folder.parent if folder.name.casefold() in TEXT_FOLDERS else folder, path.stem), []).append(path)
+    kinds = (".xml", ".json", ".txt", ".md")
+    return {path: group for found in groups.values() if len(found) > 1
+            for group in [sorted(found, key=lambda p: (p.parent.name.casefold() != "page", kinds.index(p.suffix.lower())))] for path in group}
+
+
+Breaks = tuple[frozenset[int], frozenset[int]]
+
+
+def _page_letters(lines: list[list[str]]) -> tuple[bytes, frozenset[str], Breaks]:
+    """Return a digest of the letters and digits of a page, those of its other readings, and the places of its word and line ends."""
+    def letters(text: str) -> str:
+        return re.sub(r"[\W_]+", "", unicodedata.normalize("NFC", text).casefold())
+
+    others = {letters(raw) for variants in lines for raw in variants[1:] if letters(raw) != letters(variants[0])}
+    at, words, ends = 0, set(), set()
+    for variants in lines:
+        for part in re.split(r"[\W_]+", unicodedata.normalize("NFC", variants[0]).casefold()):
+            at += len(part)
+            words.add(at)
+        ends.add(at)
+    return hashlib.sha1(letters("".join(variants[0] for variants in lines)).encode("utf-8", "replace")).digest(), frozenset(others), (frozenset(words), frozenset(ends))
+
+
+def _same_words(one: Breaks, other: Breaks) -> bool:
+    """Tell whether two readings with the same letters split them into the same words. Formats can end a line at another place."""
+    return not (one[0] ^ other[0]) - one[1] - other[1] - {0}
+
+
+def _one_page(files: list[Path], json_fields: list[str], encoding: str) -> list[Path]:
+    """Return the file with every reading if all of them hold the same page in several formats."""
+    group = page_formats(files).get(files[0], [])
+    try:
+        texts = [_page_letters(read_lines(path, json_fields, text_encoding=encoding)) for path in group] if len(group) == len(files) else []
+    except (ET.ParseError, ValueError, LookupError, OSError):
+        return files
+    return next(([path] for path, (page, held, words) in zip(group, texts)
+                 if all(text == page and others <= held and _same_words(words, split) for text, others, split in texts)), files)
+
+
 def read_known(path: Path) -> list[tuple[str, str]]:
     """Read pages and names that a person has verified on the image."""
     with path.open(encoding="utf-8-sig", newline="") as handle:
-        reader = csv.DictReader(handle)
-        fields = reader.fieldnames or []
+        # Excel writes semicolons where the comma is the decimal sign.
+        for mark, sign in ((";", "semicolon"), ("\t", "tab"), (",", "comma")):
+            header = {name.strip().casefold() for name in next(csv.reader(handle, delimiter=mark), [])}
+            handle.seek(0)
+            if {"file", "term"} <= header:
+                break
+        reader = csv.DictReader(handle, delimiter=mark, skipinitialspace=mark != "\t")
+        fields = list(reader.fieldnames or [])
+        for name in ("file", "term"):
+            if fields.count(name) != 1:
+                fields = [name if field.strip().casefold() == name else field for field in fields]
         if fields.count("file") != 1 or fields.count("term") != 1:
             raise ValueError("the CSV needs one 'file' column and one 'term' column")
+        reader.fieldnames = fields
         rows = []
         for row in reader:
             if any(row.get(None, ())):
-                raise ValueError(f"line {reader.line_num}: more fields than the header. Quote a name that contains a comma")
+                raise ValueError(f"line {reader.line_num}: more fields than the header. Quote a name that contains a {sign}")
             if not any(value.strip() for value in row.values() if isinstance(value, str)):
                 continue  # Excel leaves such rows after cleared cells.
             name, term = (row["file"] or "").strip(), (row["term"] or "").strip()
@@ -1597,6 +1830,20 @@ def read_known(path: Path) -> list[tuple[str, str]]:
     if not rows:
         raise ValueError("the CSV has no rows")
     return rows
+
+
+def _closest_line(term: Term, lines: list[list[str]], max_edits: int | None) -> dict:
+    """Name the line that comes nearest to a missed name. It is a hint for the reader, and no match."""
+    best = None
+    for pattern in _for_page([term], lines)[0].patterns:
+        if pattern in term.respelled:
+            continue
+        limit = term.limit(pattern, max_edits)
+        for normalized, raw, _ in _located_lines(lines, pattern[1]):
+            distance = substring_distance(pattern[0], normalized)
+            if distance < len(pattern[0]) and (best is None or (distance - limit, distance) < best[0]):
+                best = ((distance - limit, distance), raw, limit)
+    return {"closest_line": _written(best[1]), "closest_edits": best[0][1], "edit_limit": best[2]} if best else {}
 
 
 def check_known(
@@ -1613,6 +1860,8 @@ def check_known(
         entry = {"file": name, "term": value}
         matches = [p for p in files if p.name == name] or [p for p in files if p.stem == name]
         try:
+            if len(matches) > 1:
+                matches = _one_page(matches, json_fields, encoding)
             if len(matches) != 1:
                 raise ValueError(f"{len(matches)} input files match this name")
             terms = parse_terms([value])
@@ -1630,7 +1879,7 @@ def check_known(
             continue
         hit = result.terms.get(terms[0].label)
         if hit is None:
-            missed.append(entry)
+            missed.append({**entry, **_closest_line(terms[0], lines, max_edits)})
         else:
             found.append({**entry, "edits": hit[0], "matched_text": hit[1],
                           **({"loose": True} if result.is_loose(terms[0].label) else {}),
@@ -1656,11 +1905,719 @@ def _unsearched_note(folders: list[str]) -> str:
             f"{' ...' if len(folders) > 20 else ''}. Add --recursive to search them.")
 
 
+COMMON_PAGES = 10  # A loose hit on the same line of so many pages is a signature or printed text.
+
+
 UNMARKED_NOTE = "joined without a hyphen, check the image"
 EXPANSION_NOTE = "match from an expansion, line shown as written"
 CROSSING_NOTE = "crosses words, check the image"
 INSIDE_NOTE = "inside a longer word"
 GAP_NOTE = "gap in the reading, check the image"
+
+MARKS_AND_WORDS = re.compile(f"({WORD_GAP.pattern})")
+# A second word of a name, as Петровна. Петровъ and Hansen can also be a surname, so they count only right before one.
+MIDDLE_NAME = re.compile(r"[^\W\d_]{2,30}(?:ич|[оеії]вн|ичн|[oe]v[iy]ch|[oei]vn|[oe]wicz|ówn|dotter|datter)[^\W\d_]{0,3}", re.I)
+SHORT_PATRONYMIC = re.compile(r"[^\W\d_]{2,30}(?:[ое]в|ин|sen|son)[^\W\d_]{0,3}", re.I)
+# The audit knows few given names. A label with the surname first, as "Мельник Иван" or "Nagy István", needs more of them.
+MORE_GIVEN_NAMES = """
+иван петр павел николай михаил алексей василий григорий степан федор семен яков андрей дмитрий илья никита максим александр анна мария марья евдокия екатерина елена ольга
+татьяна наталья ирина прасковья пелагея акулина марфа дарья ксения агафья анастасия софья іван петро павло микола михайло василь григорій семен яків андрій олександр марія
+ганна катерина олена оксана параскевія
+istván jános józsef ferenc mihály györgy sándor lajos károly andrás pál péter gábor imre antal márton mátyás lászló erzsébet katalin julianna ilona zsuzsanna borbála teréz
+rozália ágnes éva sára zsófia eszter judit
+joannes josephus petrus paulus franciscus jacobus martinus catharina marianna rozalia franciszka józefa antonina wiktoria szymon mikołaj mateusz marcin walenty wincenty stefan
+tekla apolonia marta františek václav jiří jaroslav božena anežka hans hermann gottfried christian christina dorothea gertrud martin jens niels peder søren lars ole anders
+kirsten karen maren mette
+"""
+# More second names, so that "Jan Władysław Zimmer" has one surname. Some of them are first of all surnames.
+SECOND_NAMES = frozenset("""adalbert adolf albert alfons alfred alojzy anton arnold august berthold bolesław bruno carlos eduard edmund edward emil erich erik ernst felix ferdinand
+florian gustav hugo ignacy ignatz jean julius konrad konstanty leon leopold louis ludwig ludwik luis max oskar otto rafael roman rudolf siegfried stanislaus tadeusz theodor torsten
+viktor władysław wolfgang zygmunt amalie aniela bertha bronisława emilie emma ewelina frieda hedwig henriette ida janina kunegunda louise luise pilar rosa rosalie salomea stefania
+sophie wanda владимир константин борис лев сергей леонид владислав""".split())
+# These words join two surnames of one person.
+ALIAS_WORDS = frozenset(("vel", "alias", "recte", "aka", "или", "або"))
+WITHHELD = "[name withheld]"
+PEOPLE_NOTE = ("Each hit is a lead to read on the scan image, never an identification: another person can have the same name. "
+               "Zero matches never proves absence.")
+
+
+@lru_cache(maxsize=1)
+def _given_names() -> frozenset[str]:
+    from evidence_audit import GIVEN_NAMES, _fold
+    return frozenset(GIVEN_NAMES).union(map(_fold, MORE_GIVEN_NAMES.split()))
+
+
+def _plain(mark: str) -> bool:
+    """Tell whether only a space stands between two words."""
+    return "\n" not in mark and not mark.strip()
+
+
+@dataclass
+class Person:
+    """A person of the register with the first given names and the surnames of all name forms, as {folded: written}."""
+
+    key: str
+    given: dict[str, str] = field(default_factory=dict)
+    surnames: dict[str, str] = field(default_factory=dict)
+    forms: list[frozenset[str]] = field(default_factory=list)  # All words of each name form.
+
+    @property
+    def name(self) -> str:
+        return " ".join([*self.given.values()][:1] + [*self.surnames.values()][:1])
+
+
+def _middle_surname(folded: list[str], shown: dict[str, str], forms: list[tuple[str, ...]], surname: list[str]) -> list[str]:
+    """Return García for "María García López". A second given name, a patronymic or a word such as "syn" is no surname."""
+    import evidence_audit as audit
+    known = {part for word in surname for part in (word, *word.split("-"))} | audit.SURNAME_JOINS
+    rest = [word for form in forms[1:] for word in form[1:] if word not in known]
+    if not rest or not all(_opens_with_capital(shown.get(word, "")) for word in rest):
+        return []
+    word = rest[-1]
+    second = (len(word) < 3 or word in _given_names() or word in set(map(audit._fold, SECOND_NAMES)) or MIDDLE_NAME.fullmatch(shown[word])
+              or SHORT_PATRONYMIC.fullmatch(shown[word]) or word in folded and folded[folded.index(word) + 1] == ".")
+    return [] if second else [word]
+
+
+def _name_parts(name: str) -> tuple[dict[str, str], dict[str, str], frozenset[str]]:
+    """Split a name from the register into its first given name and its surnames, each as {folded: written}, and all its words."""
+    import evidence_audit as audit
+    if not audit.full_name(name):
+        return {}, {}, frozenset()
+    written = audit._name_words(audit.shown_text(name), fold=False, whole=True)
+    # Leave out what follows a full name, as in "Jan Mill, miller", "Jan Mill, Jr." and "Mill, Jan, miller".
+    for at in [at for at, word in enumerate(written) if word == ","][::-1]:
+        following = [audit._fold(word) for word in written[at + 1:at + 3]]
+        if not following or _opens_with_capital(written[0]) and not (following[0] in audit.MAIDEN_WORDS or tuple(following) in audit.MAIDEN_PAIRS) and (
+                not _opens_with_capital(written[at + 1]) or following[0] in audit.NAME_SUFFIXES
+                or at > 1 and "," not in written[:at] and audit._fold(written[0]) in _given_names()):
+            del written[at:]
+    folded = [audit._fold(word) for word in written]
+    shown = {part: text for word, whole in zip(folded, written) for part, text in zip([word, *word.split("-")], [whole, *whole.split("-")])}
+    forms, maiden = audit._short_names(folded)
+    if not forms:
+        return {}, {}, frozenset()
+    # In "Мельник Анна Петровна" the surname stands first, and the last form says so.
+    given, *surname = forms[-1] if len(forms) > 1 and audit.PATRONYMIC_RE.fullmatch(forms[0][-1]) else forms[0]
+    if len(surname) == 1 and "," not in folded and given not in _given_names() and (
+            surname[0] in _given_names() or len(given) > 2 and shown[given].isupper() and not shown[surname[0]].isupper()):
+        given, surname = surname[0], [given]
+    elif "," not in folded and not (len(forms) > 1 and audit.PATRONYMIC_RE.fullmatch(forms[0][-1])):
+        surname += _middle_surname(folded, shown, forms, surname)
+    surname += [folded[at + step] for at in range(1, len(folded) - 1) if folded[at] in ALIAS_WORDS for step in (-1, 1)]
+    return {part: shown[part] for part in dict.fromkeys([given, given.split("-")[0]])}, {
+        part: shown[part] for word in (*surname, *maiden[1:]) for part in dict.fromkeys([word, *word.split("-")])
+        if len(part) > 1 and part not in audit.SURNAME_JOINS and re.sub("[-']", "", part).isalpha()}, frozenset(
+            word for word in folded if len(word) > 1 and re.sub("[-']", "", word).isalpha() and word not in {
+                *audit.TITLE_WORDS, *audit.NAME_SUFFIXES, *audit.MAIDEN_WORDS, *audit.SURNAME_JOINS, *ALIAS_WORDS, *(pair[1] for pair in audit.MAIDEN_PAIRS)})
+
+
+def _names_person(wanted: frozenset[str], form: frozenset[str]) -> int:
+    """Tell whether a name from --term is a whole name form (2), a shorter form of it (1) or another name (0).
+
+    Anna is a shorter form of Anna Maria, but not of Anna-Maria, and Nowak is not one of Nowak-Lis.
+    """
+    said, held = ({part for word in words for part in word.split("-")} for words in (wanted, form))
+    if said == held:
+        return 2
+    return int(said < held and all(said.issuperset(parts) or said.isdisjoint(parts) for parts in (word.split("-") for word in form)))
+
+
+def read_people(path: Path, named: list[str]) -> tuple[list[Person], int, dict, list[Person]]:
+    """Read the people to search for. Leave out those who left the tree, and the living unless `named` holds their full name.
+
+    The last value holds the living whom nobody named. Print none of their names.
+    """
+    from evidence_audit import MERGED_RE, REJECTED_RE, possibly_living, read_csv, written_names
+    if not path.is_file():
+        raise ValueError(f"{path}: no such file")
+    rows, errors = read_csv(path, {"person_id", "preferred_label", "living_status", "candidate_status"})
+    if errors:
+        raise ValueError(f"{errors[0].rstrip('.')}. Correct the register and search again.")
+    if not rows:
+        raise ValueError(f"{path.name}: the register holds no people")
+    people: dict[str, Person] = {}
+    status: dict[str, str] = {}
+    living = set()
+    for row in rows:
+        key = " ".join(row["person_id"].split()) or f"line {row.number}"
+        if key in people:
+            raise ValueError(f"{path.name}: {key} stands in more than one row. Give each person one ID.")
+        person = people[key] = Person(key)
+        status[key] = row["candidate_status"]
+        if possibly_living(row):
+            living.add(key)
+        for name in (part for text in written_names(row) for part in text.split("|")):
+            given, surnames, words = _name_parts(name)
+            if words and words not in person.forms:
+                person.forms.append(words)
+            if given.keys() & person.surnames.keys() and surnames.keys() & person.given.keys():
+                given, surnames = surnames, given  # "Nowak Anna" beside "Anna Nowak".
+            for known, found in ((person.given, given), (person.surnames, surnames)):
+                known.update((fold, word) for fold, word in found.items() if fold not in known)
+    merged = {key: next((word for word in re.findall(r"[\w-]+", text) if word in people and word != key), "")
+              for key, text in status.items() if MERGED_RE.match(text)}
+    # "Merged with P-0002" can also stand in the row of the person who stays.
+    gone = {key for key, text in status.items() if REJECTED_RE.match(text) or key in merged and not (
+        MERGED_RE.match(text)["mutual"] and merged.get(merged[key]) == key)}
+    for value in named:
+        wanted = [_name_parts(name) for name in value.split("|")]
+        same = set()
+        for given, surnames, words in wanted:
+            fits = {key: max((_names_person(words, form) for form in person.forms), default=0) for key, person in people.items()
+                    if given.keys() & person.given.keys() and surnames.keys() & person.surnames.keys()}
+            best = max(fits.values(), default=0)  # A person with exactly this name leaves out one with a longer name.
+            same |= {key for key, fit in fits.items() if fit and fit == best}
+        if not same:
+            raise ValueError(f"--term {value!r} names nobody in {path.name}. With --people, a term is the full name of a living person of the register. "
+                             "Search for other names without --people.")
+        living -= same
+    left = gone | living
+    nameless = [key for key, person in people.items() if key not in left and not (person.given and person.surnames)]
+    left.update(nameless)
+    left_out = {"living_or_possibly_living": len(living - gone), "merged_or_excluded": len(gone), "without_full_name": nameless}
+    return ([person for key, person in people.items() if key not in left], len(people), left_out,
+            [person for key, person in people.items() if key in living and person.given and person.surnames])
+
+
+def _count(number: int, one: str, many: str) -> str:
+    return f"{number} {one if number == 1 else many}"
+
+
+def left_out_notes(left_out: dict) -> list[str]:
+    """Say who was not searched and what to do. Never name the living."""
+    notes = []
+    if count := left_out["living_or_possibly_living"]:
+        notes.append(f"{_count(count, 'person who is or may be living', 'people who are or may be living')}. "
+                     "If a record shows the death, write deceased in living_status. To search for one of them, add --term with the full name. "
+                     f"In the lines below, {WITHHELD} stands for their names.")
+    if count := left_out["merged_or_excluded"]:
+        notes.append(f"{_count(count, 'person', 'people')} whom candidate_status calls merged or excluded. "
+                     "Add other names of a merged person to names_as_written of the person who stays.")
+    if keys := left_out["without_full_name"]:
+        notes.append(f"{_count(len(keys), 'person', 'people')} without a given name and a surname in the register: {_first(keys)}. "
+                     "Complete the name, or search for it with --term and without --people.")
+    return notes
+
+
+class NameWords:
+    """Names of one kind and the page words that fit them. Each distinct word is compared once, however many people there are."""
+
+    def __init__(self, max_edits: int | None) -> None:
+        self.max_edits = max_edits
+        self.names: list[str] = []
+        self.terms: list[Term | None] = []
+        self.limits: list[int] = []
+        self.ids: dict[tuple, int] = {}
+        # By script: whole words, patterns by their first three letters (long ones also by two), and parts of a pattern. An edit leaves one part intact.
+        self.forms: tuple[dict[str, set[int]], ...] = ({}, {})
+        self.starts: tuple[dict[str, list[tuple[str, int]]], ...] = ({}, {})
+        self.pieces: tuple[dict[str, list[tuple[int, str, int]]], ...] = ({}, {})
+        self.found: dict[str, tuple[tuple[int, int, bool], ...]] = {}
+
+    def add(self, word: str, forms: set[str] | frozenset[str] = frozenset()) -> int:
+        """Add a name with the patterns of --term, and forms of it that count as a whole word. Return its number."""
+        cyr = is_cyrillic_term(word)
+        try:
+            term = parse_terms([word])[0]
+        except argparse.ArgumentTypeError:  # Too short for a stem, as Ян or Li. It must fill a word.
+            term = None
+        key = tuple(term.patterns) if term else (normalize_for_script(word, cyr), cyr)
+        name = self.ids.setdefault(key, len(self.names))
+        if name == len(self.names):
+            self.names.append(word)
+            self.terms.append(term)
+            self.limits.append(0)
+            for pattern, _ in term.patterns if term else ():
+                for size in (2, 3) if len(pattern) > 5 else (3,):
+                    self.starts[cyr].setdefault(pattern[:size], []).append((pattern, name))
+                if (pattern, cyr) in term.respelled:
+                    continue
+                limit = self.limits[name] = min(default_edits(pattern), len(pattern) if self.max_edits is None else self.max_edits)
+                at = 0
+                for left in range(limit + 1, 0, -1) if limit else ():
+                    size = (len(pattern) - at) // left
+                    self.pieces[cyr].setdefault(pattern[at:at + size], []).append((at, pattern, name))
+                    at += size
+        for form in (word, *forms):
+            if fold := normalize_for_script(form, cyr):
+                self.forms[cyr].setdefault(fold, set()).add(name)
+        return name
+
+    def may_open(self, word: str) -> bool:
+        """Tell without a full comparison whether a word can start with one of the names."""
+        cyr = is_cyrillic_term(word)
+        fold = normalize_for_script(word, cyr)
+        return fold in self.forms[cyr] or any(fold.startswith(pattern) for pattern, _ in self.starts[cyr].get(fold[:3], ()))
+
+    def fits(self, word: str) -> tuple[tuple[int, int, bool], ...]:
+        """Return the number of each name that fits a page word, its edits, and whether the word has a gap."""
+        if (known := self.found.get(word)) is None:
+            known = self.found[word] = self._compare(word)
+        return known
+
+    def _compare(self, word: str) -> tuple[tuple[int, int, bool], ...]:
+        exact: set[int] = set()
+        held: set[int] = set()
+        near: dict[int, int] = {}
+        for cyr in (False, True):
+            if not self.forms[cyr] or cyr and not CYRILLIC_ONLY_SHAPE.search(word):
+                continue
+            sizes = set(map(len, self.pieces[cyr]))
+            for fold, _ in _folds(word, cyr):
+                exact |= self.forms[cyr].get(fold, set())
+                held.update(name for at in range(len(fold) - 2) for pattern, name in self.starts[cyr].get(fold[at:at + 3], ())
+                            if fold.startswith(pattern, at))
+                tried = set()
+                for size in sizes if len(fold) < 60 else ():
+                    for at in range(len(fold) - size + 1):
+                        for place, pattern, name in self.pieces[cyr].get(fold[at:at + size], ()):
+                            limit = self.limits[name]
+                            if abs(at - place) > limit or (pattern, name) in tried or len(fold) > len(pattern) + limit + 4:
+                                continue
+                            tried.add((pattern, name))
+                            if (edits := substring_distance(pattern, fold)) <= limit:
+                                near[name] = min(edits, near.get(name, limit))
+        for name in held - exact:
+            hit = _best_hit(self.terms[name], [[word]], 0, {}, {}, {})
+            if hit and hit[3] in (WHOLE, ENDING):
+                exact.add(name)
+        gapped: list[int] = []
+        # The letters of Kowal[...]ska give a whole name, but others can be lost between them.
+        has_gap = _may_have_gap(word) and len(parts := NAME_GAP.split(word)) > 1
+        if has_gap:
+            gapped = [name for name, term in enumerate(self.terms) if term and name not in exact and any(_fits_gap(parts, pattern) for pattern in term.patterns)]
+        # An ordinary word can be one letter away from a name.
+        near = {name: edits for name, edits in near.items() if name not in held} if _opens_with_capital(word) else {}
+        return (*((name, 0, has_gap) for name in sorted(exact)), *((name, 0, True) for name in gapped),
+                *((name, edits, has_gap) for name, edits in sorted(near.items()) if name not in exact and name not in gapped))
+
+
+def _known_name(word: str, names: frozenset[str]) -> bool:
+    from evidence_audit import _fold
+    return _fold(word.strip(".")).rstrip("ъ") in names
+
+
+def _readings(lines: list[list[str]]) -> list[list[str]]:
+    """Return the lines of each reading of a page. A line that a reading of its region lacks is empty."""
+    last: dict[int, int] = {}  # By identity, because a row of a JSON file is a region too.
+    for raw in (raw for variants in lines for raw in variants if isinstance(raw, RegionLine)):
+        last[id(raw.region)] = max(last.get(id(raw.region), 0), *raw.readings)
+    return [[next((raw for raw in variants if min(reading, last[id(raw.region)]) in raw.readings), "") if isinstance(variants[0], RegionLine)
+             else variants[min(reading, len(variants) - 1)] for variants in lines]
+            for reading in range(max(max(map(len, lines)), max(last.values(), default=0) + 1))]
+
+
+def _word_stream(lines: list[str]) -> tuple[list[str], list[str], list[tuple[int, int]], list[tuple[list[str], int]]]:
+    """Return the words of a page, the marks before each word and its lines. A hyphen at a line break joins the parts of a word.
+
+    The last value holds each line, split into words and marks, with the number of its first word.
+    """
+    words: list[str] = []
+    marks: list[str] = []
+    places: list[tuple[int, int]] = []
+    rows: list[tuple[list[str], int]] = []
+    previous = waiting = ""
+    for number, raw in enumerate(lines, 1):
+        text = _without_notes(_unnumbered(previous, raw)[1]).strip()
+        parts = MARKS_AND_WORDS.split(GAP_LABEL.sub("[...]", text) if _may_have_gap(text) else text)
+        if words and _hyphen_wrap(previous, raw):
+            if len(words) > 1 and not words[-1].strip("".join(HYPHENS)):  # "Kowal -"
+                del words[-1], marks[-1], places[-1]
+            words[-1] = words[-1].rstrip("".join(HYPHENS)) + parts[0].lstrip("".join(HYPHENS))
+            places[-1] = (places[-1][0], number)
+            rows.append((parts, len(words) - bool(parts[0])))
+            parts = ["", *parts[1:]]
+        else:
+            rows.append((parts, len(words)))
+        waiting += "\n"
+        for mark, word in zip(["", *parts[1::2]], parts[::2]):
+            waiting += mark
+            if word:
+                words.append(word)
+                marks.append(waiting)
+                places.append((number, number))
+                waiting = ""
+        previous = raw
+    return words, marks, places, rows
+
+
+def _goes_on(words: list[str], marks: list[str], at: int) -> bool:
+    """Tell whether a word with a capital stands here on the same line, without a mark before it."""
+    return at < len(words) and _plain(marks[at]) and _opens_with_capital(words[at])
+
+
+def _best_places(found: dict[tuple[int, int], tuple]) -> list[tuple[tuple[int, int], tuple]]:
+    """Return the best place of a name on a page. Beside a loose one also the others, because its line can be a signature."""
+    ranked = sorted(found.items(), key=lambda item: (item[1], item[0]))
+    return ranked if ranked[0][1][0] else ranked[:1]
+
+
+class PeopleSearch:
+    """Search pages for the full names of many people at once, and for their surnames alone."""
+
+    def __init__(self, people: list[Person], max_edits: int | None, withheld: list[Person] | None = None, hiding: bool = False) -> None:
+        from evidence_audit import SURNAME_JOINS, _case_forms
+        self.people = people
+        self.withheld = withheld
+        self.hidden: PeopleSearch | None = None  # Finds the names of the withheld people. Built for the first page with a hit.
+        self.hiding = hiding  # A search for names to hide reads longer names, and any middle name.
+        self.particles = SURNAME_JOINS - {"i", "e", "y"}  # These three also stand for "and".
+        self.max_edits = max_edits
+        used = Counter(name for person in people for name in person.given)
+        borne = Counter(name for person in people for name in person.surnames)
+        self.known_given = _given_names() | {name for name in used if used[name] >= borne[name]}
+        self.given = NameWords(max_edits)
+        self.surnames = NameWords(max_edits)
+        self.pairs: dict[tuple[int, int], set[int]] = {}
+        self.whole: set[tuple[int, int]] = set()  # The pairs without a part of a name, such as Lis for Lis-Sowa.
+        # Every word of a name, and by pair the words in the names of its people. They tell whose name a longer name on the page is.
+        self.words = NameWords(max_edits)
+        self.others: dict[tuple[int, int], set[int]] = {}
+        self.names: dict[tuple[int, int], set[frozenset[int]]] = {}
+        numbers: dict[str, int] = {}
+        self.families: dict[int, set[int]] = {}
+        self.alone: set[int] = set()  # A surname such as Adam or Paul is a given name too often to count alone.
+        for number, person in enumerate(people):
+            given = [self.given.add(word, _case_forms(fold)) for fold, word in person.given.items()]
+            words = set().union(*person.forms)
+            parts = {part for word in words for part in (word, *word.split("-")) if part} if withheld or hiding else set()
+            for part in parts - numbers.keys():
+                numbers[part] = self.words.add(part, _case_forms(part))
+            forms = [frozenset(numbers[part] for word in form for part in word.split("-") if part) for form in person.forms] if parts else []
+            for fold, word in person.surnames.items():
+                surname = self.surnames.add(word)
+                if fold not in self.known_given and self.surnames.terms[surname]:
+                    self.alone.add(surname)
+                self.families.setdefault(surname, set()).add(number)
+                for name, known in zip(given, person.given):
+                    self.pairs.setdefault((name, surname), set()).add(number)
+                    if parts:
+                        self.others.setdefault((name, surname), set()).update(map(numbers.get, parts))
+                        self.names.setdefault((name, surname), set()).update(forms)
+                    if fold in words and known in words:
+                        self.whole.add((name, surname))
+        self.full: dict[int, list[tuple]] = {}
+        self.weak: dict[int, list[tuple]] = {}
+        # People whose names stand in one script only miss the pages in the other one.
+        self.one_script = {}
+        for script, other in (("Cyrillic", False), ("Latin", True)):
+            lacking = [person for person in people if {is_cyrillic_term(name) for name in person.surnames.values()} == {other}]
+            if lacking:
+                self.one_script[script] = ([person.key for person in lacking], [Term("", [("", other)])])
+
+    def _part_of_name(self, words: list[str], at: int, beside_surname: bool) -> bool:
+        """Tell whether a word can stand inside one name. In "Anna Nowak Jan" a capital after a capital starts another name."""
+        word = words[at].strip(".")
+        return (not _opens_with_capital(word) or not _opens_with_capital(words[at - 1]) or len(word) < 3 or word.casefold() in self.particles or MIDDLE_NAME.fullmatch(word) is not None
+                or beside_surname and (self.hiding or SHORT_PATRONYMIC.fullmatch(word) is not None) or _known_name(word, self.known_given)
+                or self.hiding and bool(self.words.fits(words[at]))
+                or any(not edits and not gap for _, edits, gap in self.given.fits(words[at])))
+
+    def _beside(self, words: list[str], marks: list[str], first: int, last: int) -> Iterator[tuple[int, int]]:
+        """Yield the places where the given name of a surname can stand, with the count of words between them."""
+        crossed, one_name = False, True
+        for at in range(first - 1, max(first - (10 if self.hiding else 4), -1), -1):
+            mark, between = marks[at + 1], first - 1 - at
+            crossed = crossed or "\n" in mark
+            one_name = one_name and (not between or _opens_with_capital(words[at + 1]) or words[at + 1].casefold() in self.particles)
+            if re.search("[,;:/]", mark) or between and "|" in mark or between > 2 and not one_name:
+                break
+            if crossed and not self.hiding and _goes_on(words, marks, last + 1):  # Two rows of a list.
+                break
+            if between and (not self._part_of_name(words, at + 1, between == 1) or words[at].endswith((".", "!", "?")) and len(words[at]) > 4):
+                break
+            yield at, between
+        after = last + 1
+        if after < len(words) and not re.search("[;:/]", marks[after]):
+            # In "Jan Nowak, Anna Kowalska" the surname ends another name.
+            named = first > 0 and _plain(marks[first]) and _opens_with_capital(words[first - 1]) and not (words[first].isupper() and not words[first - 1].isupper()) \
+                and not self._same_family(words[first - 1], words[first]) and (
+                    not self.hiding or len(words[first - 1].strip(".")) < 3 or _known_name(words[first - 1], self.known_given))
+            ends = not _plain(marks[after]) or words[last].endswith(".") or _goes_on(words, marks, after + 1) and not self._part_of_name(words, after + 1, False)
+            if not (named and ends):
+                yield after, 0
+
+    def _same_family(self, first: str, second: str) -> bool:
+        """Tell whether one person bears two surnames, as in "García López, María"."""
+        return any(one != other and not (edits or more) and not self.families[one].isdisjoint(self.families[other])
+                   for one, edits, _ in self.surnames.fits(first) for other, more, _ in self.surnames.fits(second))
+
+    def _surnames(self, words: list[str], marks: list[str]) -> Iterator[tuple[int, int, tuple[tuple[int, int, bool], ...]]]:
+        """Yield the first and last word of each surname with the names that fit."""
+        for at, word in enumerate(words):
+            if found := self.surnames.fits(word):
+                yield at, at, found
+            if at + 1 == len(words) or not marks[at + 1].startswith("\n"):
+                continue
+            word = word.rstrip("".join(HYPHENS)) or word  # A blank row below "Kowal-" makes the join a guess.
+            if self.max_edits != 0 and _opens_with_capital(word) \
+                    and word[-1].isalpha() and word[-1] not in "ъЪ" and (not _opens_with_capital(words[at + 1]) or word.isupper() and words[at + 1].isupper()):
+                cyr = is_cyrillic_term(word)
+                start = normalize_for_script(word, cyr)
+                if len(start) > 1 and cyr == is_cyrillic_term(words[at + 1]) and any(
+                        len(pattern) > 5 and pattern.startswith(start) for pattern, _ in self.surnames.starts[cyr].get(start[:3], ())):
+                    alone = {name for name, _, _ in found}
+                    if joined := tuple(entry for entry in self.surnames.fits(word + words[at + 1]) if not entry[1] and entry[0] not in alone):
+                        yield at, at + 1, joined
+
+    def _fits(self, word: str, surnames: tuple[tuple[int, int, bool], ...]) -> list[tuple[int, bool, int]]:
+        """Return the edits, the gap and the number of each person whose given name fits a word beside these surnames."""
+        return [(given_edits + edits, gap or given_gap, person) for given, given_edits, given_gap in self.given.fits(word)
+                for surname, edits, gap in surnames for person in self.pairs.get((given, surname), ())]
+
+    def _names(self, words: list[str], marks: list[str], first: int, last: int, surnames: tuple[tuple[int, int, bool], ...]
+               ) -> Iterator[tuple[int, int, bool, tuple[int, int], list[int], list[tuple[int, int]]]]:
+        """Yield each name beside a surname, with the words around it that the same people bear.
+
+        A name has its first and last word, a mark for one run of capitals, its distance, the words inside that these people do not bear,
+        and the pairs of given name and surname that fit.
+        The distance holds the edits, and how often only a part of a word fits, as Anna in Anna-Zofia.
+        """
+        joined = "".join(HYPHENS)
+
+        def part(whole: str, name: str) -> bool:
+            return any(mark in whole.strip(joined) for mark in HYPHENS) and not any(mark in name for mark in HYPHENS)
+
+        for at, _ in self._beside(words, marks, first, last):
+            fits = [((given_edits + edits, part(words[at], self.given.names[given]) + part(words[first], self.surnames.names[surname])
+                      + ((given, surname) not in self.whole)), (given, surname))
+                    for given, given_edits, _ in self.given.fits(words[at]) for surname, edits, _ in surnames if (given, surname) in self.pairs]
+            if not fits:
+                continue
+            others = set().union(*(self.others[pair] for _, pair in fits))
+
+            def borne(place: int) -> bool:
+                return any(name in others for name, _, _ in self.words.fits(words[place]))
+
+            def follows(place: int, mark: str) -> bool:  # The next line can hold another person, so a name that stays must not grow over it.
+                return _opens_with_capital(words[place]) and borne(place) and not re.search("[,;:/|]" if self.hiding else "[,;:/|\n]", mark)
+
+            inner = range(at + 1, first)
+            strange = [place for place in inner if not borne(place)]
+            if self.hiding and any("\n" in marks[place] for place in range(at + 1, first + 1)) and _goes_on(words, marks, last + 1) and (strange or not inner):
+                continue  # Two rows of a list.
+            start, end = min(at, first), max(at, last)
+            while start and follows(start - 1, marks[start]):
+                start -= 1
+            while end + 1 < len(words) and follows(end + 1, marks[end + 1]):
+                end += 1
+            yield start, end, all(_plain(marks[place]) and _opens_with_capital(words[place]) for place in inner), min(fits)[0], strange, [pair for _, pair in fits]
+
+    def _unlike(self, words: list[str], pairs: list[tuple[int, int]]) -> int:
+        """Compare a name on the page with the nearest whole name of these people: the words that the page lacks, less the shared ones."""
+        held = {name for word in words for name, _, _ in self.words.fits(word)}
+        return min(len(form - held) - len(form & held) for pair in pairs for form in self.names[pair])
+
+    def _without_wraps(self, words: list[str], marks: list[str], starts: list[int]) -> tuple[list[str], list[str], list[int]] | None:
+        """Join the parts of a word at a line end without a hyphen where they give a name of these people, or return None.
+
+        `starts` holds the first word of each line. The last value numbers the first part of each word.
+        """
+        def names(word: str) -> set[int]:
+            return {name for name, edits, _ in self.words.fits(word) if not edits}
+
+        def alone(word: str) -> bool:
+            return any(not edits for kind in (self.given, self.surnames) for _, edits, _ in kind.fits(word))
+
+        texts, signs, places = words[:], marks[:], [*range(len(words) + 1)]
+        joined = 0
+        for at in reversed(starts):
+            if at in (0, len(words), joined, joined - 1) or not marks[at].startswith("\n") or not _opens_with_capital(words[at - 1]):
+                continue
+            first, second = words[at - 1].rstrip("".join(HYPHENS)) or words[at - 1], words[at]
+            # "Lis" above "ze" can look like a case form of Lis.
+            if (not _opens_with_capital(second) or first.isupper() and second.isupper()) and self.words.may_open(first + second) \
+                    and names(first + second) - (names(first) if alone(first) else set()):
+                texts[at - 1:at + 1] = [first + second]
+                del signs[at], places[at]
+                joined = at
+        return (texts, signs, places) if joined else None
+
+    def _redacted(self, words: list[str], marks: list[str], rows: list[tuple[list[str], int]], searched: list[tuple[int, int, tuple]]) -> dict[int, str]:
+        """Return the lines with a name of a withheld person, without that name.
+
+        `searched` holds the surnames of searched people on the page. A name that fits these people at least as well stays, also inside
+        a longer name: Maria Lis in Anna Maria Lis.
+        """
+        if self.hidden is None:
+            self.hidden = PeopleSearch(self.withheld or [], None, hiding=True)
+        streams = [(words, marks, range(len(words) + 1)), self.hidden._without_wraps(words, marks, [word for _, word in rows])]
+        candidates = [(texts, signs, places, first, last, name) for texts, signs, places in filter(None, streams)
+                      for first, last, surnames in self.hidden._surnames(texts, signs) for name in self.hidden._names(texts, signs, first, last, surnames)]
+        if not candidates:
+            return {}
+        own: dict[int, list[tuple]] = {}  # The names of searched people by their surname.
+        for first, last, surnames in searched:
+            own.setdefault(first, []).extend(self._names(words, marks, first, last, surnames))
+        taken: dict[int, set[int]] = {}  # The surnames of searched people whose exact name holds a word.
+        for surname, names in own.items():
+            for start, end, one_name, (edits, _), _, _ in names:
+                for place in range(start, end + 1) if one_name and not edits else ():
+                    taken.setdefault(place, set()).add(surname)
+        found: list[tuple[int, int]] = []
+        for texts, signs, places, first, last, (start, end, _, distance, strange, pairs) in candidates:
+            if any(taken.get(places[place], set()) - {places[first]} for place in strange):  # In "Jan Lis Anna Wrona" two people stand side by side.
+                continue
+            names, surname_end = own.get(places[first], ()), places[last + 1] - 1
+            if end > last and "," in signs[last + 1] and _plain(signs[first]) and any(
+                    one_name and nearest <= distance and right == surname_end and left < places[first] for left, right, one_name, nearest, *_ in names):
+                continue  # In "Jan Lis, Anna Wrona" the surname belongs to Jan.
+            text = texts[start:end + 1]
+            start, end = places[start], places[end + 1] - 1
+            for left, right, one_name, nearest, unknown, own_pairs in names:
+                if (left, right) != (start, end):
+                    stays = one_name and nearest <= distance and left <= start and end <= right
+                else:
+                    ours, theirs = (nearest, len(unknown)), (distance, len(strange))
+                    stays = ours < theirs or ours == theirs and self._unlike(text, own_pairs) <= self.hidden._unlike(text, pairs)
+                if stays:
+                    break
+            else:
+                found.append((start, end))
+        spans: dict[int, int] = {}  # The first word of the name that holds a word.
+        name = reached = -1
+        for start, end in sorted(found):
+            name = start if start > reached else name
+            spans.update(dict.fromkeys(range(max(start, reached + 1), end + 1), name))
+            reached = max(reached, end)
+        shown = {}
+        for number, (parts, word) in enumerate(rows, 1) if spans else ():
+            text, open_name = "", -1
+            for mark, part in zip(["", *parts[1::2]], parts[::2]):
+                name = spans.get(word, -1) if part else -1
+                if name < 0:
+                    text += mark + part
+                elif name != open_name:
+                    text += mark + WITHHELD
+                open_name = name
+                word += bool(part)
+            if WITHHELD in text:
+                shown[number] = text.strip()
+        return shown
+
+    def page(self, path: Path, lines: list[list[str]], image: str) -> bool:
+        """Keep the hits of one page. Tell whether it holds a full name."""
+        full: dict[int, dict[tuple[int, int], tuple]] = {}
+        weak: dict[int, dict[tuple[int, int], tuple]] = {}
+        readings = _readings(lines)
+        streams = []
+        for reading, text in enumerate(readings):
+            words, marks, places, rows = _word_stream(text)
+            streams.append((words, marks, rows, list(self._surnames(words, marks))))
+            for first, last, surnames in streams[-1][3]:
+                named = False
+                for at, between in self._beside(words, marks, first, last):
+                    place = (min(places[at][0], places[first][0]), max(places[at][1], places[last][1]))
+                    fits = self._fits(words[at], surnames)
+                    nearest = min(fits)[0] if fits else 0
+                    for edits, gap, person in fits:
+                        if edits == nearest:  # The exact name of one person is no misreading of another one.
+                            named = True
+                            hit = (edits, gap, last > first, between, reading)
+                            found = full.setdefault(person, {})
+                            found[place] = min(hit, found.get(place, hit))
+                if not named and first == last and _opens_with_capital(words[first]):
+                    alone = [surname for surname, edits, gap in surnames if surname in self.alone and not edits and not gap]
+                    # Nowakowo is a village.
+                    if alone and (not words[first].endswith(("owo", "ewo")) or self.surnames.names[alone[0]].endswith(("owo", "ewo"))):
+                        # A word can fit Nowak and Nowakowa. List it once, for the people of both.
+                        weak.setdefault(alone[0], {}).setdefault(places[first], (0, False, False, 0, reading))
+                        self.families[alone[0]].update(*(self.families[surname] for surname in alone[1:]))
+        if len(readings) > 1:  # Another reading of the line can hold the full name.
+            complete = {place for found in full.values() for place in found}
+            weak = {surname: rest for surname, found in weak.items() if (rest := {place: hit for place, hit in found.items() if place not in complete})}
+        redacted = {reading: self._redacted(*streams[reading]) for reading in {
+            hit[4] for hits in (full, weak) for found in hits.values() for _, hit in _best_places(found)}} if self.withheld else {}
+        for kept, hits in ((self.full, full), (self.weak, weak)):
+            for number, found in hits.items():
+                ways = []
+                for place, hit in _best_places(found):
+                    hidden = redacted.get(hit[4], {})
+                    raws = [(n, raw) for n, raw in enumerate(readings[hit[4]][place[0] - 1:place[1]], place[0]) if raw]
+                    ways.append((hit[:4], path, image, " | ".join(hidden.get(n) or _written(raw).strip() for n, raw in raws),
+                                 any(isinstance(raw, Expanded) for _, raw in raws), place, len(found) - 1))
+                kept.setdefault(number, []).append(ways)
+        return bool(full)
+
+    def _ranked(self, pages: list[list[tuple]]) -> tuple[list[tuple], dict[str, tuple[int, int]]]:
+        """Return the best hit of each page, best page first, and the loose lines that stand on many pages, with edits and page count.
+
+        Such a line is a signature or printed text. A page counts by its other hits, and comes last without one.
+        """
+        counts = Counter(line for ways in pages for line in {way[3] for way in ways if way[0][0]})
+        common = {line for line, count in counts.items() if count >= COMMON_PAGES}
+        best = [next(((False, *way) for way in ways if way[3] not in common), (True, *ways[0])) if ways[0][0][0] else (False, *ways[0]) for ways in pages]
+        edits = {way[3]: way[0][0] for ways in pages for way in reversed(ways) if way[3] in common and way[0][0]} if common else {}
+        return sorted(best, key=lambda entry: entry[:2]), {line: (edits[line], counts[line]) for line in sorted(common, key=lambda line: (-counts[line], line))}
+
+    def report(self, top: int, places: dict[Path, list[int]] | None) -> dict:
+        """List the best pages for each person, then for each surname alone. With `places`, add line numbers."""
+        def matches(entries: list[tuple]) -> list[dict]:
+            shown = []
+            for repeated, (edits, gap, joined, between), path, image, text, expanded, (first, last), others in entries[:top]:
+                match = {"page": path.stem, "source_file": str(path), **({"image_file": image} if image else {}), "edits": edits, "line": text}
+                match.update({key: value for key, value in (("words_between", between), ("joined_without_hyphen", joined), ("gap_in_reading", gap),
+                                                            ("from_expansion", expanded), ("on_repeated_line", repeated), ("other_matching_lines", others)) if value})
+                if places is not None:
+                    match["transcription_lines"] = list(dict.fromkeys((first, last)))
+                    if path in places and (own := [places[path][number - 1] for number in match["transcription_lines"]]) != match["transcription_lines"]:
+                        match["file_lines"] = own
+                shown.append(match)
+            return shown
+
+        ranked = {n: self._ranked(self.full[n]) for n in sorted(self.full)}
+        return {
+            "people": [{"person_id": self.people[n].key, "name": self.people[n].name, "pages_matched": len(entries), "matches": matches(entries)}
+                       for n, (entries, _) in ranked.items()],
+            "surname_only": [{"surname": self.surnames.names[n], "person_ids": [self.people[member].key for member in sorted(self.families[n])],
+                              "pages_matched": len(self.weak[n]), "matches": matches(self._ranked(self.weak[n])[0])} for n in sorted(self.weak)],
+            "repeated_lines": [{"person_id": self.people[n].key, "line": line, "edits": edits, "pages": pages}
+                               for n, (_, common) in ranked.items() for line, (edits, pages) in common.items()],
+            "people_without_match": [person.key for n, person in enumerate(self.people) if n not in self.full],
+            "note": PEOPLE_NOTE,
+        }
+
+
+def print_people(report: dict) -> None:
+    """Print the pages for each person, then the pages that hold a surname alone."""
+    repeated: dict[str, dict[str, dict]] = {}
+    for entry in report["repeated_lines"]:
+        repeated.setdefault(entry["person_id"], {})[entry["line"]] = entry
+
+    def show(match: dict, edits: bool, key: str = "") -> None:
+        notes = [f"edits={match['edits']}"] if edits else []
+        if between := match.get("words_between"):
+            notes.append(f"words between: {between}")
+        notes += [note for key, note in (("joined_without_hyphen", UNMARKED_NOTE), ("gap_in_reading", GAP_NOTE), ("from_expansion", EXPANSION_NOTE)) if key in match]
+        text = "".join(f" [{note}]" for note in notes) + (
+            f" [same line as on {repeated[key][match['line']]['pages']} pages]" if "on_repeated_line" in match else f" {match['line']!r}")
+        if others := match.get("other_matching_lines"):
+            text += f" (+{_count(others, 'more line', 'more lines')})"
+        text += "".join(f" [{label}={'-'.join(map(str, match[key]))}]" for key, label in (("transcription_lines", "lines"), ("file_lines", "file lines")) if key in match)
+        print(f"  {match['source_file']}{text}" + (f"\timage: {match['image_file']}" if "image_file" in match else ""))
+
+    for person in report["people"]:
+        total, shown = person["pages_matched"], len(person["matches"])
+        more = f", {shown} shown. Raise --top to see more" if shown < total else ""
+        print(f"{person['person_id']}  {person['name']}: {_count(total, 'page', 'pages')}{more}")
+        for entry in repeated.get(person["person_id"], {}).values() if person["matches"] else ():
+            print(f"  The same line is the nearest match on {entry['pages']} pages (edits={entry['edits']}): {entry['line']!r}. "
+                  "It can be a signature or printed text. Pages without another match come last.")
+        for match in person["matches"]:
+            show(match, True, person["person_id"])
+    if missing := report["people_without_match"]:
+        print(f"No full name found for {_count(len(missing), 'person', 'people')}: {', '.join(missing[:20])}{' ...' if len(missing) > 20 else ''}.")
+    if report["surname_only"]:
+        print("Surname alone (weaker: the given name beside it is missing, unread or another one):")
+    for family in report["surname_only"]:
+        print(f"{family['surname']} ({_first(family['person_ids'])}): {_count(family['pages_matched'], 'page', 'pages')}")
+        for match in family["matches"][:5]:
+            show(match, False)
+        if rest := family["pages_matched"] - min(5, len(family["matches"])):
+            print(f"  and {_count(rest, 'more page', 'more pages')}. See them with --term {_quoted(family['surname'])}")
+    print(report["note"])
+
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1671,11 +2628,18 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("paths", nargs="+", type=Path, help="Files or directories with recognized page text")
     ap.add_argument("--term", action="append",
-                    help="Use at least three letters per stem. Separate variants with '|'. Repeat for multiple terms.")
+                    help="Use at least three letters per stem. Separate variants with '|'. Repeat for multiple terms. "
+                    "The signs * ? _ and [ ] are no wildcards.")
     ap.add_argument("--known", type=Path, metavar="CSV",
-                    help="Test the search on names you verified on the image. Columns: file, term. Use without --term.")
+                    help="Test the search on names you verified on the image. Columns: file, term, separated by commas, semicolons or tabs. "
+                    "A missed name shows the closest line. Use without --term.")
+    ap.add_argument("--people", type=Path, metavar="CSV",
+                    help="Search for each person in person-register.csv at once and group the pages by person. Needs a given name beside a surname. "
+                         "Lists a surname alone apart, in its exact spelling only. Leaves out merged and excluded people and those who may be living. "
+                         "To search for a living person too, add --term with the full name.")
     ap.add_argument("--min-terms", type=int, default=1, help="Minimum distinct terms required per page")
     ap.add_argument("--max-edits", type=int, help="Set tolerance below each pattern length (default: 0 for <=4 chars, else len//4). "
+                    "With --people it can only lower the default. "
                     "An explicit 0 also turns off joins of a name split across lines without a hyphen.")
     ap.add_argument("--json-field", action="append", dest="json_fields",
                     help="JSON line text field(s) to read (default: text)")
@@ -1684,19 +2648,21 @@ def main(argv: list[str] | None = None) -> int:
                     help="Also search the Markdown notes (.md) in folders. A note that you name is always searched.")
     ap.add_argument("--encoding", default="utf-8-sig", help="Encoding for .txt and .md files (default: utf-8-sig; e.g., cp1251). "
                     "With a single-byte encoding, files that hold valid UTF-8 are read as UTF-8 and named.")
-    ap.add_argument("--top", type=int, default=50, help="Maximum ranked pages to return (default: 50)")
+    ap.add_argument("--top", type=int, default=50, help="Maximum ranked pages to return, with --people for each person (default: 50)")
     ap.add_argument("--locations", action="store_true", help="Count nonempty transcription lines from 1 for each hit, and list the other matching lines")
     ap.add_argument("--json", action="store_true", help="Emit JSON output")
     args = ap.parse_args(argv)
 
-    if bool(args.term) == bool(args.known):
-        ap.error("Supply --term to search, or --known to test the search.")
+    if args.people and (args.known or args.min_terms != 1):
+        ap.error("Use --people without --known and --min-terms.")
+    if not args.people and bool(args.term) == bool(args.known):
+        ap.error("Supply --term to search, --people to search for a whole register, or --known to test the search.")
     try:
-        terms = parse_terms(args.term or [])
+        terms = parse_terms([] if args.people else args.term or [])
         _check_edit_limit(terms, args.max_edits)
     except (argparse.ArgumentTypeError, ValueError) as exc:
         ap.error(str(exc))
-    if args.term and (args.min_terms < 1 or args.min_terms > len(terms)):
+    if terms and (args.min_terms < 1 or args.min_terms > len(terms)):
         ap.error("--min-terms must be between 1 and the number of distinct terms")
     if args.top < 0:
         ap.error("--top must be non-negative")
@@ -1707,7 +2673,19 @@ def main(argv: list[str] | None = None) -> int:
     except (LookupError, ValueError) as exc:
         ap.error(f"--encoding: {exc}")
 
-    for note in term_notes(args.term or []):
+    search = None
+    if args.people:
+        try:
+            people, people_total, left_out, withheld = read_people(args.people, args.term or [])
+        except (OSError, ValueError) as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 2
+        if not people:
+            print(f"Error: {args.people.name} gives nobody to search for. Left out: {' '.join(left_out_notes(left_out))}", file=sys.stderr)
+            return 2
+        search = PeopleSearch(people, args.max_edits, withheld)
+
+    for note in term_notes([] if search else args.term or []):
         print(note, file=sys.stderr)
 
     files, input_errors = collect_files(args.paths, recursive=args.recursive, notes=args.include_notes)
@@ -1742,7 +2720,9 @@ def main(argv: list[str] | None = None) -> int:
                       f"{f', {INSIDE_NOTE}' if entry.get('inside_longer_word') else ''}"
                       f"{f', {GAP_NOTE}' if entry.get('gap_in_reading') else ''})")
             for entry in report["missed"]:
-                print(f"  missed  {entry['file']}: {entry['term']}")
+                edits = entry.get("closest_edits")
+                print(f"  missed  {entry['file']}: {entry['term']}" + (
+                    f" (closest line: {entry['closest_line']!r}, {edits} edit{'s' if edits > 1 else ''}, limit {entry['edit_limit']})" if edits else ""))
             for entry in report["unchecked"]:
                 print(f"  unchecked  {entry['file']}: {entry['term']} ({entry['reason']})")
             if repeated := report["repeated"]:
@@ -1758,7 +2738,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if report["unchecked"] or input_errors else 0
 
     ranked: list[tuple[tuple[int, float, int], int, PageResult]] = []
-    with_text = matched = 0
+    with_text = matched = with_name = 0
     other_script: Counter[str] = Counter()
     in_other_script: list[str] = []
     garbled: list[str] = []
@@ -1774,7 +2754,14 @@ def main(argv: list[str] | None = None) -> int:
     texts: dict[bytes, list[Path]] = {}
     metadata: list[Path] = []
     crop_notes: list[Path] = []
-    for path in files:
+    formats = page_formats(files)
+    readings: dict[Path, dict[bytes, list[tuple[Path, frozenset[str], Breaks]]]] = {}
+    other_formats: dict[Path, list[Path]] = {}
+    # Lines that match a term loosely, with the pages that show them. On many pages, such a line is a signature or printed text.
+    loose_lines: dict[tuple[str, str], list[Path]] = {}
+    common: dict[tuple[str, str], int] = {}
+    ranks: list[tuple[tuple[int, float, int], Path]] = []
+    for path in dict.fromkeys(p for path in files for p in formats.get(path, (path,))) if formats else files:
         try:
             lines = read_lines(path, args.json_fields or ["text"], text_encoding=args.encoding, multipage=multipage,
                                utf8_files=utf8_files, image_names=image_names, empty_lines=empty_lines, file_lines=file_lines if args.locations else None)
@@ -1787,6 +2774,18 @@ def main(argv: list[str] | None = None) -> int:
         except (ET.ParseError, ValueError, LookupError, OSError) as exc:
             failed.append(f"{path}: {exc}")
             continue
+        if path in formats:
+            letters, others, words = _page_letters(lines)
+            same_page = readings.setdefault(formats[path][0], {}).setdefault(letters, [])
+            kept = next((page for page, held, split in same_page if others <= held and _same_words(words, split)), None)
+            if not kept:  # A file with another reading of a line, or with other spaces, is searched too.
+                same_page.append((path, others, words))
+            else:
+                other_formats.setdefault(kept, []).append(path)
+                empty_lines.pop(path, None)
+                if str(path) in multipage[-1:]:
+                    multipage.pop()
+                continue
         if not lines:
             empty.append(str(path))
             continue
@@ -1796,6 +2795,9 @@ def main(argv: list[str] | None = None) -> int:
         with_text += 1
         if script := _missing_script(lines, terms):
             other_script[script] += 1
+        for _, spelled in search.one_script.values() if search else ():
+            if script := _missing_script(lines, spelled):
+                other_script[script] += 1
         page_text = "\n".join(raw for variants in lines for raw in variants)
         if _in_other_script(page_text):
             in_other_script.append(str(path))
@@ -1803,14 +2805,26 @@ def main(argv: list[str] | None = None) -> int:
             garbled.append(str(path))
         same = texts.setdefault(hashlib.sha1(page_text.encode("utf-8", "replace")).digest(), [])
         # Two exports of one page, as f_1.txt and f_1.xml, are no copies.
-        if not same or _is_page_content(page_text) and (same[0].stem, same[0].suffix == path.suffix) != (path.stem, False):
+        if not same or _is_page_content(page_text) and any(
+                (p.stem, p.suffix == path.suffix) != (path.stem, False) for p in (same[0], *other_formats.get(same[0], ()))):
             same.append(path)
-        res = search_page(path.stem, lines, terms, args.max_edits)
+        if search:
+            with_name += search.page(path, lines, image_names.get(path, ""))
+            continue
+        res = search_page(path.stem, lines, terms, args.max_edits, common)
         found_terms.update(res.terms)
         if len(res.terms) < args.min_terms:
             continue
         matched += 1
         matched_terms.update(res.terms)
+        ranks.append((res.rank, path))
+        for label, (edits, raw) in res.terms.items():
+            # A page can show another line than the common one that comes nearest.
+            for line in [raw] * (edits > 0) + [line for line in (res.common.get(label, raw),) if line != raw]:
+                pages = loose_lines.setdefault((label, line), [])
+                pages.append(path)
+                if len(pages) == COMMON_PAGES:
+                    common[label, line] = edits
         if args.top:
             res.source_file = str(path)
             res.image_file = image_names.get(path, "")
@@ -1825,6 +2839,35 @@ def main(argv: list[str] | None = None) -> int:
                 heapq.heappush(ranked, entry)
             else:
                 heapq.heappushpop(ranked, entry)
+
+    if common and args.top:
+        # The first pages with such a line were ranked before its count was known, and they can have pushed out better ones.
+        held = {-order: res for _, order, res in ranked}
+        early = {path for key in common for path in loose_lines[key][:COMMON_PAGES]}
+
+        def look_again(number: int) -> None:
+            path = ranks[number - 1][1]
+            try:
+                lines = read_lines(path, args.json_fields or ["text"], text_encoding=args.encoding)
+            except (ET.ParseError, ValueError, LookupError, OSError) as exc:
+                failed.append(f"{path}: {exc}")
+                return
+            held[number] = res = search_page(path.stem, lines, terms, args.max_edits, common)
+            res.source_file, res.image_file = str(path), image_names.get(path, "")
+            for term in terms:
+                if term.label in res.terms:
+                    res.other_lines[term.label], res.loose_lines[term.label] = count_other_lines(
+                        term, lines, args.max_edits, res.locations[term.label])
+            ranks[number - 1] = (res.rank, path)
+
+        for number, (_, path) in enumerate(ranks, 1):
+            if path in early:
+                look_again(number)
+        best = heapq.nlargest(args.top, ((rank, -number) for number, (rank, _) in enumerate(ranks, 1)))
+        for _, order in best:
+            if -order not in held:
+                look_again(-order)
+        ranked = [(rank, order, held[-order]) for rank, order in best if -order in held]
 
     if metadata:
         # An export folder without its pages must not count as searched.
@@ -1850,10 +2893,13 @@ def main(argv: list[str] | None = None) -> int:
     no_pages = {*metadata, *crop_notes}
     no_text = scans_without_text(images, [p for p in files if p not in no_pages], image_names) if images else []
     copies = [{"file": str(same[0]), "copies": [str(p) for p in same[1:]]} for same in texts.values() if len(same) > 1]
-    page_count = len(files) - len(metadata) - len(crop_notes)
+    repeats = sum(map(len, other_formats.values()))
+    page_count = len(files) - len(metadata) - len(crop_notes) - repeats
     hits = [entry[2] for entry in sorted(ranked, reverse=True)]
     without_match = [t.label for t in terms if t.label not in found_terms]
     not_shown = [t.label for t in terms if t.label in found_terms and not any(t.label in r.terms for r in hits)]
+    repeated_lines = sorted(({"term": label, "line": line, "edits": edits, "pages": len(loose_lines[label, line])}
+                             for (label, line), edits in common.items()), key=lambda entry: -entry["pages"])
     summary = {
         "pages_total": page_count,
         "pages_with_text": with_text,
@@ -1864,6 +2910,8 @@ def main(argv: list[str] | None = None) -> int:
         "pages_with_empty_lines": [{"file": str(p), "lines_without_text": blank, "lines": total} for p, (blank, total) in empty_lines.items()],
         "scans_without_text": no_text,
         "same_text_files": copies,
+        "other_formats": [{"file": str(kept), "others": list(map(str, others))} for kept, others in other_formats.items()],
+        "repeated_lines": repeated_lines,
         "pages_failed": failed,
         "input_errors": input_errors,
         "unsearched_folders": unsearched,
@@ -1903,9 +2951,26 @@ def main(argv: list[str] | None = None) -> int:
     def in_file(result: PageResult, places: tuple[int, ...]) -> list[int]:
         return [file_lines[Path(result.source_file)][number - 1] for number in places]
 
+    def split_name(result: PageResult, label: str) -> dict:
+        raw, places = result.split[label]
+        found = {"line": raw}
+        if args.locations:
+            found["transcription_lines"] = places
+            if Path(result.source_file) in file_lines and in_file(result, places) != list(places):
+                found["file_lines"] = in_file(result, places)
+        return found
+
+    if search:
+        report = search.report(args.top, file_lines if args.locations else None)
     if args.json:
         if args.locations:
             summary["location_note"] = location_note
+        if search:
+            for key in ("matches_shown", "terms_without_match", "terms_only_on_pages_not_shown", "min_terms", "terms"):
+                del summary[key]
+            summary.update({"pages_matched": with_name, "people_total": people_total, "people_searched": len(people), "people_not_searched": left_out, **report})
+            print(json.dumps(summary, indent=2, ensure_ascii=False))
+            return 1 if failed or input_errors else 0
         matches = []
         for r in hits:
             details = {}
@@ -1921,6 +2986,10 @@ def main(argv: list[str] | None = None) -> int:
                     details[label]["inside_longer_word"] = True
                 if label in r.gapped:
                     details[label]["gap_in_reading"] = True
+                if label in r.repeated:
+                    details[label]["on_repeated_line"] = True
+                if label in r.split:
+                    details[label]["split_name"] = split_name(r, label)
                 if r.other_lines[label]:
                     details[label]["other_matching_lines"] = len(r.other_lines[label])
                 if r.loose_lines[label]:
@@ -1941,7 +3010,12 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(summary, indent=2, ensure_ascii=False))
         return 1 if failed or input_errors else 0
 
-    print(f"Pages: {page_count}, with text: {with_text}, matched (>={args.min_terms} terms): {matched}")
+    if search:
+        print(f"Pages: {page_count}, with text: {with_text}, with a full name: {with_name}. People searched: {len(people)} of {people_total}.")
+        for note in left_out_notes(left_out):
+            print(f"Not searched: {note}")
+    else:
+        print(f"Pages: {page_count}, with text: {with_text}, matched (>={args.min_terms} terms): {matched}")
     if matched > len(hits):
         print(f"Matches shown: {len(hits)}, omitted: {matched - len(hits)}."
               f"{f' Increase --top to show more, or use --top {matched} to show all.' if args.top else ''}")
@@ -1968,6 +3042,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Page files with the same text as another page ({sum(len(entry['copies']) for entry in copies)}): {shown}"
               f"{f'; and {len(copies) - 5} more groups' if len(copies) > 5 else ''}. "
               "Compare them with their scans. If the download gave one page under several names, download those pages again.")
+    if other_formats:
+        names = [str(path) for others in other_formats.values() for path in others]
+        print(f"{repeats} file{'s repeat' if repeats > 1 else ' repeats'} the text of {len(other_formats)} page{'s' if len(other_formats) > 1 else ''} "
+              f"in {'other formats' if repeats > 1 else 'another format'}: {', '.join(names[:5])}{' ...' if repeats > 5 else ''}. Each page counts once.")
     if unsearched:
         print(_unsearched_note(unsearched))
     if skipped:
@@ -2001,6 +3079,10 @@ def main(argv: list[str] | None = None) -> int:
               f"({', '.join(in_other_script[:20])}{' ...' if len(in_other_script) > 20 else ''}). "
               "The search cannot read them. Check these pages yourself.")
     for script, count in other_script.items():
+        if search:
+            print(f"Pages mainly in {script} letters: {count} of {with_text}. The search can miss {_first(search.one_script[script][0])} there, because the register "
+                  f"has no {script} spelling of the surname. Add it to normalized_name_variants after a semicolon.")
+            continue
         print(f"Pages mainly in {script} letters: {count} of {with_text}. No term has a {script} spelling, so the search can "
               "miss names there. Add that spelling to each term after '|'.")
     if args.max_edits is None:
@@ -2009,11 +3091,20 @@ def main(argv: list[str] | None = None) -> int:
                  and not any(t.limit(p, None) for p in t.patterns)]
         if exact:
             print(f"Exact spelling only, because the search stem is short: {_first(exact)}. "
-                  "Add other forms of the name, such as --term 'Anna|Anny'.")
+                  f"Add other forms of the name, such as --term {_quoted('Anna|Anny')}.")
     for err in input_errors + failed:
         print(f"Read error: {err}")
     if args.locations:
         print(location_note)
+    if search:
+        print_people(report)
+        return 1 if failed or input_errors else 0
+    named_lines = {(entry["term"], entry["line"]) for entry in repeated_lines[:3]}
+    for entry in repeated_lines[:3] if hits else ():
+        print(f"The same line is the nearest match for {entry['term']} on {entry['pages']} pages (edits={entry['edits']}): {entry['line']!r}. "
+              "It can be a signature or printed text. Pages without another match for this term come last.")
+    if hits and len(repeated_lines) > 3:
+        print(f"{len(repeated_lines) - 3} more lines repeat on {COMMON_PAGES} or more pages. See 'repeated_lines' in the --json output.")
     for r in hits:
         entries = []
         for label, (edits, raw) in r.terms.items():
@@ -2031,7 +3122,12 @@ def main(argv: list[str] | None = None) -> int:
             guess = f" [{UNMARKED_NOTE}]" if label in r.unmarked else f" [{EXPANSION_NOTE}]" if label in r.expanded else ""
             guess += f" [{CROSSING_NOTE}]" if label in r.crossing else f" [{INSIDE_NOTE}]" if label in r.inside else ""
             guess += f" [{GAP_NOTE}]" if label in r.gapped else ""
-            entries.append(f"{label} [edits={edits}]{guess}{lines_note} {raw!r}{more}")
+            if label in r.split:
+                joined = split_name(r, label)
+                more += f" [also {UNMARKED_NOTE}: {joined['line']!r}" + "".join(
+                    f", {name}={'-'.join(map(str, joined[key]))}" for name, key in (("lines", "transcription_lines"), ("file lines", "file_lines")) if key in joined) + "]"
+            shown = f"[same line as on {len(loose_lines[label, raw])} pages]" if label in r.repeated and (label, raw) in named_lines else repr(raw)
+            entries.append(f"{label} [edits={edits}]{guess}{lines_note} {shown}{more}")
         found = "; ".join(entries)
         print(f"{r.source_file}\t{len(r.terms)}/{len(terms)}\t{found}"
               f"{f'{chr(9)}image: {r.image_file}' if r.image_file else ''}")

@@ -83,7 +83,7 @@ class TestNotes(Pages):
         for extra in ((), ("--json",)):
             out, err = self.notes("Jan Kowalski", extra=extra)
             self.assertIn("Word order counts in 'Jan Kowalski'", err)
-            self.assertIn("--term 'Jan' --term 'Kowalski'", err)
+            self.assertIn('--term "Jan" --term "Kowalski"', err)
             self.assertNotIn("Word order", out)
         err = self.notes("Jan Kowalski", "Anna Nowak")[1]
         self.assertEqual(err.count("\n"), 1)

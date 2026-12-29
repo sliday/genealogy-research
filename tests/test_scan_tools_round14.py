@@ -245,16 +245,16 @@ class TestAdvice(Search):
         for value in ("Kowalski, Jan", "Jan /Kowalski/", "Kowalski;Jan"):
             with self.subTest(value):
                 note = self.notes(value)
-                self.assertIn("--term 'Kowalski'", note)
-                self.assertIn("--term 'Jan'", note)
+                self.assertIn('--term "Kowalski"', note)
+                self.assertIn('--term "Jan"', note)
                 self.assertNotIn("Jan|", note)
                 self.assertNotIn("|Jan", note)
-        self.assertIn("--term 'Kowalski' --term 'Jan'", self.notes("Kowalski, Jan"))
-        self.assertIn("--term 'Kowalski|Kowalska' --term 'Jan'", self.notes("Kowalski, Jan, Kowalska"))
+        self.assertIn('--term "Kowalski" --term "Jan"', self.notes("Kowalski, Jan"))
+        self.assertIn('--term "Kowalski|Kowalska" --term "Jan"', self.notes("Kowalski, Jan, Kowalska"))
         for value, advice in (("Kulesza,Kulesha", "Kulesza|Kulesha"), ("Kowalski/Kowalewski", "Kowalski|Kowalewski"), ("Кулеша, Kulesza", "Кулеша|Kulesza"),
                               ("Anna,Hanna", "Anna|Hanna"), ("Nowak,Novak,Nowack", "Nowak|Novak|Nowack")):
             with self.subTest(value):
-                self.assertIn(f"--term '{advice}'", self.notes(value))
+                self.assertIn(f'--term "{advice}"', self.notes(value))
 
     def test_more_pages_advice(self):
         """Q1176"""

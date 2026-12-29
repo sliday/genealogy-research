@@ -50,11 +50,11 @@ class TestTermNotes(Pages):
         for term in ("Kulesza/Kulesha", "Kulesza,Kulesha", "Kulesza, Kulesha", "Kulesza ; Kulesha"):
             with self.subTest(term=term):
                 err = self.notes(term)
-                self.assertIn("--term 'Kulesza|Kulesha'", err)
+                self.assertIn('--term "Kulesza|Kulesha"', err)
                 self.assertIn(repr(term), err)
                 self.assertNotIn("Word order", err)
                 self.assertEqual(err.count("\n"), 1)
-        self.assertIn("--term 'Кулеша|Кулеш|Kulesza'", self.notes("Кулеша/Кулеш|Kulesza"))
+        self.assertIn('--term "Кулеша|Кулеш|Kulesza"', self.notes("Кулеша/Кулеш|Kulesza"))
 
     def test_joined_spellings_beside_another_note(self):
         """Q786: one note must not hide the next."""
@@ -62,8 +62,8 @@ class TestTermNotes(Pages):
         for part in ("Kulesza|Kulesha", "Word order counts in 'Jan Kowalski'", "'1872' in 'Nowak 1872'"):
             self.assertIn(part, err)
         err = self.notes("Kulesza/Kulesha", "Nowak,Novak")
-        self.assertIn("'Kulesza|Kulesha'", err)
-        self.assertIn("'Nowak|Novak'", err)
+        self.assertIn('"Kulesza|Kulesha"', err)
+        self.assertIn('"Nowak|Novak"', err)
 
     def test_ordinary_terms_stay_quiet(self):
         """Q786"""

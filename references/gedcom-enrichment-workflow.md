@@ -31,7 +31,8 @@ Normative references:
    - relationships;
    - existing sources, repositories, notes, media, and external IDs;
    - living or possibly living people.
-5. List the sources the tree already cites. Use `python3 scripts/gedcom_check.py FILE.ged --list-sources @I12@` for one person with their families, or leave out the ID for the whole tree. Open the promising ones before you search for new records. The output can name living people, so keep it private.
+5. List the sources the tree already cites. Use `python3 scripts/gedcom_check.py FILE.ged --list-sources @I12@` for one person with their families, or leave out the ID for the whole tree. It also takes a register ID such as `P-0001`, if the person holds it in a `REFN` line. Open the promising ones before you search for new records. The output can name living people, so keep it private.
+   To plan the next search, run `--list-gaps @I1@`. It lists each ancestor whose father or mother is missing, nearest generation first. To name how two people are related, run `--kinship @I1@ @I9@` and copy the path and its uncited links into the answer. Do not count generations by eye.
 6. Run a baseline validator appropriate to the declared GEDCOM version. Preserve pre-existing errors separately from new errors.
 
 Check `chronology_warnings` in the JSON output of `gedcom_check.py`. Review any baptism, christening, death or burial before birth. Check for burial before death. Compare Gregorian dates even with a `TIME` field. Leave overlapping intervals, repeated events, qualified dates and other calendars for manual review. A warning calls for source review. It does not authorize an edit or change the exit code.
@@ -231,6 +232,7 @@ Read these lists under `diff` before you deliver the file:
 - `changed_marks`: a sex, register ID, privacy mark or associate that another value replaced. Check that the change was on purpose.
 - `changed_citations`: a page or quality mark that another value replaced in a citation. Check it against the source.
 - `lost_sources`: citations that went with a removed person or family and that no other record holds. Move them to the person who stays.
+- `lost_facts_of_removed_records`: facts that went with a removed or merged person or family and that no matching record holds. Move them or explain the loss.
 - `header_changes`: a new GEDCOM version or character set. Check names with special letters.
 - `id_reused`: an ID that may now name another person. Check it before you trust any other change to that record.
 - `new_uncited`: names, events or family links without a citation that the original did not list. Add the source or remove the assertion.
@@ -245,6 +247,8 @@ Read these lists at the top level too:
 
 - `identical_files`: both paths hold the same bytes, so you compared the wrong file.
 - `possible_duplicates`: people with one name and one full birth date, also when the names differ only in order, accents or old spelling. They can still be two people. Compare parents and sources before you propose a merge.
+- `repeated_events`: one event that stands twice on a person or family with the same details. If they are one event, keep one and move its citations, notes and pictures there.
+- `possible_duplicate_sources` and `uncited_sources`: sources that look the same, and sources that no fact cites. Compare the titles and call numbers before you join two.
 - `parent_age_review` and `age_review`: a parent outside the usual ages, a spouse under 15, a life or event over 105 years after the birth, a burial over 60 days after the death, and a child born decades from the marriage. `format_warnings` names a couple who are siblings or parent and child. Look for a wrong date or a namesake. A rare age can be true.
 - `children_to_find`: families whose recorded number of children is higher than the number of linked children.
 - `more_children_than_recorded`: families with more linked children than the recorded number. Look for a stepchild, a namesake or a child entered twice.
@@ -256,6 +260,7 @@ Read these lists at the top level too:
 - `hidden_records_with_details`: people with a hidden name whose record still holds dates, places or notes. Remove these from a shared copy.
 - `restricted_records` and `full_file_paths`: records that someone marked confidential or private, and media paths that can show a user name. Settle both before you share the file.
 - `tree_only_facts` and `citations_without_page`: facts that rest on another family tree, and citations that name no page or entry. Look for the record itself.
+- `citation_gaps_by_type`: the same gaps counted by kind of fact, such as birth or occupation. Start with births, marriages and parent links.
 - `associates_only`: people whom only a godparent or witness link joins to the tree. Do not delete them as unlinked.
 - `separate_family_groups`: groups that no family link joins to the main tree. Ask the user whether they belong to it before you delete or join one.
 

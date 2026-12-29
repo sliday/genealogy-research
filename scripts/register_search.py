@@ -16,7 +16,9 @@ leads whose status is no longer `lead-only` under "already_reviewed". --person a
 language_locale in the search log. A person who was merged into another one stops the import. A search that is marked complete
 stops if it holds no items but states results, or if it read fewer pages than there are. A name instead of an ID in --person stops
 the import too, and the message names the ID. A FamilySearch record whose link holds another ID gives a note. Points to review
-stand under "notes" and on the error output.
+stand under "notes" and on the error output. A known FamilySearch lead that arrives with new "locations" gets them in its
+archival_reference. If the row is no longer lead-only, or someone edited that cell by hand, the row stays as it is and a note
+names the location. The output lists both cases under "new_locations".
 
 Usage:
   python3 scripts/register_search.py --case-dir ~/family-cases/my-case --input search.json --research-goal "Check parish births 1875-1882"
@@ -79,6 +81,14 @@ WRITTEN_NUMBER = re.compile(
 READ_RANGE = re.compile(r"\s*(?:pages?\s{1,3})?0*1\s{0,3}[-\u2010-\u2015]\s{0,3}([0-9]{1,12})\s*", re.I)
 # A film number, a frame and a row, such as 004567890:45:3. FamilySearch has no page for it.
 FILM_LABEL = re.compile(r"[0-9]{6,9}:[0-9]+(?::[0-9]+)?")
+# Locations can also hold an address or a remark. Messages show only these fields, with a plain number.
+LOCATION_FIELD = re.compile(r"(?:dgs|film|image|image_group|frame|folder|item|page|row|line|entry)(?:_?(?:number|no|id))?", re.I)
+FILM_NUMBER = re.compile(r"[1-9][0-9]{4}")
+CURLY_QUOTES = "“”„‟«»"
+# What can follow a text in JSON: marks, numbers, plain words and further texts in curly quotes.
+JSON_REST = re.compile(rf"(?:[\s,:{{}}\[\]0-9.eE+-]|true|false|null|[{CURLY_QUOTES}][^{CURLY_QUOTES}]*[{CURLY_QUOTES}])*")
+# The GWAR export writes midnight after a date. The cards give no time.
+MIDNIGHT = re.compile(r"(?<=[0-9])[T ]00:00(?::00(?:\.0{1,9})?)?(?:Z|[+-][0-9]{2}:?[0-9]{2})?\Z")
 NEXT_STEPS = {
     "not-found": "Check the coverage and the name variants, then try another source. No result is not proof of absence.",
     "partial": "Complete the coverage at the gap, or add a missing query, then import the search again.",
@@ -180,8 +190,36 @@ def load_json(payload: bytes, name: str) -> dict:
     except RegisterError as exc:
         raise RegisterError(f"{name}: {exc}") from None
     except ValueError as exc:
+        if isinstance(exc, json.JSONDecodeError) and (at := curly_quote(exc)) >= 0:
+            mark, line = exc.doc[at], exc.doc.count("\n", 0, at) + 1
+            raise RegisterError(f"{name}: invalid JSON: line {line} column {at - exc.doc.rfind(chr(10), 0, at)} has the {'quote mark' if mark in '«»' else 'curly quote'} {mark} "
+                                'where JSON needs the straight quote ". Use straight quotes around each name and value, and repeat the import. '
+                                "Curly quotes inside a text can stay.") from None
         reason = f"invalid JSON: {exc}" if payload.strip() else "the file is empty"
         raise RegisterError(f"{name}: {reason}. Check the original export.") from None
+
+
+def curly_quote(exc: json.JSONDecodeError) -> int:
+    """Find the curly quote that stands in place of a straight one, or give -1."""
+    text, at = exc.doc, exc.pos
+    if exc.msg.startswith("Invalid \\"):  # A backslash before a curly quote is another fault.
+        return -1
+    if text[at:at + 1] and text[at] in CURLY_QUOTES + "‘’‚‛":
+        return at
+    # A curly quote does not end a text that a straight one began, so the parser stops later.
+    if exc.msg.startswith(("Unterminated string", "Invalid control character")):
+        start = at + 1 if text[at] == '"' else text.rfind('"', 0, at) + 1
+        end = text.find('"', at + 1)
+        end = len(text) if end < 0 else end
+    elif text[at - 1:at] == '"':
+        start, end = text.rfind('"', 0, at - 1) + 1, at - 1
+    else:
+        return -1
+    for number, mark in enumerate(re.finditer(f"[{CURLY_QUOTES}]", text[start:end]), 1):
+        # Quotes inside a text come in pairs.
+        if number % 2 and re.compile(r"\s*[,:}\]]").match(text, start + mark.end(), end):
+            return start + mark.start() if JSON_REST.fullmatch(text, start + mark.end(), end) else -1
+    return -1
 
 
 def parse_json(payload: bytes) -> dict:
@@ -350,6 +388,124 @@ def holds_record(payload: bytes, name: str, source: str, key: str) -> bool:
     except RegisterError:
         return False
     return saved.get("source") == source and snapshot_key(source, saved.get("source_record_id"), saved.get("record")) == key
+
+
+def location_list(value: object) -> list:
+    return value if isinstance(value, list) else [value] if value else []
+
+
+def place_fields(place: object) -> object:
+    """Leave out the capture time and empty fields, which say nothing about the place."""
+    place = strip_capture_ts(place)
+    return {name: value for name, value in place.items() if has_query_value(value)} if isinstance(place, dict) else place
+
+
+def other_locations(found: object, known: object) -> list:
+    """Give the scan locations that the known ones do not hold. Image 212 and "212" are the same, at any capture time."""
+    def key(place: object) -> str:
+        return canonical_json(json.loads(canonical_json(place_fields(place)), parse_int=str))
+
+    seen = {key(place) for place in location_list(known)}
+    fresh: dict[str, object] = {}
+    for place in location_list(found):
+        if has_query_value(place_fields(place)) and (text := key(place)) not in seen:
+            fresh.setdefault(text, place)
+    return list(fresh.values())
+
+
+def location_text(place: object) -> str:
+    """Write a scan location for a message, without text that can be private, such as an address with a login."""
+    fields = place_fields(place if isinstance(place, dict) else {"": place})
+    plain = [f"{name} {str(value).strip()}" for name, value in fields.items() if LOCATION_FIELD.fullmatch(name) and re.fullmatch(r"\s*[0-9]{1,9}\s*", str(value))]
+    return ", ".join(plain + ["other fields in the search file" if plain else "see the search file"] * (len(plain) < len(fields)))
+
+
+def plain_words(text: str) -> list[str]:
+    return [word.lstrip("0") for word in re.findall(r"\w+", text.casefold())]
+
+
+def film_citations(text: str) -> list[set[str]]:
+    """Give the words of each citation in a reference, so that an image of one film does not count for another film."""
+    first, *others = re.split(r"[;|\n]", text)
+    parts, film_first = [[first]], FILM_NUMBER.search(first)
+    for part in others:
+        # "DGS 8123456; image 12" is one citation. After "image 12; DGS 8123456" the next image can belong to either film.
+        if FILM_NUMBER.search(part) or not film_first:
+            parts.append([part])
+        else:
+            parts[-1].append(part)
+    found = []
+    for part in [text, *map(" ".join, parts)] if others else [text]:
+        words, films, labels, numbers_first, counted = plain_words(part), [], set(), False, False
+        for at, word in enumerate(words):
+            if FILM_NUMBER.search(word) and not (films and word in films[-1]):
+                label = words[at - 1] if at else ""
+                # Two kinds of number side by side, such as DGS 8123456 (FHL 1234567), name one film.
+                if not films or counted or label in labels or label.isdigit():
+                    films.append(set())
+                    labels = set()
+                labels.add(label)
+                counted = False
+            elif word.isdigit():
+                numbers_first |= not films
+                counted = True
+            if films:
+                films[-1].add(word)
+        if len(films) == 1:
+            found.append(set(words))
+        elif not numbers_first and (part is not text or not others):
+            found.extend(films)
+    return found
+
+
+def named_locations(text: str, places: list) -> list:
+    """Give the locations that a reference written by hand names already."""
+    citations, line = film_citations(text), f" {' '.join(plain_words(text))} "
+    named = []
+    for place in places:
+        fields = place_fields(place)
+        values = plain_words(canonical_json(list(fields.values()) if isinstance(fields, dict) else fields))
+        # A short number alone can be the number of a file, so it needs its field name.
+        if (any(citation.issuperset(values) for citation in citations) if FILM_NUMBER.search(" ".join(values))
+                else f" {' '.join(plain_words(canonical_json(fields)))} " in line):
+            named.append(place)
+    return named
+
+
+def add_locations(artifact: dict[str, str], item: dict, snapshot: bytes, lead: bool) -> list[dict]:
+    """List the new scan locations of a known lead, and add them to its row unless someone reviewed or edited it."""
+    def fields(text: bytes) -> dict:
+        try:
+            return parse_json(text)
+        except (ValueError, RecursionError):
+            return {}
+
+    cell = artifact["archival_reference"]
+    reference = fields(cell.encode("utf-8")) if cell.strip() else {**json.loads(item["archival_reference"]), "locations": []}
+    if fresh := other_locations(item["locations"], reference.get("locations")):
+        fresh = other_locations(fresh, fields(snapshot).get("locations"))
+    saved = lead and bool(reference)
+    if fresh and saved:
+        reference["locations"] = location_list(reference.get("locations")) + fresh
+        artifact["archival_reference"] = json.dumps(reference, ensure_ascii=False, sort_keys=True)
+    elif fresh:
+        fresh = other_locations(fresh, named_locations(cell, fresh))
+    return [{"artifact_id": artifact["artifact_id"], "location": location_text(place), "saved": saved} for place in fresh]
+
+
+def unsaved_note(placed: list[dict]) -> list[str]:
+    """Name the leads whose new scan locations the import did not save."""
+    unsaved: dict[str, dict[str, None]] = {}
+    for entry in placed:
+        if not entry["saved"]:
+            unsaved.setdefault(entry["artifact_id"], {})[entry["location"]] = None
+    if not unsaved:
+        return []
+    shown = [f"{aid} ({'; '.join(list(texts)[:5])}{f'; {len(texts) - 5} more' if len(texts) > 5 else ''})" for aid, texts in list(unsaved.items())[:10]]
+    left = len(unsaved) - len(shown)
+    return [f"New scan locations were not saved for {', '.join(shown)}{f' and {left} more leads' if left > 1 else ' and 1 more lead' if left else ''}. "
+            "The import does not change a row that is no longer lead-only, or whose archival_reference was edited by hand. "
+            "If the location is right, add it to archival_reference in artifact-register.csv"]
 
 
 def refuse_unknown(record: dict, accepted: set[str], label: str) -> None:
@@ -629,7 +785,7 @@ def gwar_items(data: dict) -> list[dict]:
                 "documents_pages": src.get("documents_pages", {}),
                 "military_unit_name": src.get("military_unit_name", ""),
             }, ensure_ascii=False, sort_keys=True),
-            "record_date": str(src.get("event_date_from") or ""),
+            "record_date": MIDNIGHT.sub("", str(src.get("event_date_from") or "")),
             "place_as_written": place,
             "names_as_written": name,
             "summary": "WWI GWAR card lead; verify place meaning and identity on the scan.",
@@ -803,8 +959,16 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
             raise RegisterError(f"{log_path.name}: missing columns: {', '.join(sorted(missing))}")
 
         keyed_items = {}
+        twin_places: dict[str, list] = {}
         for item in items:
-            keyed_items.setdefault(snapshot_key(source, item["id"], item["snapshot"]), item)
+            key = snapshot_key(source, item["id"], item["snapshot"])
+            if keyed_items.setdefault(key, item) is not item and item.get("locations"):
+                twin_places.setdefault(key, []).extend(location_list(item["locations"]))
+        for key, places in twin_places.items():
+            item = keyed_items[key]
+            if fresh := other_locations(places, item["locations"]):
+                item["locations"] = location_list(item["locations"]) + fresh
+                item["archival_reference"] = json.dumps({**json.loads(item["archival_reference"]), "locations": item["locations"]}, ensure_ascii=False, sort_keys=True)
         prior: dict[str, dict[str, str]] = {}
         for artifact in artifacts:
             for note in artifact.get("access_notes", "").split(";"):
@@ -823,6 +987,7 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
         source_dir = ensure_outside_skill(case / "sources" / source)
         if not source_dir.is_relative_to(case):
             raise RegisterError("Keep the snapshot inside the private case directory.")
+        placed: list[dict] = []
         for key, artifact in prior.items():
             path = source_dir / f"{key}.json"
             if path.is_symlink() or not path.is_file():
@@ -833,6 +998,9 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
             if (hashlib.sha256(saved).hexdigest() != artifact["sha256"].strip().lower()
                     and (lead or not holds_record(saved, path.name, source, key))):
                 raise RegisterError(f"{artifact['artifact_id']}: snapshot {path.name} differs from its stored SHA-256.")
+            if keyed_items[key].get("locations"):
+                placed += add_locations(artifact, keyed_items[key], saved, lead)
+        notes += unsaved_note(placed)
         number = next_number(artifacts, "artifact_id", "A-")
         taken = mentioned_numbers(case) if len(prior) < len(keyed_items) else None
         artifact_ids: list[str] = []
@@ -958,7 +1126,7 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
             })
             logs.append(lrow)
 
-        if added:
+        if added or any(entry["saved"] for entry in placed):
             save_register(artifact_path, artifact_fields, artifacts)
         if new_log or filled:
             save_register(log_path, log_fields, logs)
@@ -967,6 +1135,7 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
             "artifact_ids": artifact_ids,
             "new_artifact_ids": new_ids,
             "already_reviewed": [{"artifact_id": aid, "status": status} for aid, status in reviewed.items()],
+            "new_locations": placed,
             "added_search_log": new_log,
             "updated_search_log": bool(filled),
             "search_id": search_id,
