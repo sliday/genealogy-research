@@ -31,6 +31,8 @@ The [sixteenth review](https://github.com/sliday/genealogy-research/blob/main/re
 ### Guides and evals
 
 - The guides give the Swedish death index its own row, name the lead wording to replace in a verified record, and explain the new lists.
+- The Poland guide shows how to follow Catholic families in Austrian Galicia through Latin baptism books and household registers. Five new test cases cover a parish investigation. horosin wrote both.
+- The guide to long searches says to check what a download holds, and to share out images before several readers start. Both points come from horosin's field report.
 - The eval report shows which guides each answer opened, the exact model, tokens and time. André Lobo wrote this change.
 
 ## 2026-12-28
