@@ -51,6 +51,25 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 - FamilySearch has microfilms of many Polish parishes — check catalog by place name
 - In Geneteka, use the "pobliskie parafie (15km)" checkbox.
 
+## Catholic families in Austrian Galicia
+
+Start with the village **and** the parish and rite for the event year. A book may cover several villages or give each its own section. Check the heading over the entry and keep the village separate from the parish that kept the book. Search both names in the catalog. For places now in Ukraine, see [western Ukrainian holdings](ex-ussr-sources-and-regions.md).
+
+### Which family does the entry belong to?
+
+1. **Read the headings on this opening.** In a Latin baptism table, copy the dates under *natus* (born) and *baptizatus* (baptized) separately when both appear. Keep a single date under its actual heading. Record *numerus domus* (house number) with the village, date and event. Keep the entry number separate. See the [sample baptism entries in the FEEFHS journal, printed p. 40, PDF p. 42](https://feefhs.org/sites/default/files/feefhs_journals/vol_06-1998.pdf#page=42).
+2. **Follow each parent back one generation.** The text inside the father's and mother's columns may name their own parents. Copy each pair under the correct parent, including maiden names. Keep *patrini* (godparents) in a separate field. If a sponsor recurs as a parent elsewhere, look for a marriage naming that person's parents before proposing a sibling link.
+3. **Test a second couple.** Suppose two baptisms name the same father and mother, down to the mother's maiden name. In one, the father's parents are Felix and Eva. In the other they are Paul and Rosa. Keep the children apart while you look for both marriages. If you had already called them siblings, reopen that conclusion and any descent that depends on it. Different house numbers alone would not settle it.
+
+### Follow a household between books
+
+Look for *status animarum* (parish household register), *księga dusz* or *spis parafian* in the parish inventory. Try the household at a known event first. Copy additions, cancellations and references to other houses. Follow a reference in both directions. A deletion alone does not tell you whether a person moved or died. A birth date may have been copied from the baptism book. Check dependence for that date even when a later note supplies new information. See [Grzegorz Bujak on parish records in the Austrian partition](https://bibliotekanauki.pl/articles/2088399.pdf).
+
+Choose the next source for the question still open:
+
+- **Did the house change numbers?** Compare a run of dated entries for the household and its neighbors. For land, search the cadastral municipality and *kataster galicyjski* in Szukaj w Archiwach. Pair the map with its parcel protocol or owner index for the same period ([example inventory](https://www.szukajwarchiwach.gov.pl/en/jednostka/-/jednostka/3066777)). Require a cross-reference before equating a parcel number with a parish house number. For disputes over obligations, also try the estate name and *uwłaszczenie* (emancipation). Distinguish testimony from the commission's decision.
+- **Did a soldier die in World War I?** Check the [Habsburg military sources](ex-ussr-sources-and-regions.md#4-habsburg-galicia--bukovina) under *Verlustlisten* (casualty lists). Compare unit, locality and birth year. Keep the issue date, any date range printed beside the name and a family note about the day of death separate. A unit history placing troops in a village cannot establish an individual's death there.
+
 ## Geneteka `Uwagi` Icons (`i`, `Z`, `A`, `S`, `P`) & Direct Skanoteka Scan URLs
 
 Never stop at a Geneteka index table when digitized scans exist! Every row in a Geneteka result table (`Urodzenia`, `Małżeństwa`, `Zgony`) has an **`Uwagi` (Remarks)** column with small icons whose exact functions are:
