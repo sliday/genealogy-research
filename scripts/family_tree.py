@@ -40,7 +40,7 @@ from pathlib import Path
 from statistics import mean
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gedcom_check import _tie_kind, parse, read_text  # noqa: E402
+from gedcom_check import Node, _tie_kind, flatten_conc, parse, read_text  # noqa: E402
 
 YEAR = datetime.date.today().year
 W, H = 136, 88
@@ -712,6 +712,7 @@ CALENDARS = {'en': ('Hebrew calendar', 'French Republican calendar'), 'ru': ('е
 # The marks of a link from a child to a parent, with their signs on the picture. A birth link has no mark.
 SIGNS = {'Adopted': '+', 'Foster': '=', 'Stepparent': '~', 'Nonbirth': '!', 'Challenged': '?'}
 NOT_KIN = re.compile('Foster|Stepparent|Nonbirth')
+NO_BIRTH = re.compile('Adopted|Disproven|'+NOT_KIN.pattern)
 LANG = 'en'
 T = LANGUAGES[LANG]
 
@@ -793,6 +794,10 @@ OPEN_END = re.compile(r'[>≥]|\d ?\+|'+WORD % (
     '|EFTER|ETTER|SENERE|SENARE|NA|DUPĂ|DUPA|PÄRAST|ΜΕΤ[ΆΑ]|SONRA(?:SI)?|NAKON|СЛЕД|JÄLKEEN|UTÁN'))
 # With one of these words, a second year gives the end.
 START = re.compile(WORD % 'FROM|OD|VON|С|З|ВІД|NO|DESDE|DAL|FRÅN|VANAF|FRA')
+# In a phrase, these words count only close before a year: "nach 1850" is open, and "nach dem Kirchenbuch" or "from the parish register" is not.
+STRAY = re.compile(WORD % 'PO|NACH|AB|PĒC|NA|FROM|OD|VON|С|З|ВІД|NO|DESDE|DAL|FRÅN|VANAF|FRA'
+                   + r'(?!(?: (?!THE (?!YEAR))[^\W_]+\.?){0,2} ?\d{4}(?!\d))')
+UNENDED = re.compile(r'^BET(?!.*\bAND\b)|(?:\b(?:AND|TO)|[–-])\W*$')
 CALENDAR = re.compile(r'@#D[^@]*@')
 # Words of other programs at the start of a date. The key is the GEDCOM word for the same.
 QUALIFIERS = {key: re.compile(rf'(?:{words})\b') for key, words in {
@@ -823,6 +828,25 @@ def open_ended(text):
     return bool(OPEN_END.search(text) or START.search(text) and len(re.findall(r'\d{4}', text))<2)
 
 
+def open_date(when):
+    """Tell whether a DATE or its PHRASE names no end, such as "AFT 1990" or "after 1990"."""
+    return open_ended(spelled(when)) or open_ended(STRAY.sub(' ', spelled(when, 'PHRASE')))
+
+
+def last_years(text):
+    """Return the years in a text, each as the last year that it can mean."""
+    last = [int(n) for n in re.findall(r'(?<!\d)(\d{4})(?:\d{4})?(?!\d)', text)]
+    # 1910S and 1910-Е name ten years, and 1900S can name a hundred. A Russian "1910Г." is one year.
+    last += [int(n)+(99 if n.endswith('00') else 9) for n in re.findall(r"(\d{3}0)['’]?-?(?![ГР]\.?(?: |$))[^\W\d_]", text)]
+    last += [int((a or b).ljust(4, '9')) for a, b in re.findall(r'(?<!\d)(?:(\d\d)(?:[?_X]{2}|--)|(\d{3})[?_X])(?!\d)', text)]
+    for first, short in re.findall(r'(?<!\d)(\d{4}) ?[–/-] ?(\d{1,2})(?! ?[./–-] ?\d|\d)', text):
+        end = int(first[:-len(short)]+short)
+        end += 100 if len(short)==2 and end<int(first) else 0
+        # 1910-05 is more likely May 1910 than a range up to 2005.
+        last += [end] if end-int(first)<=50 or end//100==int(first)//100 else []
+    return last
+
+
 def old_date(when):
     """Tell whether a DATE proves a day over 110 years ago. None means that it holds no number. An unclear number proves nothing."""
     text = spelled(when)
@@ -831,18 +855,33 @@ def old_date(when):
         return False if LIVING.search(text) else None
     if '?' in text or any(len(n)==3 or len(n)>4 or not n.isascii() for n in numbers) or max(map(len, numbers))<4:
         return False
-    if open_ended(text) or OTHER_CALENDAR.search(text):
+    if open_date(when) or OTHER_CALENDAR.search(text):
         return False
-    phrase = spelled(when, 'PHRASE')
-    last = [int(n) for n in numbers+re.findall(r'\d+', phrase) if len(n)==4]
-    # 1910S and 1910-Е name ten years, and 1900S can name a hundred.
-    last += [int(n)+(99 if n.endswith('00') else 9) for n in re.findall(r"(\d{3}0)['’]?-?[^\W\d_]", text)]
-    for first, short in re.findall(r'(?<!\d)(\d{4}) ?[–/-] ?(\d{1,2})(?! ?[./–-] ?\d|\d)', text):
-        end = int(first[:-len(short)]+short)
-        end += 100 if len(short)==2 and end<int(first) else 0
-        # 1910-05 is more likely May 1910 than a range up to 2005.
-        last += [end] if end-int(first)<=50 or end//100==int(first)//100 else []
-    return max(last) < YEAR-110
+    return max(last_years(text)+last_years(spelled(when, 'PHRASE'))) < YEAR-110
+
+
+def unsettled(when):
+    """Tell whether the date of a death can end after today. An open date counts too, unless it is over 110 years old."""
+    today = datetime.date.today()
+    text = spelled(when)
+    main, _, aside = text.partition('(')
+    last = last_years(main)
+    exact = len(last)==1 and qualifier(text) in ('','BEF','INT') and not UNENDED.search(main)
+    if OTHER_CALENDAR.search(text):
+        # A Hebrew or an Islamic year begins in one common year and ends in the next.
+        scale, start = next(((a, b) for word, a, b in (('HEBREW',1,-3761),('FRENCH',1,1792),('BUDDHIST',1,-543),('SAKA',1,78),('ISLAMIC',.970229,621.6),
+                                                       ('HIJRI',.970229,621.6)) if word in text), (.970229, 621.6) if re.search(r'[AS]\.? ?H', text) else (1, 0))
+        last = [int(y*scale+start)+(not exact) for y in last]
+    # A higher number in a remark is the number of a record.
+    seen = last+[y for y in last_years(aside+' '+spelled(when, 'PHRASE')) if y<=today.year+100]
+    if not seen or max(seen)>today.year:
+        return bool(seen)
+    if open_date(when) or UNENDED.search(main):
+        return max(seen) >= today.year-110
+    if max(seen)<today.year or exact and last==[today.year]:
+        return False
+    year, month, day = moment(re.split(r'\b(?:AND|TO)\b', main)[-1]) or (0,0,0)
+    return year!=today.year or (month or 12, day or 31) >= (today.month, today.day)
 
 
 LIVING = re.compile(r'\b(?:(?:still |now |currently )?(?:living|alive)|not (?:yet )?(?:dead|deceased|buried|cremated)|lebt|lebend|am leben'
@@ -862,11 +901,40 @@ NO_PLACE = set('unknown unk not known n a na none no nil private withheld confid
                ' nezināms nezināma nav zināms vieta privāts inconnu inconnue lieu aucun desconocido desconocida lugar ninguno sin datos privado'.split())
 
 
+def plain(text):
+    """Return a text in small letters without accents."""
+    return ''.join(c for c in unicodedata.normalize('NFD', text.casefold()) if not unicodedata.combining(c))
+
+
+# A grave that somebody reserved or bought waits for a person who can be alive. Army Reserve and Reserve, New Mexico are other things.
+PLANNED = re.compile(plain(
+    r'\b(?:(?<!army )(?<!naval )(?<!navy )(?<!force )(?<!forest )(?<!nature )(?<!indian )reserv(?!ation|oir|ist|es?,|en?[ -]?(?:inf|reg|laz|art|off|div|bat|kor|feld|jag))'
+    r'|reservations? (?:for|of|made|paid)|pre-?(?:paid|need|purchas|arrang|plann)|plann(?:ed|ing)\b|plans? to\b|future\b(?! (?:generation|re))|bought\b|purchas(?:ed|ing)\b|acquired\b'
+    r'|owns\b|to be (?:buried|cremated|interred|laid|used)|will be\b|(?:wants|wishes|intends|hopes) to\b|awaiting\b|unused\b|unoccupied\b|vacant\b'
+    r'|not (?:yet )?(?:used|occupied|filled|in use|needed)\b'
+    r'|зарезерв|резервир|резервован|заброни|заброньов|куп(?:ил|лен|ить)|купи(?:в|ла|ли|ти)\b|выкуп|викуп|приобр|придба|будущ|майбутн|планир|планує|заплан|заранее|заздалегідь'
+    r'|будет (?:по|за)хорон|буде похова|предназнач|признач'
+    r'|zarezerw|rezerwac|kupi(?:l|ł|on|c\b|ć)|(?:wy|za)kupi|naby(?:t|ł)|przyszł|planowan|zaplanowan|opłacon'
+    r'|gekauft|erworben|geplant|künftig|zukünftig|vorgesehen|vorsorge'
+    r'|rezerv(?:ēt|ēj)|nopirk|iegād(?:āt|āj)|nākotn|plānot|paredzēt|tiks apbed'
+    r'|compr(?:ad|ó\b|aron)|adquiri|futur[oa]?s?\b|previst|planead|será (?:enterrad|sepultad)'
+    r'|achet|acquis|prévu|anticip|sera (?:inhum|enterr))'))
+
+
+def planned(e):
+    """Tell whether a burial or its notes speak of a grave for later. Sources and pictures do not count."""
+    parts, todo = [], [e]
+    for n in todo:
+        parts.append(' '.join(flatten_conc(n).split()))
+        todo += [c for c in n.children if c.tag not in ('CONT','CONC','SOUR','OBJE','ASSO','AGNC')]
+    return bool(PLANNED.search(plain(' | '.join(parts))))
+
+
 def denied(e):
     """Tell whether an event says that it did not happen, or that the person lives."""
     return bool(DENIED.search(e.value.strip()) or LIVING.search(e.value) or any(
         LIVING.search(part) for when in e.find('DATE') for part in (when.value, *when.values('PHRASE')))
-        or any(STILL_LIVING.search(v) for tag in ('NOTE','TYPE','CAUS') for v in e.values(tag))
+        or any(STILL_LIVING.search(v) for tag in ('NOTE','SNOTE','TYPE','CAUS') for n in e.find(tag) for v in (n.value, *n.values('NOTE'), *n.values('SNOTE')))
         # A place can be called Living Springs.
         or any(LIVING.fullmatch(v.strip(' .,!()')) for tag in ('PLAC','ADDR','AGE') for v in e.values(tag)))
 
@@ -879,8 +947,10 @@ def confirmed(e):
         return False
     if text.upper()=='Y' and e.tag=='DEAT':
         return True
+    if any(map(unsettled, dates)) or e.tag!='DEAT' and planned(e) and not any(map(old_date, dates)):
+        return False
     # "AFT 1990" gives the last year in which the person was seen alive.
-    dated = any(years(d.value) and (old_date(d) or not open_ended(spelled(d))) for d in dates)
+    dated = any(years(d.value) and (old_date(d) or not open_date(d)) for d in dates)
     if text and text.upper()!='Y':
         full = any(re.search(r'\d{4}', d.value) for d in dates)
         return dated and full and bool(DIED.fullmatch(text) if e.tag=='DEAT' else not UNSURE.search(text))
@@ -991,6 +1061,49 @@ def tie_marks(links, family, parents, records, adopters=()):
     return marks
 
 
+def no_birth_links(record, homes, records):
+    """Return (parent, child, family) for each parent who adopted or fostered this person, or is a step-parent.
+
+    `homes` gives for each family the record, the parents and the CHIL and FAMC lines. A confidential adoption counts too, so the page must not tell it.
+    """
+    adopters = adoptions(record, secret=True)
+    return {(ref, record.xref, k) for k, (family, parents, links) in homes.items()
+            for ref, mark in tie_marks(links, family, parents, records, adopters.get(k, ())).items() if NO_BIRTH.search(mark)}
+
+
+def in_loops(links):
+    """Return the people who are in a loop of (parent, child, family) links, and all their descendants."""
+    incoming, children = Counter(c for _,c,_ in links), defaultdict(list)
+    for p,c,_ in links:
+        children[p].append(c)
+    queue = [p for p in children if not incoming[p]]
+    for p in queue:
+        for c in children[p]:
+            incoming[c] -= 1
+            if not incoming[c]:
+                queue.append(c)
+    return {c for c,n in incoming.items() if n}
+
+
+def closing_links(links, loose):
+    """Return the links from the set `loose` that make a loop with the links before them. All other links come first."""
+    parents, closing = defaultdict(set), []
+    for link in sorted(links, key=lambda link: link in loose):
+        p, c, _ = link
+        if link in loose:
+            line = [p]
+            seen = {p}
+            for i in line:
+                new = parents[i]-seen
+                seen |= new
+                line.extend(new)
+            if c in seen:
+                closing.append(link)
+                continue
+        parents[c].add(p)
+    return closing
+
+
 @dataclass
 class Person:
     given: str
@@ -1060,10 +1173,10 @@ def ordinal(text, x=0, y=0):
     return group(x, y, '<circle r="12" class="order"/>'+label(0, 6, str(text), 17, 'digit', 19))
 
 
-def loop_message(ids, unions, left):
+def loop_message(ids, links, left):
     """Name the links of one loop. `left` holds the people in a loop and their descendants, so each of them has a parent in it."""
-    back = {c: (p, k) for k,u in unions.items() for p in u.parents if p in left for c in u.children if c in left}
-    trail, i = {}, min(left)
+    back = {c: (p, k) for p,c,k in links if p in left and c in left}
+    trail, i = {}, min(left, key=ids.get)
     while i not in trail:
         trail[i] = back[i]
         i = back[i][0]
@@ -1073,15 +1186,15 @@ def loop_message(ids, unions, left):
         links.append((p, k, c))
         c = p
     links.reverse()
-    first = min(range(len(links)), key=lambda j: links[j][0])
+    first = min(range(len(links)), key=lambda j: ids[links[j][0]])
     links = links[first:]+links[:first]
-    text = ', '.join(f'{ids[p]} is a parent of {ids[c]} in {k}' for p,k,c in links[:6])
+    text = ', '.join(f'{p} is a parent of {c} in {k}' for p,k,c in links[:6])
     if len(links)>6:
         text += f' and {len(links)-6} more links'
-    return f'{ids[links[0][0]]} is their own ancestor: {text}. Correct the wrong link.'
+    return f'{links[0][0]} is their own ancestor: {text}. Correct the wrong link.'
 
 
-def validate_links(records, fam, unions, report):
+def validate_links(records, fam, unions, report, lines, loops=None):
     missing = Counter()
     for n in fam.values():
         for tag in ('CHIL','HUSB','WIFE','PART','_PARTNER'):
@@ -1095,25 +1208,46 @@ def validate_links(records, fam, unions, report):
             for link in n.find(tag):
                 if link.value.strip() not in fam:
                     missing[tag] += 1
-    incoming = [0]*len(records)
-    edges = defaultdict(list)
     for k,u in unions.items():
         if len(u.parents)>2:
             raise ValueError(f'{k} (line {fam[k].line_no}) has more than two partners. Give each couple a family of its own.')
-        for p in u.parents:
-            edges[p].extend(u.children)
-            for c in u.children:
-                incoming[c]+=1
-    queue = [i for i,n in enumerate(incoming) if n==0]
-    for i in queue:
-        for c in edges[i]:
-            incoming[c]-=1
-            if incoming[c]==0:
-                queue.append(c)
-    if len(queue)!=len(records):
-        raise ValueError(loop_message(list(records), unions, set(range(len(records)))-set(queue)))
+    refs = list(records)
+    ids = {ref: i for i,ref in enumerate(refs)}
+    links = [(refs[p], refs[c], k) for k,u in unions.items() for p in u.parents for c in u.children]
+    left = in_loops(links)
+    if left:
+        # A person can foster a grandparent. Only a loop of birth links is an error.
+        loose = set()
+        for c in left:
+            i = ids[c]
+            homes = {k: (fam[k], [refs[p] for p in unions[k].parents], asserted(found) or []) for k,found in lines[i].items() if i in unions[k].children}
+            loose |= no_birth_links(records[c], homes, records)
+        firm = [link for link in links if link not in loose]
+        if left := in_loops(firm):
+            raise ValueError(loop_message(ids, firm, left))
+        cut_links(closing_links(links, loose), ids, fam, unions, loops)
     if missing and report is not None:
         report.append('unresolved links ('+', '.join(f'{v} {k}' for k,v in missing.items())+')')
+
+
+def cut_links(closing, ids, fam, unions, loops=None):
+    """Take the (parent, child, family) links out of the unions. The other parent of such a child stays, in a union without the partner."""
+    gone = defaultdict(set)
+    for p,c,k in closing:
+        gone[c,k].add(ids[p])
+    for (c,k), out in gone.items():
+        u, i = unions[k], ids[c]
+        mark, ties = u.children.pop(i), u.ties.pop(i, {})
+        for p in u.parents:
+            if p not in out:
+                kept = ties.get(p, mark)
+                kept = ', '.join(key for key in SIGNS if key in kept)
+                if (k,p) not in unions:
+                    fam[k,p] = Node(0, k, 'FAM', '', fam[k].line_no)
+                    unions[k,p] = Union([p])
+                unions[k,p].children[i] = kept
+        if loops is not None:
+            loops.append((c, k))
 
 
 def read_records(path):
@@ -1135,6 +1269,16 @@ def read_records(path):
     records = {n.xref: n for n in roots if n.tag == 'INDI' and n.xref}
     if not records:
         raise ValueError('the file holds no people (INDI records).')
+    # A name, a place or a date can go on in CONC and CONT lines.
+    for n in [x for root in roots if root.tag in ('INDI','FAM') for x in root.walk() if x.children and x.tag not in ('NOTE','SNOTE')]:
+        if n.first('CONC') or n.first('CONT'):
+            n.value = flatten_conc(n).replace('\n', ' ')
+            n.children = [c for c in n.children if c.tag not in ('CONC','CONT')]
+    # A shared note can say that a grave is only reserved, or that the person lives.
+    notes = {n.xref: n for n in roots if n.tag in ('NOTE','SNOTE') and n.xref}
+    for link in [x for n in records.values() for tag in ('DEAT','BURI','CREM') for e in n.find(tag) for x in e.walk()] if notes else ():
+        if link.tag in ('NOTE','SNOTE') and link.value.strip() in notes:
+            link.children.append(notes[link.value.strip()])
     return records, {n.xref: n for n in roots if n.tag == 'FAM' and n.xref}
 
 
@@ -1147,7 +1291,7 @@ def find_person(ids, wanted):
     return found[0]
 
 
-def load(path, show=False, allow_large=False, report=None, title=None, disproven=None):
+def load(path, show=False, allow_large=False, report=None, title=None, disproven=None, loops=None):
     records, fam = read_records(path)
     if len(records)>5000 and not allow_large:
         raise ValueError('the file holds more than 5,000 people. Choose a part with --focus @ID@ --generations 3.')
@@ -1207,7 +1351,7 @@ def load(path, show=False, allow_large=False, report=None, title=None, disproven
             unions[k].children[i] = ', '.join(key for key in SIGNS if any(key in mark for mark in found.values()))
             if len(set(found.values()))>1:
                 unions[k].ties[i] = {ids[ref]: mark for ref, mark in found.items()}
-    validate_links(records,fam,unions,report)
+    validate_links(records,fam,unions,report,links,loops)
     people = []
     for i,n in enumerate(records.values()):
         if hidden[i]:
@@ -3156,8 +3300,9 @@ def main(argv=None):
 
 def draw(source, target, args):
     """Write the page and return the summary line."""
-    report, omitted_links, disproven = {}, [], []
-    people, unions, ids = load(source, args.show_living, args.generations is not None, omitted_links, args.title, disproven)
+    report, omitted_links, disproven, loops = {}, [], [], []
+    people, unions, ids = load(source, args.show_living, args.generations is not None, omitted_links, args.title, disproven, loops)
+    named = [f'{ref} in {k}' for ref,k in loops if not people[ids[ref]].hidden]
     focus = ids[find_person(ids, args.focus)] if args.focus else None
     original = len(people)
     link_count = sum(len(u.parents)+len(u.children) for u in unions)
@@ -3172,13 +3317,17 @@ def draw(source, target, args):
     title = args.title or (T['template'].format(name=counts.most_common(1)[0][0]) if counts else T['title'])
     result = document(people, unions, title, focus, args.paper, report, args.show_living)
     write_page(target, result)
-    skipped = 'left out '+', '.join(omitted_links) if omitted_links else '' if disproven else 'nothing left out'
+    skipped = ['left out '+', '.join(omitted_links)] if omitted_links else []
     if disproven:
-        skipped += f"{', ' if skipped else ''}{len(disproven)} disproven {'link' if len(disproven)==1 else 'links'} left out"
+        skipped.append(f"{len(disproven)} disproven {'link' if len(disproven)==1 else 'links'} left out")
+    if loops:
+        skipped.append(f"{len(loops)} foster, adoptive or step {'link' if len(loops)==1 else 'links'} left out because "
+                       f"{'it makes' if len(loops)==1 else 'they make'} a loop"
+                       + (': '+', '.join(named[:6]) if named else '') + (f' and {len(named)-6} more' if len(named)>6 else ''))
     shown = 'living people shown, ' if args.show_living else ''
     return (f"{len(people)} {'people' if len(people)!=1 else 'person'}, {len(unions)} "
             f"{'unions' if len(unions)!=1 else 'union'}, {sum(p.hidden for p in people)} hidden, {shown}"
-            f"{report['crossings']} {'crossing' if report['crossings']==1 else 'crossings'}, {report['size']}, {skipped}.")
+            f"{report['crossings']} {'crossing' if report['crossings']==1 else 'crossings'}, {report['size']}, {', '.join(skipped) or 'nothing left out'}.")
 
 
 if __name__ == '__main__':

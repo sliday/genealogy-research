@@ -111,6 +111,13 @@ class TestAncestorFanRound17(Folder):
             self.assertIn(f"Surnames: {sum(not p['hidden'] for p in tree)}", text)
         self.assertTrue(200 < shown < 1800, shown)
 
+    def test_a_doubtful_death_keeps_the_person_hidden(self):
+        later = TODAY.year + 20
+        for lines in ((*born(), "1 DEAT", f"2 DATE BET 2020 AND {later}"), (*born(), "1 DEAT", "2 DATE AFT 1990", "2 PLAC Paslēptuve"), (*born(), "1 BURI", "2 PLAC Paslēptuve", "2 NOTE Plot reserved for future burial"),
+                      (*born(), "1 BURI", "2 PLAC Paslēptuve", "2 NOTE @N1@"), ("1 BIRT", "2 DATE 1850", "3 PHRASE after 1850")):
+            with self.subTest(lines=lines):
+                self.assert_no_secret(self.draw(self.zelma(*lines), "0 @N1@ NOTE plot bought", person="SLEPENS"))
+
     def test_a_hidden_person_leaves_nothing_in_the_source(self):
         adopted = ("1 FAMC @F2@", "2 PEDI adopted", "1 FAMC @F9@", "2 STAT disproven")
         grand = [indi("G", "Gusts /Vecais/", *OLD), indi("H", "Hermīne /Vecā/", *OLD), fam("F2", *members("G", "H", "SLEPENS")), fam("F9")]
@@ -228,6 +235,20 @@ class TestAncestorFanRound17(Folder):
         self.draw(*three, fam("F", "1 HUSB @A@", "1 WIFE @B@", "1 WIFE @D@"))
 
     # Names
+
+    def test_a_text_that_goes_on_in_the_next_lines_is_whole(self):
+        father = indi("O", "Otto /Lind", "2 CONC berg/", "1 SEX M", "1 BIRT", "2 DATE 18", "3 CONC 50", "2 PLAC Rī", "3 CONC ga, Vid", "3 CONC zeme")
+        page = self.draw(indi("C", "Ada /Mill/", *OLD), father, fam("F", *members("O", "", "C")))
+        head, *lines = tips(page)[2]
+        self.assertEqual(head, "Otto Lindberg")
+        self.assertRegex(lines[0], "1850, Rīga, Vidzeme$")
+        self.assertIn("Lindberg", words(page))
+        for lines in (("Otto", "2 CONT /Lindberg/"), ("Ot", "2 CONC to /Lind", "2 GIVN Other", "2 CONC berg/"), ("", "2 GIVN Ot", "3 CONC to", "2 SURN Lind", "3 CONC berg"), ("Otto /Lindberg/ J", "2 CONC r.")):
+            with self.subTest(lines=lines):
+                self.assertEqual(tips(self.draw(indi("C", *lines, *OLD)))[1][0], "Otto Lindberg" + " Jr." * (len(lines) == 2 and "J" in lines[0]))
+        for lines in (("1 BIRT", "2 DATE 1850", "3 PHRASE aft", "4 CONC er 1850"), (*born(), "1 DEAT", "2 DATE BET 2020 AND", f"3 CONC  {TODAY.year + 20}")):
+            with self.subTest(lines=lines):
+                self.assert_no_secret(self.draw(self.zelma(*lines), person="SLEPENS"))
 
     def test_odd_names_give_a_poster_in_a_short_time(self):
         def family(name):
@@ -425,6 +446,31 @@ class TestAncestorFanRound17(Folder):
         self.assertNotIn("disproven", page + self.out)
         for lang, texts in ancestor_fan.WORDS.items():
             self.assertIn(texts["disproven"], poster("1 FAMC @F@", "2 STAT disproven", flags=("--lang", lang)))
+
+    def test_a_loop_through_a_foster_link_leaves_only_this_link_out(self):
+        aldis, ilze = indi("A", "Aldis /Kalns/", *OLD, "1 SEX M"), indi("I", "Ilze /Kalna/", *old(1880))
+        families = [fam("F1", *members("A", "", "I")), fam("F2", *members("I"))]
+        for lines in (("1 FAMC @F2@", "2 PEDI foster"), ("1 FAMC @F2@", "2 PEDI adopted"), ("1 ADOP", "2 FAMC @F2@")):
+            with self.subTest(lines=lines):
+                page = self.draw("\n".join([aldis, *lines]), ilze, *families, person="I")
+                self.assertEqual({n: line[0] for n, line in tips(page).items()}, {1: "Ilze Kalna", 2: "Aldis Kalns", 3: "?"})
+                self.assertNotIn("ancestor of itself", self.out)
+                self.assertIn("@A@ Aldis Kalns: no parent family is followed. The file gives @F2@ (no birth link, makes a loop).", self.out)
+                page = self.draw("\n".join([aldis, *lines]), ilze, *families, person="A")
+                self.assertEqual(list(tips(page)), [1])
+                self.assertIn(">The file names other parents (adoptive or disputed). They are not drawn.</text>", page)
+                self.assertNotIn("No parents are recorded", page + self.out)
+        # The birth family comes first, and only the stepmother is left out.
+        gusts = indi("G", "Gusts /Kalns/", *old(1815), "1 SEX M")
+        page = self.draw(aldis, ilze, gusts, families[0], fam("F2", *members("G", "I", "A"), "2 _FREL Natural", "2 _MREL Step"), person="A")
+        self.assertEqual({n: line[0] for n, line in tips(page).items()}, {1: "Aldis Kalns", 2: "Gusts Kalns", 3: "?"})
+        self.assertIn("the link to one parent in @F2@ is no birth link and makes a loop. The chart leaves this parent out.", self.out)
+        # The poster of a hidden person is the poster without this link.
+        def poster(*lines):
+            return self.draw(self.zelma(*born(), *lines), indi("K", "Klāvs /Kalns/", *OLD), fam("F1", *members("SLEPENS", "", "K")), fam("F2", *members("K")), person="SLEPENS") + self.out
+        self.assertEqual(poster("1 FAMC @F2@", "2 PEDI foster"), poster())
+        self.draw(aldis + "\n1 FAMC @F2@", ilze, *families, person="I")
+        self.assertIn("is an ancestor of itself in the file", self.out)
 
     def test_the_chart_does_not_follow_a_disproven_parent(self):
         def poster(*lines, link=()):

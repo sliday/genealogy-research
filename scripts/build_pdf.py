@@ -1460,7 +1460,7 @@ def image_problem(path: Path) -> str:
 
 
 XMP_PLACE_RE = re.compile(rb"GPSL(?:at|ong)itude\s{0,9}(?:=\s{0,9}[\"']|>)[0-9,.\s]{0,30}?[1-9]")
-EXIF_START_RE = re.compile(rb"Exif\0\0(?=II\*\0|MM\0\*)")
+EXIF_START_RE = re.compile(rb"(?:II\*\0|MM\0\*)(?:(?<=Exif\0\0.{4})|(?<=\0{4}.{4}))", re.S)  # A HEIC or AVIF block with the offset zero has no word Exif.
 PHOTO_BLOCK = 1 << 20  # The most bytes that one metadata block of a photo can fill here.
 PACKED_TEXTS = {b"iTXt": re.compile(rb"XML:com\.adobe\.xmp\0\x01\0[^\0]*\0[^\0]*\0"), b"zTXt": re.compile(rb"(?:XML:com\.adobe\.xmp|Raw profile type (?:exif|app1|xmp))\0\0", re.I)}
 # ImageMagick writes EXIF into a PNG as text: a name, the size and hexadecimal numbers.

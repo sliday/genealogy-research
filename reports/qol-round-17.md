@@ -38,7 +38,7 @@ The estimates concern development priorities. They play no part in grading famil
 
 ## Review by a second model
 
-A model from another family read each group of changes and ran its own examples. It proved 45 faults, and we corrected 44 with tests. The most serious ones: a picture tool could write over the GEDCOM file through a hard link, and several new outputs printed the name of a living person. Long names, names wrapped over two lines, other case forms and confidential family records each gave such a leak. A list of italic names could hold the audit for 32 seconds. The builders then tried random registers and trees to look for more leaks, and corrected what they found.
+A model from another family read each group of changes and ran its own examples. It proved 45 faults, and we corrected 44 with tests. Later reads of the picture tools and of the pull request proved more, among them a name cut at a line break in the file and a death range that ends in the future. We corrected those too. The most serious ones: a picture tool could write over the GEDCOM file through a hard link, and several new outputs printed the name of a living person. Long names, names wrapped over two lines, other case forms and confidential family records each gave such a leak. A list of italic names could hold the audit for 32 seconds. The builders then tried random registers and trees to look for more leaks, and corrected what they found.
 
 We kept one behavior that the reviewer called wrong. If a register names two people as each other's parent, the audit asks you to check the direction, even if one of the two links is a step link. A person can be the stepparent of their own parent only after a marriage to a grandparent. A reversed row is more likely.
 

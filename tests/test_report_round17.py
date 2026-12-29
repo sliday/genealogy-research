@@ -223,6 +223,15 @@ class TestReportRound17(Folder):
         # A file name can hold an address too.
         self.assertNotIn("anna@", self.notes(f'<img src="{self.put("anna@example.com.jpg", found["a.jpg"])}" alt="">'))
 
+    def test_a_phone_photo_whose_exif_block_starts_at_once_names_its_place(self) -> None:
+        """The first four bytes of a HEIC or AVIF block give the offset of the data, and zero leaves out the word Exif."""
+        for brand in (b"heic", b"avif"):
+            start = b"\0\0\0\x18ftyp" + brand + b"\0" * 12 + b"infeExif\0\x01\x15"
+            for order in "<>":
+                with self.subTest(brand=brand, order=order):
+                    self.assertTrue(build_pdf.photo_place(self.root / self.put("phone.heic", start + b"\0" * 4 + tiff(order))))
+                    self.assertFalse(build_pdf.photo_place(self.root / self.put("phone.heic", start + b"\0" * 4 + tiff(order, gps=False))))
+
     def test_gps_position_in_a_percent_encoded_photo(self) -> None:
         """Q858"""
         png = b"\x89PNG\r\n\x1a\n" + chunk(b"IDAT", b"\0%#+ \xff" * 9) + chunk(b"eXIf", tiff()) + chunk(b"IEND", b"")

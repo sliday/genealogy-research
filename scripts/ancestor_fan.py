@@ -53,8 +53,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from family_tree import (  # noqa: E402
-    CALENDAR, LANGUAGES, NOT_KIN, OTHER_CALENDAR, TIES, adoptions, asserted, denied, find_person, other_year, output_problem,
-    private, qualifier, read_records, restricted, tie_mark, tie_marks, title_note, write_page)
+    CALENDAR, LANGUAGES, NOT_KIN, OTHER_CALENDAR, TIES, adoptions, asserted, closing_links, denied, find_person, in_loops, no_birth_links,
+    other_year, output_problem, private, qualifier, read_records, restricted, tie_mark, tie_marks, title_note, write_page)
 
 # ------------------------------------------------------------------------------------------------ page and paper
 
@@ -567,6 +567,9 @@ class Person:
 # What the summary calls a link that is no birth link.
 KINDS = {"Adopted": "adopted", "Foster": "foster", "Stepparent": "step", "Nonbirth": "no birth link recorded", "Challenged": "challenged"}
 
+# The marks of a parent whom the chart leaves out, each with the words for the summary.
+OUT = {"Disproven": "disproven", "Loop": "no birth link and makes a loop"}
+
 
 class Source:
     """The people and families of one file."""
@@ -582,6 +585,7 @@ class Source:
             for value in record.values("FAMS"):
                 self.partner_in[value].append(ref)
         self._facts, self._choice = {}, {}
+        self.closing = set()  # the (parent, child, family) links that are no birth links and make a loop
         self.notes = []  # what the printed summary says about parent families and loops
 
     def facts(self, ref: str) -> Person:
@@ -609,11 +613,33 @@ class Source:
 
     # -- parent families
 
+    def homes(self, ref: str) -> dict:
+        """Return the parent families that the file names for a person."""
+        # Some programs name the adoptive family in the event only.
+        events = {} if self.facts(ref).hidden else adoptions(self.people[ref])
+        return {family.xref: family for family in [
+            *(self.families.get(value) for value in self.people[ref].values("FAMC")), *self.child_in.get(ref, {}).values(),
+            *map(self.families.get, events)] if family is not None}
+
+    def cut_loops(self) -> bool:
+        """Find the foster, adoptive and step links that make a loop. Return True if the chart has to leave some out."""
+        homes = {ref: {key: (family, list(self.partners(family, ref)), self._lines(ref, family) or [])
+                       for key, family in self.homes(ref).items() if self._links(ref, family)[1] != "disproven"} for ref in self.people}
+        links = [(parent, ref, key) for ref, found in homes.items() for key, (_, parents, _) in found.items() for parent in parents]
+        loose = set().union(*(no_birth_links(self.people[ref], homes[ref], self.people) for ref in in_loops(links)))
+        self.closing = set(closing_links(links, loose))
+        if self.closing:
+            self._choice, self.notes = {}, []
+        return bool(self.closing)
+
+    def _lines(self, ref: str, family):
+        return asserted([line for line in family.find("CHIL") if line.value.strip() == ref]
+                        + [link for link in self.people[ref].find("FAMC") if link.value.strip() == family.xref])
+
     def _links(self, ref: str, family):
         """Return the mark of the link to each parent, what the summary calls these links, and whether PEDI says birth."""
         record = self.people[ref]
-        links = asserted([line for line in family.find("CHIL") if line.value.strip() == ref]
-                         + [link for link in record.find("FAMC") if link.value.strip() == family.xref])
+        links = self._lines(ref, family)
         if links is None:
             return {}, "disproven", False
         birth = any(line.value.strip() and not tie_mark(line) for link in links for line in link.find("PEDI"))
@@ -622,7 +648,12 @@ class Source:
                         for secret in (False, True))
         if all(mark == "Disproven" for mark in marks.values()):
             return {}, "disproven", False
-        kinds = [", ".join(KINDS[key] for key in mark.split(", ")) for mark in dict.fromkeys(known.values()) if mark not in ("", "Disproven")]
+        closing = [parent for parent in marks if (parent, ref, family.xref) in self.closing]
+        if closing and all(marks[parent] == "Disproven" or parent in closing for parent in marks):
+            return {}, "no birth link, makes a loop", False
+        for parent in closing:
+            marks[parent] = known[parent] = "Loop"
+        kinds = [", ".join(KINDS[key] for key in mark.split(", ")) for mark in dict.fromkeys(known.values()) if mark not in ("", *OUT)]
         return marks, " and ".join(kinds) or "birth", birth
 
     def parents(self, ref: str):
@@ -630,19 +661,13 @@ class Source:
         parent whom the file does not call a birth parent."""
         if ref in self._choice:
             return self._choice[ref]
-        found = {}
-        # Some programs name the adoptive family in the event only.
-        events = {} if self.facts(ref).hidden else adoptions(self.people[ref])
-        for family in [*(self.families.get(value) for value in self.people[ref].values("FAMC")), *self.child_in.get(ref, {}).values(),
-                       *map(self.families.get, events)]:
-            if family is not None and family.xref not in found:
-                found[family.xref] = (family, *self._links(ref, family))
+        found = {key: (family, *self._links(ref, family)) for key, family in self.homes(ref).items()}
         births = [item for item in found.values() if item[2] == "birth"]
-        others = [item for item in found.values() if item[2] not in ("birth", "disproven")]
+        others = [item for item in found.values() if item[2] not in ("birth", "disproven", "no birth link, makes a loop")]
         # A family with one birth parent comes before a disputed one, and that before the rest.
         others.sort(key=lambda item: (all(item[1].values()), item[2] != "challenged"))
         chosen = next((item for item in births if item[3]), births[0] if births else others[0] if others else None)
-        flags = {parent: mark for parent, mark in chosen[1].items() if mark not in ("", "Disproven")} if chosen is not None else {}
+        flags = {parent: mark for parent, mark in chosen[1].items() if mark not in ("", *OUT)} if chosen is not None else {}
         who = self.label(ref)
         rest = [f"{family.xref} ({kind})" for family, _, kind, _ in found.values() if chosen is None or family is not chosen[0]]
         also = f" Not followed: {', '.join(rest)}." if rest else ""
@@ -661,11 +686,12 @@ class Source:
             why = "the first of the birth families" if twice else "PEDI birth" if chosen[3] else "the birth family"
             self.notes.append(f"{who}: the chart follows {chosen[0].xref} ({why}).{also}")
         father, mother = self.couple(chosen[0], ref) if chosen is not None else (None, None)
-        if chosen is not None and "Disproven" in chosen[1].values():
-            father, mother = (None if chosen[1].get(parent) == "Disproven" else parent for parent in (father, mother))
-            if not self.facts(ref).hidden:
-                self.notes.append(f"{who}: the link to one parent in {chosen[0].xref} is disproven. The chart leaves this parent out.")
-        skipped = "disproven" if found and chosen is None else bool(rest)
+        for reason in OUT if chosen is not None else ():
+            if reason in chosen[1].values():
+                father, mother = (None if chosen[1].get(parent) == reason else parent for parent in (father, mother))
+                if not self.facts(ref).hidden:
+                    self.notes.append(f"{who}: the link to one parent in {chosen[0].xref} is {OUT[reason]}. The chart leaves this parent out.")
+        skipped = "disproven" if found and all(item[2] == "disproven" for item in found.values()) else bool(rest)
         if self.facts(ref).hidden:
             flags, skipped = {}, False
         self._choice[ref] = (father, mother, flags, skipped)
@@ -877,6 +903,9 @@ class Chart:
         self.loops = set()
         self.limit = rings
         self.cells[1] = self.grow(root, 1, 0, frozenset([root]))
+        if self.loops and source.cut_loops():
+            self.cells, self.loops = {}, set()
+            self.cells[1] = self.grow(root, 1, 0, frozenset([root]))
         self.people = [cell for cell in self.cells.values() if cell.known]
         self.rings = max(cell.gen for cell in self.cells.values())
         self.count_leaves(self.cells[1])
@@ -910,6 +939,11 @@ class Chart:
                     child = self.cells[number] = Cell(number, gen + 1, None)
                 setattr(cell, name, child)
         return cell
+
+    def alone(self) -> str:
+        """The key of the words that tell why the centre has no parents."""
+        skipped = self.cells[1].skipped
+        return "disproven" if skipped == "disproven" else "note_skip" if skipped else "empty"
 
     def count_leaves(self, cell: Cell) -> int:
         if cell.parents:
@@ -1426,7 +1460,7 @@ class Poster:
             stats.append(T["s_sur"].format(n=len(self.surnames)))
         if hidden:
             stats.append(T["s_priv"].format(n=hidden))
-        line = "  ·  ".join(stats) if refs else T["disproven" if chart.cells[1].skipped == "disproven" else "empty"]
+        line = "  ·  ".join(stats) if refs else T[chart.alone()]
         size = min(28.0, 1540 / (em(line, "s") * SAFE))
         self.out.append(self.text(CX, 232, line, "fs", size))
 
@@ -1901,7 +1935,7 @@ def run(argv=None) -> int:
     if any(cell.more for cell in chart.cells.values()):
         print(f"  The file knows ancestors beyond ring {chart.rings}. They are not drawn.")
     if not refs:
-        print(f"  {WORDS['en']['disproven' if chart.cells[1].skipped == 'disproven' else 'empty']} The poster shows the centre alone.")
+        print(f"  {WORDS['en'][chart.alone()]} The poster shows the centre alone.")
     return 0
 
 

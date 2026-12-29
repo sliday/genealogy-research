@@ -98,6 +98,54 @@ class TestFamilyTreeRound17(Folder):
                 with self.subTest(lines=lines, birth=bool(birth)):
                     self.assert_hidden(self.draw(self.zelma(*birth, *lines)))
 
+    def test_a_death_date_that_can_end_after_today_proves_no_death(self):
+        year, later = TODAY.year, TODAY.year + 20
+        doubtful = [f"BET 2020 AND {later}", f"FROM 2020 TO {later}", f"2020-{later}", f"2020–{later}", f"2020/{later % 100}", f"между 2020 и {later}", f"{year // 10 * 10}s", f"{year // 10}?", f"BET {year - 5} AND {year}", f"TO {year}",
+                    f"BET 1 JAN {year} AND 31 DEC {year + 1}", f"ABT {year}", f"EST {later}", "BET 2020 AND", "AFT 1990", "20??", f"@#DHEBREW@ {year + 3780}", f"BET @#DHEBREW@ 5780 AND @#DHEBREW@ {year + 3780}", f"{later}0101"]
+        for tag in ("DEAT", "BURI", "CREM"):
+            for when in doubtful:
+                for lines in ((), ("2 PLAC Rīga",)):
+                    with self.subTest(tag=tag, when=when, lines=lines):
+                        self.assert_hidden(self.draw(self.zelma(*born(), f"1 {tag}", f"2 DATE {when}", *lines)))
+        for phrase in ("after 2010", "2010 or later", "после 2010", "nach März 2010", "from 2010", f"or {later}"):
+            with self.subTest(phrase=phrase):
+                self.assert_hidden(self.draw(self.zelma(*born(), "1 DEAT", "2 DATE 2010", f"3 PHRASE {phrase}")))
+        for when in ("BET 1990 AND 1999", "FROM 1990 TO 1999", "1990s", "199?", "1999-2001", "1999/00", "ABT 1999", "EST 1999", f"BEF {year}", str(year), f"BET {year - 9} AND {year - 1}", "@#DHEBREW@ 5760", "BET @#DHEBREW@ 5750 AND @#DHEBREW@ 5760"):
+            with self.subTest(when=when):
+                self.assertEqual(model(self.draw(self.zelma(*born(), "1 DEAT", f"2 DATE {when}")))["people"][0]["surname"], "Slepenā")
+        for lines in ((f"2 DATE BET 2020 AND {later}",), ("2 DATE AFT 1990",), ("2 DATE 1999", "3 PHRASE from the parish register")):
+            with self.subTest(lines=lines):
+                self.assertFalse(model(self.draw(self.zelma(*born(), "1 DEAT Y", *lines)))["people"][0]["hidden"])
+        self.assertFalse(model(self.draw(self.zelma(*born(), "1 DEAT", "2 DATE 1999", "3 PHRASE from the parish register")))["people"][0]["hidden"])
+
+    def test_a_grave_that_waits_for_a_person_proves_no_death(self):
+        plans = ("Plot reserved for future burial", "reserved", "plot bought", "plot purchased in 2010", "future burial", "pre-paid", "Will be buried here", "Grave not yet used",
+                 "место зарезервировано", "участок куплен заранее", "будущее захоронение", "купил место", "місце зарезервовано", "ділянку придбано", "майбутнє поховання", "куплене місце",
+                 "miejsce zarezerwowane", "grób kupiony", "wykupione miejsce", "przyszły pochówek", "vieta rezervēta", "nopirkta kapavieta", "nākotnes apbedījums", "Grab reserviert", "Grabstelle gekauft", "künftiges Begräbnis", "vorgesehen",
+                 "parcela reservada", "tumba comprada", "futuro entierro", "Compró la parcela", "emplacement réservé", "concession achetée", "future inhumation", "prévu ici", "RESERVE", "reserve")
+        for note in plans:
+            with self.subTest(note=note):
+                self.assert_hidden(self.draw(self.zelma(*born(), "1 BURI", "2 PLAC Meža kapi", f"2 NOTE {note}")))
+        for lines in (("1 CREM", "2 PLAC Rīga", "2 NOTE prepaid"), ("1 BURI", "2 PLAC Meža kapi (plot reserved)"), ("1 BURI", "2 PLAC Meža kapi", "2 TYPE reserved plot"), ("1 BURI", "2 DATE 2010", "2 PLAC Meža kapi", "2 NOTE plot bought"),
+                      ("1 BURI Y", "2 PLAC Meža kapi", "2 NOTE reserved"), ("1 BURI", "2 PLAC Meža kapi", "2 NOTE Row 4", "3 CONT Plot re", "3 CONC served"), ("1 BURI", "2 PLAC Meža kapi", "2 NOTE @N1@"), ("1 BURI", "2 PLAC Meža kapi", "2 SNOTE @N2@"),
+                      ("1 BURI purchased plot", "2 DATE 2010"), ("1 BURI", "2 DATE 2010", "3 PHRASE bought in 2010", "2 PLAC Meža kapi"), ("1 DEAT", "2 PLAC Rīga", "2 NOTE @N3@")):
+            with self.subTest(lines=lines):
+                self.assert_hidden(self.draw(self.zelma(*born(), *lines), "0 @N1@ NOTE Row 4", "1 CONT Plot reserved", "0 @N2@ SNOTE Plot reserved", "0 @N3@ NOTE still alive"))
+        for lines in (("1 BURI", "2 PLAC Meža kapi", "2 NOTE Row 4, beside his wife"), ("1 BURI", "2 PLAC Pine Ridge Reservation"), ("1 BURI", "2 PLAC Meža kapi", "2 NOTE @N4@"), ("1 DEAT", "2 DATE 1999", "1 BURI", "2 PLAC Meža kapi", "2 NOTE Plot bought in 1980"),
+                      ("1 DEAT Y", "2 NOTE Buried in the plot that he bought"), ("1 BURI", "2 PLAC Meža kapi", "2 SOUR @S1@", "3 PAGE Plots bought, p. 4")):
+            with self.subTest(lines=lines):
+                self.assertFalse(model(self.draw(self.zelma(*born(), *lines), "0 @N4@ NOTE Row 4"))["people"][0]["hidden"])
+        self.assertFalse(model(self.draw(self.zelma("1 BURI", "2 DATE 1850", "2 NOTE Plot bought in 1840")))["people"][0]["hidden"])
+
+    def test_open_words_in_a_phrase_count_like_an_open_date(self):
+        for phrase in ("after 1850", "After about 1850", "1850 or later", "since 1850", "from 1850", "from March 1850", "после 1850", "після 1850", "po 1850", "nach 1850", "ab 1850", "pēc 1850", "después de 1850", "après 1850", "с 1850", "> 1850"):
+            for tag in ("BIRT", "CHR"):
+                with self.subTest(phrase=phrase, tag=tag):
+                    self.assert_hidden(self.draw(self.zelma(f"1 {tag}", "2 DATE 1850", f"3 PHRASE {phrase}")))
+        for phrase in ("before 1851", "about 1850", "in the year 1850", "from the parish register", "na podstawie aktu", "from 1840 to 1850"):
+            with self.subTest(phrase=phrase):
+                self.assertFalse(model(self.draw(self.zelma("1 BIRT", "2 DATE 1850", f"3 PHRASE {phrase}")))["people"][0]["hidden"])
+
     def test_a_date_that_can_be_recent_keeps_the_person_hidden(self):
         edge = TODAY.year - 110
         cases = [
@@ -207,6 +255,53 @@ class TestFamilyTreeRound17(Folder):
         message = self.draw(*ring, code=2)
         self.assertLess(len(message), 700)
         self.assertRegex(message, r"and \d+ more links")
+
+    def test_a_loop_through_a_foster_link_gives_a_page_without_this_link(self):
+        aldis, ilze = indi("A", "Aldis /Kalns/", *born(1850), "1 SEX M"), indi("I", "Ilze /Kalna/", *born(1880))
+        for lines, link in ((("1 FAMC @F2@", "2 PEDI foster"), ()), (("1 FAMC @F2@", "2 PEDI adopted"), ()), (("1 FAMC @F2@", "2 PEDI step", "2 STAT challenged"), ()), (("1 FAMC @F2@", "1 ADOP", "2 FAMC @F2@"), ()),
+                            (("1 ADOP", "2 FAMC @F2@"), None), ((), ("2 _FREL Foster",)), (("1 FAMC @F2@", "1 ADOP", "2 FAMC @F2@", "2 RESN privacy"), ())):
+            with self.subTest(lines=lines, link=link):
+                child = [] if link is None else ["1 CHIL @A@", *link]
+                page = self.draw("\n".join([aldis, *lines]), ilze, fam("F1", *members("A", "", "I")), fam("F2", *members("I"), *child))
+                self.assertEqual([family["children"] for family in model(page)["families"]], [{"1": ""}, {}])
+                self.assertRegex(self.out, r"cm, 1 foster, adoptive or step link left out because it makes a loop: @A@ in @F2@\.\s*$")
+        # Two foster links make the loop: one of them stays.
+        page = self.draw(aldis + "\n1 FAMC @F2@\n2 PEDI foster", ilze + "\n1 FAMC @F1@\n2 PEDI foster", fam("F1", *members("A")), fam("F2", *members("I")))
+        self.assertEqual(sorted(len(family["children"]) for family in model(page)["families"]), [0, 1])
+        self.assertIn(", 1 foster, adoptive or step link left out", self.out)
+        # A foster link that makes no loop stays, and a loop of birth links stays an error.
+        page = self.draw(aldis + "\n1 FAMC @F2@\n2 PEDI foster\n1 FAMC @F3@\n2 PEDI foster", ilze, indi("G", "Gusts /Liepa/", *born(1815)), fam("F1", *members("A", "", "I")), fam("F2", *members("I")), fam("F3", *members("G")))
+        self.assertEqual([family["children"] for family in model(page)["families"]], [{"1": ""}, {}, {"0": "Foster"}])
+        message = self.draw(aldis + "\n1 FAMC @F2@", ilze + "\n1 FAMC @F3@\n2 PEDI foster", fam("F1", *members("A", "", "I")), fam("F2", *members("I")), fam("F3", *members("A")), code=2)
+        self.assertRegex(message, r"@A@ is a parent of @I@ in @F1@, @I@ is a parent of @A@ in @F2@\. Correct")
+        # Only the stepmother makes the loop. The father stays the father.
+        page = self.draw(aldis, ilze, indi("G", "Gusts /Kalns/", *born(1815), "1 SEX M"), fam("F1", *members("A", "", "I")), fam("F2", *members("G", "I", "A"), "2 _FREL Natural", "2 _MREL Step"))
+        families = model(page)["families"]
+        self.assertEqual([(family["parents"], family["children"]) for family in families], [([0], {"1": ""}), ([2, 1], {}), ([2], {"0": ""})])
+        # The page and the message do not tell what the link of a hidden person was.
+        old = [indi("K", "Klāvs /Kalns/", *born(1850)), fam("F2", *members("K"))]
+        hidden = self.draw(self.zelma(*born(), "1 FAMC @F2@", "2 PEDI foster"), *old, fam("F1", *members("SLEPENS", "", "K")))
+        self.assertEqual(hidden, self.draw(self.zelma(*born()), *old, fam("F1", *members("SLEPENS", "", "K"))))
+        self.draw(self.zelma(*born(), "1 FAMC @F2@", "2 PEDI foster"), *old, fam("F1", *members("SLEPENS", "", "K")))
+        self.assertRegex(self.out, r"1 foster, adoptive or step link left out because it makes a loop\.\s*$")
+
+    def test_a_text_that_goes_on_in_the_next_lines_is_whole(self):
+        otto = indi("O", "Otto /Lind", "2 CONC berg/", "1 BIRT", "2 DATE 18", "3 CONC 50", "2 PLAC Rī", "3 CONC ga, Vid", "3 CONC zeme", "1 DEAT", "2 DATE BET 1901", "3 CONC  AND 1902")
+        page = self.draw(otto)
+        person = model(page)["people"][0]
+        self.assertEqual([person[key] for key in ("given", "surname", "born", "died", "place")], ["Otto", "Lindberg", "1850", "1901–1902", "Rīga, Vidzeme"])
+        self.assertIn("Lindberg", re.search(r"<title>(.*?)</title>", page)[1])
+        for lines in (("Otto", "2 CONT /Lindberg/"), ("Ot", "2 CONC to /Lind", "2 GIVN Other", "2 CONC berg/"), ("", "2 GIVN Ot", "3 CONC to", "2 SURN Lind", "3 CONC berg")):
+            with self.subTest(lines=lines):
+                person = model(self.draw(indi("O", *lines, *born(1850))))["people"][0]
+                self.assertEqual((person["given"], person["surname"]), ("Otto", "Lindberg"))
+        # The rest of a line can hold the word that keeps a person hidden.
+        for lines in (("1 BIRT", "2 DATE 1850", "3 PHRASE aft", "4 CONC er 1850"), (*born(), "1 DEAT", "2 DATE BET 2020 AND", f"3 CONC  {TODAY.year + 20}"), (*born(1850), "1 RESN", "2 CONC confidential"),
+                      (*born(), "1 DEAT", "2 PLAC still li", "3 CONC ving"), (*born(), "1 BURI", "2 PLAC Meža kapi", "3 CONC  (reserved)")):
+            with self.subTest(lines=lines):
+                self.assert_hidden(self.draw(self.zelma(*lines)))
+        self.draw(indi("S", "Zel", "2 CONC ma /Slep", "2 CONC enā/", *born()), flags=("--title", "Zelma Slepenā"))
+        self.assertIn("the title names @S@, a person whom the picture hides", self.err)
 
     def test_wrong_paths_get_one_clear_sentence(self):
         source = self.root / "in.ged"
