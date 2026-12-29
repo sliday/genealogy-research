@@ -340,6 +340,27 @@ For complex, multi-branch, or auditable investigations, maintain lightweight CSV
 <!-- Date and time zone | image log and unit | actual coverage | gaps | exact next step -->
 ```
 
+### `archive-visit.md` (Printable List for an Archive Visit)
+
+Make it when the user plans a visit or asks for work to do offline. Skip it for a lookup, or if all pages are online. Use one table per archive, one row per check, the most useful row first. Export it to PDF or HTML in landscape and leave the last column wide.
+
+```markdown
+# [Archive], [address]: visit on [date]
+Opening days, order rules, photos: [answer, source, date checked]
+
+| ☐ | Place | Call number (as the archive writes it) | Book, years | Folio or act | Person, question | Result (words as written, folio, photo no.) |
+|---|-------|----------------------------------------|-------------|--------------|------------------|---------------------------------------------|
+| ☐ | Mill | f. 12, inv. 3, file 45 | Marriages 1860–1862 | from f. 14; act unknown | Jan Roe: who were his parents? | |
+
+Tick a row when you have read it. A tick without text means no match.
+```
+
+- A viewer image number does not find a page in a paper book. Give the folio, act or date. If you know only the image, say so.
+- Leave out living people and private notes. The sheet can get lost.
+- Take open work from what you have. `scan_log.py --unit LABEL --resume --range FIRST LAST` lists unread images, and `--resume --list-notes` shows the folios in your notes. In `search-log.csv`, look for `blocked` and `partial` rows: `source_or_domain`, `filters` and `next_step` give book, years and question. In `artifact-register.csv`, `repository_or_archive` and `archival_reference` give archive and call number. Nothing fills the list for you, so check each row.
+
+After the visit, [bring back the results](search-validation-and-continuity.md#bring-back-the-results-of-an-archive-visit).
+
 ### `photos/README.md` (Historical Photograph Inventory)
 
 ```markdown
@@ -427,7 +448,7 @@ The tools read these values:
 - `source_type`: write `user-tree` for a page from an online family tree. The audit warns if a Proven or Probable grade rests on nothing else.
 - `legibility`: `clear`, `partial`, `poor` or `unreadable`. An unreadable record cannot support a Proven grade on its own.
 - `living_status`: `living`, `deceased` or `unknown`. The tree check asks for a privacy review of anyone not marked `deceased`.
-- `relationship_type`: `parent-of`, `spouse-of`. The first person in a `parent-of` row is the parent. For a couple without a marriage, write `partner-of`, with `household` in the next field. The audit does not compare other types.
+- `relationship_type`: `parent-of`, `spouse-of`. The first person in a `parent-of` row is the parent. For a couple without a marriage, write `partner-of`, with `household` in the next field. The audit does not compare other types. It names the words that it skips, so you can correct a typing error.
 - `biological_legal_household`: write `biological` for a birth tie, or `adoptive`, `step`, `legal` or `household`. Only `biological` turns on the check of a parent's age and the count of birth parents. A blank cell or `birth` turns them off.
 - `confidence`: `low`, `moderate`, `high`. Leave it blank if you use only the status.
 - `rationale`: name each contrary artifact by its ID and say why it does not change the grade. An ID alone settles nothing. For two entries on one scan, name both artifacts and say how the entries differ. If the proof rests on indirect records alone, start with `Indirect proof:` and give the argument. The audit accepts it with two independent chains of checked records.

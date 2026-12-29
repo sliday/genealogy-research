@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Save one observation per image or resume a scan review from a private case.
 
-A stop point (--stop-after with --then) stays in the log and speaks up when the search reaches it.
+A stop point (--stop-after with --then) stays in the log and speaks up when the search reaches it. Before that, each
+save prints how many images are left. A save with --then done marks its step as done, so nobody takes it twice.
 Years read on images (--year) let --find-year estimate where another year starts. --year unknown withdraws a year.
-A save names skipped images, a --next far ahead, years that run backward or leap ahead, a unit label close to an
+A save names skipped images and pages (13v), a --next far ahead, years that run backward or leap ahead, a unit label close to an
 earlier one, a year far outside the years in the unit label, a read image that changes status, a page that is open
 under another spelling (14v, f. 14V) and a year on an image label that is no plain number, which --find-year cannot use.
 A contact sheet or a double page logged as 001-012 or 008-009 counts as 12 or 2 images, up to 50.
---resume with --find-image shows the last entry of one image."""
+--resume with --find-image shows the last entry of one image. --resume with --list-notes prints all notes, one per line.
+--list-units also names the next image of the five units with the newest entries, newest first."""
 from __future__ import annotations
 
 import argparse
@@ -20,7 +22,7 @@ import sys
 import unicodedata
 from bisect import bisect_left
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Callable, Iterable, Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -39,7 +41,14 @@ LABEL_UNTIL = re.compile(r"(?<!\w)(?:to|until|till|before|do|przed|bis|vor|до|
 LABEL_ABOUT = re.compile(r"(?<!\w)(?:ca|c|circa|about|around|około|ok|um|etwa|около|ок|близько)\.?\s$", re.I)
 GROUP = re.compile(r"([0-9]{1,18})\s?[-–—]\s?([0-9]{1,18})")
 LARGEST_GROUP = 50
+# A leaf with its side, such as 14v or f. 14 recto. A leaf without a side can mean both pages, so it does not count.
+SIDE = re.compile(r"(?:[^\W\d_]{1,6}\.?\s?)?([0-9]{1,9})\s?(?:(r|recto)|v|verso|об|зв)\.?", re.I)
 LEAF_WORDS = {"f", "fol", "folio", "л", "лист", "арк", "аркуш", "k", "karta", "bl", "blatt"}
+# Steps that need the approval of the user.
+APPROVAL = re.compile(r"(?:please\s)?(?:send|submit|mail|e-?mail|post|pay|buy|order|purchase|upload|publish|share|contact(?!\s+sheets?(?!\w))|message)(?![\w‐‑-])", re.I)
+# "Order the scans by number" sorts files. Any other order may cost money.
+SORTING = re.compile(r"(?:please\s)?order\s(?:(?:the|all|these|my|your)\s)?(?:(?:local|saved|downloaded)\s)?(?:scans|images|pages|files|frames|photos|notes|rows|entries)"
+                     r"\sby\s(?:(?:image|page|frame|file|folio|act)\s)?(?:number|name|date|year|folio|size)\.?", re.I)
 STATUSES = ("read", "partial", "unreadable", "blocked", "triaged", "skipped")
 
 
@@ -73,6 +82,14 @@ def full_year(value: str) -> int:
 
 def image_year(value: str) -> int | str:
     return "unknown" if value.casefold() == "unknown" else full_year(value)
+
+
+def moment(value: str) -> datetime:
+    """Read a date or time. Without a time zone, it is local time."""
+    try:
+        return datetime.fromisoformat(re.sub(r"[Zz]$", "+00:00", value.strip())).astimezone()
+    except (ValueError, OverflowError, OSError):
+        raise argparse.ArgumentTypeError("Give a date such as 2026-05-02, or the time of an entry from the log.") from None
 
 
 class Parser(argparse.ArgumentParser):
@@ -287,6 +304,31 @@ def page_key(label: str) -> list[str]:
     return parts[1:] if len(parts) > 1 and parts[0] in LEAF_WORDS and parts[1].isdigit() else parts
 
 
+def page_place(label: str) -> int | None:
+    """Return the place of a page such as 14v in the order of the leaves: 14r is 28 and 14v is 29."""
+    side = SIDE.fullmatch(label)
+    return 2 * int(side[1]) + (not side[2]) if side else None
+
+
+def folio_notes(rows: list[dict], entry: dict, check_year: bool) -> list[str]:
+    """Compare a page such as 14v with the earlier pages of its unit. Return nothing if the last entry has another form."""
+    place, own, due = page_place(entry["image"]), page_place(rows[-1]["image"]), page_place(rows[-1]["next"])
+    if None in (place, own, due):
+        return []
+    notes = []
+    following = page_place(entry["next"])
+    if own < due < place and not (entry.get("year") and entry["status"] == "triaged") and not (following is not None and following <= due):
+        seen = {page for row in rows if (page := page_place(row["image"])) is not None and due <= page < place}
+        if due not in seen:
+            gaps = [[f"{int(page) // 2}{'rv'[int(page) % 2]}" for page in gap] for gap in unlogged_ranges((due, place - 1, 0), seen)]
+            names = ", ".join(first if first == last else f"{first} to {last}" for first, last in gaps[:3]) + (", ..." if len(gaps) > 3 else "")
+            notes.append(f"No entry yet for page{'s' if gaps[0][0] != gaps[-1][1] else ''} {names}. The last entry named {rows[-1]['next']} "
+                         "as the next page. Log what you skipped, or go back to it.")
+    if check_year:
+        notes += year_notes(rows[-200:], entry, place, page_place)  # Reading all labels of a long log would slow each save.
+    return notes
+
+
 def other_spelling(image: str, latest: dict[str, str]) -> str | None:
     """Find an earlier label that may name the same page as a new one, an open page first."""
     key = page_key(image)
@@ -297,15 +339,24 @@ def other_spelling(image: str, latest: dict[str, str]) -> str | None:
     return next((label for label in same if latest[label] != "read"), same[-1] if same else None)
 
 
+def step_done(row: dict) -> bool:
+    return "then" in row and "stop_after" not in row and str(row["then"]).casefold() == "done"
+
+
 def stop_point(rows: list[dict]) -> tuple[dict, dict] | None:
     """Count the images of one unit against its latest limit. Return the stop point and the counts by last status."""
-    limit = next((row for row in reversed(rows) if type(row.get("stop_after")) is int), None)
+    limit, done = None, False
+    for row in reversed(rows):
+        if type(row.get("stop_after")) is int:
+            limit = row
+            break
+        done = done or step_done(row)
     if limit is None:
         return None
     images = {composed(image): row["status"] == "read" for row in rows for image in frames(row["image"])}
     read = sum(images.values())
     return ({"after": limit["stop_after"], "logged": len(images), "reached": len(images) >= limit["stop_after"],
-             "then": limit.get("then")}, {"read": read, "pending": len(images) - read})
+             "then": limit.get("then"), **({"done": True} if done else {})}, {"read": read, "pending": len(images) - read})
 
 
 def image_gaps(rows: list[dict], start: int, end: int, image: str) -> tuple[str, bool]:
@@ -374,6 +425,26 @@ def label_note(rows: list[dict], entry: dict) -> str:
     return f"Image {entry['image']} is dated {year}, but the unit label names {names}. Read the date again."
 
 
+def year_notes(rows: list[dict], entry: dict, number: int, place: Callable[[str], int | None]) -> list[str]:
+    """Compare the year of an entry with the nearest dated images before and after it."""
+    image, year = entry["image"], entry["year"]
+    years = {frame: (row["image"], row["year"]) for row in rows
+             if "year" in row and (frame := place(row["image"])) is not None}
+    years = {frame: dated for frame, dated in years.items() if type(dated[1]) is int}
+    below = max((frame for frame in years if frame < number), default=None)
+    above = min((frame for frame in years if frame > number), default=None)
+    against = [f"image {years[frame][0]} is dated {years[frame][1]}" for frame, wrong in (
+        (below, below is not None and years[below][1] > year),
+        (above, above is not None and years[above][1] < year)) if wrong]
+    if against:
+        return [f"Years run backward: image {image} is dated {year}, but {' and '.join(against)}. "
+                "Read the dates again. A new section may start there."]
+    if below is not None and year - years[below][1] >= LEAP and number - below < year - years[below][1]:
+        return [f"Years leap ahead: image {image} is dated {year}, but image {years[below][0]} is dated {years[below][1]}. "
+                "Read both dates again. A new section may start there."]
+    return []
+
+
 def save_notes(rows: list[dict], entry: dict) -> list[str]:
     """Compare a new entry with the earlier ones of its unit."""
     notes = []
@@ -406,7 +477,9 @@ def save_notes(rows: list[dict], entry: dict) -> list[str]:
         if left_out:
             notes.append(f"--next {entry['next']} would leave out image{'s' if several else ''} {left_out}. Check --next. "
                          "If it is wrong, log this image again with the right one.")
-    if number is None or not rows:
+    if number is None and rows:
+        return notes + folio_notes(rows, entry, bool(entry.get("year")) and not outside_label)
+    if not rows:
         return notes
     due = due_frame(rows[-1], number, end, following)
     # A year search jumps ahead to date one image, or names the way back.
@@ -422,21 +495,8 @@ def save_notes(rows: list[dict], entry: dict) -> list[str]:
         names, several = image_gaps(rows, *passed, group[0])
         notes.append(f"No entry yet for image{'s' if several else ''} {names}. The last entry named {rows[-1]['next']} as the next image. "
                      "Log what you skipped, or go back to it.")
-    if (year := entry.get("year")) and not outside_label and len(group) == 1:
-        years = {frame: (row["image"], row["year"]) for row in rows
-                 if "year" in row and (frame := frame_number(row["image"])) is not None}
-        years = {frame: dated for frame, dated in years.items() if type(dated[1]) is int}
-        below = max((frame for frame in years if frame < number), default=None)
-        above = min((frame for frame in years if frame > number), default=None)
-        against = [f"image {years[frame][0]} is dated {years[frame][1]}" for frame, wrong in (
-            (below, below is not None and years[below][1] > year),
-            (above, above is not None and years[above][1] < year)) if wrong]
-        if against:
-            notes.append(f"Years run backward: image {image} is dated {year}, but {' and '.join(against)}. "
-                         "Read the dates again. A new section may start there.")
-        elif below is not None and year - years[below][1] >= LEAP and number - below < year - years[below][1]:
-            notes.append(f"Years leap ahead: image {image} is dated {year}, but image {years[below][0]} is dated {years[below][1]}. "
-                         "Read both dates again. A new section may start there.")
+    if entry.get("year") and not outside_label and len(group) == 1:
+        notes += year_notes(rows, entry, number, frame_number)
     return notes
 
 
@@ -574,25 +634,78 @@ def find_year(years: dict[str, int], target: int, pending: dict[str, str] | None
             "check": check}
 
 
+def range_advice(images: Iterable[str], bounds: tuple[int, int, int]) -> str:
+    """Give the range in the padding of the log if all its plain numbers have one."""
+    numbers = [image for image in images if frame_number(image) is not None]
+    width = max((len(image) for image in numbers if image.startswith("0")), default=0)
+    if len(numbers) < 2 or any(str(int(image)).zfill(width) != image for image in numbers):  # One label can be a typo.
+        return ""
+    first, last = (str(number).zfill(width) for number in bounds[:2])
+    return f" The log writes these numbers {f'with {width} digits' if width else 'without leading zeros'}. Use --range {first} {last}."
+
+
+def is_image_label(text: str) -> bool:
+    """Tell whether a text is only the number of an image or leaf, such as 031, 013-024 or f. 14v. Words can name a person."""
+    parts = page_key(text) if len(text) <= 30 else []
+    return bool(GROUP.fullmatch(text) and len(text) <= 13) or bool(parts) and parts[0].isdigit() and len(parts[0]) <= 6 and (
+        len(parts) == 1 or len(parts) == 2 and (len(parts[1]) == 1 or parts[1] in ("recto", "verso", "об", "зв")))
+
+
+def instant(row: dict) -> tuple[bool, datetime]:
+    """Return a sort key for the time of an entry. An unreadable time counts as the oldest."""
+    try:
+        return True, moment(row["timestamp"])
+    except argparse.ArgumentTypeError:
+        return False, datetime.min.replace(tzinfo=timezone.utc)
+
+
+def next_text(text: str) -> str:
+    return text if is_image_label(text) else "next step in words, see --resume"
+
+
+def next_of_unit(row: dict, point: dict | None) -> str:
+    """Name the last image and the next step of a unit without the words of the user."""
+    if point and point["reached"]:
+        step = "step of the stop point is done, see --resume" if point.get("done") else "stop point reached, see --resume"
+    else:
+        step = next_text(row["next"])
+    image = f", image {row['image']}" if is_image_label(row["image"]) else ""
+    return f"{row['unit']!r}{image}. Next: {step}"
+
+
 def list_units(path: Path) -> dict:
     latest: dict[str, dict[str, bool]] = {}
     labels: dict[str, str] = {}  # Show the spelling that came first.
     limits: dict[str, dict] = {}
-    last: dict[str, str] = {}
+    done: dict[str, bool] = {}
+    last: dict[str, dict] = {}  # In the order of the last entries.
+    newest = None
     for row in observations(path):
         unit = labels.setdefault(composed(row["unit"]), row["unit"])
         latest.setdefault(unit, {}).update(dict.fromkeys(map(composed, frames(row["image"])), row["status"] == "read"))
-        last[unit] = row["timestamp"]
+        if unit != newest:
+            last.pop(unit, None)
+            newest = unit
+        last[unit] = row
         if type(row.get("stop_after")) is int:
-            limits[unit] = row
+            limits[unit], done[unit] = row, False
+        elif "then" in row and step_done(row):
+            done[unit] = True
     units = []
     for unit, images in sorted(latest.items()):
         read = sum(images.values())
-        units.append({"unit": unit, "read": read, "pending": len(images) - read, "last_entry": last[unit]})
+        units.append({"unit": unit, "read": read, "pending": len(images) - read, "last_entry": last[unit]["timestamp"]})
         if limit := limits.get(unit):
             reached = len(images) >= limit["stop_after"]
             units[-1]["stop_point"] = {"after": limit["stop_after"], "logged": len(images), "reached": reached,
-                                       **({"then": limit.get("then")} if reached else {})}
+                                       **({"then": limit.get("then")} if reached else {}),
+                                       **({"done": True} if done[unit] else {})}
+    if len(units) > 1:
+        points = {unit["unit"]: unit.get("stop_point") for unit in units}
+        recent = sorted(reversed(list(last)), key=lambda name: instant(last[name]), reverse=True)
+        print("Newest entries first:", file=sys.stderr)
+        for unit in recent[:5]:
+            print(next_of_unit({**last[unit], "unit": unit}, points[unit]), file=sys.stderr)
     return {"units": units}
 
 
@@ -654,7 +767,12 @@ def resume(path: Path, unit: str, bounds: tuple[int, int, int] | None = None, *,
     if outside:
         doubtful = list(dict.fromkeys(groups.get(image, image) for image, wrong in outside.items() if wrong))
         advice = ""
-        if doubtful:
+        if doubtful and not any(image.isdigit() or GROUP.fullmatch(image) for image in doubtful):
+            names = ", ".join(doubtful[:3]) + (", ..." if len(doubtful) > 3 else "")
+            advice = f" --range counts plain image numbers only, so it leaves out {names}. Check by hand."
+        elif bounds and any(map(str.isdigit, doubtful)) and (fitting := range_advice([*images, *groups], bounds)):
+            advice = fitting
+        elif doubtful:
             names = ", ".join(doubtful[:3]) + (", ..." if len(doubtful) > 3 else "")
             advice = f" Check the label{'s' if len(doubtful) > 1 else ''} and zero padding of: {names}."
         noun = "image falls" if len(outside) == 1 else "images fall"
@@ -662,6 +780,8 @@ def resume(path: Path, unit: str, bounds: tuple[int, int, int] | None = None, *,
     extra = {}
     if limit := stop_point(rows):
         extra["stop_point"], extra["stop_point_images"] = limit
+        if not limit[0]["reached"]:
+            extra["stop_point_left"] = limit[0]["after"] - limit[0]["logged"]
     if year:
         unused = year_label_note(list(unplaced)) if unplaced else ""
         extra["find_year"] = find_year(years, year, pending, bounds, unused)
@@ -689,10 +809,29 @@ def resume(path: Path, unit: str, bounds: tuple[int, int, int] | None = None, *,
     result = {"last": rows[-1], "pending": shown, **extra}
     if bounds:
         result["unlogged"] = unlogged_ranges(bounds, seen)
-    elif skipped := skipped_ranges(rows):
-        result["skipped"] = skipped[:10]
-        if len(skipped) > 10:
-            result["skipped_ranges"] = len(skipped)
+    else:
+        if skipped := skipped_ranges(rows):
+            result["skipped"] = skipped[:10]
+            if len(skipped) > 10:
+                result["skipped_ranges"] = len(skipped)
+        # After a second look at an earlier page, its next image is already read.
+        then = frames(rows[-1]["next"])[0]
+        due = None if then in pending else frame_number(then)
+        if due is not None and (then in images or then in groups):
+            latest = {composed(image): row for row in rows for image in frames(row["image"])}
+            following = due
+            while following is not None and following >= due and then in latest:
+                while then in latest:
+                    row, due = latest[then], due + 1
+                    then = str(due).zfill(len(then))
+                # The last page of the run tells where the read went on: up, down, or to a step in words.
+                following = due_frame(row)
+                if following is not None and following >= due:
+                    due, then = following, frames(row["next"])[0]
+            if following is None:
+                result["next_step"] = row["next"]
+            elif following >= due:
+                result["next_unlogged"] = then
     return result
 
 
@@ -710,6 +849,26 @@ def last_entry(path: Path, unit: str, image: str) -> dict:
         advice = f" The log has it as {', '.join(list(close)[:3])}." if close else " Use --resume alone to see the last entry of the unit."
         raise ValueError(f"No entry for image {image} in {unit}.{advice}")
     return {"last": last, "entries": count}
+
+
+def list_notes(path: Path, unit: str, since: datetime | None = None) -> list[str]:
+    """Return image, status and note of each entry of a unit, one line per entry in the order of the log."""
+    lines, found = [], False
+    for row in observations(path):
+        if composed(row["unit"]) != composed(unit):
+            continue
+        found = True
+        if since:
+            try:
+                if moment(row["timestamp"]) < since:
+                    continue
+            except argparse.ArgumentTypeError:
+                pass  # Show an entry without a readable time.
+        text = f"{row['image']} | {row['status']} | {row['note']}"
+        lines.append(" ".join("".join(c if c.isprintable() else " " for c in text).split()))
+    if not found:
+        resume(path, unit)  # This names the closest label in its error.
+    return lines
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -737,16 +896,20 @@ def main(argv: list[str] | None = None) -> int:
                              "--find-year uses it only if the image label is a plain number")
     parser.add_argument("--find-image", type=nonblank, action=Once, metavar="IMAGE",
                         help="With --resume, show the last entry of this image and the number of its entries")
+    parser.add_argument("--list-notes", action="store_true",
+                        help="With --resume, print image, status and note of each entry, one per line. Notes can be private")
+    parser.add_argument("--since", type=moment, action=Once, metavar="DATE",
+                        help="With --list-notes, show only entries from this date or time on")
     parser.add_argument("--find-year", type=full_year, action=Once,
                         help="With --resume, estimate the image where a year starts from the logged --year values")
     parser.add_argument("--stop-after", type=whole_number, action=Once, metavar="N",
                         help="With --image and --then, set the number of images after which this search stops, in total "
                              "with the images of this unit logged so far")
-    parser.add_argument("--then", type=nonblank, action=Once, help="Step to take at the stop point")
+    parser.add_argument("--then", type=nonblank, action=Once, help="Step to take at the stop point. Without --stop-after, 'done' marks that step as done")
     args = parser.parse_args(argv)
     fields = (args.image, args.status, args.note, args.next)
     optional = {"year": args.year, "stop_after": args.stop_after, "then": args.then}
-    if args.list_units and (args.resume or any(fields) or any(optional.values())):
+    if args.list_units and (args.resume or args.list_notes or any(fields) or any(optional.values())):
         parser.error("Use --list-units with --case-dir alone.")
     if args.resume and (any(fields) or any(optional.values())):
         parser.error("Use --resume without image details. To see the last entry of one image, use --resume --find-image IMAGE")
@@ -756,8 +919,13 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("Use --range with --resume.")
     if args.find_year and not args.resume:
         parser.error("Use --find-year with --resume.")
-    if bool(args.stop_after) != bool(args.then):
-        parser.error("Use --stop-after and --then together.")
+    if args.list_notes and (not args.resume or args.range or args.find_year or args.find_image):
+        parser.error("Use --list-notes with --resume alone, or with --since.")
+    if args.since and not args.list_notes:
+        parser.error("Use --since with --resume --list-notes.")
+    marks_done = not args.stop_after and args.then is not None and args.then.casefold() == "done"
+    if bool(args.stop_after) != bool(args.then) and not marks_done:
+        parser.error("Use --stop-after and --then together. To mark the step of a stop point as done, use --then done alone.")
     if args.summary and not args.range:
         parser.error("Use --summary with --resume and --range.")
     if not (args.resume or args.list_units) and not all(fields):
@@ -785,6 +953,10 @@ def main(argv: list[str] | None = None) -> int:
                                  "--unit, --image, --status, --note and --next.") from None
         if args.list_units:
             print(json.dumps(list_units(path), ensure_ascii=False))
+        elif args.list_notes:
+            lines = list_notes(path, args.unit, args.since)
+            print("\n".join(lines) if lines else "No entries since then.")
+            print("Notes can hold private details. Check them before you share this list.", file=sys.stderr)
         elif args.resume:
             bounds = frame_bounds(*args.range) if args.range else None
             print(json.dumps(last_entry(path, args.unit, args.find_image) if args.find_image else
@@ -797,6 +969,8 @@ def main(argv: list[str] | None = None) -> int:
                 **{key: None if value == "unknown" and key == "year" else value for key, value in optional.items() if value},
             }
             new_unit, rows, damaged, others = saved_rows(path, args.unit)
+            if marks_done and stop_point(rows) is None:
+                raise ValueError("Not saved. This unit has no stop point, so no step can be done. Save the image without --then.")
             append_image(path, entry)
             notes = []
             if damaged:
@@ -807,18 +981,26 @@ def main(argv: list[str] | None = None) -> int:
             elif new_unit:
                 notes.append(f"New unit label in this log: {args.unit!r}. Use --list-units to compare it with earlier labels.")
             notes += save_notes(rows, entry)
-            if (limit := stop_point([*rows, entry])) and limit[0]["reached"]:
+            if (limit := stop_point([*rows, entry])) and not limit[0]["reached"]:
+                left = limit[0]["after"] - limit[0]["logged"]
+                print(f"{left} image{'s' if left > 1 else ''} left before the stop point. Next: {next_text(args.next)}")
+            elif limit:
                 (point, counts), step = limit, "Do this now"
                 logged = point["logged"]
+                advice = " Get the user's approval before you send, pay or upload."
+                if APPROVAL.match(str(point["then"])) and not SORTING.fullmatch(str(point["then"])):
+                    step, advice = "Ask the user to approve this step now", ""
                 text = f"Stop point reached: {logged} images logged, limit {point['after']}."
                 if counts["pending"]:
                     text += f" Of these, {counts['read']} are read and {counts['pending']} pending."
                 if args.stop_after:
                     text += (f" The limit counts all images of this unit logged so far. For {args.stop_after} more, "
                              f"use --stop-after {logged + args.stop_after}.")
-                    step = "If you meant the total, do this now"
+                    step = f"If you meant the total, {step[0].lower()}{step[1:]}"
+                if point.get("done"):
+                    step, advice = "This step is done", ""
                 notes.append(f"{text} {step}: {point['then']}\n"
-                             "Set a new --stop-after only if a finding gives a reason to go on.")
+                             f"Set a new --stop-after only if a finding gives a reason to go on.{advice}")
             for note in notes:
                 print(note, file=sys.stderr)
         return 0

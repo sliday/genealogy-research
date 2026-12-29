@@ -18,7 +18,12 @@ stops if it holds no items but states results, or if it read fewer pages than th
 the import too, and the message names the ID. A FamilySearch record whose link holds another ID gives a note. Points to review
 stand under "notes" and on the error output. A known FamilySearch lead that arrives with new "locations" gets them in its
 archival_reference. If the row is no longer lead-only, or someone edited that cell by hand, the row stays as it is and a note
-names the location. The output lists both cases under "new_locations".
+names the location. The output lists both cases under "new_locations". "possible_repeats" names each new lead that has the
+record ID of an earlier one with other content. Compare both snapshots before you count them as two records. It gives up to 20
+earlier leads, and "more_repeats" says that there are others. Two links name two records if the ID is a plain number. "same_input_as"
+names the earlier searches of the same input file, which another research goal can log twice. A repeated import with one more
+--person adds that person to the search. More than ten artifact IDs are printed as ranges, such as "A-0001 to A-0150". The
+search log holds each ID.
 
 Usage:
   python3 scripts/register_search.py --case-dir ~/family-cases/my-case --input search.json --research-goal "Check parish births 1875-1882"
@@ -62,7 +67,7 @@ COVERAGE_KEYS = ("blocked_pages", "complete", "unresolved_pages")
 PAGE_GAP_NAMES = ("unresolvedpages", "pagesunresolved", "unresolved", "blockedpages", "pagesblocked", "blocked")
 # Plain words for pages that nobody read. They count only as the whole name.
 UNREAD_PAGES_RE = re.compile(r"(?:pages?|images?|frames?)?(?:missing|skipped|unread|unseen|not(?:loaded|read|seen))(?:pages?|images?|frames?)?|(?:pages?|images?|frames?)left")
-NO_PAGES = {"", "0", "no", "none", "brak", "nie", "нет", "немає", "keine"}
+NO_PAGES = {"", "0", "no", "none", "nothing", "brak", "nie", "нет", "немає", "keine"}
 PAGES_DONE = {"resolvedpages", "pagesresolved", "resolved", "unblockedpages", "pagesunblocked", "unblocked"}
 TOTAL_NAMES = {
     "results": {"total", "totalresults", "resultstotal", "hitstotal", "totalhits"}, "results read": {"resultsread", "readresults"},
@@ -84,6 +89,11 @@ FILM_LABEL = re.compile(r"[0-9]{6,9}:[0-9]+(?::[0-9]+)?")
 # Locations can also hold an address or a remark. Messages show only these fields, with a plain number.
 LOCATION_FIELD = re.compile(r"(?:dgs|film|image|image_group|frame|folder|item|page|row|line|entry)(?:_?(?:number|no|id))?", re.I)
 FILM_NUMBER = re.compile(r"[1-9][0-9]{4}")
+# "1", "item-3" and "row 1200" are such labels. "births-1879-act-12" names a record.
+NUMBER_LABEL = re.compile(r"\s{0,3}(?:[^\W\d_]{1,8}[\s_.#-]{0,3})?([0-9]{1,30})\s{0,3}")
+# These keys of a FamilySearch link name a campaign or the language. In the link of a record, cc= names only the collection that the reader came from.
+IDLE_KEY = re.compile(r"(?:utm_\w{1,30}|gclid|fbclid|msclkid|cid|icid|lang|language|locale)=", re.I)
+SAVED_ID = re.compile(rb'"source_record_id": {0,3}("(?:[^"\\]|\\.){1,2000}")')
 CURLY_QUOTES = "“”„‟«»"
 # What can follow a text in JSON: marks, numbers, plain words and further texts in curly quotes.
 JSON_REST = re.compile(rf"(?:[\s,:{{}}\[\]0-9.eE+-]|true|false|null|[{CURLY_QUOTES}][^{CURLY_QUOTES}]*[{CURLY_QUOTES}])*")
@@ -197,6 +207,34 @@ def load_json(payload: bytes, name: str) -> dict:
                                 "Curly quotes inside a text can stay.") from None
         reason = f"invalid JSON: {exc}" if payload.strip() else "the file is empty"
         raise RegisterError(f"{name}: {reason}. Check the original export.") from None
+
+
+def refuse_other_file(payload: bytes, name: str) -> None:
+    """Stop for a table, a web page, a family tree or another file that is no search file."""
+    head = payload[:4096]
+    text = head.decode("utf-16" if head[:2] in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE) else "utf-8-sig", errors="replace").lstrip()
+    kind = ""
+    if head.startswith(b"PK\x03\x04"):
+        kind = "an Excel table" if b"xl/" in payload else "a ZIP or office file"
+    elif head.startswith(b"\xd0\xcf\x11\xe0"):
+        kind = "an old Excel or Word file"
+    elif head.startswith(b"%PDF"):
+        kind = "a PDF file"
+    elif text.startswith("<"):
+        kind = "a web page" if re.match(r"<(?:!doctype\s{1,3}html|html)\b", text, re.I) else "an XML or HTML file"
+    elif re.match(r"0\s{1,3}HEAD\b", text):
+        kind = "a GEDCOM family tree"
+    elif text.startswith("["):
+        try:
+            kind = "a JSON list" if isinstance(json.loads(payload), list) else ""
+        except (ValueError, RecursionError):  # The parser names the fault.
+            pass
+    # A comma in a sentence has a space after it.
+    elif not text.startswith(("{", "//", "/*", *CURLY_QUOTES)) and re.search(r"\t|[,;]\S", text.partition("\n")[0]) and not re.match(r'"[^"\n]{0,200}"\s{0,9}:', text):
+        kind = "a table"
+    if kind:
+        where = ', with the list under "items"' if kind == "a JSON list" else ""
+        raise RegisterError(f"{name}: this looks like {kind}. The import needs a JSON object that describes one search{where}. See the example in --help.")
 
 
 def curly_quote(exc: json.JSONDecodeError) -> int:
@@ -508,6 +546,60 @@ def unsaved_note(placed: list[dict]) -> list[str]:
             "If the location is right, add it to archival_reference in artifact-register.csv"]
 
 
+def plain_link(address: object) -> str:
+    """Return a FamilySearch link without the parts that choose no record. In "?i=1" the number chooses an image."""
+    base, _, query = str(address or "").strip().partition("?")
+    parts = [part for part in re.split("&(?:amp;)?", query) if part and not IDLE_KEY.match(part) and not ("/ark:/" in base and part.startswith("cc="))]
+    return "?".join(filter(None, (base, "&".join(sorted(parts)))))
+
+
+def repeat_keys(source: str, ident: str, record: object) -> tuple[list[tuple[str, ...]], list[tuple[str, ...]]]:
+    """Give the keys of a snapshot, and the keys that mark an earlier snapshot with the same ID as the same record.
+
+    A number can be a label that the collector uses in each file, so there the title and the link decide too.
+    Two different links name two records. A missing link leaves that open.
+    """
+    if not isinstance(record, dict):
+        return [], []
+    if source == "gwar":
+        return [("id",)], [("id",)]
+    keys, wanted = [], []
+    if source == "familysearch":
+        people = record["persons"].values() if isinstance(record.get("persons"), dict) else ()
+        names = [person.get("names") if person.get("names") not in (None, "", []) else person.get("name") for person in people if isinstance(person, dict)]
+        group = ("names", canonical_json(sorted({canonical_json(sorted(" ".join(str(n).split()).casefold() for n in (name if isinstance(name, list) else [name]))) for name in names})))
+        link = plain_link(record.get("browser_url"))
+        if FS_ID.fullmatch(last_id(ident)) and record.get("identifier_kind") != "local-browser-observation":
+            keys, wanted = [("id",)], [("id",)]
+    else:
+        group = ("title", canonical_json([record.get("source_or_domain"), record.get("source_title")]))
+        link = str(record.get("source_url_or_path") or "").strip()
+        number = NUMBER_LABEL.fullmatch(ident)
+        if link and not (number and len(number[1]) < 4):  # A page can hold several records with a small number.
+            keys, wanted = [("link", canonical_json(record.get("source_or_domain")), link)], [("link", canonical_json(record.get("source_or_domain")), link)]
+        if not number:
+            return [group, *keys], [group, *wanted]
+    return [group, (*group, link), *keys], [*([(*group, link), (*group, "")] if link else [group]), *wanted]
+
+
+def saved_records(folder: Path, known: dict[str, str], wanted: set[str]) -> dict[str, list[tuple[str, object]]]:
+    """Find the saved snapshots with one of the wanted record IDs. `known` gives the artifact ID of each source key."""
+    found: dict[str, list[tuple[str, object]]] = {}
+    names = set(os.listdir(folder)) if known and wanted and folder.is_dir() else set()
+    for key, aid in known.items():
+        path = folder / f"{key}.json"
+        if path.name not in names or path.is_symlink() or not path.is_file():
+            continue
+        with path.open("rb") as handle:  # The ID stands near the start, so most files need no full reading.
+            match = SAVED_ID.search(handle.read(4096))
+        try:
+            if match and (ident := json.loads(match[1])) in wanted:
+                found.setdefault(ident, []).append((aid, load_json(path.read_bytes(), path.name).get("record")))
+        except ValueError:  # Another check names a damaged snapshot.
+            continue
+    return found
+
+
 def refuse_unknown(record: dict, accepted: set[str], label: str) -> None:
     unknown = sorted(set(record) - accepted)
     if unknown:
@@ -532,6 +624,11 @@ def refuse_misspelled_gaps(coverage: dict) -> None:
     if wrong:
         raise RegisterError(f"coverage says complete, but it also has {', '.join(sorted(wrong))}, which the import does not read. "
                             f"Accepted names: {', '.join(COVERAGE_KEYS)}. Correct the name, or remove the field")
+
+
+def says_no_gap(value: object) -> bool:
+    """Say whether a gap field holds only a word such as none, or an empty text in a list."""
+    return bool(value) and all(isinstance(part, str) and part.strip().casefold() in NO_PAGES for part in (value if isinstance(value, list) else [value]))
 
 
 def whole_number(value: object, kind: str = "") -> int | None:
@@ -805,6 +902,17 @@ def holds_search_key(filters: str, marker: str) -> bool:
     return isinstance(key, str) and marker in (part.strip() for part in key.split(";"))
 
 
+def read_from(filters: str, digest: str) -> bool:
+    """Say whether an import wrote this search row from the input file with this hash."""
+    if digest not in filters:
+        return False
+    try:
+        saved = json.loads(filters)
+    except (ValueError, RecursionError):
+        return False
+    return isinstance(saved, dict) and saved.get("sha256") == digest
+
+
 def has_query_value(value: object) -> bool:
     if isinstance(value, dict):
         return any(has_query_value(v) for v in value.values())
@@ -902,6 +1010,7 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
         raise RegisterError("The language is blank. Supply one such as pl, or leave out --language.")
     case = ensure_outside_skill(case_dir)
     raw_bytes = input_path.expanduser().read_bytes()
+    refuse_other_file(raw_bytes, input_path.name)
     data = load_json(raw_bytes, input_path.name)
     source = data.get("source")
     if source not in ("manual", "familysearch", "gwar"):
@@ -924,9 +1033,17 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
         refuse_misspelled_gaps(coverage)
     query = data.get("query")
     has_query = isinstance(query, (str, dict, list)) and has_query_value(query)
+    written, blocked = coverage, data.get("blocked")
+    no_gaps = {name: coverage[name] for name in ("unresolved_pages", "blocked_pages") if says_no_gap(coverage.get(name))}
+    coverage = {**coverage, **dict.fromkeys(no_gaps, "")}
+    if says_no_gap(blocked):
+        no_gaps["blocked"], blocked = blocked, ""
     if coverage.get("unresolved_pages") or coverage.get("blocked_pages") or (not items and not has_query):
         coverage = {**coverage, "complete": False}
-    notes = check_totals(coverage, len(items)) if coverage["complete"] and not data.get("blocked") else []
+    notes = check_totals(coverage, len(items)) if coverage["complete"] and not blocked else []
+    if no_gaps:
+        notes.append(f"The search file has {', '.join(f'{json.dumps(name)}: {json.dumps(value, ensure_ascii=False)}' for name, value in no_gaps.items())}. "
+                     "The import reads that as an empty field, so it logs no gap there. If pages are left or the site stopped you, write which pages or why, and import the file again")
     if differing := list(dict.fromkeys(item["link_mismatch"] for item in items if item.get("link_mismatch"))):
         more = f" and {len(differing) - 10} more" if len(differing) > 10 else ""
         notes.append(f"FamilySearch record {', '.join(differing[:10])}{more}, so the citation may lead to another record. "
@@ -970,10 +1087,12 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
                 item["locations"] = location_list(item["locations"]) + fresh
                 item["archival_reference"] = json.dumps({**json.loads(item["archival_reference"]), "locations": item["locations"]}, ensure_ascii=False, sort_keys=True)
         prior: dict[str, dict[str, str]] = {}
+        known_keys: dict[str, str] = {}
         for artifact in artifacts:
             for note in artifact.get("access_notes", "").split(";"):
                 if key_match := re.fullmatch(r"source_key=([0-9a-f]{16})", note.strip()):
                     key = key_match[1]
+                    known_keys.setdefault(key, artifact["artifact_id"])
                     if key not in keyed_items:
                         continue
                     if key in prior and prior[key] is not artifact:
@@ -1005,6 +1124,12 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
         taken = mentioned_numbers(case) if len(prior) < len(keyed_items) else None
         artifact_ids: list[str] = []
         new_ids: list[str] = []
+        repeats: list[dict] = []
+        twins: dict[tuple[str, tuple[str, ...]], list[tuple[int, str]]] = {}  # The place and the artifact ID of each snapshot, for each ID and key.
+        for ident, found in saved_records(source_dir, known_keys, {item["id"] for key, item in keyed_items.items() if key not in prior}).items():
+            for place, (aid, record) in enumerate(found):
+                for repeat_key in repeat_keys(source, ident, record)[0]:
+                    twins.setdefault((ident, repeat_key), []).append((place, aid))
         added = 0
 
         for key, item in keyed_items.items():
@@ -1062,6 +1187,11 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
             artifacts.append(row)
             artifact_ids.append(aid)
             new_ids.append(aid)
+            repeat_as, wanted = repeat_keys(source, item["id"], item["snapshot"])
+            if same := sorted({twin for repeat_key in wanted for twin in twins.get((item["id"], repeat_key), ())[:21]}):
+                repeats.append({"artifact_id": aid, "repeats": [other for _, other in same[:20]], **({"more_repeats": True} if len(same) > 20 else {})})
+            for repeat_key in repeat_as:
+                twins.setdefault((item["id"], repeat_key), []).append((len(artifacts), aid))
             added += 1
 
         artifact_ids = list(dict.fromkeys(artifact_ids))
@@ -1069,28 +1199,35 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
             prior[key]["artifact_id"]: prior[key]["status"].strip() for key in keyed_items if key in prior
             and re.sub(r"[\W_]+", "-", prior[key]["status"].casefold()).strip("-") not in ("", "lead-only", "unverified", "unknown")
         }
-        complete = coverage["complete"] and not data.get("blocked")
+        complete = coverage["complete"] and not blocked
         if complete:
             result_status = "found" if artifact_ids else "not-found"
         else:
-            result_status = "blocked" if data.get("blocked") else "partial"
+            result_status = "blocked" if blocked else "partial"
 
         log_key = fingerprint({
-            "source": source, "query": data.get("query"), "coverage": coverage,
+            "source": source, "query": data.get("query"), "coverage": {**written, "complete": coverage["complete"]},
             "artifacts": artifact_ids, "goal": research_goal, "input": fingerprint(data),
+            **({"blocked": ""} if "blocked" in no_gaps else {}),  # An older import logged this word as a blocker.
         })
         log_marker = f"search_key={log_key}"
         input_file = input_path.expanduser().resolve()
         known_log = next((r for r in logs if holds_search_key(r.get("filters", ""), log_marker)), None)
         new_log = known_log is None
+        digest = hashlib.sha256(raw_bytes).hexdigest()
+        same_input = [r["search_id"] for r in logs if read_from(r.get("filters", ""), digest)] if new_log else []
         filled = {}
         if known_log:
             search_id = known_log["search_id"]
-            if differing := [f for f, value in targets.items() if known_log[f].strip()
-                                and not {*value.split(";")} <= {part.strip() for part in re.split("[,;]", known_log[f])}]:
+            stored = {f: [part.strip() for part in re.split("[,;]", known_log[f]) if part.strip()] for f in targets}
+            if stored.get("target_person_ids") and {*stored["target_person_ids"]} < {*targets["target_person_ids"].split(";")}:
+                people = ";".join(dict.fromkeys(stored["target_person_ids"] + targets["target_person_ids"].split(";")))
+            else:
+                people = ""
+            if differing := [f for f, value in targets.items() if stored[f] and not {*value.split(";")} <= {*stored[f]} and not (people and f == "target_person_ids")]:
                 raise RegisterError(f"{search_id} in {log_path.name} already records this search with another value in {', '.join(differing)}. "
                                     "Correct that row by hand, or repeat the import without the option.")
-            filled = {f: value for f, value in targets.items() if not known_log[f].strip()}
+            filled = {f: value for f, value in targets.items() if not known_log[f].strip()} | ({"target_person_ids": people} if people else {})
             known_log.update(filled)
         else:
             search_number = next_number(logs, "search_id", "S-")
@@ -1112,13 +1249,13 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
                     "coverage": coverage,
                     # A full path would show the user's name and folders in a shared case.
                     "input": input_file.relative_to(case).as_posix() if input_file.is_relative_to(case) else input_file.name,
-                    "sha256": hashlib.sha256(raw_bytes).hexdigest(),
+                    "sha256": digest,
                     **({"captured_at": data["captured_at"], "imported_at": imported_at} if data.get("captured_at") else {}),
                     **({"index_state": data["index_state"]} if data.get("index_state", "").strip() else {}),
                 }, ensure_ascii=False, sort_keys=True),
                 "result_status": result_status,
                 "artifact_ids": ";".join(artifact_ids),
-                "blocker": json.dumps(data["blocked"], ensure_ascii=False) if data.get("blocked") else "",
+                "blocker": json.dumps(blocked, ensure_ascii=False) if blocked else "",
                 "next_step": " ".join(filter(None, (
                     REVIEWED_STEP if artifact_ids and len(reviewed) == len(artifact_ids) else
                     "Verify originals, disambiguate candidates, and assign independence_group." if artifact_ids else "",
@@ -1136,15 +1273,44 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
             "new_artifact_ids": new_ids,
             "already_reviewed": [{"artifact_id": aid, "status": status} for aid, status in reviewed.items()],
             "new_locations": placed,
+            "possible_repeats": repeats,
             "added_search_log": new_log,
             "updated_search_log": bool(filled),
             "search_id": search_id,
+            "same_input_as": same_input,
             "result_status": result_status,
             "claims_created": 0,
             "persons_created": 0,
             "relationships_created": 0,
             "notes": notes,
         }
+
+
+def id_ranges(ids: list[str]) -> list[str]:
+    """Join IDs that follow each other, such as "A-0001 to A-0150". Up to ten IDs, and a pair, stay as they are."""
+    if len(ids) <= 10:
+        return ids
+    runs: list[list[str]] = []
+    last = ("", -1)
+    for aid in ids:
+        match = re.fullmatch(r"(\D{1,10})([0-9]{1,18})", aid)
+        now = (match[1], int(match[2])) if match else ("", -1)
+        if match and now == (last[0], last[1] + 1):
+            runs[-1].append(aid)
+        else:
+            runs.append([aid])
+        last = now
+    return [text for run in runs for text in ([f"{run[0]} to {run[-1]}"] if len(run) > 2 else run)]
+
+
+def short_json(out: dict) -> str:
+    """Write the result as JSON with one line for each topic."""
+    out = {**out, **{name: id_ranges(out[name]) for name in ("artifact_ids", "new_artifact_ids")}}
+    lines: dict[str, list[str]] = {}
+    for name, value in out.items():
+        topic = "search" if name in ("added_search_log", "updated_search_log", "search_id", "same_input_as", "result_status") else "created" if name.endswith("_created") else name
+        lines.setdefault(topic, []).append(f"{json.dumps(name)}: {json.dumps(value, ensure_ascii=False)}")
+    return "{\n  " + ",\n  ".join(", ".join(line) for line in lines.values()) + "\n}"
 
 
 def case_folder(value: str) -> Path:
@@ -1169,7 +1335,7 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.reconfigure(errors="backslashreplace")
     try:
         out = register(args.case_dir, args.input, args.research_goal, args.person, args.language)
-        print(json.dumps(out, indent=2, ensure_ascii=False))
+        print(short_json(out))
         for note in out["notes"]:
             print(f"Note: {note}.", file=sys.stderr)
         return 0

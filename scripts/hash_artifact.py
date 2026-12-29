@@ -4,7 +4,7 @@
 Stdlib only. Helps preserve provenance for downloaded scans, PDFs, exports,
 and photos—and catches silent failures where an archive returned an HTML login,
 CAPTCHA, or error page saved under another file extension, or where a JPEG, PNG,
-PDF, TIFF, WebP, HEIC, AVIF, M4A, MP4, WAV or ZIP file stopped early. Points out a text or JSON message
+PDF, TIFF, WebP, HEIC, AVIF, M4A, MP4, WAV or ZIP file stopped early, or where the image data of a PNG file changed. Points out a text or JSON message
 saved as a scan or a recording, a server error saved without an extension or as a tree or table, a file of zero bytes only, and names the right extension for an image, PDF or ZIP file.
 
 Usage:
@@ -23,6 +23,7 @@ import re
 import shlex
 import struct
 import sys
+import zlib
 from pathlib import Path
 
 SIGNATURES: list[tuple[bytes, str]] = [
@@ -235,6 +236,27 @@ def missing_end(handle, kind: str) -> bool:
         return data.rfind(END_MARKERS[kind], start) < 0
 
 
+def damaged_block(handle) -> int:
+    """Return the number of the first PNG block of image data that does not fit its own checksum, or 0."""
+    try:
+        data = mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ)
+    except (OSError, ValueError):
+        return 0
+    with data, memoryview(data) as view:
+        at, number = 8, 0
+        while (kind := data[at + 4:at + 8]) not in (b"IEND", b""):
+            end = at + 8 + int.from_bytes(data[at:at + 4], "big")
+            if kind == b"IDAT":
+                number += 1
+                total = 0
+                for start in range(at + 4, end, 1 << 20):
+                    total = zlib.crc32(view[start:min(start + (1 << 20), end)], total)
+                if total != int.from_bytes(data[end:end + 4], "big"):
+                    return number
+            at = end + 4
+    return 0
+
+
 def _has_pdf_marker(handle) -> bool:
     with mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data:
         return data.find(END_MARKERS["pdf"]) >= 0
@@ -281,6 +303,9 @@ def _mismatch_advice(path: Path, detected: str, header: bytes, size: int, cut: s
 
 
 def _cut_warning(detected: str) -> str:
+    if detected.startswith("png block"):
+        return (f"The png image data is damaged: {detected[4:]} of the image data does not fit its checksum. The end of the file is there, so its size can look right. "
+                "Get a fresh copy from the source and check that one.")
     reason = CUT_REASONS.get(detected, f"The {detected} end marker is missing")
     # A viewer then shows the older version without a warning.
     return f"{reason}, so the download may be incomplete. Open the file to check." + (
@@ -338,6 +363,8 @@ def inspect_file(path: Path) -> dict:
         cut = detected if kind and size > 16 and missing_end(handle, kind) else ""
         if cut == "pdf" and _has_pdf_marker(handle):
             cut = "pdf part"
+        if kind == "png" and not cut and size > 16 and (number := damaged_block(handle)):
+            cut = f"png block {number}"
         suffix = path.suffix.lower()
         reply = False
         content = b""

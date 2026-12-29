@@ -99,6 +99,7 @@ genealogy-research/
 │   ├── germany-austria-sources.md
 │   ├── france-benelux-switzerland-sources.md
 │   ├── italy-spain-portugal-sources.md
+│   ├── portugal-parish-records.md
 │   ├── nordic-baltic-sources.md
 │   ├── central-southeast-europe-sources.md
 │   ├── north-america-sources.md
@@ -114,6 +115,7 @@ genealogy-research/
 │   ├── common-pitfalls.md
 │   ├── family-tree-pictures.md
 │   ├── gedcom-enrichment-workflow.md
+│   ├── online-tree-updates.md
 │   ├── gedcom-tools-catalog.md
 │   ├── familysearch-and-mcp.md
 │   └── vault-templates.md
@@ -164,7 +166,7 @@ If you have no name or place yet, ask “How do we start?”. You get one first 
 
 Jo’s role as Lina’s father remains Unresolved (your transcript, p. 6). The entry identifies Jo as Lina’s guardian. Check Lina’s birth record for a named father.
 
-**Case mode** covers longer searches, proof arguments, updates and reports. The agent checks the relevant years for [record gaps](references/search-validation-and-continuity.md#check-for-record-gaps) before a collection search. During scan runs, the agent [saves each image result](references/search-validation-and-continuity.md#save-each-image-result) in your case folder. You can resume without CSV registers.
+**Case mode** covers longer searches, proof arguments, updates and reports. The agent checks the relevant years for [record gaps](references/search-validation-and-continuity.md#check-for-record-gaps) before a collection search. During scan runs, the agent [saves each image result](references/search-validation-and-continuity.md#save-each-image-result) in your case folder. You can resume without CSV registers. The agent saves after each image, so your app may ask for permission each time. If you want, allow this one script (`scan_log.py`) in the app's settings, and leave the questions on for all other commands.
 
 > Check the town marriage books for 1888. Look for court copies if the originals are missing. Save the findings in my case folder.
 
@@ -202,6 +204,7 @@ Start by analyzing the documents and building a research plan.
 | `references/germany-austria-sources.md` | German and Austrian church books, emigration lists, indexes, archives and search words |
 | `references/france-benelux-switzerland-sources.md` | French, Belgian, Luxembourg, Dutch and Swiss archives, indexes and search words |
 | `references/italy-spain-portugal-sources.md` | Italian, Spanish and Portuguese archives, indexes and search words |
+| `references/portugal-parish-records.md` | Portuguese parish books: from parish to image, missing books, name indexes, passports, image reuse |
 | `references/nordic-baltic-sources.md` | Nordic and Baltic church books, indexes, newspapers and search words, with help for Norwegian farm names and Swedish household lines |
 | `references/central-southeast-europe-sources.md` | Czechia, Slovakia, Hungary, Romania, the Balkans, Greece, Cyprus and Turkey, with a table of Czech archives by region |
 | `references/north-america-sources.md` | United States, Canada and Mexico by state and province, with steps to find an immigrant's birthplace |
@@ -217,6 +220,7 @@ Start by analyzing the documents and building a research plan.
 | `references/naming-conventions.md` | Surname, patronymic, pre-reform Cyrillic, Slavic, Germanic, Romance/Romanian, Scandinavian, Jewish, Armenian, Turkic/Caucasian patterns, and exact-match query matrices |
 | `references/common-pitfalls.md` | Indexing gaps, copy-chain inflation, visual reading & encoding traps, calendar/date traps, military/repression caveats, oral-history drift |
 | `references/gedcom-enrichment-workflow.md` | Conservative `.ged` enrichment: backups, evidence packets, single-parent FAM separation, calendar portability, patch gates, citations, privacy, and validation |
+| `references/online-tree-updates.md` | Changes in an online tree such as Ancestry: approval, backup, one person at a time, image rights, check after each save |
 | `references/family-tree-pictures.md` | Draw a whole family or the ancestors of one person from a GEDCOM file, and what to check before you share the picture |
 | `references/gedcom-tools-catalog.md` | The 22 `gedcom.tools` browser tools: sequencing, privacy/mutation gates, and limits |
 | `references/vault-templates.md` | Obsidian templates (`People`, `Places`, `Documents`, `Events`, `Research`), `PROCESS.md`, `SOURCES.md`, `research-state.md`, `photos/README.md`, `case-intake.yaml`, and CSV register headers |
@@ -249,7 +253,7 @@ Start by analyzing the documents and building a research plan.
 
 Update the [changelog](CHANGELOG.md) before you rebuild the skill. The package includes a copy for offline use.
 
-We ranked [1,652 ideas by RICE](reports/qol-rice.csv) and implemented 1,171 across seventeen reviews. See the [latest 82 changes](reports/qol-round-17.md) and their checks. We also [tested the ranking](reports/qol-ranking-review.md): 163 ideas turned out to be covered and 318 remain open.
+We ranked [1,752 ideas by RICE](reports/qol-rice.csv) and implemented 1,251 across eighteen reviews. See the [latest 80 changes](reports/qol-round-18.md) and their checks. We also [tested the ranking](reports/qol-ranking-review.md): 163 ideas turned out to be covered and 338 remain open.
 
 We compare each change to the skill with the version on `main` by [running the evals](evals/README.md#compare-two-versions). A change needs a better result and no worse case. We exclude maintenance tools and reports from the distributed skill.
 

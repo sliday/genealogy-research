@@ -55,12 +55,13 @@ Several saints have two days (George, Nicholas, the Kazan icon). Ask which seaso
 
 Compute Easter for the right church and calendar: Orthodox Easter by the Julian reckoning, Catholic and Protestant Easter by the Gregorian. Western-only offsets: Ash Wednesday −46, Trinity Sunday +56, Corpus Christi +60. Lutheran and Anglican books count the Sundays after Trinity from +56.
 
-Protestant parishes kept the Julian Easter until their own calendar change: England and its colonies through 1752, the German Protestant states through 1699. From 1700 those states took Easter from astronomical tables, which put it [a week before the Catholic date in 1724 and 1744](https://webspace.science.uu.nl/~gent0113/easter/easter_text3b.htm). See the [calendar rules](common-pitfalls.md#calendar-and-dating-issues).
+Protestant parishes kept the Julian Easter until their own calendar change: England and its colonies through 1752, the German Protestant states through 1699. From 1700 those states took Easter from astronomical tables, which put it [a week before the Catholic date in 1724 and 1744](https://webspace.science.uu.nl/~gent0113/easter/easter_text3b.htm). Sweden, with Finland as part of Sweden until 1809, kept the Julian Easter through 1739, but Easter fell a week before the Julian date in 1705, 1709 and 1711. Sweden then used the tables [from 1740 to 1844](https://webspace.science.uu.nl/~gent0113/easter/easter_text3c.htm), at first with Julian dates. Its Easter fell a week before the Catholic date in 1744 and a week after it in 1802, 1805 and 1818. In 1825 and 1829 Sweden seems to have used the Catholic date. Finland kept the tables until shortly before 1867. See the [calendar rules](common-pitfalls.md#calendar-and-dating-issues).
 
 ### Fasts and marriage seasons
 
 - Fixed fasts: Dormition Fast 1–14 Aug; Nativity Fast 15 Nov–24 Dec.
-- Orthodox parishes did not marry during the four long fasts, from Christmas to Epiphany, in Maslenitsa week, or in Easter week. Weddings therefore cluster in January and February, after Thomas Sunday, and in autumn up to 14 Nov.
+- Orthodox parishes did not marry during the four long fasts, from Christmas to Epiphany, in Maslenitsa week, or in Easter week. Orthodox weddings therefore cluster in January and February, after Thomas Sunday, and in autumn up to 14 Nov.
+- Catholic parishes restricted solemn weddings from Advent to Epiphany, and from Ash Wednesday to the week after Easter ([Council of Trent, session 24](https://www.papalencyclicals.net/councils/trent/twenty-fourth-session.htm)). Dispensations exist and local custom differs, so a wedding there is a reason to read the date again, not an error.
 - Use the seasons to rank where to look first in an unindexed marriage register. A marriage inside a closed season is unusual, so re-read the date before logging it.
 
 ## 2. Church Slavonic Numerals
