@@ -360,6 +360,26 @@ class TestAsk(unittest.TestCase):
             with self.subTest(code=code, events=len(events)), self.assertRaises(ev.Stopped):
                 self.ask(events, code=code)
 
+    def test_cut_stream_does_not_show_its_start_data(self):
+        start = {"type": "system", "subtype": "init", "cwd": "/Users/example/private"}
+        for text in (json.dumps(start), json.dumps(start) + "\n{\"type\": \"assi"):
+            with mock.patch.object(ev.subprocess, "run", return_value=Namespace(stdout=text, stderr="", returncode=0)), \
+                    self.assertRaises(ev.Stopped) as caught:
+                ev.ask_claude("Hi", self.cwd, "m", read=True)
+            self.assertNotIn("private", str(caught.exception))
+            self.assertIn("ended before", str(caught.exception))
+
+    def test_model_is_the_one_that_answered(self):
+        events = self.stream()
+        events[1]["message"]["model"] = "big"
+        events[-1]["modelUsage"] = {"helper": {"outputTokens": 90}, "big-20260101": {"outputTokens": 7}}
+        self.assertEqual(ev.measure(self.ask(events)[0])["model"], "big-20260101")
+
+    def test_file_outside_the_folder_hides_the_user_name(self):
+        events = self.stream()
+        events[1]["message"]["content"][0]["input"]["file_path"] = str(Path.home() / "notes/a.md")
+        self.assertEqual(self.ask(events)[0]["files"][0], str(Path("~/notes/a.md")))
+
 
 if __name__ == "__main__":
     unittest.main()

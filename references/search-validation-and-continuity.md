@@ -148,9 +148,10 @@ Without `--range`, `--resume` lists images that you jumped over in `skipped`. If
 
 ```sh
 python3 scripts/scan_log.py --case-dir "$CASE" --unit "Parish C, baptisms, no index" --resume --find-year 1767
+python3 scripts/scan_log.py --case-dir "$CASE" --unit "Parish C, baptisms, no index" --resume --find-image 0031
 ```
 
-The answer is an estimate from the nearest dated images. Open that image, read its date and log it. If the year is already dated, `starts_in` names the images where it can begin. Pages per year change with the clerk and the parish, so do not carry one rate through a book. If the years run backwards, `out_of_order` names the two images: read both dates again.
+`--find-image` shows the last entry of one image. The answer of `--find-year` is an estimate from the nearest dated images. Open that image, read its date and log it. If the year is already dated, `starts_in` names the images where it can begin. Pages per year change with the clerk and the parish, so do not carry one rate through a book. If the years run backwards, `out_of_order` names the two images: read both dates again.
 
 One reading by eye can miss an entry. Before you call a range empty, read a few pages again, the smudged ones first. Say “no match in images 40 to 99, read once”, and keep the smudged pages apart.
 
@@ -182,6 +183,8 @@ For a correction, keep both readings in the tracker. Recalculate dependent dates
 ### Multi-agent / parallel research hygiene
 - **Single-writer discipline for shared files:** Assign clear ownership of branches/files, or designate one writer for shared registers and GEDCOM files. Allocate disjoint ID ranges or prefixes if parallel workers create records, and never overwrite another branch's newer decisions from a stale snapshot.
 - **Shared access limits.** Pause all workers on that domain after HTTP `429`, a block or a login screen. Record the blocker and resume point. For a verification page, have one worker [ask the user for help](iiif-views.md#ask-for-browser-verification) right away. Respect rate limits. Continue with local files or other sources.
+- **Check what a download holds.** Before you plan the reading, compare the file names and image IDs with the range you asked for. If you selected 010–019 and got only 027 and 028, record those two as received and unread. Leave 010–019 unsearched. Keep the unexpected images: they can matter too.
+- **Share out images before readers start.** Give each reader separate images from one total for the question. If the limit is 12 and the log counts four, blocked ones included, eight remain: 005–008 for one reader, 009–012 for the other. `scan_log.py` counts logged images only, so note assignments in the tracker. Release what a reader did not open, and check the gaps with `--resume --range` before the next batch. An assigned image is not a searched one.
 - **No duplicate external requests:** Assign external archive/institution inquiries to one owner and verify sent records immediately before any submission.
 - **Verify applied outputs:** A prepared patch, generated local HTML, or queued task is not a verified update—inspect the resulting file or target state before declaring a step complete.
 - **Proportional tooling:** Before building custom indexes or bulk parsers, confirm what specific research question they answer; reuse proven tools (`scripts/gedcom_check.py`, `scripts/evidence_audit.py`, `scripts/htr_search.py`, `scripts/scan_montage.py`) instead of reinventing infrastructure.

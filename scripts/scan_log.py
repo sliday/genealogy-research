@@ -4,7 +4,8 @@
 A stop point (--stop-after with --then) stays in the log and speaks up when the search reaches it.
 Years read on images (--year) let --find-year estimate where another year starts. --year unknown withdraws a year.
 A save names skipped images, a --next far ahead, years that run backward or leap ahead, a unit label close to an
-earlier one and a read image that changes status."""
+earlier one, a year far outside the years in the unit label and a read image that changes status.
+--resume with --find-image shows the last entry of one image."""
 from __future__ import annotations
 
 import argparse
@@ -23,6 +24,16 @@ from pathlib import Path
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 LEAP = 30  # So many years between two near images are more often a typo than a sparse book.
 FAR = 10  # A --next further away than this leaves images out, or returns from a detour.
+LABEL_YEAR = re.compile(
+    r"(?<!\d)(?<!\d[/.-])(1[5-9]\d\d|20[0-2]\d|2030)(?:(s|er|-?х|-?те|-?тих)(?!\w)|\s?[-–—/]\s?(1[5-9]\d\d|20[0-2]\d|2030|\d\d)(?!\d))?(?!\d)(?![/.-]\d)")
+# A number after one of these words names a volume, a file or the date of a copy.
+LABEL_NUMBER = re.compile(
+    r"(?<!\w)(?:vol|volume|book|tom|t|nr|no|number|№|n°|sygn|sig|signatur|fond|fonds|f|фонд|ф|op|opis|оп|опис|опись|d|delo|д|дело|справа|спр|akc|band|bd|kniha|ks|"
+    r"rep|item|roll|reel|box|file|film|microfilm|mikrofilm|fhl|dgs|inv|kart|carton|karton|(?:micro|mikro)?(?:filmed|filmowan\w{1,2})|scan|scanned|digiti[sz]ed|"
+    r"photo|photographed|copied|copy|downloaded|accessed)[.:#]?\s?$", re.I)
+LABEL_SINCE = re.compile(r"(?<!\w)(?:from|since|after|od|po|ab|seit|nach|von|с|з|від|от|после|після)\s$", re.I)
+LABEL_UNTIL = re.compile(r"(?<!\w)(?:to|until|till|before|do|przed|bis|vor|до|по|перед)\s$", re.I)
+LABEL_ABOUT = re.compile(r"(?<!\w)(?:ca|c|circa|about|around|około|ok|um|etwa|около|ок|близько)\.?\s$", re.I)
 STATUSES = ("read", "partial", "unreadable", "blocked", "triaged", "skipped")
 
 
@@ -56,6 +67,11 @@ def full_year(value: str) -> int:
 
 def image_year(value: str) -> int | str:
     return "unknown" if value.casefold() == "unknown" else full_year(value)
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message: str):
+        self.exit(2, f"{self.prog}: error: {message.rstrip('.')}. Run {self.prog} --help for all options.\n")
 
 
 def composed(label: str) -> str:
@@ -227,9 +243,55 @@ def fills_gap(earlier: dict | None, row: dict, number: int, top: int) -> bool:
     return before is not None and runs_backward(row) and before > last and last < number <= top
 
 
+def label_years(unit: str) -> tuple[float, float] | None:
+    """Return the first and last year that a unit label names. An open side is infinite. Return None in doubt."""
+    low, high = [], []
+    for match in LABEL_YEAR.finditer(unit[:500]):
+        before = unit[max(0, match.start() - 20):match.start()]
+        if not match[3] and LABEL_NUMBER.search(before):
+            continue
+        if LABEL_ABOUT.search(before):
+            return None
+        start = end = int(match[1])
+        if match[2]:
+            end += 9
+        elif match[3]:
+            end = int(match[3] if len(match[3]) == 4 else match[1][:2] + match[3])
+            if end < start:
+                return None
+        elif LABEL_SINCE.search(before) or re.match(r"\s?[-–—](?!\s?\w)", unit[match.end():match.end() + 3]):
+            end = float("inf")
+        elif LABEL_UNTIL.search(before):
+            if not low:
+                start = float("-inf")
+            high = [min(value, end) if value == float("inf") else value for value in high]  # As in 'from 1870 to 1875'.
+        low.append(start)
+        high.append(end)
+    return (min(low), max(high)) if low else None
+
+
+def label_note(rows: list[dict], entry: dict) -> str:
+    """Question a year that lies outside the years in the unit label."""
+    span, year = label_years(entry["unit"]), entry["year"]
+
+    def outside(value: object) -> bool:
+        return type(value) is int and not span[0] - 2 <= value <= span[1] + 2
+
+    if span is None or not outside(year):
+        return ""
+    low, high = span
+    if low == high and any(outside(row.get("year")) for row in rows):
+        return ""  # A single number may be no year of the records, so say it once.
+    names = f"{low} to {high}" if float("-inf") < low < high < float("inf") else f"{high if low == float('-inf') else low}"
+    return f"Image {entry['image']} is dated {year}, but the unit label names {names}. Read the date again."
+
+
 def save_notes(rows: list[dict], entry: dict) -> list[str]:
     """Compare a new entry with the earlier ones of its unit."""
     notes = []
+    outside_label = label_note(rows, entry) if entry.get("year") else ""
+    if outside_label:
+        notes.append(outside_label)
     image, number = entry["image"], frame_number(entry["image"])
     before = next((row["status"] for row in reversed(rows) if composed(row["image"]) == composed(image)), None)
     if before == "read" != entry["status"]:
@@ -258,7 +320,7 @@ def save_notes(rows: list[dict], entry: dict) -> list[str]:
         names, several = image_gaps(rows, *passed, image)
         notes.append(f"No entry yet for image{'s' if several else ''} {names}. The last entry named {rows[-1]['next']} as the next image. "
                      "Log what you skipped, or go back to it.")
-    if year := entry.get("year"):
+    if (year := entry.get("year")) and not outside_label:
         years = {frame: (row["image"], row["year"]) for row in rows
                  if "year" in row and (frame := frame_number(row["image"])) is not None}
         years = {frame: dated for frame, dated in years.items() if type(dated[1]) is int}
@@ -510,12 +572,28 @@ def resume(path: Path, unit: str, bounds: tuple[int, int, int] | None = None, *,
     return result
 
 
+def last_entry(path: Path, unit: str, image: str) -> dict:
+    """Return the last entry of one image and the number of its entries."""
+    last, count, number, close = None, 0, frame_number(image), {}
+    for row in observations(path):
+        if composed(row["unit"]) != composed(unit):
+            continue
+        if composed(row["image"]) == composed(image):
+            last, count = row, count + 1
+        elif number is not None and frame_number(row["image"]) == number:
+            close[row["image"]] = None
+    if last is None:
+        advice = f" The log has it as {', '.join(list(close)[:3])}." if close else " Use --resume alone to see the last entry of the unit."
+        raise ValueError(f"No entry for image {image} in {unit}.{advice}")
+    return {"last": last, "entries": count}
+
+
 def main(argv: list[str] | None = None) -> int:
     # Escape letters that a legacy console cannot print. This form is also valid in JSON.
     if hasattr(sys.stdout, "reconfigure") and sys.stdout.errors == "strict":
         codecs.register_error("jsonescape", lambda exc: (json.dumps(exc.object[exc.start:exc.end])[1:-1], exc.end))
         sys.stdout.reconfigure(errors="jsonescape")
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = Parser(description=__doc__)
     parser.add_argument("--case-dir", type=case_folder, required=True)
     scope = parser.add_mutually_exclusive_group(required=True)
     scope.add_argument("--unit", type=nonblank, action=Once, help="Stable source, volume and search scope")
@@ -526,12 +604,14 @@ def main(argv: list[str] | None = None) -> int:
                         help="With --resume, list inclusive gaps in a numeric frame plan. Match the log's zero padding.")
     parser.add_argument("--summary", action="store_true",
                         help="With --resume and --range, show counts and the first missing and pending frames")
-    parser.add_argument("--image", type=nonblank, action=Once, help="Viewer frame or stable image ID")
+    parser.add_argument("--image", type=nonblank, action=Once, help="Viewer frame or stable image ID.")
     parser.add_argument("--status", choices=STATUSES, action=Once)
     parser.add_argument("--note", type=nonblank, action=Once, help="Locator, finding or reason for a gap")
     parser.add_argument("--next", type=nonblank, action=Once, help="Next frame or action")
     parser.add_argument("--year", type=image_year, action=Once,
                         help="With --image, the year you read on that image, or 'unknown' to withdraw a wrong year")
+    parser.add_argument("--find-image", type=nonblank, action=Once, metavar="IMAGE",
+                        help="With --resume, show the last entry of this image and the number of its entries")
     parser.add_argument("--find-year", type=full_year, action=Once,
                         help="With --resume, estimate the image where a year starts from the logged --year values")
     parser.add_argument("--stop-after", type=whole_number, action=Once, metavar="N",
@@ -544,7 +624,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.list_units and (args.resume or any(fields) or any(optional.values())):
         parser.error("Use --list-units with --case-dir alone.")
     if args.resume and (any(fields) or any(optional.values())):
-        parser.error("Use --resume without image details.")
+        parser.error("Use --resume without image details. To see the last entry of one image, use --resume --find-image IMAGE")
+    if args.find_image and (not args.resume or args.range or args.find_year):
+        parser.error("Use --find-image with --resume alone.")
     if args.range and not args.resume:
         parser.error("Use --range with --resume.")
     if args.find_year and not args.resume:
@@ -554,7 +636,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.summary and not args.range:
         parser.error("Use --summary with --resume and --range.")
     if not (args.resume or args.list_units) and not all(fields):
-        parser.error("Supply --image, --status, --note and --next for each observation.")
+        needs = {"--image": "the frame or image ID", "--status": f"one of {', '.join(STATUSES)}", "--note": "the locator, finding or reason",
+                 "--next": "the next frame or action"}
+        missing = "; ".join(f"{option}: {what}" for (option, what), value in zip(needs.items(), fields) if not value)
+        parser.error(f"This save lacks {missing}{'' if any(fields) else '. To see earlier entries, add --resume'}")
 
     try:
         case = args.case_dir.expanduser().resolve()
@@ -577,8 +662,8 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(list_units(path), ensure_ascii=False))
         elif args.resume:
             bounds = frame_bounds(*args.range) if args.range else None
-            print(json.dumps(resume(path, args.unit, bounds, summary=args.summary,
-                                    year=args.find_year), ensure_ascii=False))
+            print(json.dumps(last_entry(path, args.unit, args.find_image) if args.find_image else
+                             resume(path, args.unit, bounds, summary=args.summary, year=args.find_year), ensure_ascii=False))
         else:
             entry = {
                 "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),

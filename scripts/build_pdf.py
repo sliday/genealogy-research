@@ -4,7 +4,7 @@
 Stdlib only (optional `pypdfium2` for --png-dir visual page inspection).
 Security & quality checks run before printing:
   - Rejects active HTML tags (<script>, <iframe>, <form>, <link>, etc.) and event handlers (on*)
-  - Rejects unfilled <placeholder> tags in visible text or attributes
+  - Rejects unfilled <placeholder> tags in visible text or attributes, and square prompts such as [Status] in the text
   - Checks internal links, duplicate IDs and family card statuses against linked evidence rows
   - Rejects a file without HTML content, an empty <title>, and a comment or <style> without an end
   - Checks citation numbers against the source list and their spoken labels, and grade labels against
@@ -20,7 +20,11 @@ Security & quality checks run before printing:
     cites, linked scans that are no images, linked documents that are empty, cut off or a web page, links to folders, working marks such as TODO, a source
     number in two lists, damaged letters such as Ã³ for ó, two source entries with the same text, a Proven or Probable kinship
     row without a citation, two family cards that open one evidence row, life years that run backwards, a denied or translated
-    grade in the wrong color, the path of a home folder, and with --check-only a PDF older than the report
+    grade in the wrong color, the path of a home folder, identity numbers and DNA kit numbers, a family card with a recent
+    year and no death, a source entry without text, repeated Ibid. entries, two grades for one pair of relatives, a card
+    whose name is not in its evidence row, a solid tree line to a relative who is only Possible, a parent born after the
+    child, a life of more than 110 years, days in the chronology that do not exist or lie in the future, and with
+    --check-only a PDF older than the report
   - Enforces strict Content-Security-Policy and disables browser networking
   - Uses atomic staging so a failed render never clobbers an existing PDF
   - Keeps a complete PDF when the browser does not close, and prints closed <details> sections open
@@ -50,12 +54,15 @@ import tempfile
 import time
 import unicodedata
 from collections import Counter
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import SplitResult, quote, unquote, urlsplit
 from urllib.request import url2pathname
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gedcom_check import _NO_PHONE, _PHONE_FILLER, _PHONE_GAP, EMAIL_RE, EMPTY_URL_FIELD_RE, PHONE_RE, URL_RE, _clean_url  # noqa: E402
+from gedcom_check import (  # noqa: E402
+    _NO_PHONE, _PHONE_FILLER, _PHONE_GAP, DIED_AFTER_RE, EMAIL_RE, EMPTY_URL_FIELD_RE, IDENTITY_RE, PHONE_RE, URL_RE, _clean_url,
+)
 from hash_artifact import RECORDING_SUFFIXES, missing_end  # noqa: E402
 
 PLACEHOLDER_RE = re.compile(r"<[^<>\n]+>")
@@ -115,16 +122,47 @@ TRANSLATED_GRADES_RE = re.compile(
 DENIED_GRADE_RE = re.compile(
     r"\W*(?:not (?:yet )?(?:been )?(?:proven|proved|confirmed|verified|supported|established|certain|probable|likely|possible)"
     r"|un(?:proven|proved|confirmed|verified|supported|likely|certain)|refuted|disproved|improbable|impossible|(?P<open>hypothes[ie]s|hypothetical)"
-    r"|nie ?udowodnion[yea]|не ?(?:доказан[оаы]?|доведен[оаі]?)|(?:nicht |un)bewiesen|non (?:prouvée?|provat[oa])|no probad[oa])\b", re.IGNORECASE)
+    r"|nie ?(?:udowodnion|potwierdzon|dowiedzion)[yea]|не ?(?:доказан[оаы]?|доведен[оаі]?|подтвержд[её]н[оаы]?|підтверджен(?:[оаі]|ий)?)|(?:nicht |un)(?:bewiesen|bestätigt|belegt)"
+    r"|nicht nachgewiesen|non (?:prouvée?|provat[oa]|confirmée?|confermat[oa])|no (?:probad|confirmad)[oa]|não (?:comprovad|provad|confirmad)[oa]"
+    r"|(?:niet |on)(?:bewezen|bevestigd)|neprokázán[oaýáéy]?|nepotvrzen[oaýáéy]?|(?:(?:ej|inte) |o)(?:bevisad|bekräftad))\b", re.IGNORECASE)
 YEAR_RE = re.compile(r"(?<![0-9])[0-9]{4}(?![0-9])")
 # A dash or a death sign between two years. The dashes of 1879-03-01 belong to the date.
 LIFE_SPAN_RE = re.compile(r"[-\u2010-\u2015\u2212†✝]|\b(?:died|d\.|zm\.|gest\.|ум\.)", re.IGNORECASE)
+# No known person lived much longer than this many years.
+LONG_LIFE = 110
+STILLBORN_RE = re.compile(r"still-?born|totgebor|totgeburt|martwo ?urodz|мертворожд|мертвонародж", re.IGNORECASE)
+# "zm. brak danych" and "not dead" confirm no death.
+UNKNOWN_DEATH_RE = re.compile(
+    r"(?<![^\W_])(?:not|never|no|unknown|unsure|if|whether|presumed|possibly|perhaps|maybe|probably|nie|czy|nieznan\w{1,3}|prawdopodobnie|не|ли|неизвестно|возможно|вероятно|чи|невідомо|можливо"
+    rf"|nicht|nie|ob|unbekannt|vermutlich|vielleicht|niet|non|pas|jamais|nunca)(?![^\W_])[^\d.;,()]{{0,25}}?(?:{DIED_AFTER_RE.pattern})"
+    rf"|(?:{DIED_AFTER_RE.pattern})\W{{0,4}}(?:(?:date|data|дата|datum)(?![^\W_])\W{{0,3}})?(?:\?|(?:no (?:data|date|record|information)|not (?:yet )?(?:known|found|recorded)|unknown|n/a"
+    r"|brak|nieznan\w{1,3}|nie (?:wiadomo|ustalono|znan\w{1,3})|нет (?:данных|сведений)|неизвест\w{1,4}|не (?:известно|установлен\w{0,2}|відомо|встановлен\w{0,2})|немає (?:даних|відомостей)|невідом\w{1,3}"
+    r"|unbekannt|nicht bekannt|keine (?:angaben?|daten)|onbekend|inconnue?|desconocid[oa])(?![^\W_]))", re.IGNORECASE)
+# The words that can stand before a year of birth. After "before", "<" or "m." the year is no birth year.
+BIRTH_BEFORE_RE = re.compile(
+    r"[\s.,(*~≈]{0,4}(?:(?:b|born|ca?|circa|abt|about|ok|około|um|ur|urodz\w{0,5}|geb|geboren|р|род\w{0,5}|нар\w{0,7}|ок|около|n[ée]e?|nat[oa]|nacid[oa]|nar|född)(?![^\W_])[\s.,(*~≈]{0,4}){0,3}"
+    r"(?:[0-9]{1,2}[\s./-]{1,2}(?:[0-9]{1,2}[./-]|[^\W\d_]{3,12}[\s.,]{1,2}))?", re.IGNORECASE)
+MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
+MONTH = (r"(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?![^\W_])\.?")
+WRITTEN_DAY_RE = re.compile(rf"(?<![\w/.-])([0-9]{{1,2}})(?:st|nd|rd|th)?\s{{1,3}}{MONTH},?\s{{0,3}}([0-9]{{4}})(?![\w/-])", re.IGNORECASE)
+SIC_RE = re.compile(r"(?<![^\W_])sic(?![^\W_])", re.IGNORECASE)
+# The arrows that show who descends from whom. A <-> joins a couple.
+KIN_ARROW_RE = re.compile("[→⇒]|(?<!<)->")
+BACK_ARROW_RE = re.compile("←|<-(?!>)")
+PAIR_SIGN_RE = re.compile("[→←↔⇒⇔]|<->|->|<-")
+MARRIED_ROW_RE = re.compile(r"spouse|marri|wife|husband|couple|sibling|brother|sister")
+# A row head or a card with such a word may name nobody.
+NO_NAME_RE = re.compile(
+    r"(?<![^\W_])(?:parents?|child(?:ren)?|spouse|subject|living|private|unknown|unnamed|withheld|hidden|n\.? ?n|nieznan\w{1,3}|żyjąc\w{1,3}|неизвест\w{1,4}|невідом\w{1,4}|unbekannt\w{0,2}|lebend\w{0,2})(?![^\W_])|\?")
+# An entry that only points to the entry before it.
+IBID_RE = re.compile(r"(?:ib[ií]d(?:em)?|tamże|там же|там само|ebd|ebenda|idem)(?![^\W_])|(?:id|ib)(?:\Z|\.?,|\.\s?(?:pp?|ff?|fol|ss?|str|k|act|akt|bl|стр|с|л)(?![^\W_]))")
 # One evidence row can be about all of these people.
 SHARED_ROW_RE = re.compile(r"(?<![a-z])(?:grand|god|step)?(?:parents|children|siblings|brothers|sisters|sons|daughters|twins|spouses|wives|husbands)(?![a-z])")
 # A home folder names the user. /Users/Shared and an address such as example.org/home/page/ do not.
 HOME_PATH_RE = re.compile(
     r"(?:(?<![\w./~:-])|(?<=file://)|(?<=file:)|(?<=localhost))(?:/Users/(?!Shared\b)[^\s/<>\"']|/home/[^\s/<>\"'][^/\n<>\"]{0,60}/[^\s<>\"'])"
     r"|(?<![^\W_])(?i:[a-z]:[\\/](?:Users|Documents and Settings)[\\/](?!(?:Public|Default|All Users)\b))[^\s\\/<>\"']")
+SHOWN_PATH_RE = re.compile(rf"(?:{HOME_PATH_RE.pattern})[^\s<>\"']*")
 PRINT_CSP = (
     "default-src 'none'; script-src 'none'; connect-src 'none'; "
     "frame-src 'none'; object-src 'none'; media-src 'none'; "
@@ -154,6 +192,10 @@ LOCATOR_INSIDE_RE = re.compile(
     rf"\s*[,;:]\s*(?!no\s+[0-9]+(?:st|nd|rd|th)\b)(?:{LOCATOR_WORDS}|[№#])\s*[0-9]", re.IGNORECASE
 )
 LOCATOR_BEFORE_RE = re.compile(rf"(?:\b{LOCATOR_WORDS}|[№#])\s*$", re.IGNORECASE)
+# A row that names a record by its number, such as "act 28" or "fonds 5".
+NAMED_RECORD_RE = re.compile(
+    rf"(?<![^\W_])(?!no\s+[0-9]+(?:st|nd|rd|th)\b)(?:{LOCATOR_WORDS}|fonds?|series|file|volume|register|zesp(?:ół|\.)?|sygn(?:atura|\.)?|bestand|фонд|опись|опис|дело|справа|[№#])\s{{0,3}}(?:(?:no|nr)\b\.?\s?|[№#]\s?)?[0-9]",
+    re.IGNORECASE)
 # A spoken label such as "Source [2]" or "Source [2, f. 14v]" names one source. A year has four digits.
 SPOKEN_SOURCE_RE = re.compile(r"[^\d\[\]]*\[([0-9]{1,3})(?:\s*[,;:][^\[\]]*)?\]\W*")
 SPOKEN_LIST_RE = re.compile(r"\[([0-9]{1,3}(?:\s*[,;]\s*[0-9]{1,3})+)\]")
@@ -240,6 +282,10 @@ SOURCE_NUMBERS = (
 )
 SOURCE_NUMBERS_RE = re.compile(SOURCE_NUMBERS, re.IGNORECASE)
 CITED_NUMBERS_RE = re.compile(r"\[\s{0,3}([0-9][^\[\]]{0,200})\]|" + SOURCE_NUMBERS, re.IGNORECASE)
+# In "Source 2, 14" the 14 may be a page. "Sources 2, 14" names two sources.
+ONE_SOURCE_RE = re.compile(r"(?:source|źródł(?:o|e|em|u)|quelle|источник(?:а|у|е|ом)?|джерел(?:о|і|у|ом)|fuente|fonte|src|źr|ист|джер)(?![^\W_])", re.IGNORECASE)
+SPACED_CITATION_RE = re.compile(r"\[\s{0,3}([0-9]{1,2}(?:\s{0,3}[,;\u2013-]\s{0,3}[0-9]{1,2}){0,9})\s{0,3}(?=[\],;)])")
+UNIT_BEFORE_RE = re.compile(r"(?:(?<![^\W\d_])(?:[kcdm]?m|[кдсм]?м|ha|ft|in|yd|mi)|(?<![0-9])[0-9]{1,2})\s{0,2}\Z")
 # Raised digits such as ¹ or ¹⁻³ cite a source, but ² and ³ after a unit do not.
 RAISED = "⁰¹²³⁴-⁹"
 PLAIN_DIGITS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
@@ -263,6 +309,17 @@ MORE_PHONES_RE = re.compile(
 PHONE_PARTS = "viber signal tālr ta\u0304lr ☎ ☏ ✆ 📞 📱 fono fone foni telefoon telem vil cellular puh tlf whats τηλ טלפון هاتف portable celular mobil mobiel gsm κιν נייד contact".split()
 # Each phone number holds six digits near each other. This quick test spares most reports the two slow searches.
 SIX_DIGITS_RE = re.compile(rf"\d(?:{_PHONE_GAP}{{0,3}}\d){{5}}")
+# Prompts of the Markdown template that are left in the HTML report.
+SQUARE_PROMPT_RE = re.compile(r"\[(?:Status|YYYY-MM-DD)\](?!\s?\[sic|[\[(])|\[List each independence_group [^\[\]]{1,200}\.\]")
+# "The column reads [Status]" gives the words of a source.
+SOURCE_SAYS_RE = re.compile(r"(?<![^\W_])(?:reads?|says?|headed|heading|labell?ed|titled|entitled|marked)\s{1,3}[\"'“„«‘]?\Z", re.IGNORECASE)
+SQUARE_START_RE = re.compile(r"\[(?:[A-Z][^\[\]]{4}|parent-of\s/)")
+# Each identity number has six digits near each other. A plain search for these words before them spares most reports the slow one.
+LONG_NUMBER_RE = re.compile(r"\d(?:[ .-]?\d){5}")
+IDENTITY_PARTS = ("pesel ssn social passport paszport reisepass personalausweis identity dowód паспорт снилс инн іпн рнокпп pasaporte passeport passaporto documento cédula identit"
+                  " sécurité gedmatch 23andme dna днк adn kit").split()
+# "Paszport z 12.03.1912" gives the date of a passport.
+DATE_END_RE = re.compile(r"(?<!\d)(?:\d{1,2}[ ./-]\d{1,2}[ ./-](?:1[5-9]|20)\d\d|(?:1[5-9]|20)\d\d[ ./-](?:\d{1,2}[ ./-]\d{1,2}|(?:1[5-9]|20)\d\d))\Z")
 # Marks that an author leaves for the next session. Capitals only, because "todo" is a Spanish word.
 MARK_RE = re.compile(r"(?<![\w/.<&#" + ESCAPED + r"-])(?:TODO|TBD|TBC|FIXME|XXX)(?![\w-])")
 # XXX is also the number 30, so it needs a sign of open work after it. A Spanish heading can hold TODO.
@@ -325,6 +382,7 @@ def holds_login(url: str) -> bool:
 PLACE_IN_SOURCE_RE = re.compile(r"\b(?!źr|src|ист|джер)[^\W\d_]{1,4}\.?\s?[0-9]+\w{0,3}(?:\s?[-\u2010-\u2014]\s?[0-9]+)?", re.IGNORECASE)
 
 
+@lru_cache(maxsize=1000)
 def plain_grade(label: str) -> str:
     """Give the grade of a label such as "Probable (one record)", or nothing if the label has a doubt or a second grade."""
     words = re.findall(r"[^\W\d_]+", label.casefold())
@@ -332,6 +390,59 @@ def plain_grade(label: str) -> str:
         return words[0]
     translated = TRANSLATED_GRADES_RE.fullmatch(label)
     return translated.lastgroup or "" if translated else ""
+
+
+def name_words(text: str) -> set[str]:
+    """Give the words of a name without accents."""
+    plain = "".join(c for c in unicodedata.normalize("NFKD", text.casefold().replace("ł", "l")) if not unicodedata.combining(c))
+    return set(re.findall(r"[^\W\d_]+", plain))
+
+
+def one_name(a: str, b: str) -> bool:
+    """Tell whether two words differ in their ending only, as Kowalski and Kowalska do. Piotr and Piotrowski are two names."""
+    same = len(os.path.commonprefix((a, b)))
+    longest = max(len(a), len(b)) - same
+    return longest <= 3 if same > 3 else same == 3 and longest <= 1
+
+
+def scripts_of(text: str) -> set[str]:
+    return {unicodedata.name(c, "?").split()[0] for c in set(text) if c.isalpha()}
+
+
+def birth_year(text: str) -> int | None:
+    """Give the year of birth on a family card. A bound such as "before 1880" is no year."""
+    year = YEAR_RE.search(text)
+    return int(year[0]) if year and BIRTH_BEFORE_RE.fullmatch(text[:year.start()][-60:]) else None
+
+
+def may_be_living(text: str) -> bool:
+    """Tell whether the years on a card hold a recent year and no death."""
+    text = UNKNOWN_DEATH_RE.sub(" ", text[:300])  # More text than this is no life span.
+    year = YEAR_RE.search(text)
+    now = time.localtime().tm_year
+    if not year or not now - LONG_LIFE <= int(year[0]) <= now or DIED_AFTER_RE.search(text) or STILLBORN_RE.search(text):
+        return False
+    before, after = text[:year.start()], text[year.end():]
+    following = YEAR_RE.search(after)
+    if following and LIFE_SPAN_RE.search(re.sub(r"-[0-9]{1,2}(?![0-9])", "", after[:following.start()])):
+        return False
+    # In "?-1995" the year is a death, and 1962-97 ends in 1997. In 12-03-1995 and 1995-03 the dash belongs to the date.
+    short = re.match(r"\s?[-\u2010-\u2015]\s?([0-9]{2})(?![0-9])", after)
+    return not (re.search(r"(?:\A|[^0-9\s])\s{0,3}[-\u2010-\u2015]\s{0,3}\Z", before) or short and int(short[1]) > 12)
+
+
+def wrong_days(text: str) -> list[str]:
+    """Give the written days that no calendar has or that lie in the future. A source can hold one, so [sic] after a date settles it."""
+    wrong = []
+    today = time.localtime()[:3]
+    matches = [*WRITTEN_DAY_RE.finditer(text)]
+    for found, following in zip(matches, [m.start() for m in matches[1:]] + [len(text)]):
+        day, month, year = int(found[1]), MONTHS.index(found[2][:3].lower()) + 1, int(found[3])
+        # The Julian calendar has 29 February 1900, and Sweden had 30 February 1712.
+        last = 30 if month in {4, 6, 9, 11} else 31 if month != 2 else 30 if year == 1712 else 28 + (year % 4 == 0)
+        if (not 1 <= day <= last or (year, month, day) > today) and not SIC_RE.search(text[found.end():following].partition(";")[0]):
+            wrong.append(" ".join(found[0].split()))
+    return wrong
 
 
 def numbers_in_brackets(text: str) -> str:
@@ -400,6 +511,8 @@ class ReportInspector(html.parser.HTMLParser):
         self.cited_text: list[str] = []
         self.entry_starts: list[tuple[int, int, int, int]] = []
         self.entries: list[tuple[int, int, int, str]] = []
+        self.entry_filled = 0  # The images and problems before the open entry.
+        self.empty_entries: list[tuple[int, int, bool]] = []
         self.cards: list[tuple[str, int, list[str]]] = []
         self.field: tuple[str, str, int, int, int] | None = None
         self.odd_years: list[tuple[int, str]] = []
@@ -411,6 +524,19 @@ class ReportInspector(html.parser.HTMLParser):
         self.outer_rows: list[dict[str, object]] = []  # The open rows around a table in a cell.
         self.uncited_rows: list[int] = []
         self.home_paths: list[int] = []
+        self.identities: list[int] = []
+        self.people: list[dict[str, object]] = []  # The family cards, also those without a link.
+        self.person: tuple[str, int] | None = None  # The tag of the open card and its depth.
+        self.recent_years: list[int] = []
+        self.long_lives: list[tuple[int, str]] = []
+        self.tree_rows: list[int] = []  # The number of cards before each row of the tree.
+        self.tree_lines: list[tuple[str, int, int, int]] = []
+        self.card_colors = False
+        self.quoted_prompts: list[tuple[str, int]] = []
+        self.worded_rows: list[int] = []
+        self.day_cell: tuple[int, int] | None = None
+        self.wrong_days: list[tuple[int, str]] = []
+        self.cited_places: list[tuple[int, bool, bool]] = []  # The line of each cited text, and whether it is a link or quotation, or raised.
 
     def collect_links(self, tag: str, attrs: dict[str, str | None]) -> None:
         line = self.getpos()[0]
@@ -421,7 +547,7 @@ class ReportInspector(html.parser.HTMLParser):
             else:
                 self.ids[anchor] = line
         classes = (attrs.get("class") or "").split()
-        for attr in ("aria-labelledby", "aria-describedby"):
+        for attr in ("aria-labelledby", "aria-describedby") if attrs else ():
             for target in (attrs.get(attr) or "").split():
                 self.aria_refs.setdefault((attr, target), line)
         if tag in {"a", "area"}:
@@ -444,9 +570,16 @@ class ReportInspector(html.parser.HTMLParser):
                 self.summary = fragment if "tag" in classes and not self.row else ""
                 if fragment and unquote(fragment).startswith("source-"):
                     self.citation = (fragment, len(self.chunks), line, attrs.get("aria-label") or "")
+        if self.person and self.person[0] == tag:
+            self.person = (tag, self.person[1] + 1)
+        elif "person-card" in classes:
+            self.person = (tag, 1)
+            self.people.append({"line": line, "name": "", "years": "", "years_line": line, "status": "", "role": "", "subject": "subject" in classes})
+        if classes:
+            self.follow_tree(classes, attrs.get("style") or "", line)
         if self.field and self.field[1] == tag:
             self.field = (*self.field[:2], self.field[2] + 1, *self.field[3:])
-        elif not self.field and (kind := next((c for c in classes if c in {"person-name", "person-years"}), "")):
+        elif classes and not self.field and (kind := next((c for c in classes if c in {"person-name", "person-years", "person-status", "person-role"}), "")):
             self.field = (kind, tag, 1, len(self.chunks), line)
         if tag == "table":
             self.outer_rows.append({name: getattr(self, name) for name in NO_ROW})
@@ -459,15 +592,20 @@ class ReportInspector(html.parser.HTMLParser):
             self.end_cell()
             span = (attrs.get("rowspan") or "").strip()
             self.cell = (min(int(span[:9]), 1000) if span.isdecimal() else 1, len(self.cited_text))
+        if self.day_cell and tag in {"td", "th", "tr", "table"}:
+            self.end_day()
+        if tag == "td" and "d" in classes:
+            self.day_cell = (len(self.chunks), line)
         if tag == "tr":
             self.row_from = (len(self.cited_text), len(self.chunks), line)
             self.row = anchor if anchor.startswith("relationship-") else ""
             if self.row:
                 self.rows.setdefault(self.row, [])
-        self.count_sources(tag, attrs, anchor, classes)
-        colors = [c for c in classes if c in {"ok", "maybe", "no"}]
-        plain = not colors and "style" not in attrs and not GRADE_CLASSES.keys() & classes
-        if "tag" in classes and (len(colors) == 1 or plain) and not (self.badge and self.badge[1]):
+        if self.source_list or tag in {"ol", "ul", "menu"}:
+            self.count_sources(tag, attrs, anchor, classes)
+        colors = [c for c in classes if c in {"ok", "maybe", "no"}] if classes else classes
+        plain = classes and not colors and "style" not in attrs and not GRADE_CLASSES.keys() & classes
+        if ("tag" in classes or "person-status" in classes and (colors or self.card_colors)) and (len(colors) == 1 or plain) and not (self.badge and self.badge[1]):
             self.badge = (tag, "".join(colors), len(self.chunks), line)
             self.badge_depth = 1
         elif self.badge and self.badge[0] == tag:
@@ -480,6 +618,42 @@ class ReportInspector(html.parser.HTMLParser):
             self.label_tag = tag
             self.label_depth = 1
             self.label_start = len(self.chunks)
+
+    def follow_tree(self, classes: list[str], style: str, line: int) -> None:
+        """Remember each solid line of the family tree."""
+        if "tree-row" in classes or "spouse-group" in classes:
+            self.tree_rows.append(len(self.people))
+        for kind in ("mother-branch", "tree-connectors", "spouse-group"):
+            if kind in classes and "uncertain" not in classes and "dashed" not in style:
+                self.tree_lines.append((kind, line, len(self.people), len(self.tree_rows)))
+
+    def solid_lines(self) -> None:
+        """Note a solid tree line beside a card with a weak grade."""
+        found = []
+        for kind, line, at, row in self.tree_lines:
+            start = self.tree_rows[row - 1] if row else 0
+            end = self.tree_rows[row] if row < len(self.tree_rows) else len(self.people)
+            if kind == "mother-branch":  # It runs to the last card of the row above.
+                cards = self.people[max(start, at - 1):at]
+            elif kind == "spouse-group":  # The grade on the card of the spouse is the grade of the marriage.
+                group = self.people[start:end]
+                cards = [card for card in group if not card["subject"]] if any(card["subject"] for card in group) else []
+            else:  # It joins the first cards of two rows. The subject holds no grade.
+                above = self.people[start:at] if row else []
+                cards = self.people[at:at + 1] if any(card["subject"] for card in above) else above[:1]
+            if any(plain_grade(str(card["status"])) in {"possible", "unresolved", "disproven"} for card in cards):
+                found.append(line)
+        if found:
+            many = len(set(found)) > 1
+            self.notes.append(f"review the solid tree line{'s' if many else ''} {on_lines(found)}: the card beside {'each' if many else 'it'} is Possible, Unresolved or Disproven, "
+                              "but a solid line looks proven. Add the class 'uncertain' to the element of the line")
+
+    def end_day(self) -> None:
+        """Check the date in a cell of the chronology."""
+        if self.day_cell:
+            start, line = self.day_cell
+            self.day_cell = None
+            self.wrong_days += [(line, day) for day in wrong_days("".join(self.chunks[start:]))]
 
     def count_sources(self, tag: str, attrs: dict[str, str | None], anchor: str, classes: list[str]) -> None:
         """Follow the numbers that a browser prints for the entries of <ol class="src">."""
@@ -500,6 +674,7 @@ class ReportInspector(html.parser.HTMLParser):
             self.last_source = max(self.source_item, self.last_source or self.source_item)
             self.source_entries.append((self.source_item, self.getpos()[0], []))
             self.entry_starts = [(self.source_lists, self.source_item, self.getpos()[0], len(self.chunks))]
+            self.entry_filled = len(self.images) + len(self.problems)
             self.number_lines.setdefault(self.source_item, []).append((self.source_lists, self.getpos()[0]))
             self.source_number += 1
         if self.source_list and anchor and tag != "ol":
@@ -511,6 +686,8 @@ class ReportInspector(html.parser.HTMLParser):
         """Keep the text of the source entry that ends here."""
         for place, number, line, start in self.entry_starts:
             self.entries.append((place, number, line, " ".join("".join(self.chunks[start:]).split())))
+            if not self.entries[-1][3] and len(self.images) + len(self.problems) == self.entry_filled:
+                self.empty_entries.append((number, line, any(anchor.startswith("source-") for anchor in self.source_entries[-1][2])))
         self.entry_starts = []
 
     def repeated_entries(self) -> None:
@@ -519,7 +696,18 @@ class ReportInspector(html.parser.HTMLParser):
         for place, number, line, text in self.entries:
             if text := unicodedata.normalize("NFC", text).casefold().rstrip(" ."):
                 same.setdefault((place, text), []).append((number, line))
-        found = [entries for entries in same.values() if len(entries) > 1]
+        # A list without any text and without source IDs is an empty draft.
+        if empty := [f"[{number}] on line {line}" for number, line, named in self.empty_entries if named or same]:
+            more = f" and {len(empty) - 10} more" if len(empty) > 10 else ""
+            self.notes.append(f"review the source{'s' if len(empty) > 1 else ''} {', '.join(empty[:10])}{more}: the entry holds no text, so a reader who follows the number finds nothing. "
+                              "Write out the source, or remove the entry and its citations")
+        again = [entry for (_, text), entries in same.items() if len(entries) > 1 and IBID_RE.match(text) for entry in entries]
+        if again:
+            named = ", ".join(f"[{number}] on line {line}" for number, line in again[:10])
+            more = f" and {len(again) - 10} more" if len(again) > 10 else ""
+            self.notes.append(f"review the sources {named}{more}: each only points to the entry before it, such as Ibid., so a reader cannot tell which record it means. "
+                              "Write out the full source in each entry")
+        found = [entries for (_, text), entries in same.items() if len(entries) > 1 and not IBID_RE.match(text)]
         if found:
             groups = "; ".join(" and ".join(f"[{number}] on line {line}" for number, line in entries[:10]) for entries in found[:10])
             more = f" and {len(found) - 10} more groups" if len(found) > 10 else ""
@@ -548,7 +736,8 @@ class ReportInspector(html.parser.HTMLParser):
         strong = self.row and any(plain_grade(label) in {"proven", "probable"} for label in self.rows[self.row])
         self.end_cell()
         if strong and not cited and not spanned and not self.names_source(start):
-            self.uncited_rows.append(line)
+            words = numbers_in_brackets(" ".join(self.cited_text[start:]))
+            (self.worded_rows if NAMED_RECORD_RE.search(words) else self.uncited_rows).append(line)
         if self.row_span > 1:
             self.spanned = max(self.spanned, self.row_span - 1)
         self.row, self.row_from, self.row_cited, self.row_span = "", (0, 0, 0), False, 0
@@ -561,7 +750,21 @@ class ReportInspector(html.parser.HTMLParser):
         if kind == "person-name":
             if self.card and self.cards:
                 self.cards[-1][2].append(unicodedata.normalize("NFC", text).casefold())
+            if self.person:
+                self.people[-1]["name"] = f"{self.people[-1]['name']} {unicodedata.normalize('NFC', text).casefold()}".strip()
             return
+        if kind == "person-role":
+            if self.person:
+                self.people[-1]["role"] = text
+            return
+        if kind == "person-status":
+            if self.person:
+                self.people[-1]["status"] = unicodedata.normalize("NFC", text)
+            return
+        if self.person:
+            self.people[-1].update(years=text, years_line=line)
+        if may_be_living(text):
+            self.recent_years.append(line)
         years = list(YEAR_RE.finditer(text))
         if len(years) != 2 or not LIFE_SPAN_RE.search(re.sub(r"-[0-9]{1,2}(?![0-9])", "", text[years[0].end():years[1].start()])):
             return
@@ -570,20 +773,80 @@ class ReportInspector(html.parser.HTMLParser):
         # Two years that both lie ahead belong to another calendar.
         if last < first <= 2999 or first <= now < last:
             self.odd_years.append((line, f"{first}\u2013{last}"))
+        elif first + LONG_LIFE < last <= 2999 and birth_year(text):
+            self.long_lives.append((line, f"{first}\u2013{last}"))
 
     def shared_cards(self, resolved: dict[str, str]) -> None:
         """Note the cards of several relatives that open one evidence row, unless the row is about all of them."""
         opened: dict[str, list[tuple[int, str]]] = {}
+        strangers: list[int] = []
+        roles = {card["line"]: str(card["role"]) for card in self.people}
         for fragment, line, names in self.cards:
             if (target := resolved[fragment]) in self.rows:
                 opened.setdefault(target, []).append((line, " ".join(names)))
         for target, cards in opened.items():
             names = {name for _, name in cards}
-            sides = re.split("[→←↔⇒]|->", self.row_heads.get(target, ""))
+            # A row about a couple, Jan ↔ Ola, is about both of them.
+            sides = re.split("[→←⇒]|(?<!<)->", self.row_heads.get(target, ""))
             if len(cards) < 2 or names != {""} and (len(names) == 1 or any(all(name and name in side for name in names) for side in sides)) or SHARED_ROW_RE.search(target):
+                strangers += [line for line, name in cards if self.not_in_row(name, roles.get(line, ""), self.row_heads.get(target, ""))]
                 continue
             self.notes.append(f"review the family cards {on_lines([line for line, _ in cards])}: they open the same evidence row #{target}, so a reader may see the "
                               "evidence for another relative. Link each card to the row of its own relative. Leave it if the row is about all of them")
+        if strangers:
+            many = len(set(strangers)) > 1
+            self.notes.append(f"review the family card{'s' if many else ''} {on_lines(sorted(strangers))}: the evidence row that {'each' if many else 'it'} opens does not hold the name on the card. "
+                              "Link the card to the row of its own relative, or correct the name")
+
+    def not_in_row(self, name: str, role: str, head: str) -> bool:
+        """Tell whether a row about two people lacks the name on the card. A row can also say "Father", as the card does."""
+        if {*name.split()} & {*head.split()}:
+            return False
+        if not name or not PAIR_SIGN_RE.search(head) or NO_NAME_RE.search(name) or NO_NAME_RE.search(head) or not scripts_of(head) <= scripts_of(name):
+            return False
+        words, others = name_words(f"{name} {role}"), name_words(head)
+        # A very long cell holds more than two names.
+        return not words & others and len(words) * len(others) < 1000 and not any(one_name(a, b) for a in words for b in others)
+
+    def compare_kin(self) -> None:
+        """Note two grades for one pair of relatives, and a parent born after the child."""
+        pairs: dict[tuple[str, ...], dict[str, list[str]]] = {}
+        born: dict[str, dict[int | None, int]] = {}
+        for card in self.people:
+            born.setdefault(str(card["name"]), {}).setdefault(birth_year(str(card["years"])), int(str(card["years_line"])))
+        late = []
+        for target, head in self.row_heads.items():
+            if not PAIR_SIGN_RE.search(head):
+                continue
+            # The number of a source belongs to no name.
+            names = numbers_in_brackets(head)
+            if "[" in names:
+                names = re.sub(r"\[[^\[\]]{0,200}\]", " ", names)
+            sides = [" ".join(side.split()) for side in PAIR_SIGN_RE.split(names)]
+            if len(sides) < 2 or not all(sides):
+                continue
+            down, up = KIN_ARROW_RE.search(head), BACK_ARROW_RE.search(head)
+            order = sides if down else sides[::-1] if up else sorted(sides)
+            grades = {plain_grade(label) for label in self.rows[target]} - {""}
+            if len(grades) == 1:
+                pairs.setdefault((*order, "" if down or up else "="), {}).setdefault(grades.pop(), []).append(target)
+            if len(sides) == 2 and (down or up) and not MARRIED_ROW_RE.search(target):
+                parent, child = (born.get(side, {}) for side in order)
+                # Two cards with one name can be two people.
+                if len(parent) == len(child) == 1 and parent is not child:
+                    (first, line), (second, below) = *parent.items(), *child.items()
+                    if first and second and first > second:
+                        late.append(f"lines {line} and {below}")
+        if late := list(dict.fromkeys(late)):
+            more = f" and {len(late) - 10} more pairs" if len(late) > 10 else ""
+            self.notes.append(f"review the life years on {'; '.join(late[:10])}{more}: the parent has a later birth year than the child. Compare both years with the evidence. "
+                              "If the evidence row names the child first, put the parent first")
+        found = [grades for grades in pairs.values() if len(grades) > 1]
+        if found:
+            groups = "; ".join(" and ".join(f"{grade.capitalize()} {on_lines([self.ids[target] for target in targets])}" for grade, targets in grades.items()) for grades in found[:10])
+            more = f" and {len(found) - 10} more pairs" if len(found) > 10 else ""
+            self.notes.append(f"review the kinship rows {groups}{more}: they name the same two people with different grades. Keep one grade for one claim. "
+                              "If the rows are about different claims or namesakes, say so in the first cell")
 
     def repeated_numbers(self) -> None:
         """Name the first number that two sources share. In two lists it can be correct, so that is a note."""
@@ -605,12 +868,17 @@ class ReportInspector(html.parser.HTMLParser):
         """Note the numbered sources with an ID that no link and no number in the text names."""
         cited: set[int] = set()
         whole = numbers_in_brackets(" ".join(self.cited_text))
+        over: list[re.Match[str]] = []
         for match in CITED_NUMBERS_RE.finditer(whole):
             # In [source no. 2, p. 3] the 2 is a source.
             text = " ".join([PLACE_IN_SOURCE_RE.sub(" ", match[1]), *SOURCE_NUMBERS_RE.findall(match[1])]) if match[1] else match[2]
             for first, last in re.findall(r"([0-9]{1,3})(?![0-9])(?:\s?[-\u2010-\u2014]\s?([0-9]{1,3})(?![0-9]))?", text):
                 cited.update(range(int(first), int(last or first) + 1))
-        unused = [f"[{number}] on line {line}" for number, line, ids in self.source_entries if ids and number not in cited and not linked & {*ids}]
+                if self.last_source is not None and int(last or first) > self.last_source:
+                    over.append(match)
+        if over:
+            self.note_beyond(whole, list(dict.fromkeys(over)))
+        unused = [f"[{number}] on line {line}" for number, line, ids in self.source_entries if ids and number not in cited and not linked & {*ids}] if self.whole_page else []
         if unused:
             many = len(unused) > 1
             more = f" and {len(unused) - 10} more" if len(unused) > 10 else ""
@@ -618,6 +886,86 @@ class ReportInspector(html.parser.HTMLParser):
                 f"review source{'s' if many else ''} {', '.join(unused[:10])}{more}: no link and no number in the text leads to "
                 f"{'them. Cite each source' if many else 'it. Cite the source'} beside the claim that it supports, or remove the entry"
             )
+
+    def beyond_list(self, whole: str, match: re.Match[str]) -> list[tuple[int, int]]:
+        """Give the numbers after the end of the source list with their places. find_plain_citations() reads [7]."""
+        last = self.last_source or 0
+        if match[1]:
+            start = match.start()
+            numbers = SPACED_CITATION_RE.match(whole, start)
+            if not numbers or not any(int(number) > last for number in re.findall("[0-9]+", numbers[1])):
+                return []
+            before, after = whole[max(0, start - 20):start], whole[match.end():match.end() + 20]
+            if LOCATOR_BEFORE_RE.search(before) or other_calendar_day(before, re.findall("[0-9]+", numbers[1])[0], after):
+                return []
+            return [(int(number), start) for number in re.findall("[0-9]+", numbers[1]) if int(number) > last]
+        found = []
+        for number in re.finditer("(?<![0-9])[0-9]{1,3}(?![0-9])", match[2]):
+            end = match.start(2) + number.end()
+            after = whole[end:end + 20]
+            if int(number[0]) > last and not (re.match(r"[/.,:]?\w", after) or COUNT_AFTER_RE.match(after) or SUPPLIED_NUMBER_RE.match(after)):
+                found.append((int(number[0]), match.start(2) + number.start()))
+            if ONE_SOURCE_RE.match(match[0]):
+                break
+        return found
+
+    def cites_nothing(self, text: str, place: int, is_raised: bool, number: int) -> bool:
+        """Recognize a unit, a power, a fraction or supplied text."""
+        if text[place] == "[" and not is_raised:
+            closed = text.find("]", place, place + 100) + 1
+            if not text[place + 1].isspace() or not closed or COUNT_AFTER_RE.match(text[closed:closed + 20]) or SUPPLIED_NUMBER_RE.match(text[closed:closed + 20]):
+                return True
+        if is_raised:
+            end = re.compile(rf"\[[^\]]*\]?|[{RAISED}⁻–-]+").match(text, place)
+            # m³, 10⁶ and the year 18⁷⁹ are no citations, and ⁷/₁₉ is a fraction or a date in two calendars. ¹² can be ¹ and ².
+            if UNIT_BEFORE_RE.search(text[max(0, place - 6):place]) or end and re.match(r"\s?[/⁄]", text[end.end():end.end() + 2]):
+                return True
+            if text[place] != "[" and number > 9 and all(0 < int(digit) <= (self.last_source or 0) for digit in str(number)):
+                return True
+        return False
+
+    def note_beyond(self, whole: str, over: list[re.Match[str]]) -> None:
+        """Note the numbers in words, raised digits or [ 7 ] that no source has."""
+        text, raised = " ".join(self.cited_text), []
+        if whole != text:  # Each raised number is two signs longer now.
+            raised = [m.start() + 2 * n for n, m in enumerate(m for m in RAISED_RE.finditer(text) if not m[1])]
+        starts, at = [], 0
+        for part in self.cited_text:
+            starts.append(at)
+            at += len(part) + 1
+        found: dict[str, None] = {}
+        known: set[tuple[str, int]] = set()  # One text can repeat a number many times on a line.
+        current, seen, line = -1, 0, 0
+
+        def locate(place: int) -> tuple[int, bool]:
+            """Follow the text to this place. Tell whether a raised number starts here."""
+            nonlocal current, seen, line
+            shift = bisect.bisect_left(raised, place)
+            is_raised = shift < len(raised) and raised[shift] == place
+            place -= 2 * shift
+            index = bisect.bisect_right(starts, place) - 1
+            if index != current:
+                current, seen, line = index, starts[index], self.cited_places[index][0]
+            line += text.count("\n", seen, place)
+            seen = place
+            return place, is_raised or self.cited_places[index][2] and place == starts[index]
+
+        for match in over:
+            locate(match.start())
+            if (match[0], line) in known:
+                continue
+            before = len(found)
+            for number, at in self.beyond_list(whole, match):
+                place, is_raised = locate(at)
+                if not self.cited_places[current][1] and not self.cites_nothing(text, place, is_raised, number):
+                    found[f"{number} on line {line}"] = None
+            if len(found) > before:
+                known.add((match[0], line))
+        if found:
+            many = len(found) > 1
+            more = f" and {len(found) - 10} more" if len(found) > 10 else ""
+            self.notes.append(f"review the source number{'s' if many else ''} {', '.join([*found][:10])}{more}: the source list ends at {self.last_source}. If this is a "
+                              "citation, correct the number or add the source. Leave a number that cites nothing, such as a generation")
 
     def track_hidden(self, tag: str, attrs: dict[str, str | None]) -> None:
         """Follow the outermost element that a browser does not show."""
@@ -648,6 +996,7 @@ class ReportInspector(html.parser.HTMLParser):
 
     def check_links(self) -> None:
         self.end_row()
+        self.end_day()
         self.end_entry()
         # Resolve forward references after parsing, with literal targets before decoded ones.
         targets = self.ids.keys() | self.named_anchors
@@ -658,16 +1007,32 @@ class ReportInspector(html.parser.HTMLParser):
         self.repeated_numbers()
         self.repeated_entries()
         self.shared_cards(resolved)
+        self.compare_kin()
+        self.solid_lines()
         if self.uncited_rows:
             many = len(set(self.uncited_rows)) > 1
             self.notes.append(f"review the kinship row{'s' if many else ''} {on_lines(self.uncited_rows)}: the grade is Proven or Probable, but the row names no source. "
                               "Add the link or number of the source, such as [1], or lower the grade")
+        if self.worded_rows:
+            many = len(set(self.worded_rows)) > 1
+            self.notes.append(f"review the kinship row{'s' if many else ''} {on_lines(self.worded_rows)}: the grade is Proven or Probable, and the row names a record in words but not the number "
+                              "of its source. Add the number of that record in the source list, such as [1]")
+        if self.recent_years:
+            self.notes.append(f"review the life years {on_lines(self.recent_years)}: they hold a year of the last {LONG_LIFE} years and no death, so the person may be living. "
+                              "Before you share the report, ask for consent or hide the details. If the person died, add the year of death")
+        if self.long_lives:
+            more = f" and {len(self.long_lives) - 10} more" if len(self.long_lives) > 10 else ""
+            self.notes.append(f"review the life years {', '.join(f'{years} on line {line}' for line, years in self.long_lives[:10])}{more}: the life is longer than {LONG_LIFE} years. "
+                              "Compare them with the evidence")
+        if self.wrong_days:
+            more = f" and {len(self.wrong_days) - 10} more" if len(self.wrong_days) > 10 else ""
+            self.notes.append(f"review the date {', '.join(f'{day} on line {line}' for line, day in self.wrong_days[:10])}{more}: the calendar has no such day, or the day lies in the future. "
+                              "Compare it with the source. If the source has this date, add [sic]")
         if self.odd_years:
             more = f" and {len(self.odd_years) - 10} more" if len(self.odd_years) > 10 else ""
             self.notes.append(f"review the life years {', '.join(f'{years} on line {line}' for line, years in self.odd_years[:10])}{more}: the last year is before the "
                               "first one or lies in the future. Compare them with the evidence")
-        if self.whole_page:
-            self.uncited_sources(set(resolved.values()))
+        self.uncited_sources(set(resolved.values()))
         for fragment, target in resolved.items():
             if target not in targets and target.lower() != "top":
                 self.problems.append(f"broken internal link #{fragment} on line {self.fragments[fragment]}")
@@ -713,8 +1078,8 @@ class ReportInspector(html.parser.HTMLParser):
             elif len(labels) == 1 and labels[0] and grade and grade.casefold() != labels[0].casefold() and not (
                     plain_grade(grade) and plain_grade(grade) == plain_grade(labels[0])):
                 self.problems.append(
-                    f"status mismatch for #{fragment}: {origin} says {grade!r}, "
-                    f"evidence row says {labels[0]!r}"
+                    f"status mismatch for #{fragment}: {origin} says {without_private(grade)!r}, "
+                    f"evidence row says {without_private(labels[0])!r}"
                 )
             checked.add(target)
 
@@ -726,18 +1091,18 @@ class ReportInspector(html.parser.HTMLParser):
             self.problems.append(f"active or external HTML tag is forbidden on line {self.getpos()[0]}: <{tag}>")
         elif tag not in STATIC_TAGS:
             raw = self.get_starttag_text() or f"<{tag}>"
-            self.problems.append(f"unfilled placeholder or unsupported tag on line {self.getpos()[0]}: {raw}")
+            self.problems.append(f"unfilled placeholder or unsupported tag on line {self.getpos()[0]}: {without_private(raw)}")
             # Avoid spurious attribute errors on English words inside <placeholder text>
             return
-        elif any(v is None and k not in BARE_ATTRS and not k.startswith("data-") for k, v in attrs):
+        elif attrs and any(v is None and k not in BARE_ATTRS and not k.startswith("data-") for k, v in attrs):
             self.problems.append(
-                f"unfilled placeholder or unknown attribute on line {self.getpos()[0]}: {self.get_starttag_text()}"
+                f"unfilled placeholder or unknown attribute on line {self.getpos()[0]}: {without_private(self.get_starttag_text() or '')}"
             )
             return
         attr_map = dict(attrs)
         if tag in BLOCK_TAGS:
             self.breaks.setdefault(len(self.chunks), []).append(tag)
-        for key in ("title", "alt", "aria-label", "content"):
+        for key in ("title", "alt", "aria-label", "content") if attrs else ():
             if (value := attr_map.get(key)) and (key != "content" or tag == "meta"):
                 value = URL_RE.sub(" ", value)
                 phone = bool(find_phones(value))
@@ -746,8 +1111,11 @@ class ReportInspector(html.parser.HTMLParser):
                     self.typed_phone |= phone
                 if HOME_PATH_RE.search(value):
                     self.home_paths.append(self.getpos()[0])
+                if identity_places(value):
+                    self.identities.append(self.getpos()[0])
         self.whole_page = self.whole_page or tag in {"html", "head", "body", "title"}
-        self.track_hidden(tag, attr_map)
+        if self.hiding or "style" in attr_map or "hidden" in attr_map:
+            self.track_hidden(tag, attr_map)
         if tag == "meta" and not self.charset:
             declared = attr_map.get("charset") or ""
             if (attr_map.get("http-equiv") or "").strip().lower() == "content-type":
@@ -781,7 +1149,7 @@ class ReportInspector(html.parser.HTMLParser):
                 if raw_prompt is None:
                     raw_prompt = bool(PLACEHOLDER_RE.search((self.get_starttag_text() or "")[1:]))
                 if raw_prompt:
-                    self.problems.append(f"unfilled placeholder in attribute {key} on line {self.getpos()[0]}: {value}")
+                    self.problems.append(f"unfilled placeholder in attribute {key} on line {self.getpos()[0]}: {without_private(value)}")
                 else:
                     self.escaped += [(p[1:-1], self.getpos()[0]) for p in PLACEHOLDER_RE.findall(value)]
             if value and (key == "background" and REMOTE_URL_RE.match(value) or key == "style" and CSS_REMOTE_RE.search(value)):
@@ -850,6 +1218,10 @@ class ReportInspector(html.parser.HTMLParser):
             self.field = (*self.field[:2], self.field[2] - 1, *self.field[3:])
             if not self.field[2]:
                 self.end_field()
+        if self.person and tag == self.person[0]:
+            self.person = (tag, self.person[1] - 1) if self.person[1] > 1 else None
+        if self.day_cell and tag in {"td", "tr", "table"}:
+            self.end_day()
         if tag in {"td", "th"} and self.row and self.row not in self.row_heads:
             self.row_heads[self.row] = unicodedata.normalize("NFC", " ".join("".join(self.chunks[self.row_from[1]:]).split())).casefold()
         if self.badge and tag == self.badge[0]:
@@ -859,9 +1231,9 @@ class ReportInspector(html.parser.HTMLParser):
                 label = " ".join("".join(self.chunks[start:]).split())
                 right = GRADE_CLASSES.get(label.casefold(), color)
                 if not color and right:
-                    self.notes.append(f"review the grade {label!r} on line {line}: its tag has no color. Add the class {right!r}")
+                    self.notes.append(f"review the grade {without_private(label)!r} on line {line}: its tag has no color. Add the class {right!r}")
                 elif right != color:
-                    self.problems.append(f"grade {label!r} on line {line} has the color class {color!r}; use {right!r}")
+                    self.problems.append(f"grade {without_private(label)!r} on line {line} has the color class {color!r}; use {right!r}")
                 elif color and label.casefold() not in GRADE_CLASSES:
                     self.check_worded_grade(label, color, line)
                 self.badge = None
@@ -912,7 +1284,7 @@ class ReportInspector(html.parser.HTMLParser):
 
     def check_worded_grade(self, label: str, color: str, line: int) -> None:
         """Compare the color of a label such as "Possible (one index)" with its first word."""
-        label = EMAIL_RE.sub("[address]", label)
+        label = EMAIL_RE.sub("[address]", unicodedata.normalize("NFC", label))
         words = re.findall(r"[^\W\d_]+", label.casefold())
         if translated := TRANSLATED_GRADES_RE.fullmatch(unicodedata.normalize("NFC", label)):
             grade = translated.lastgroup or ""
@@ -934,9 +1306,9 @@ class ReportInspector(html.parser.HTMLParser):
             return
         ended = GRADE_END_RE.match(label)
         if ended and order.index(color) < order.index(right):
-            self.problems.append(f"grade {label!r} on line {line} has the color class {color!r}; use {right!r}")
+            self.problems.append(f"grade {without_private(label)!r} on line {line} has the color class {color!r}; use {right!r}")
         else:
-            self.notes.append(f"review the grade {label[:80]!r} on line {line}: its color class is {color!r}, but {words[0]!r} alone has {right!r}")
+            self.notes.append(f"review the grade {without_private(label)[:80]!r} on line {line}: its color class is {color!r}, but {words[0]!r} alone has {right!r}")
 
     def check_spoken(self, number: str, spoken: str, line: int) -> None:
         """Compare the number that a screen reader says with the visible number."""
@@ -949,11 +1321,11 @@ class ReportInspector(html.parser.HTMLParser):
             return
         if source and not LOCATOR_BEFORE_RE.search(spoken[:source.start(1) - 1]):
             self.problems.append(
-                f"citation [{number}] on line {line} has aria-label {spoken!r}, so a screen reader names another source. "
+                f"citation [{number}] on line {line} has aria-label {without_private(spoken)!r}, so a screen reader names another source. "
                 "Use the same number in both"
             )
         else:
-            self.notes.append(f"review citation [{number}] on line {line}: its aria-label {spoken[:80]!r} has another number")
+            self.notes.append(f"review citation [{number}] on line {line}: its aria-label {without_private(spoken)[:80]!r} has another number")
 
     def handle_comment(self, data: str) -> None:
         self.comments.append(self.getpos()[0])
@@ -965,6 +1337,7 @@ class ReportInspector(html.parser.HTMLParser):
     def handle_data(self, data: str) -> None:
         if self.in_style and CSS_REMOTE_RE.search(data):
             self.problems.append("remote CSS @import or remote url(...) inside <style> is forbidden")
+        self.card_colors = self.card_colors or self.in_style and ".person-status.ok" in data
         if not self.skip:
             if self.quotes:
                 self.quoted.add(len(self.chunks))
@@ -976,6 +1349,7 @@ class ReportInspector(html.parser.HTMLParser):
             self.chunk_lines.append(self.getpos()[0])
             if not self.source_list:
                 self.cited_text.append(f"[{data}]" if self.superscripts else data)
+                self.cited_places.append((self.chunk_lines[-1], self.in_link or bool(self.quotes), bool(self.superscripts)))
 
     def find_plain_citations(self, data: str) -> None:
         previous = "".join(self.chunks[-3:])[-20:]
@@ -1089,27 +1463,43 @@ def judge_escaped(found: list[tuple[str, int]], problems: list[str], notes: list
         text = " ".join(raw.split())
         where = f"on line {line}" if line else "in formatted text"
         if text in prompts:
-            problems.append(f"unfilled placeholder {where}: <{text}>")
+            problems.append(f"unfilled placeholder {where}: <{without_private(text)}>")
         elif raw[0].isupper() or text.lstrip("/").lower() in STATIC_TAGS | ACTIVE_TAGS:
-            notes.append(f"review <{text[:60]}> {where}: it may be an unfilled prompt or a visible HTML tag. Leave it if the text is correct")
+            notes.append(f"review <{without_private(text)[:60]}> {where}: it may be an unfilled prompt or a visible HTML tag. Leave it if the text is correct")
 
 
 def prompt_lines(parser: ReportInspector) -> dict[str, list[int]]:
     """Give each <...> prompt in the visible text with its lines."""
+    text = "".join(parser.chunks)
+    parser.quoted_prompts = []
+    square_marks = SQUARE_START_RE.search(text)
+    if "<" not in text and not square_marks:  # Most finished reports have no prompt.
+        return {}
     starts, at = [], 0
     for chunk in parser.chunks:
         starts.append(at)
         at += len(chunk)
-    text = "".join(parser.chunks)
     found: dict[str, list[int]] = {}
     current, seen, line = -1, 0, 0
     # A prompt may run over two lines, so each line break counts as a space.
-    for match in PLACEHOLDER_RE.finditer(re.sub(r"\s", " ", text)):
+    flat = re.sub(r"\s", " ", text)
+    matches = [*PLACEHOLDER_RE.finditer(flat)]
+    if square_marks:
+        from evidence_audit import REPORT_PROMPT_RE  # Few reports need this large module.
+
+        matches = sorted([*matches, *REPORT_PROMPT_RE.finditer(flat), *SQUARE_PROMPT_RE.finditer(flat)], key=lambda m: m.start())
+    for match in matches:
         index = bisect.bisect_right(starts, match.start()) - 1
+        square = match[0][0] == "["
+        if square and SOURCE_SAYS_RE.search(flat[max(0, match.start() - 20):match.start()]):
+            continue
         if index != current:
             current, seen, line = index, starts[index], parser.chunk_lines[index]
         line += text.count("\n", seen, match.start())
         seen = match.start()
+        if square and (index in parser.quoted or flat[match.start() - 1:match.start()] in {*"\"'“„«‘"}):
+            parser.quoted_prompts.append((re.sub(r"\s+", " ", match[0]), line))
+            continue
         lines = found.setdefault(re.sub(r"\s+", " ", match[0]), [])
         if not lines or lines[-1] != line:
             lines.append(line)
@@ -1237,6 +1627,48 @@ def contact_lines(parser: ReportInspector) -> list[int]:
             line += text.count("\n", seen, place)
             seen = place
             lines.add(line)
+    return sorted(lines)
+
+
+def identity_places(text: str) -> list[int]:
+    """Give the place where each identity number or DNA kit number ends."""
+    before = (text[max(0, m.start() - 70):m.start()] for m in LONG_NUMBER_RE.finditer(text))
+    if "codice" not in text.lower() and not any("DNI" in words or any(part in words.lower() for part in IDENTITY_PARTS) for words in before):
+        return []
+    text = URL_RE.sub(lambda url: " " * len(url[0]), text)
+    return [m.end() - 1 for m in IDENTITY_RE.finditer(text) if not DATE_END_RE.search(m[0])]
+
+
+def without_private(text: str) -> str:
+    """Hide an address, a number or a folder of a person in the text that a message quotes."""
+    text = URL_RE.sub(lambda url: "[address]" if holds_login(url[0]) else url[0], text)
+    text = SHOWN_PATH_RE.sub("[path]", EMAIL_RE.sub("[address]", text))
+    if LONG_NUMBER_RE.search(text) or SIX_DIGITS_RE.search(text) or "codice" in text.lower():
+        text = IDENTITY_RE.sub(lambda m: m[0] if DATE_END_RE.search(m[0]) else "[number]", text)
+        for pattern in (PHONE_RE, PHONE_AFTER_WORDS_RE, MORE_PHONES_RE):
+            text = pattern.sub("[number]", text)
+    return text
+
+
+def identity_lines(parser: ReportInspector) -> list[int]:
+    """Give the lines of identity numbers and DNA kit numbers in the text and in the attributes that a reader can see."""
+    lines = {*parser.identities}
+    text = "".join(parser.chunks)
+    low = text.lower()
+    if "DNI" not in text and "codice" not in low and not any(part in low for part in IDENTITY_PARTS):
+        return sorted(lines)
+    starts, at, parts = [], 0, []
+    for number, chunk in enumerate(parser.chunks):
+        starts.append(at)
+        # A mark keeps the numbers of two cells apart. The space between two tags must not part a label from its number.
+        parts.append(("|" if number in parser.breaks else "") + (chunk if chunk.strip() else chunk[:1]))
+        at += len(parts[-1])
+    text = "".join(parts)
+    if places := identity_places(text):
+        ends = [m.start() for m in re.finditer("\n", text)]
+        for place in places:
+            index = bisect.bisect_right(starts, place) - 1
+            lines.add(parser.chunk_lines[index] + bisect.bisect_left(ends, place) - bisect.bisect_left(ends, starts[index]))
     return sorted(lines)
 
 
@@ -1386,11 +1818,16 @@ def inspect_html(
     parser.close()
     parser.check_links()
     prompts, escaped = prompt_lines(parser), parser.escaped
+    quoted: dict[str, list[int]] = {}
+    for prompt, line in parser.quoted_prompts:
+        quoted.setdefault(prompt, []).append(line)
     if prompts and ESCAPED_LT_RE.search(source):
         marked, found = escaped_text(source)
         prompts, escaped = prompt_lines(marked), escaped + found
     problems = [unclosed] * bool(unclosed) + parser.problems
     notes += parser.notes
+    for prompt, lines in quoted.items():
+        notes.append(f"review {without_private(prompt)} {on_lines(lines)}: it looks like a prompt of the template, but it stands in a quotation. Leave it if the source has these words, or fill it in")
     if escaped:
         judge_escaped(escaped, problems, notes)
     if parser.comments:
@@ -1407,6 +1844,9 @@ def inspect_html(
         what = "email address, phone number or phone link" if parser.typed_phone else "email address or phone link"
         notes.append(f"review the {what} {on_lines(contacts)}: each reader of the report can see and use it. "
                      "Remove the contact details of a living person before you share the report")
+    if numbers := identity_lines(parser):
+        notes.append(f"review the identity number or DNA kit number {on_lines(numbers)}: each reader of the report can see and use it. "
+                     "Remove the number before you share the report")
     if paths := home_path_lines(parser):
         notes.append(f"review the text {on_lines(paths)}: it holds the path of a home folder, which shows a user name and helps no reader. "
                      "Write the file name or the archive reference instead")
@@ -1429,8 +1869,9 @@ def inspect_html(
             notes.append(f"line {parser.charset[1]} declares the encoding {parser.charset[0][:40]!r}, but the file is UTF-8, so a browser may show "
                          'broken letters. Write <meta charset="utf-8">')
     if prompts:
-        problems.append("unfilled <...> placeholder in text: " + ", ".join(
-            f"{prompt} on line{'s' if len(lines) > 1 else ''} {', '.join(map(str, lines[:10]))}"
+        kinds = "<...> or [...]" if any(prompt[0] == "[" for prompt in prompts) else "<...>"
+        problems.append(f"unfilled {kinds} placeholder in text: " + ", ".join(
+            f"{without_private(prompt)} on line{'s' if len(lines) > 1 else ''} {', '.join(map(str, lines[:10]))}"
             for prompt, lines in sorted(prompts.items())[:10]
         ))
     if not parser.has_elements or not (parser.has_text or parser.images):

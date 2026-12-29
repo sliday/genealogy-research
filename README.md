@@ -242,7 +242,7 @@ Start by analyzing the documents and building a research plan.
 
 Update the [changelog](CHANGELOG.md) before you rebuild the skill. The package includes a copy for offline use.
 
-We ranked [1,500 ideas by RICE](reports/qol-rice.csv) and implemented 1,000 across fifteen reviews. See the [latest 87 changes](reports/qol-round-15.md) and their checks. We also [tested the ranking](reports/qol-ranking-review.md): 155 ideas turned out to be covered and 345 remain open.
+We ranked [1,600 ideas by RICE](reports/qol-rice.csv) and implemented 1,089 across sixteen reviews. See the [latest 89 changes](reports/qol-round-16.md) and their checks. We also [tested the ranking](reports/qol-ranking-review.md): 155 ideas turned out to be covered and 356 remain open.
 
 We compare each change to the skill with the version on `main` by [running the evals](evals/README.md#compare-two-versions). A change needs a better result and no worse case. We exclude maintenance tools and reports from the distributed skill.
 

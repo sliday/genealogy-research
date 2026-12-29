@@ -158,13 +158,17 @@ def parse_stream(text: str, cwd: Path) -> dict:
     reply: dict = {}
     opened: dict[str, str] = {}
     failed = set()
+    answered = ""
     for line in text.splitlines():
         if not line.strip():
             continue
         event = json.loads(line)
         if event.get("type") == "result":
             reply = event
-        content = (event.get("message") or {}).get("content")
+        message = event.get("message") or {}
+        if event.get("type") == "assistant" and message.get("model"):
+            answered = message["model"]
+        content = message.get("content")
         for block in content if isinstance(content, list) else []:
             if block.get("type") == "tool_use" and block.get("name") == "Read":
                 opened[block["id"]] = str(block["input"].get("file_path") or "")
@@ -172,16 +176,19 @@ def parse_stream(text: str, cwd: Path) -> dict:
                 failed.add(block.get("tool_use_id"))
     if not reply:
         raise ValueError("no result in the stream")
-    root = cwd.resolve()
+    root, home = cwd.resolve(), Path.home().resolve()
     paths = [(root / name).resolve() for key, name in opened.items() if name and key not in failed]
-    files = [str(p.relative_to(root)) if p.is_relative_to(root) else str(p) for p in paths]
-    return {**reply, "files": list(dict.fromkeys(files))}
+    files = [str(p.relative_to(root)) if p.is_relative_to(root) else
+             str("~" / p.relative_to(home)) if p.is_relative_to(home) else str(p) for p in paths]
+    return {**reply, "files": list(dict.fromkeys(files)), "answered_by": answered}
 
 
 def measure(reply: dict) -> dict:
     """Return tokens, time, turns, cost, exact model and opened files. Leave out what the provider did not report."""
     usage = reply.get("usage") or {}
     models = reply.get("modelUsage") or {}  # A session can also call a small helper model.
+    answered = reply.get("answered_by")
+    models = {k: v for k, v in models.items() if answered and k.startswith(answered)} or models
     found = {"input_tokens": usage.get("input_tokens"), "cache_write_tokens": usage.get("cache_creation_input_tokens"),
              "cache_read_tokens": usage.get("cache_read_input_tokens"), "output_tokens": usage.get("output_tokens"),
              "seconds": reply["duration_ms"] / 1000 if "duration_ms" in reply else None,
@@ -204,7 +211,8 @@ def ask_claude(prompt: str, cwd: Path, model: str, schema: dict | None = None, r
     try:
         reply = parse_stream(done.stdout, cwd) if read else json.loads(done.stdout)
     except ValueError as exc:
-        raise Stopped((done.stderr or done.stdout or "no output").strip()[:300]) from exc
+        cut = "the session ended before it gave a result" if read and done.stdout.lstrip().startswith("{") else done.stdout
+        raise Stopped((done.stderr or cut or "no output").strip()[:300]) from exc
     if done.returncode or reply.get("is_error"):
         raise Stopped(str(reply.get("result") or done.stderr)[:300])
     return reply

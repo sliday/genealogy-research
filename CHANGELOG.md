@@ -2,9 +2,42 @@
 
 This history covers changes to the skill since March 2026. You can read it offline. The links open the original reviews and commits on GitHub.
 
-## 2026-12-28
+## 2026-12-29
 
 A claim supported only by an index or another derivative stays Possible until you check the original.
+
+The [sixteenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-16.md) made these 89 changes. The list of ideas now holds 1,600, and 1,089 of them are done.
+
+### Family trees
+
+- The check finds a recent birth in source titles, pages and photo titles, and reads `(1988- )` after a name as a person who may be living. It lists the details that a hidden record still holds.
+- The death of a relative no longer ends the privacy review of a living person.
+- It questions events before the birth, a year with a gap, siblings born too close together, and probate before the death.
+- It finds duplicates written with ѣ, і and ѳ, and names that mix Latin and Cyrillic letters.
+- A comparison lists a replaced sex, register ID, associate or note, and a lost call number.
+- The check against the case registers names dates that a spreadsheet rewrote, and reads `P-1` as P-0001.
+
+### Case registers and reports
+
+- The audit questions a death, burial or marriage that rests on older records, records about other people, and a claim whose date differs from its event.
+- It compares names, dates, records, search results and grades in `report.html` and `final-report.md` with the registers. It reads a range such as `[C-0001–C-0003: Possible]`.
+- It points out dates and call numbers that a spreadsheet changed, and saved searches without a register row.
+- The PDF report prints each family card grade in its color. The builder notes identity numbers, empty sources, days that do not exist and two grades for one pair.
+
+### Scans and transcriptions
+
+- A search finds `Olai` for Olaus, `Біла` for `Білий`, `Malá` for `Malý` and `Krawca` for Krawiec. It reads `[unclear]` and `[nicht lesbar]` as a gap.
+- An error page from a server no longer counts as a page that you read.
+- The scan log shows the last entry of one image with `--find-image`, and questions a year outside the unit label.
+
+### Guides and evals
+
+- The guides give the Swedish death index its own row, name the lead wording to replace in a verified record, and explain the new lists.
+- The Poland guide shows how to follow Catholic families in Austrian Galicia through Latin baptism books and household registers. Five new test cases cover a parish investigation. horosin wrote both.
+- The guide to long searches says to check what a download holds, and to share out images before several readers start. Both points come from horosin's field report.
+- The eval report shows which guides each answer opened, the exact model, tokens and time. André Lobo wrote this change.
+
+## 2026-12-28
 
 The [fifteenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-15.md) made these 87 changes. The list of ideas now holds 1,500, and 1,000 of them are done.
 
