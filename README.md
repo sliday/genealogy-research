@@ -59,6 +59,7 @@ Covers family history worldwide—Europe, UK & Ireland, the Americas, Oceania, *
 - **Prevents false negatives & decodes garbled places**: Validates search results against unloaded JS tables, encoding traps (`windows-1251` vs. UTF-8), unapplied URL filters, and catalog-vs-book conflicts; decodes vanished/distorted place names via converging spellings
 - **Triages unindexed scans & local HTR/OCR**: Includes `scripts/scan_montage.py` (column-strip contact sheets), `scripts/htr_search.py` (fuzzy multi-term search across PAGE/ALTO/JSON/TXT with diacritic & pre-reform Cyrillic normalization), and `scripts/hash_artifact.py` (SHA-256 + magic-byte verification)
 - **Guides FamilySearch / MCP, archive correspondence, family interviews, & photo research**: Scoped FamilySearch MCP & unindexed film workflows, targeted archive/civil-registry requests (including named-field extracts and proof-of-kinship chains), non-leading relative interviews, and provenance-grounded photo identification and dating
+- **Draws the family tree**: `scripts/family_tree.py` turns a GEDCOM file into one offline page with a printable poster: half-siblings, several marriages, adoptions and side branches, in eight languages. `scripts/ancestor_fan.py` draws the ancestors of one person as a round poster. Both hide people who may be living
 - **Works conservatively with GEDCOM**: Builds evidence packets, proposes reviewable patches, cites assertions, enforces privacy redaction, and validates structure, link reciprocity, CSV register alignment (`--case-dir`), and semantic diffs with `scripts/gedcom_check.py`
 
 ## Installation
@@ -111,6 +112,7 @@ genealogy-research/
 │   ├── iiif-views.md
 │   ├── naming-conventions.md
 │   ├── common-pitfalls.md
+│   ├── family-tree-pictures.md
 │   ├── gedcom-enrichment-workflow.md
 │   ├── gedcom-tools-catalog.md
 │   ├── familysearch-and-mcp.md
@@ -119,6 +121,8 @@ genealogy-research/
 │   ├── report.template.html
 │   └── final-report.template.md
 ├── scripts/
+│   ├── family_tree.py
+│   ├── ancestor_fan.py
 │   ├── gedcom_check.py
 │   ├── evidence_audit.py
 │   ├── register_search.py
@@ -213,17 +217,20 @@ Start by analyzing the documents and building a research plan.
 | `references/naming-conventions.md` | Surname, patronymic, pre-reform Cyrillic, Slavic, Germanic, Romance/Romanian, Scandinavian, Jewish, Armenian, Turkic/Caucasian patterns, and exact-match query matrices |
 | `references/common-pitfalls.md` | Indexing gaps, copy-chain inflation, visual reading & encoding traps, calendar/date traps, military/repression caveats, oral-history drift |
 | `references/gedcom-enrichment-workflow.md` | Conservative `.ged` enrichment: backups, evidence packets, single-parent FAM separation, calendar portability, patch gates, citations, privacy, and validation |
+| `references/family-tree-pictures.md` | Draw a whole family or the ancestors of one person from a GEDCOM file, and what to check before you share the picture |
 | `references/gedcom-tools-catalog.md` | The 22 `gedcom.tools` browser tools: sequencing, privacy/mutation gates, and limits |
 | `references/vault-templates.md` | Obsidian templates (`People`, `Places`, `Documents`, `Events`, `Research`), `PROCESS.md`, `SOURCES.md`, `research-state.md`, `photos/README.md`, `case-intake.yaml`, and CSV register headers |
 | `assets/report.template.html` | Standalone print-ready, responsive, multilingual editorial HTML family-history report with click-to-evidence family tree |
 | `assets/final-report.template.md` | Structured Markdown final report template audited against CSV registers |
 | `scripts/gedcom_check.py` | Stdlib GEDCOM 5.5.1/7.0 checker: record counts, duplicate XREFs, dangling pointers, target-type mismatches, `INDI`↔`FAM` reciprocity, format warnings, optional `--case-dir` register cross-check, uncited assertions, possibly-living people and people without dates, login details in links, private marks, parent ages, facts that rest on another tree, baseline diffs with lost facts, dates and citations |
 | `scripts/evidence_audit.py` | Stdlib CSV register scaffolder (`--init`) & auditor: referential integrity, optional region, event and place registers, malformed CSV detection, `independence_group` backing, conclusion-status discipline, `final-report.md` cross-checks, search-log linkage |
+| `scripts/family_tree.py` | Draw a whole family from a GEDCOM file as one offline HTML page with search, relation labels and a poster from A3 to A0. Hides people who may be living. |
+| `scripts/ancestor_fan.py` | Draw up to ten generations of one person's ancestors as a round poster. Hides people who may be living. |
 | `scripts/register_search.py` | Import `manual`, `familysearch` or `gwar` leads outside the skill. Repeat imports preserve unchanged registers. Keep `blocked_pages` and `unresolved_pages` in `coverage` for partial searches. |
 | `scripts/build_pdf.py` | Stdlib static-HTML validator & headless Chrome/Chromium/Edge PDF exporter (strict CSP, rejects scripts/remote images/unfilled placeholders, atomic write) |
-| `scripts/htr_search.py` | Search PAGE XML, ALTO XML, JSON and TXT. Use `--locations` for line numbers. Use `--top 3` to retain three hits while you count all matches. Use `--known CSV` to test the search on names you have read on the images. |
+| `scripts/htr_search.py` | Search PAGE XML, ALTO XML, JSON and TXT. Use `--locations` for line numbers. Use `--top 3` to retain three hits while you count all matches. Use `--known CSV` to test the search on names you have read on the images. Use `--people person-register.csv` to search for all people of a case. |
 | `scripts/scan_log.py` | Save each image result. Find a unit with `--list-units`. Use `--unit LABEL --resume --range 006 010 --summary` for counts and gaps. |
-| `scripts/scan_montage.py` | Column-strip contact-sheet builder for fast visual triage of uniform archival scans (optional `Pillow`). `--spread` puts one band of two facing pages side by side. `--audit-only` lists missing frame numbers. |
+| `scripts/scan_montage.py` | Column-strip contact-sheet builder for fast visual triage of uniform archival scans (optional `Pillow`). `--spread` puts one band of two facing pages side by side. `--tiles 2x2` cuts pages into overlapping parts for small script. `--audit-only` lists missing frame numbers. |
 | `scripts/evidence_crop.py` | Cut boxes from `artifact-region.csv` with a margin, a marked page view and a source note (needs `Pillow`) |
 | `scripts/hash_artifact.py` | Check file types and SHA-256 hashes. A warning names a file that looks incomplete. Look for `duplicate_of` in batch JSON before counting downloads. |
 | `tests/` | Automated `unittest` suite covering all helper scripts (`python3 -m unittest discover -s tests`) |
@@ -242,7 +249,7 @@ Start by analyzing the documents and building a research plan.
 
 Update the [changelog](CHANGELOG.md) before you rebuild the skill. The package includes a copy for offline use.
 
-We ranked [1,600 ideas by RICE](reports/qol-rice.csv) and implemented 1,089 across sixteen reviews. See the [latest 89 changes](reports/qol-round-16.md) and their checks. We also [tested the ranking](reports/qol-ranking-review.md): 155 ideas turned out to be covered and 356 remain open.
+We ranked [1,652 ideas by RICE](reports/qol-rice.csv) and implemented 1,171 across seventeen reviews. See the [latest 82 changes](reports/qol-round-17.md) and their checks. We also [tested the ranking](reports/qol-ranking-review.md): 163 ideas turned out to be covered and 318 remain open.
 
 We compare each change to the skill with the version on `main` by [running the evals](evals/README.md#compare-two-versions). A change needs a better result and no worse case. We exclude maintenance tools and reports from the distributed skill.
 

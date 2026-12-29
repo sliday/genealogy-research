@@ -23,8 +23,11 @@ Security & quality checks run before printing:
     grade in the wrong color, the path of a home folder, identity numbers and DNA kit numbers, a family card with a recent
     year and no death, a source entry without text, repeated Ibid. entries, two grades for one pair of relatives, a card
     whose name is not in its evidence row, a solid tree line to a relative who is only Possible, a parent born after the
-    child, a life of more than 110 years, days in the chronology that do not exist or lie in the future, and with
+    child, a life of more than 110 years, days in the chronology that do not exist or lie in the future, a misspelled
+    grade in a colored tag, Markdown marks such as ** in the text, photos that hold a GPS position, and with
     --check-only a PDF older than the report
+  - With --check-only lists the files to send with the report, and gives the total size with the report from 1 MB on
+  - Stops with exit code 2 at a file that is not UTF-8 text
   - Enforces strict Content-Security-Policy and disables browser networking
   - Uses atomic staging so a failed render never clobbers an existing PDF
   - Keeps a complete PDF when the browser does not close, and prints closed <details> sections open
@@ -39,10 +42,13 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import base64
 import bisect
 import contextlib
+import difflib
 import html
 import html.parser
+import io
 import os
 import re
 import shlex
@@ -53,17 +59,20 @@ import sys
 import tempfile
 import time
 import unicodedata
+import zlib
 from collections import Counter
 from functools import lru_cache
+from itertools import islice
 from pathlib import Path
-from urllib.parse import SplitResult, quote, unquote, urlsplit
+from typing import BinaryIO, Iterator
+from urllib.parse import SplitResult, quote, unquote, unquote_to_bytes, urlsplit
 from urllib.request import url2pathname
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gedcom_check import (  # noqa: E402
     _NO_PHONE, _PHONE_FILLER, _PHONE_GAP, DIED_AFTER_RE, EMAIL_RE, EMPTY_URL_FIELD_RE, IDENTITY_RE, PHONE_RE, URL_RE, _clean_url,
 )
-from hash_artifact import RECORDING_SUFFIXES, missing_end  # noqa: E402
+from hash_artifact import RECORDING_SUFFIXES, detect_kind, missing_end  # noqa: E402
 
 PLACEHOLDER_RE = re.compile(r"<[^<>\n]+>")
 # Text such as Aged &lt;5 is no prompt. A character that no text uses stands in for each escaped bracket.
@@ -74,6 +83,7 @@ TEMPLATE = Path(__file__).resolve().parents[1] / "assets" / "report.template.htm
 BROWSER_SECONDS = 180
 STABLE_SECONDS = 1.0
 STOP_SECONDS = 5.0
+MEGABYTE = 1 << 20
 
 CHROME_NAMES = [
     "google-chrome", "google-chrome-stable", "chromium", "chromium-browser",
@@ -108,6 +118,11 @@ BARE_ATTRS = set(
 GRADE_CLASSES = {
     "proven": "ok", "probable": "ok", "possible": "maybe", "unresolved": "no", "disproven": "no",
 }
+# Words near a grade that are no misspelling: another word, a name, or the grade in another language.
+NOT_MISSPELLED = set(
+    "probate problem parable potable proben proeven provan provence provencal provenz provenza provender provident "
+    "provable probabel probabil probabila probabili probables probabla possibel possibili possibles posibil posibles prouve".split()
+)
 # The end of a grade word: a bracket or a stop follows. In "Possible father" the word may be no grade.
 GRADE_END_RE = re.compile(r"\W*[^\W\d_]+(?:$|\s*[^\w\s'’-]|\s+-)")
 # The five grades in other languages, as whole labels.
@@ -259,6 +274,13 @@ SHARE_LINK_RE = re.compile(
     r"|icloud\.com/(?:iclouddrive/[^/?#\s]|(?:sharedalbum|photos)/[^#\s]{0,20}#[^\s])|share\.icloud\.com/[^/?#\s]{1,40}/[^/?#\s]"
     r"|we\.tl/t-[^/?#\s]|wetransfer\.com/downloads/[^/?#\s]|mega(?:\.co)?\.nz/(?:(?:folder|file)/[^#\s]{1,100}#[^\s]|#F?![^\s]))", re.IGNORECASE
 )
+# Markdown that a browser shows as typed text: **bold** and [text](address). In "Mill** and Ola**" and **/**/1879 the stars have another meaning.
+MARK_BOLD_RE = re.compile(r"(?<![\w*])\*{2,3}(?=[^\W_]|[\"'\u201c\u201e\u00ab(\[])(?:[^*\0]|\*(?!\*)){1,300}?(?<=[^\s*])\*{2,3}(?![\w*])")
+MARK_LINK_ENDINGS = "|".join(sorted(s[1:] for s in IMAGE_SUFFIXES | DOCUMENT_SUFFIXES | RECORDING_SUFFIXES | {".html", ".htm", ".md", ".txt", ".csv"}))
+MARK_LINK_RE = re.compile(
+    r"\]\(\s?<?(?:(?:https?://|mailto:|file:|www\.|\.{1,2}/)[^\s()<>\0]|#[^\W\d_]"
+    rf"|(?:[^\s()<>\0/]{{1,100}}/[^()<>\n\0]{{1,200}}?|[^\s<>\0]{{1,200}}?)\.(?:{MARK_LINK_ENDINGS})(?!\w))", re.IGNORECASE
+)
 # A browser ends an open paragraph before each of these.
 ENDS_PARAGRAPH = set("address article aside blockquote details div dl fieldset figure footer form h1 h2 h3 h4 h5 h6 header hr main nav ol p pre section table ul".split())
 BLOCK_TAGS = ENDS_PARAGRAPH | {"td", "th", "tr", "li", "dt", "dd", "caption", "br", "summary", "figcaption", "title"}
@@ -392,6 +414,15 @@ def plain_grade(label: str) -> str:
     return translated.lastgroup or "" if translated else ""
 
 
+@lru_cache(maxsize=1000)
+def near_grade(word: str) -> str:
+    """Give the grade that a misspelled word such as "provn" is nearest to, or nothing."""
+    if not word.isascii() or len(word) > 15 or word in NOT_MISSPELLED:
+        return ""
+    # "Improbable" and "Resolved" say the opposite, so the first letter must fit.
+    return "".join(difflib.get_close_matches(word, [grade for grade in GRADE_CLASSES if grade[0] == word[0]], 1, 0.8))
+
+
 def name_words(text: str) -> set[str]:
     """Give the words of a name without accents."""
     plain = "".join(c for c in unicodedata.normalize("NFKD", text.casefold().replace("ł", "l")) if not unicodedata.combining(c))
@@ -477,7 +508,10 @@ class ReportInspector(html.parser.HTMLParser):
         self.named_anchors: set[str] = set()
         self.fragments: dict[str, int] = {}
         self.aria_refs: dict[tuple[str, str], int] = {}
-        self.grade_links: list[tuple[str, str, str]] = []
+        self.grade_links: list[tuple[str, str, str, int]] = []
+        self.link_line = 0
+        self.problem_lines: dict[int, str] = {}  # The lines that belong to a problem, by its place in the list.
+        self.misspelled: dict[str, list[int]] = {}
         self.rows: dict[str, list[str]] = {}
         self.citation: tuple[str, int, int, str] | None = None
         self.superscripts: list[int] = []
@@ -562,6 +596,7 @@ class ReportInspector(html.parser.HTMLParser):
                     if outer["row"]:
                         outer["row_cited"] = outer["cell_cited"] = True
             if tag == "a":
+                self.link_line = line
                 if name := attrs.get("name"):
                     self.named_anchors.add(name)
                 self.card = fragment if "person-card" in classes else ""
@@ -1032,6 +1067,9 @@ class ReportInspector(html.parser.HTMLParser):
             more = f" and {len(self.odd_years) - 10} more" if len(self.odd_years) > 10 else ""
             self.notes.append(f"review the life years {', '.join(f'{years} on line {line}' for line, years in self.odd_years[:10])}{more}: the last year is before the "
                               "first one or lies in the future. Compare them with the evidence")
+        for grade, lines in self.misspelled.items():  # The word can be the surname of a living person, so do not repeat it.
+            self.notes.append(f"review the grade {on_lines(lines)}: it is not one of the five grades. The nearest is {grade.capitalize()!r}, with the class "
+                              f"{GRADE_CLASSES[grade]!r}. Correct the word, or leave it if the label is no grade")
         self.uncited_sources(set(resolved.values()))
         for fragment, target in resolved.items():
             if target not in targets and target.lower() != "top":
@@ -1062,24 +1100,30 @@ class ReportInspector(html.parser.HTMLParser):
                         "citation, correct the number or add the source. Leave supplied text, such as a date or an age"
                     )
         checked = set()
-        for fragment, grade, origin in self.grade_links:
+
+        def problem(text: str, where: str) -> None:
+            self.problem_lines[len(self.problems)] = where
+            self.problems.append(text)
+
+        for fragment, grade, origin, line in self.grade_links:
             target = resolved[fragment]
             if target not in targets or not target.startswith("relationship-"):
                 continue
             labels = self.rows.get(target)
             if labels is None:
                 if origin == "summary":
-                    self.problems.append(f"summary target #{target} is not an evidence row")
+                    problem(f"summary target #{target} is not an evidence row", f"link on line {line}")
                 continue
             if not labels and origin == "summary":
-                self.problems.append(f"missing evidence grade for summary target #{target}")
+                problem(f"missing evidence grade for summary target #{target}", f"link on line {line}, evidence row on line {self.ids[target]}")
             elif len(labels) > 1 and target not in checked:
-                self.problems.append(f"multiple evidence grades for #{target}")
+                problem(f"multiple evidence grades for #{target}", f"evidence row on line {self.ids[target]}")
             elif len(labels) == 1 and labels[0] and grade and grade.casefold() != labels[0].casefold() and not (
                     plain_grade(grade) and plain_grade(grade) == plain_grade(labels[0])):
-                self.problems.append(
+                problem(
                     f"status mismatch for #{fragment}: {origin} says {without_private(grade)!r}, "
-                    f"evidence row says {without_private(labels[0])!r}"
+                    f"evidence row says {without_private(labels[0])!r}",
+                    f"{origin} on line {line}, evidence row on line {self.ids[target]}"
                 )
             checked.add(target)
 
@@ -1140,11 +1184,11 @@ class ReportInspector(html.parser.HTMLParser):
             self.superscripts.append(len(self.chunks))
         self.collect_links(tag, attr_map)
         if tag == "meta" and (attr_map.get("http-equiv") or "").strip().lower() == "refresh":
-            self.problems.append("meta refresh redirect is forbidden")
+            self.problems.append(f"meta refresh redirect is forbidden on line {self.getpos()[0]}")
         raw_prompt: bool | None = None  # One search serves all attributes of a tag.
         for key, value in attrs:
             if key.startswith("on") or key in {"srcdoc", "ping", "action", "formaction", "srcset"}:
-                self.problems.append(f"active or unsupported attribute is forbidden: {key}")
+                self.problems.append(f"active or unsupported attribute is forbidden on line {self.getpos()[0]}: {key}")
             if value and PLACEHOLDER_RE.search(value):
                 if raw_prompt is None:
                     raw_prompt = bool(PLACEHOLDER_RE.search((self.get_starttag_text() or "")[1:]))
@@ -1162,14 +1206,14 @@ class ReportInspector(html.parser.HTMLParser):
                 try:
                     target = urlsplit(address)
                 except ValueError:
-                    self.problems.append(f"malformed href: {value}")
+                    self.problems.append(f"malformed href on line {self.getpos()[0]}: {without_private(value)}")
                     continue
                 if target.scheme.lower() == "tel" or target.scheme.lower() == "mailto" and "@" in unquote(target.path):
                     self.contacts.append(self.getpos()[0])
                 if target.scheme.lower() not in {"", "http", "https", "mailto", "file"}:
-                    self.problems.append(f"unsafe link scheme: {value}")
+                    self.problems.append(f"unsafe link scheme on line {self.getpos()[0]}: {without_private(value)}")
                 elif (not target.scheme or target.scheme == "file") and target.netloc not in {"", "localhost"}:
-                    self.problems.append(f"network file link is forbidden: {value}")
+                    self.problems.append(f"network file link is forbidden on line {self.getpos()[0]}: {without_private(value)}")
                 elif target.scheme in {"", "file"} and target.path and "<" not in value:
                     self.file_links.append((value.strip(), self.getpos()[0]))
                 elif target.scheme in {"http", "https"} and holds_login(address):
@@ -1246,9 +1290,9 @@ class ReportInspector(html.parser.HTMLParser):
                     fragment = self.summary or self.card or self.row
                     self.problems.append(f"empty grade for #{fragment} on line {self.getpos()[0]}")
                 if self.summary:
-                    self.grade_links.append((self.summary, label, "summary"))
+                    self.grade_links.append((self.summary, label, "summary", self.link_line))
                 elif self.card:
-                    self.grade_links.append((self.card, label, "family card"))
+                    self.grade_links.append((self.card, label, "family card", self.link_line))
                 elif self.row:
                     self.rows[self.row].append(label)
                 self.label_tag = ""
@@ -1296,6 +1340,10 @@ class ReportInspector(html.parser.HTMLParser):
         if denied and not re.search(r"(?<!not )\b(?:proven|probable)\b", label[denied.end():].casefold()):
             self.notes.append(f"review the grade {denied[0].strip()!r} on line {line}: it denies or doubts the claim, but its color class is 'ok', the color of Proven. "
                               f"Use {'maybe' if denied['open'] else 'no'!r}")
+            return
+        # In "Provens (living)" the word may be a surname, so a misspelled grade must stand alone.
+        if re.fullmatch(r"\W*[^\W\d_]+\W*", label) and words[0] not in GRADE_CLASSES and (near := near_grade(words[0])):
+            self.misspelled.setdefault(near, []).append(line)
             return
         right = GRADE_CLASSES.get(words[0], color) if words else color
         if right == color or len(GRADE_CLASSES.keys() & words) > 1:
@@ -1411,6 +1459,114 @@ def image_problem(path: Path) -> str:
     return f"is {kind}, which most browsers cannot show. Convert a copy to JPEG or PNG and keep the original"
 
 
+XMP_PLACE_RE = re.compile(rb"GPSL(?:at|ong)itude\s{0,9}(?:=\s{0,9}[\"']|>)[0-9,.\s]{0,30}?[1-9]")
+EXIF_START_RE = re.compile(rb"Exif\0\0(?=II\*\0|MM\0\*)")
+PHOTO_BLOCK = 1 << 20  # The most bytes that one metadata block of a photo can fill here.
+PACKED_TEXTS = {b"iTXt": re.compile(rb"XML:com\.adobe\.xmp\0\x01\0[^\0]*\0[^\0]*\0"), b"zTXt": re.compile(rb"(?:XML:com\.adobe\.xmp|Raw profile type (?:exif|app1|xmp))\0\0", re.I)}
+# ImageMagick writes EXIF into a PNG as text: a name, the size and hexadecimal numbers.
+RAW_PROFILE_RE = re.compile(rb"(?:Raw profile type \w{1,9}\0)?\s{0,9}[a-z][\w ]{0,20}\n\s{0,12}[0-9]{1,12}\n([0-9a-f\s]*)", re.I)
+
+
+def photo_blocks(src: BinaryIO, kind: str) -> Iterator[bytes]:
+    """Give the EXIF and XMP blocks of a photo. Each walk has a limit, because a broken file can name any size."""
+    if kind == "jpeg":
+        at = 2
+        for _ in range(500):
+            src.seek(at)
+            mark = src.read(4)
+            size = int.from_bytes(mark[2:], "big")
+            if mark[:2] == b"\xff\xff":  # A filling byte.
+                at += 1
+                continue
+            if len(mark) < 4 or mark[0] != 0xFF or mark[1] in (0xD9, 0xDA) or size < 2:  # The picture itself starts at DA.
+                return
+            if mark[1] == 0xE1:
+                yield src.read(size - 2)
+            at += 2 + size
+    elif kind in {"png", "webp"}:
+        at, names = (8, {b"eXIf", b"tEXt", *PACKED_TEXTS}) if kind == "png" else (12, {b"EXIF", b"XMP "})
+        packed_texts = 8  # A photo has one. A small hostile file can unpack to gigabytes.
+        for _ in range(50_000):
+            src.seek(at)
+            start = src.read(8)
+            if len(start) < 8 or start[4:] == b"IEND":
+                return
+            name, size = (start[4:], int.from_bytes(start[:4], "big")) if kind == "png" else (start[:4], int.from_bytes(start[4:], "little"))
+            if name in names:
+                block = src.read(min(size, PHOTO_BLOCK))
+                if name in PACKED_TEXTS and packed_texts and (packed := PACKED_TEXTS[name].match(block)):
+                    packed_texts -= 1
+                    with contextlib.suppress(zlib.error):
+                        block = zlib.decompressobj().decompress(block[packed.end():], PHOTO_BLOCK)
+                if name in (b"tEXt", b"zTXt") and (raw := RAW_PROFILE_RE.match(block)):
+                    digits = raw[1].translate(None, b" \t\r\n\v\f")
+                    block = bytes.fromhex(digits[:len(digits) // 2 * 2].decode())
+                yield block
+            at += 12 + size if kind == "png" else 8 + size + size % 2
+    elif kind == "heif":  # The place of the block needs a long search in the index, so look for its start. Phone photos are small.
+        src.seek(0)
+        data = src.read(32 * PHOTO_BLOCK)
+        for found in islice(EXIF_START_RE.finditer(data), 20):
+            yield data[found.start():found.start() + PHOTO_BLOCK]
+
+
+def exif_place(data: BinaryIO) -> bool:
+    """Tell whether an EXIF block, which has the layout of a TIFF file, holds a latitude or longitude other than zero, also in its XMP part."""
+    data.seek(0)
+    start = data.read(8)
+    order = "little" if start[:4] == b"II*\0" else "big"
+
+    def number(part: bytes) -> int:
+        return int.from_bytes(part, order)  # type: ignore[arg-type]
+
+    def entries(at: int) -> list[bytes]:
+        data.seek(at)
+        table = data.read(12 * min(number(data.read(2)), 200))
+        return [table[n:n + 12] for n in range(0, len(table) - 11, 12)]
+
+    if len(start) < 8 or start[:4] not in (b"II*\0", b"MM\0*"):
+        return False
+    first = entries(number(start[4:]))
+    for packet in [entry for entry in first if number(entry[:2]) == 700][:1]:
+        data.seek(number(packet[8:]))
+        if XMP_PLACE_RE.search(data.read(min(number(packet[4:8]), PHOTO_BLOCK))):
+            return True
+    for pointer in [entry for entry in first if number(entry[:2]) == 0x8825][:1]:
+        for entry in [entry for entry in entries(number(pointer[8:])) if number(entry[:2]) in (2, 4)][:4]:
+            data.seek(number(entry[8:]))
+            value = data.read(24)
+            # Degrees, minutes and seconds are fractions. A camera without a position writes 0/0 or 0/1.
+            if any(number(value[n:n + 4]) and number(value[n + 4:n + 8]) for n in (0, 8, 16)):
+                return True
+    return False
+
+
+def photo_place(photo: Path | BinaryIO) -> bool:
+    """Tell whether a photo holds the GPS position of the place where someone took it."""
+    try:
+        with contextlib.closing(photo.open("rb", buffering=0) if isinstance(photo, Path) else photo) as src:
+            kind = detect_kind(src.read(64))
+            if kind == "tiff":
+                return exif_place(src)
+            for block in photo_blocks(src, kind):
+                if XMP_PLACE_RE.search(block) or exif_place(io.BytesIO(block[6:] if block.startswith(b"Exif\0\0") else block)):
+                    return True
+    except (OSError, ValueError):
+        pass
+    return False
+
+
+def embedded_photo(src: str) -> BinaryIO:
+    """Give the photo in a data: address. The metadata can stand after the picture."""
+    kind, _, text = src.partition(",")
+    if not kind.lower().rstrip().endswith("base64"):
+        return io.BytesIO(unquote_to_bytes(re.sub(r"[\t\r\n]", "", text)))  # A browser leaves out line breaks in an address.
+    data = unquote(text).encode("ascii", "ignore").translate(None, b" \t\r\n\f")
+    with contextlib.suppress(ValueError):
+        return io.BytesIO(base64.b64decode(data[:len(data) // 4 * 4]))
+    return io.BytesIO()
+
+
 def document_problem(path: Path) -> str:
     """Name a linked PDF or office file that is empty, a saved web page or cut off."""
     try:
@@ -1422,7 +1578,7 @@ def document_problem(path: Path) -> str:
                 return "is a web page, such as a login page. Download the document again"
             # A header without content is a stand-in, not a broken download.
             if path.suffix.lower() == ".pdf" and head.startswith(b"%PDF-") and len(head.strip()) > 8 and missing_end(src, "pdf"):
-                return "has no end marker, so it looks incomplete. Download it again"
+                return "has no end marker after its last part, so it looks incomplete. Download it again"
     except OSError as exc:
         return f"cannot be read ({exc.strerror})"
     return ""
@@ -1563,6 +1719,31 @@ def working_marks(parser: ReportInspector) -> list[tuple[str, int]]:
         parts.append(part)
         at += len(part)
     end_block()
+    return found
+
+
+def markdown_marks(parser: ReportInspector) -> list[tuple[str, list[int]]]:
+    """Give the kinds of Markdown marks in the text with their lines. A quotation or code can hold them."""
+    text = "".join(parser.chunks)
+    if "**" not in text and "](" not in text:
+        return []
+    starts, at, parts = [], 0, []
+    for number, chunk in enumerate(parser.chunks):
+        starts.append(at)
+        # A mark keeps two cells or paragraphs apart. Bold text can run over a <br>.
+        apart = "\0" if {*parser.breaks.get(number, [])} - {"br", "/br"} else ""
+        parts.append(apart + (re.sub(r"[^\n]", " ", chunk) if number in parser.quoted else chunk))
+        at += len(parts[-1])
+    text = "".join(parts)
+    ends = [m.start() for m in re.finditer("\n", text)]
+    found = []
+    for name, pattern in (("**", MARK_BOLD_RE), ("[text](address)", MARK_LINK_RE)):
+        lines = []
+        for match in pattern.finditer(text):
+            index = bisect.bisect_right(starts, match.start()) - 1
+            lines.append(parser.chunk_lines[index] + bisect.bisect_left(ends, match.start()) - bisect.bisect_left(ends, starts[index]))
+        if lines:
+            found.append((name, lines))
     return found
 
 
@@ -1807,9 +1988,11 @@ def inspect_html(
     """Return the problems and the missing files.
 
     Add review notes to the list `notes`, and each missing file with its line to `places`.
+    With `places`, the problems with evidence grades name their lines too.
     Add the local files that the report needs to `travel`.
     """
     notes = [] if notes is None else notes
+    with_lines = places is not None
     places = [] if places is None else places
     travel = [] if travel is None else travel
     parser = ReportInspector()
@@ -1824,7 +2007,8 @@ def inspect_html(
     if prompts and ESCAPED_LT_RE.search(source):
         marked, found = escaped_text(source)
         prompts, escaped = prompt_lines(marked), escaped + found
-    problems = [unclosed] * bool(unclosed) + parser.problems
+    problems = [unclosed] * bool(unclosed) + [
+        f"{text} ({parser.problem_lines[n]})" if with_lines and n in parser.problem_lines else text for n, text in enumerate(parser.problems)]
     notes += parser.notes
     for prompt, lines in quoted.items():
         notes.append(f"review {without_private(prompt)} {on_lines(lines)}: it looks like a prompt of the template, but it stands in a quotation. Leave it if the source has these words, or fill it in")
@@ -1854,6 +2038,9 @@ def inspect_html(
         names = list(dict.fromkeys(name for name, _ in marks))
         notes.append(f"review the working mark{'s' if len(names) > 1 else ''} {', '.join(names)} {on_lines([line for _, line in marks])}: "
                      "finish the open work, or remove the mark before you share the report")
+    if marks := markdown_marks(parser):
+        notes.append(f"review the Markdown marks {' and '.join(f'{name} {on_lines(lines)}' for name, lines in marks)}: a browser shows them as typed text, "
+                     'so words are not bold and links do not open. Write <b>...</b> and <a href="...">...</a>. Leave marks that belong to the source')
     if damaged := damaged_lines(parser):
         notes.append(f"review the letters {on_lines(damaged)}: they look damaged, as when a program reads \u00f3 as \u00c3\u00b3 or puts \ufffd for a letter. "
                      "Compare them with the source and write them again")
@@ -1886,6 +2073,8 @@ def inspect_html(
             outside.setdefault(os.path.normpath(name), []).append(line)
 
     shown_bad: set[str] = set()
+    photos: dict[str, tuple[Path, list[int]]] = {}
+    embedded: list[int] = []
     for src, line in parser.images:
         if not src or "<" in src:
             missing.append(src or "<empty src>")
@@ -1894,12 +2083,14 @@ def inspect_html(
         try:
             target = urlsplit(src)
         except ValueError:
-            problems.append(f"malformed image path: {src}")
+            problems.append(f"malformed image path on line {line}: {src}")
             continue
         if target.scheme.lower() == "data" and src.lower().startswith("data:image/"):
+            if photo_place(embedded_photo(src)):
+                embedded.append(line)
             continue
         if target.scheme.lower() not in {"", "file"} or target.netloc not in {"", "localhost"}:
-            problems.append(f"image must be a local file or data:image URI: {src}")
+            problems.append(f"image on line {line} must be a local file or data:image URI: {src}")
             continue
         if target.path.startswith(("/", "\\")):
             notes.append(one_computer(f"image {src}", line))
@@ -1909,8 +2100,9 @@ def inspect_html(
             places.append(f"{src} (image on line {line}{'' if target.scheme else percent_name(html_path.parent, src)})")
         else:
             needs(unquote(target.path), line)
+            photos.setdefault(os.path.normpath(unquote(target.path)), (img_path, []))[1].append(line)
             if problem := image_problem(img_path):
-                problems.append(f"image {src} {problem}")
+                problems.append(f"image {src} on line {line} {problem}")
                 shown_bad.add(os.path.normpath(img_path))
     private: dict[str, list[int]] = {}
     folders: dict[str, list[int]] = {}
@@ -1931,14 +2123,25 @@ def inspect_html(
             advice = ". If this is a web page, add https:// at the start" if web else "" if target.scheme else percent_name(html_path.parent, href)
             missing.append(f"{href} (link on line {line}{advice})")
             places.append(missing[-1])
-        elif os.path.isfile(path) and not own_pdf and not in_case and path.resolve() != html_path.resolve():
+        elif os.path.isfile(path) and not in_case and path.resolve() != html_path.resolve():
             needs(unquote(target.path), line)
+            if own_pdf:  # The next export replaces this file.
+                continue
+            photos.setdefault(os.path.normpath(unquote(target.path)), (path, []))[1].append(line)
             if path.suffix.lower() in IMAGE_SUFFIXES and os.path.normpath(path) not in shown_bad:
                 scans.setdefault(unquote(target.path), (path, []))[1].append(line)
             linked.setdefault(unquote(target.path), (path, []))[1].append(line)
         # A link to a folder that holds the report itself leads the reader back, not to a set of scans.
         elif os.path.isdir(path) and not in_case and not html_path.resolve().is_relative_to(path.resolve()):
             folders.setdefault(unquote(target.path), []).append(line)
+    located = [f"{without_private(name)} {on_lines(lines)}" for name, (path, lines) in photos.items() if photo_place(path)]
+    if embedded:
+        located.append(f"the embedded image{'s' if len(set(embedded)) > 1 else ''} {on_lines(embedded)}")
+    if located:
+        many = len(located) > 1
+        more = f" and {len(located) - 10} more" if len(located) > 10 else ""
+        notes.append(f"review the photo{'s' if many else ''} {', '.join(located[:10])}{more}: {'each' if many else 'the'} file holds the GPS position of the place where someone took it, "
+                     "such as a home, and each person who gets the file can read it. Remove the position from a copy, use the copy in the report, and keep the original in your case files")
     for name, (path, lines) in scans.items():
         problem = image_problem(path)
         # A reader can download a TIFF, JPEG 2000 or HEIC file and open it in another program. One byte is a stand-in, not an error message.
@@ -1969,6 +2172,49 @@ def check_html(
     travel: list[str] | None = None,
 ) -> tuple[list[str], list[str]]:
     return inspect_html(html_path.read_text(encoding="utf-8"), html_path, out_path, notes, places, travel)
+
+
+def wrong_encoding(html_path: Path) -> str:
+    """Say where a report stops being UTF-8 text. UTF-16 text without a mark can look valid, but it starts with a zero byte in each pair."""
+    raw = html_path.read_bytes()
+    zero = raw[:2].find(b"\0")
+    try:
+        raw.decode("utf-8")
+        if zero < 0:
+            return ""
+        at = zero
+    except UnicodeDecodeError as exc:
+        at = exc.start if zero < 0 else zero
+    if zero >= 0 or raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        where, reason = "", "It looks like UTF-16"
+    else:
+        line = raw.count(b"\n", 0, at) + 1
+        where = f", on line {line}"
+        declared = CHARSET_RE.search(raw[:4096].decode("ascii", "replace"))
+        if declared and declared[1].lower() not in UTF8_NAMES and len(declared[1]) <= 20:
+            reason = f"It declares the encoding {declared[1]}"
+        else:
+            reason = "It may use an older encoding, such as Windows-1251 for Russian or Windows-1250 for Polish, or be damaged at this place"
+    return (f"{html_path.name} is not UTF-8 text at byte {at + 1}{where}. {reason}. Open it in a text editor with the right encoding, "
+            "check the letters, save it as UTF-8 and run this command again")
+
+
+def total_size(html_path: Path, travel: list[str]) -> str:
+    """Give the size of the report with its files. Files below 1 MB fit any email. A large total names the largest file."""
+    sizes: dict[str, tuple[int, str]] = {}
+    for name in (html_path.name, *travel):
+        with contextlib.suppress(OSError):  # Two addresses can lead to one file.
+            sizes.setdefault(os.path.realpath(html_path.parent / name), (os.path.getsize(html_path.parent / name), name))
+    total = sum(size for size, _ in sizes.values())
+    if total < MEGABYTE:
+        return ""
+    if not travel:
+        large = " Some mail services refuse so much. Use smaller copies of the embedded images, or send a link to the report." if total > 20 * MEGABYTE else ""
+        return f"Size of the report: {total / MEGABYTE:.1f} MB.{large}"
+    size, name = max(sizes.values(), key=lambda entry: entry[0])
+    large = (f" The largest file is {name} ({size / MEGABYTE:.1f} MB). Some mail services refuse so much. Make a smaller copy of it, or send the files in parts."
+             if total > 20 * MEGABYTE else "")
+    return f"Total with the report: {total / MEGABYTE:.1f} MB.{large}"
 
 
 def old_pdf(html_path: Path, pdf_path: Path) -> str:
@@ -2198,6 +2444,9 @@ def main(argv: list[str] | None = None) -> int:
     if not html_path.is_file():
         print(f"Error: file not found: {html_path}", file=sys.stderr)
         return 2
+    if problem := wrong_encoding(html_path):
+        print(f"Error: {problem}.", file=sys.stderr)
+        return 2
 
     notes: list[str] = []
     places: list[str] = []
@@ -2221,6 +2470,8 @@ def main(argv: list[str] | None = None) -> int:
             print("Send these files with the report, in the same folders:")
             for name in travel:
                 print(f"  {name}")
+        if size := total_size(html_path, travel):
+            print(size)
         return 0
 
     out_path = (args.out.expanduser() if args.out else html_path.with_suffix(".pdf")).resolve()

@@ -6,6 +6,9 @@ head-of-household line in census cards) from each numbered frame, optionally
 rotates and boosts contrast, labels each strip with its frame number, and
 stacks N frames per JPEG sheet for fast visual triage.
 
+With --tiles, cuts each frame into overlapping tiles for close reading instead,
+in color and at full resolution, and prints the box of each tile on the whole page.
+
 Requires Pillow. Without it, the script prints the install steps. Never overwrites
 originals or existing output strips. Always inspect candidate frames at full resolution before
 transcribing.
@@ -13,7 +16,9 @@ transcribing.
 Usage:
   python3 scripts/scan_montage.py scans/ --out strips/ --box 0.05,0.10,0.95,0.28 --half auto --contrast 1.3
   python3 scripts/scan_montage.py scans/ --out pairs/ --box 0,0.40,1,0.60 --spread 12 13
+  python3 scripts/scan_montage.py scans/ --out tiles/ --tiles 2x2 --first 12 --last 12
   python3 scripts/scan_montage.py scans/ --audit-only --first 1 --last 240
+  python3 scripts/scan_montage.py scans/ --audit-only --first 1 --last 240 --number-regex 'f_([0-9]+)_'
 """
 from __future__ import annotations
 
@@ -58,8 +63,12 @@ SEPARATED_STAMP = re.compile(r"(?<!\d)(20\d\d)([-._])(0[1-9]|1[0-2])\2(0[1-9]|[1
 # Telegram Desktop numbers the photos of an export, as in 'photo_3@12-05-2024_14-03-22'.
 EXPORT_TIME = re.compile(r"(?<=\d)@\d\d-\d\d-\d{4}_\d\d-\d\d-\d\d(?!\d)")
 STAMP_TOKEN = re.compile(r"20\d{12}(?:\d{3})?")
-# As in 'Screenshot 2026-05-12 at 14.03.22'. The word before the time depends on the language.
-SCREENSHOT_TIME = re.compile(r"(?<!\d)20\d\d-\d\d-\d\d\s[^\W\d_]{1,4}\s\d{1,2}[.:]\d\d[.:]\d\d(?!\d)")
+# As in 'Screenshot 2026-05-12 at 14.03.22'. The word before the time depends on the language: 'a las', 'a la(s)', 'kl.', 'kello' or '-'.
+# A Mac can store the accent of 'à' as a sign of its own.
+SCREENSHOT_TIME = re.compile(r"(?<!\d)20\d\d-\d\d-\d\d\s(?:(?:[^\W\d_][\u0300-\u036f]?){1,4}|a\s(?:las?|la\(s\)|les)|kl\.|kello|[-\u2013])"
+                             r"\s\d{1,2}[.:]\d\d[.:]\d\d(?!\d)")
+
+NUMBER_REGEX: re.Pattern | None = None  # The --number-regex of this run.
 
 
 def pillow_advice(script: str) -> str:
@@ -109,6 +118,9 @@ def _all_differ(paths: list[Path]) -> bool:
 
 def frame_token(path: Path) -> str | None:
     stem = path.stem
+    if NUMBER_REGEX:
+        match = NUMBER_REGEX.search(stem)
+        return match[1] if match and (match[1] or "").isdecimal() else None
     if copy := COPY_SUFFIX.fullmatch(stem):
         try:
             modified = path.parent.stat().st_mtime_ns
@@ -153,6 +165,15 @@ def screenshot_advice(names: list[str]) -> str:
             "Add a frame number to each name, such as f_0001.jpg.")
 
 
+def name_advice(names: list[str]) -> list[str]:
+    """Explain why images count as images without a frame number."""
+    if NUMBER_REGEX and names:
+        more = f" and {len(names) - 3} more" if len(names) > 3 else ""
+        return [f"--number-regex finds no number in: {', '.join(names[:3])}{more}. "
+                "It reads each name without its extension. Check the pattern, or rename the files."]
+    return [advice for advice in (image_id_advice(names), screenshot_advice(names)) if advice]
+
+
 def select_frames(
     directory: Path,
     first: int | None,
@@ -180,8 +201,12 @@ def select_frames(
                        and not p.name.startswith(".") and (n := frame_number(p)) is not None]
             low = min(numbers) if first is None else max(0, first)
             high = max(numbers) if last is None else last
+            same = " with the same --number-regex" if NUMBER_REGEX else ""
+            place = ""
+            if not NUMBER_REGEX and re.search(r"\d+", frames[num].stem)[0] != re.search(r"\d+", path.stem)[0]:
+                place = " If the last number in these names is not the frame number, mark its place with --number-regex, such as 'f_([0-9]+)_'."
             raise ValueError(f"duplicate frame {num}: {frames[num].name} and {path.name}. "
-                             f"To list all duplicates, run --audit-only --first {low} --last {high}.")
+                             f"To list all duplicates, run --audit-only --first {low} --last {high}{same}.{place}")
         frames[num] = path
     # A phone time has 14 digits, or 17 with milliseconds.
     return [frames[n] for n in sorted(frames, key=lambda n: int(str(n).ljust(17, "0")) if n >= 10**13 else n)[::step]]
@@ -235,6 +260,8 @@ def explain_no_frames(directory: Path) -> str:
     if numbers := {num for p in images if (num := frame_number(p)) is not None}:
         unread = unread_scans(directory, None, None, numbers)
         return f" Frame numbers present: {list_ranges(numbers)}.{f' {unread}' if unread else ''}"
+    if images and NUMBER_REGEX:
+        return " --number-regex finds no number in any image name here. It reads each name without its extension. Check the pattern."
     if images:
         return " No image name here holds a frame number. Add one to each name, such as f_0001.jpg."
     if folders := scan_folders(directory):
@@ -373,6 +400,23 @@ def parse_box(value: str) -> tuple[float, float, float, float]:
     return x0, y0, x1, y1
 
 
+def parse_tiles(value: str) -> tuple[int, int]:
+    match = re.fullmatch(r"([1-9][0-9]?)[xX\u00d7]([1-9][0-9]?)", value)
+    if not match or max(grid := (int(match[1]), int(match[2]))) > TILE_LIMIT:
+        raise argparse.ArgumentTypeError(f"expected COLUMNSxROWS, such as 2x2, with 1 to {TILE_LIMIT} columns and rows")
+    return grid
+
+
+def parse_number_regex(value: str) -> re.Pattern:
+    try:
+        pattern = re.compile(value)
+    except (re.error, OverflowError, RecursionError) as exc:
+        raise argparse.ArgumentTypeError(f"not a regular expression: {exc}") from exc
+    if pattern.groups != 1:
+        raise argparse.ArgumentTypeError(f"the pattern needs exactly one group around the frame number, such as 'f_([0-9]+)_', and it has {pattern.groups}")
+    return pattern
+
+
 def whole_page_box(box: tuple[float, float, float, float], half: str) -> str:
     """Convert a box measured on half a page to the whole page."""
     shift = 0.5 if half == "right" else 0
@@ -427,6 +471,43 @@ def on_white(image):
     return paper
 
 
+def cut_box(path: Path, box: tuple[float, float, float, float], half: str, rotate: int, tiles: bool = False):
+    """Cut the box out of the upright page, in gray, or for tiles in color.
+
+    Also return its pixel box on the whole page, the page size, the side, and whether --half cut an upright page.
+    """
+    from PIL import Image, ImageOps
+
+    try:
+        with Image.open(path) as source:
+            img = on_white(ImageOps.exif_transpose(source))
+            if tiles and img.mode not in {"1", "L", "LA"} and not img.mode.startswith("I"):
+                img = img.convert("RGB")
+            else:
+                img = to_gray(img)
+    except SyntaxError as exc:  # Pillow raises it for a broken part of a PNG.
+        raise OSError(str(exc)) from exc
+    if (pages := tiff_pages(path)) > 1:
+        print(f"{path.name} holds {pages} pages. {'The tiles show' if tiles else 'The sheet shows'} page 1. Export the other pages to their own files.",
+              file=sys.stderr)
+    if rotate:
+        img = img.rotate(rotate, expand=True)
+    page = w, h = img.size
+    upright = half in {"left", "right"} and w <= h
+    if half == "auto":
+        half = "right" if w > h else "none"
+    left = w // 2 if half == "right" else 0
+    if half == "right":
+        w -= left
+    elif half == "left":
+        w //= 2
+    x0, y0, x1, y1 = box
+    px = (left + int(w * x0), int(h * y0), left + int(w * x1), int(h * y1))
+    if px[2] <= px[0] or px[3] <= px[1]:
+        raise ValueError(f"crop region is empty after rounding: {path.name}")
+    return img.crop(px), px, page, "full" if half == "none" else half, upright
+
+
 def make_strip(
     path: Path,
     box: tuple[float, float, float, float],
@@ -435,34 +516,14 @@ def make_strip(
     width: int,
     contrast: float,
 ):
-    from PIL import Image, ImageEnhance, ImageOps
+    from PIL import ImageEnhance
 
-    with Image.open(path) as source:
-        img = to_gray(on_white(ImageOps.exif_transpose(source)))
-    if (pages := tiff_pages(path)) > 1:
-        print(f"{path.name} holds {pages} pages. The sheet shows page 1. Export the other pages to their own files.",
-              file=sys.stderr)
-    if rotate:
-        img = img.rotate(rotate, expand=True)
-    w, h = img.size
-    upright = half in {"left", "right"} and w <= h
-    if half == "auto":
-        half = "right" if w > h else "none"
-    if half == "right":
-        img = img.crop((w // 2, 0, w, h))
-    elif half == "left":
-        img = img.crop((0, 0, w // 2, h))
-    w, h = img.size
-    x0, y0, x1, y1 = box
-    px = (int(w * x0), int(h * y0), int(w * x1), int(h * y1))
-    if px[2] <= px[0] or px[3] <= px[1]:
-        raise ValueError(f"crop region is empty after rounding: {path.name}")
-    strip = img.crop(px)
+    strip, _, _, side, upright = cut_box(path, box, half, rotate)
     if contrast != 1.0:
         strip = ImageEnhance.Contrast(strip).enhance(contrast)
     height = max(1, round(width * strip.size[1] / strip.size[0]))
     result = strip.resize((width, height))
-    result.info["frame_side"] = "full" if half == "none" else half
+    result.info["frame_side"] = side
     result.info["upright"] = upright
     return result
 
@@ -515,6 +576,11 @@ def build_spread(
         except BaseException:
             target.unlink(missing_ok=True)
             raise
+    if all(across >= 1.2 * down for across, down in (strip_size(path, (0, 0, 1, 1), "none", rotate) for path in (left, right))):
+        number = frame_number(left)
+        print(f"Both frames are wider than high, so each may already show two facing pages: {left.name}, {right.name}. If they do, this sheet sets "
+              f"the rows of two openings side by side. To cut the band from one frame, use --first {number} --last {number} in place of --spread.",
+              file=sys.stderr)
     return target
 
 
@@ -639,7 +705,139 @@ def build_sheets(
     return written
 
 
+TILE_OVERLAP = 0.08  # The part of a tile that the next tile shows again, so that no word is cut in both.
+TILE_SIDE = 1600  # Many readers shrink an image with a longer side.
+TILE_LIMIT = 50  # Columns or rows in one run.
+
+
+def tile_edges(length: int, count: int) -> list[tuple[int, int]]:
+    """Cut a length into equal parts that overlap."""
+    size = length / (count - (count - 1) * TILE_OVERLAP)
+    starts = [i * size * (1 - TILE_OVERLAP) for i in range(count)]
+    return [(round(start), round(start + size)) for start in starts]
+
+
+def tile_grid(size: tuple[int, int]) -> tuple[int, int]:
+    """Return the smallest grid with tiles that no reader has to shrink."""
+    columns, rows = (max(1, math.ceil((side / TILE_SIDE - TILE_OVERLAP) / (1 - TILE_OVERLAP) - 1e-9)) for side in size)
+    return columns, rows
+
+
+def tile_options(size: tuple[int, int], box: tuple[float, float, float, float]) -> str:
+    """Give options for tiles that no reader has to shrink. If one run cannot make so many, cut the box into parts."""
+    parts = []
+    for side in size:
+        count = 1
+        # A box can move an edge by a pixel, because its values are rounded.
+        while max(tile_grid((max(b - a for a, b in tile_edges(side, count)) + 2, 1))) > TILE_LIMIT:
+            count += 1
+        parts.append(tile_edges(side, count))
+    if len(parts[0]) == len(parts[1]) == 1:
+        return "--tiles {}x{}".format(*tile_grid(size))
+    columns, rows = tile_grid(tuple(max(b - a for a, b in edges) + 2 for edges in parts))
+    boxes = []
+    for y0, y1 in parts[1]:
+        for x0, x1 in parts[0]:
+            edges = (box[start] + (box[start + 2] - box[start]) * at / size[start] for start, at in ((0, x0), (1, y0), (0, x1), (1, y1)))
+            boxes.append("--box " + ",".join(f"{round(v, 6):g}" for v in edges))
+    more = f", ... ({len(boxes) - 10} more parts)" if len(boxes) > 10 else ""
+    return f"--tiles {columns}x{rows} once for each part, with its own --prefix: {', '.join(boxes[:10])}{more}"
+
+
+def build_tiles(
+    frames: list[Path],
+    box: tuple[float, float, float, float],
+    half: str,
+    rotate: int,
+    contrast: float,
+    grid: tuple[int, int],
+    out_dir: Path,
+    prefix: str,
+    sides: Counter,
+    upright: list[int],
+) -> dict[int, tuple[tuple[int, int], tuple[int, int]]]:
+    """Save each frame as overlapping tiles and print the box of each one on the whole upright page.
+
+    Return the size of the page and of the part under the tiles for each frame number.
+    """
+    from PIL import Image, ImageEnhance
+
+    if "/" in prefix or "\\" in prefix:
+        raise ValueError("--prefix must be a filename prefix, not a path")
+    columns, rows = grid
+    targets = {path: [out_dir / f"{prefix}{frame_number(path):04d}-r{row + 1}c{column + 1}.jpg" for row in range(rows) for column in range(columns)]
+               for path in frames}
+    for target in (target for files in targets.values() for target in files):
+        if target.exists() or target.is_symlink():
+            raise FileExistsError(f"output already exists (overwrite refused): {target}. "
+                                  "To keep both sets, use another --prefix, such as close-, or another --out folder.")
+    sizes = {}
+    for path, files in targets.items():
+        number, current, saved = frame_number(path), path, []
+        try:
+            part, area, page, side, high = cut_box(path, box, half, rotate, tiles=True)
+            across, down = tile_edges(part.width, columns), tile_edges(part.height, rows)
+            places = [(x0, y0, x1, y1) for y0, y1 in down for x0, x1 in across]
+            if any(x1 <= x0 or y1 <= y0 for x0, y0, x1, y1 in places):
+                raise ValueError(f"the scan is too small for {columns}x{rows} tiles")
+            if max(max(x1 - x0, y1 - y0) for x0, y0, x1, y1 in places) > JPEG_LIMIT:
+                raise ValueError(f"a tile would be longer than {JPEG_LIMIT} pixels, the limit of a JPEG. Use {tile_options(part.size, box)}")
+            if contrast != 1.0:
+                part = ImageEnhance.Contrast(part).enhance(contrast)
+            part.info.clear()  # Pillow copies the comment of the source into a new JPEG.
+            current = None
+            for place, target in zip(places, files):
+                with target.open("xb") as handle:
+                    saved.append(target)
+                    part.crop(place).save(handle, format="JPEG", quality=92)
+        except BaseException as exc:
+            for target in saved:  # A frame without all its tiles would stop the next run.
+                target.unlink(missing_ok=True)
+            if isinstance(exc, (OSError, ValueError, Image.DecompressionBombError)):
+                raise MontageFailure(exc, number, current) from exc
+            raise
+        for (x0, y0, x1, y1), target in zip(places, files):
+            edges = ((area[0] + x0) / page[0], (area[1] + y0) / page[1], (area[0] + x1) / page[0], (area[1] + y1) / page[1])
+            print(target, ",".join(f"{round(v, 6):g}" for v in edges), sep="\t", flush=True)
+        sizes[number] = page, part.size
+        sides[side] += 1
+        if high:
+            upright.append(number)
+    return sizes
+
+
+def tile_advice(sizes: dict[int, tuple[tuple[int, int], tuple[int, int]]], grid: tuple[int, int], box: tuple[float, float, float, float]) -> list[str]:
+    """Name the scans that need no tiles, and a grid for tiles that are still too large."""
+    def named(numbers: list[int]) -> str:
+        return f"frame{'s' if len(numbers) > 1 else ''} {list_ranges(numbers)}"
+
+    notes = []
+    if grid != (1, 1):
+        if small := [n for n, (page, _) in sizes.items() if max(page) <= TILE_SIDE]:
+            notes.append(f"Small scans, at most {TILE_SIDE} pixels on the long side: {named(small)}. "
+                         "Open the whole image instead. Tiles show no more detail.")
+        if small := [n for n, (page, part) in sizes.items() if max(part) <= TILE_SIDE < max(page)]:
+            notes.append(f"The chosen part is at most {TILE_SIDE} pixels on its long side in {named(small)}. "
+                         "Use --tiles 1x1 to read it in one piece.")
+    largest = {n: tuple(max(b - a for a, b in tile_edges(side, count)) for side, count in zip(part, grid)) for n, (_, part) in sizes.items()}
+    if large := [n for n in sizes if max(largest[n]) > TILE_SIDE]:
+        width, height = max((largest[n] for n in large), key=max)
+        options = tile_options(tuple(map(max, zip(*(sizes[n][1] for n in large)))), box)
+        notes.append(f"Large tiles, up to {width} x {height} pixels, in {named(large)}. A reader that shrinks images above {TILE_SIDE} pixels can lose "
+                     f"small script. For tiles that fit, run again with {options}{'' if '--box' in options else ' and another --prefix, such as close-'}.")
+    return notes
+
+
 def main(argv: list[str] | None = None) -> int:
+    global NUMBER_REGEX
+    try:
+        return run(argv)
+    finally:
+        NUMBER_REGEX = None
+
+
+def run(argv: list[str] | None = None) -> int:
+    global NUMBER_REGEX
     # Escape letters that a legacy console cannot print. This form is also valid in JSON.
     if hasattr(sys.stdout, "reconfigure") and sys.stdout.errors == "strict":
         codecs.register_error("jsonescape", lambda exc: (json.dumps(exc.object[exc.start:exc.end])[1:-1], exc.end))
@@ -648,7 +846,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("directory", type=Path, help="Folder of scan images (frame number = last integer in stem, without a copy suffix such as ' (1)' or ' copy 2', or '(1)' beside the original, or a FamilySearch image ID. A photo name such as IMG_20240512_143022 or '2024-05-12 14.30.22' counts by date and time, and a screenshot time does not count)")
     ap.add_argument("--out", type=Path, help="Output directory for contact-strip JPEGs")
     ap.add_argument("--box", type=parse_box, help="Fractional crop box after rotation: x0,y0,x1,y1. With --half, measure the box on the chosen half: "
-                         "0.6,0.1,0.9,0.3 of the whole spread is 0.2,0.1,0.8,0.3 with --half right")
+                         "0.6,0.1,0.9,0.3 of the whole spread is 0.2,0.1,0.8,0.3 with --half right. With --tiles, cut this part alone (default: the whole page)")
+    ap.add_argument("--tiles", type=parse_tiles, metavar="COLUMNSxROWS",
+                    help="Cut each frame into overlapping tiles for close reading, such as 2x2, in color and at full resolution. "
+                         "Prints each file and its box on the whole upright page, for artifact-region.csv")
     ap.add_argument("--spread", nargs=2, type=int, metavar=("LEFT", "RIGHT"),
                     help="Place --box of two facing pages side by side, by frame number")
     ap.add_argument("--right-box", type=parse_box, help="Crop box of the same height for the right page of --spread (default: --box)")
@@ -660,14 +861,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--first", type=int, help="First frame number to include")
     ap.add_argument("--last", type=int, help="Last frame number to include")
     ap.add_argument("--step", type=int, default=1, help="Sample every Nth frame (default: 1; e.g., 2 for title sweeps)")
+    ap.add_argument("--number-regex", type=parse_number_regex, metavar="PATTERN",
+                    help="Regular expression with one group around the frame number, for names that end in another number: 'f_([0-9]+)_' reads 36 from "
+                         "f_0036_300dpi.jpg. It reads the name without its extension, and the first match counts. "
+                         "A name without a number there counts as unnumbered (default: the last number)")
     ap.add_argument("--half", choices=["none", "left", "right", "auto"], default="none",
                     help="Half of spread to crop after rotation; 'auto' takes right half on landscape images")
     ap.add_argument("--rotate", type=int, choices=[0, 90, -90, 180], default=0, help="Rotation in degrees before crop. A positive value turns the scan counterclockwise")
-    ap.add_argument("--per-sheet", type=int, default=12, help="Frames stacked per strip sheet (default: 12)")
-    ap.add_argument("--width", type=int, default=1000, help="Strip width in pixels (default: 1000)")
+    ap.add_argument("--per-sheet", type=int, help="Frames stacked per strip sheet (default: 12)")
+    ap.add_argument("--width", type=int, help="Strip width in pixels (default: 1000)")
     ap.add_argument("--contrast", type=float, default=1.0, help="Contrast multiplier (default: 1.0)")
-    ap.add_argument("--prefix", help="Filename prefix for output sheets (default: strip-, or spread- with --spread)")
+    ap.add_argument("--prefix", help="Filename prefix for output sheets (default: strip-, spread- with --spread, or tile- with --tiles)")
     args = ap.parse_args(argv)
+    NUMBER_REGEX = args.number_regex
 
     if not math.isfinite(args.contrast) or args.contrast <= 0:
         print("Error: use a finite --contrast value above zero.", file=sys.stderr)
@@ -681,7 +887,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: directory not found: {directory}", file=sys.stderr)
         return 2
     if args.audit_only:
-        if args.out or args.box or args.spread or args.right_box or args.step != 1:
+        if args.out or args.box or args.spread or args.right_box or args.tiles or args.step != 1:
             print("Error: use --audit-only with --first and --last alone.", file=sys.stderr)
             return 2
         if args.first is None or args.last is None or args.first < 0:
@@ -693,13 +899,29 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Error: {exc}", file=sys.stderr)
             return 2
         print(json.dumps(report, ensure_ascii=False, indent=2))
-        for advice in filter(None, (image_id_advice(report["unnumbered"]), screenshot_advice(report["unnumbered"]))):
+        for advice in name_advice(report["unnumbered"]):
             print(advice, file=sys.stderr)
         if report["unreadable_files"]:
             print("Files under unreadable_files hold no JPEG, PNG, TIFF, WebP, JPEG 2000, GIF or BMP image. For the reason, run hash_artifact.py on them.", file=sys.stderr)
         if not (report["present"] or report["unnumbered"] or report["outside_range"]["count"]) and (folders := scan_folders(directory)):
             print(f"The folder itself holds no image to audit.{folders}", file=sys.stderr)
         return 1 if any(report[key] for key in ("missing", "duplicates", "unnumbered", "empty_files", "web_pages", "cut_files", "unreadable_files")) else 0
+    if args.tiles:
+        if args.spread or args.right_box:
+            print("Error: --tiles cuts single frames. Leave out --spread and --right-box.", file=sys.stderr)
+            return 2
+        if args.per_sheet is not None or args.width is not None:
+            print("Error: --tiles keeps the full resolution and stacks nothing. Leave out --width and --per-sheet.", file=sys.stderr)
+            return 2
+        if args.out is None:
+            print("Error: --tiles needs --out, a folder for the tiles.", file=sys.stderr)
+            return 2
+        args.box = args.box or (0.0, 0.0, 1.0, 1.0)
+        if args.tiles == (1, 1) and args.box == (0, 0, 1, 1) and args.half == "none":
+            print("Error: --tiles 1x1 is the whole page. Open the scan itself, or ask for more tiles, such as 2x2.", file=sys.stderr)
+            return 2
+    args.per_sheet = 12 if args.per_sheet is None else args.per_sheet
+    args.width = 1000 if args.width is None else args.width
     if args.out is None or args.box is None:
         print("Error: --out and --box are required to build images.", file=sys.stderr)
         return 2
@@ -754,16 +976,20 @@ def main(argv: list[str] | None = None) -> int:
         if not frames:
             print(f"Error: no frames found in the requested range.{explain_no_frames(directory)}", file=sys.stderr)
             return 1
-        for advice in filter(None, (image_id_advice([p.name for p in skipped]), screenshot_advice([p.name for p in skipped]))):
+        for advice in name_advice([p.name for p in skipped]):
             print(advice, file=sys.stderr)
         out_dir.mkdir(parents=True, exist_ok=True)
         sides: Counter = Counter()
         upright: list[int] = []
-        written = build_sheets(
-            frames, args.box, args.half, args.rotate, args.width, args.contrast,
-            args.per_sheet, out_dir, "strip-" if args.prefix is None else args.prefix,
-            on_sheet=lambda target: print(target, flush=True), sides=sides, upright=upright,
-        )
+        if args.tiles:
+            sizes = build_tiles(frames, args.box, args.half, args.rotate, args.contrast, args.tiles, out_dir,
+                                "tile-" if args.prefix is None else args.prefix, sides, upright)
+        else:
+            written = build_sheets(
+                frames, args.box, args.half, args.rotate, args.width, args.contrast,
+                args.per_sheet, out_dir, "strip-" if args.prefix is None else args.prefix,
+                on_sheet=lambda target: print(target, flush=True), sides=sides, upright=upright,
+            )
     except MontageFailure as exc:
         src = f" (source: {exc.failed_source})" if exc.failed_source else ""
         advice = frame_advice(exc.failed_source, exc.__cause__) if exc.failed_source else "Fix the issue"
@@ -785,7 +1011,8 @@ def main(argv: list[str] | None = None) -> int:
         if gaps := missing_ranges(numbers, first, last):
             listed = ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in gaps[:10])
             more = f", ... ({len(gaps) - 10} more gaps)" if len(gaps) > 10 else ""
-            print(f"Missing in range: {listed}{more}. For the full list, run --audit-only --first {first} --last {last}.",
+            same = " with the same --number-regex" if NUMBER_REGEX else ""
+            print(f"Missing in range: {listed}{more}. For the full list, run --audit-only --first {first} --last {last}{same}.",
                   file=sys.stderr)
     elif shifts := step_shifts([frame_number(p) for p in present], args.step):
         print(shifts, file=sys.stderr)
@@ -803,6 +1030,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"--half auto leaves out {left} left page{'s' if left > 1 else ''}. "
               f"To see {'them' if left > 1 else 'it'}, run again with --half left and another --prefix, such as left-.{portrait}",
               file=sys.stderr)
+    if args.tiles:
+        for note in tile_advice(sizes, args.tiles, args.box):
+            print(note, file=sys.stderr)
+        print("Each printed line gives a tile and its box on the whole upright page, for artifact-region.csv."
+              f"{f' Enter {args.rotate} as rotation.' if args.rotate else ''}", file=sys.stderr)
+        print(f"Frames: {len(frames)}; tiles: {len(frames) * args.tiles[0] * args.tiles[1]}", file=sys.stderr)
+        return 0
     side = next((s for s in ("left", "right") if sides[s]), None)
     if side and args.box != (0, 0, 1, 1):  # A strip of the whole half marks no entry.
         print(f"Box on the whole page for artifact-region.csv, for the {side} half: {whole_page_box(args.box, side)}."

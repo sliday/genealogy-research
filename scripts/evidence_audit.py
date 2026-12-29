@@ -19,6 +19,7 @@ several people that the date checks skip, and spreadsheet copies newer than thei
 Questions dates after today, lives over 105 years and marriages under 14. Notes name event
 types in other languages, copies of a register, missing columns and merged people in a report.
 Lists artifacts whose file lies outside the case folder, and claims without a text or people.
+Questions merges into a missing person, merges in a circle, and parent links in a circle.
 Finds living people also by names in another case, with one of two surnames, or split over table cells.
 Names spreadsheet error values, damaged letters in names, dates that lost their century, sorted
 days that differ from the written date, and scans that the scan log names but not as read.
@@ -30,6 +31,14 @@ report.html with the registers, the date of a sentence with its claim, and the g
 Questions a claim with another date than its event, links that cite the claim of another pair, a grandparent
 entered as a parent, and a birth_estimate far from the birth event. Notes name record dates and call
 numbers that a spreadsheet changed, and saved search results without a register row.
+Counts one scan as one source if its links differ only in the zoom or position of a known viewer. Questions one
+image that records of different years cite, and an exact birth date that rests only on an age. Lists each site
+whose newest search is blocked or partial, with the blocker, the next step and the day when it last worked.
+A text of such a search that can name a living person shows only the ID of the search.
+Questions a quotation in the report that gives another name, number or trade than the saved reading of its
+artifact, and an estimated year that does not fit an event or a child. Notes name events and relationships that
+stand in two rows. Gives the line of the report where the name of each possibly living person stands.
+Counts a group label in the scan log, such as 008-009, as its images, by the same rule as scan_log.py.
 
 Also supports scaffolding a new case folder with --init (refuses to write inside
 this skill repository to keep private family data out of git checkouts).
@@ -53,14 +62,15 @@ import shlex
 import sys
 import unicodedata
 import urllib.parse
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import Counter
+from difflib import SequenceMatcher
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from html.parser import HTMLParser
 from itertools import accumulate, product
 from pathlib import Path, PurePosixPath
-from typing import Callable, Iterable
+from typing import Callable, Iterable, NamedTuple
 
 REGISTER_SCHEMAS: dict[str, list[str]] = {
     "person-register.csv": [
@@ -284,6 +294,8 @@ MERGED_RE = re.compile(
     r"|(?P<mutual>merged with|duplicate of|same (?:person )?as)\s{1,3}[^\W\d_]{1,10}[_-]?\d{1,9}(?![\w-]|\s{0,3}\?)", re.I | re.S)
 # Other words for a merge give a note.
 MERGE_WORD_RE = re.compile(r"(?:merg|duplic|dubl|scalon|połączon|объедин|слит|об.єднан|zusammengef|vereinigt|fusion)(?!.{0,80}(?:\?|\b(?:from|records?)\b))", re.I | re.S)
+# The ID in "merged into P-0099", also one that the register lacks.
+MERGE_TARGET_RE = re.compile(rf"(?<![\w{DASHES}-])([^\W\d_]{{1,10}}[_{DASHES}-]?)[0-9]{{1,9}}(?![\w{DASHES}-])")
 NO_DATA_RE = re.compile(r"brak\b|no data|not (?:known|recorded)|unknown|нет данных|немає даних|keine angaben?|nieznan|неизвест|невідом|unbekannt")
 GREGORIAN_RE = re.compile("gregor|григор")
 FOUR_DIGITS_RE = re.compile(r"(?<![0-9])[0-9]{4}(?![0-9])")
@@ -304,6 +316,26 @@ YEAR_LABEL_RE = re.compile(r"(?:^|[,(]\s*|\b(?:im|dem|des|the)\s+)(?:year|jahr(?
 OPEN_ESTIMATE_RE = re.compile(
     r"[>≥+?]|[0-9]\s?[–—-]\s*$|\b(?:after|since|later|from|po|od|после|с|після|з|nach|ab|seit|après|dopo|después|not|no|nie|не|nicht|living|alive"
     r"|żyj\w*|жив\w*|lebt)\b|[0-9]s\b|[0-9]-?[ех]\b", re.I)
+# ">1850", "1850+", "1850-" and "1850/" set no latest year. "1850 +/- 5" does.
+OPEN_END_RE = re.compile(r"[>≥]\W{0,9}[0-9]|[0-9][^\w+]{0,9}\+(?!\s?/?\s?-)|(?:[/…→-]|\.\.)\W{0,9}$")
+# "1820s", "1820-х годов" and "1820er Jahre" run to 1829.
+DECADE_RE = re.compile(r"(?<=[0-9]{4})(?:['’]?s|\s?-?(?:х|е|ые|ті|er|te))\b|\b(?:годы|годов|годах|роки|років|роках|jahren?|lata|latach|years)\b")
+# Only these words, a month and a calendar can stand beside the year of a historic birth. "After" and unknown words keep the privacy review.
+BIRTH_WORDS = set((
+    "before bef by until till prior to ante przed do до перед vor bis avant antes prima de del c ca cca cir circa about abt approx approximately around est estimated ok około ок около"
+    " прибл приблизительно примерно близько біля приблизно um gegen etwa ungefähr env environ vers hacia b born birth ur urodzony urodzona род родился родилась нар народився народилася"
+    " geb geboren né née nato nata nacido nacida bapt baptized baptised in on the of and or between bet betw early mid late beginning end spring summer autumn fall winter year st nd rd th"
+    " w we dnia r rok roku lub albo i a między początek początku koniec końcu połowa połowie wiosną latem jesienią zimą в во г гг год года году или и между начало начале конец конце середина середине"
+    " весной летом осенью зимой го у р рр рік року році або і й та між початок початку кінець кінці навесні влітку восени взимку im am den dem der des jahr jahres und oder zwischen anfang ende mitte"
+    " frühjahr frühling sommer herbst old new style o s n os ns ст нов стиль стиля стилю стилем styl stylu starego nowego kalendarz kalendarza stil stils alten neuen kalender calendar"
+    # Months that month_number does not read
+    " listopad listopada listopadzie листопад листопада листопаді липень мае").split())
+# The day or month beside a year: "15.03.1850", "03.1850", "1850-03-15", "3/15 March 1850" and "March 15, 1850".
+BIRTH_DAY_RE = re.compile(
+    r"(?<![0-9])(?:[0-9]{1,2}\s?[./-]\s?){1,2}(?=[0-9]{4}(?![0-9]))|(?<=[0-9]{4})(?:\s?[./-]\s?[0-9]{1,2}){2}(?![0-9])"
+    r"|(?<![0-9])(?:[0-9]{1,2}\s?/\s?)?[0-9]{1,2}(?:\.|st|nd|rd|th|-?го)?\s{0,3}(?=(?:(?:of|de|den)\s)?(?P<after>[^\W\d_]{3,12}|[ivx]{1,4}(?=\.?\s?[0-9]{4})))"
+    r"|(?P<before>[^\W\d_]{3,12})\.?\s[0-9]{1,2}(?:st|nd|rd|th)?,?\s(?=[0-9]{4}(?![0-9]))")
+CALENDAR_WORD_RE = re.compile(r"(?:julia|gregor|юлиан|юліан|григор)\w{0,10}")
 MIN_PARENT_AGE = 14  # references/dating-estimation-and-kin-terms.md
 MAX_PARENT_AGE = 75  # The register holds no sex, so the limit of a father serves both. gedcom_check.py has the same.
 MIN_MARRIAGE_AGE, MAX_LIFE_YEARS = 14, 105
@@ -506,13 +538,13 @@ def label_key(value: str) -> str:
     return re.sub(r"[\s_-]+", "-", value.strip()).casefold()
 
 
-@lru_cache(maxsize=4096)
+@lru_cache(maxsize=16384)
 def source_group_key(label: str) -> str:
     """Fold lookalike letters too. References keep theirs, because LEVEL_WORDS has Cyrillic words."""
     return chain_key(label).translate(LOOKALIKE_FOLD)
 
 
-@lru_cache(maxsize=4096)
+@lru_cache(maxsize=16384)
 def names_no_group(label: str) -> bool:
     key = chain_key(label)
     return (key in PLACEHOLDERS or re.sub(r"[\s_-]+", " ", key) in NO_GROUP_WORDS or bool(SHEET_ERROR_RE.fullmatch(label.strip()))
@@ -564,10 +596,18 @@ def is_user_tree(artifact: dict[str, str]) -> bool:
     return any(words <= TREE_WORDS and (words & TREE_NOUNS or words & TREE_SITES and "copy" not in words) for words in (kind, provenance))
 
 
+# These viewers keep the zoom and the position in the link. On another site x and y can name the record.
+VIEWER_HOST_RE = re.compile(
+    r"(?:^|\.)(?:genealodzy\.pl|familysearch\.org|szukajwarchiwach\.(?:gov\.)?pl|matricula-online\.eu|ancestry(?:library|institution)?\.(?:com?\.)?[a-z]{2,3})$")
+VIEW_FIELD_RE = re.compile(r"(?:^|&(?:amp;)?)(?:x|y|zoom(?:_?level)?|rotation|xywh)=[^&]*", re.I)
+
+
+@lru_cache(maxsize=16384)
 def address_key(url: str) -> str:
     """Reduce a web address to host, path and query. Keep the case of the path.
 
     A FamilySearch ark alone names its record or image. Its language and browsing parts do not.
+    The zoom and the position in a known viewer name no other scan.
     """
     try:
         parts = urllib.parse.urlsplit(url)
@@ -577,6 +617,8 @@ def address_key(url: str) -> str:
         return url
     if ark := re.search(r"/ark:/?(61903/\d+:\d+:[\w-]+)", parts.path):
         parts = parts._replace(path=f"/ark:/{ark[1]}", query="", fragment="")
+    elif "=" in parts.query + parts.fragment and VIEWER_HOST_RE.search(parts.hostname or ""):
+        parts = parts._replace(**{field: VIEW_FIELD_RE.sub("", getattr(parts, field)).strip("&") for field in ("query", "fragment")})
     return parts._replace(
         scheme="", netloc=parts.netloc.lower().removeprefix("www."), path=parts.path.removesuffix("/")).geturl()
 
@@ -616,6 +658,97 @@ def shared_locators(supporting: Iterable[str], artifact_by_id: dict[str, dict[st
             continue  # A site's home page locates no record.
         found.setdefault(tuple(sorted(matches)), "source_url_or_path")
     return found
+
+
+# These words count images. The others of PLACE_IN_BOOK_RE count pages and leaves. "f. 1" can be a fond and "k. 12" a box, so they stay out.
+IMAGE_WORDS = "images?|img|scans?|skan|frame|klatka|kadr|скан|кадр|снимок|изображение|зображення|знімок|bild|aufnahme|vue|immagine|imagen"
+PLACE_IN_BOOK_RE = re.compile(
+    rf"(?<![^\W_])(?:(?P<image>{IMAGE_WORDS})|pages?|pp|str|strona|стр|страница|стор|сторінка|лист|арк|аркуш|karta|folio|fol|bl|blatt|seite|side|sida|[psсл](?=\.))"
+    r"\.?\s{0,2}(?:n[ro]\.?|№)?\s{0,2}(?P<number>[0-9]{1,6})(?![0-9])")
+ACT_NUMBER_RE = re.compile(
+    r"(?<![^\W_])(?:acts?|akt\w?|entry|entries|record|row|line|poz|wpis|акт|запись|зап|запис|eintrag|acte|atto)\.?\s{0,2}(?:n[ro]\.?|№)?\s{0,2}[0-9]{1,6}(?:\s?[/-]\s?[0-9]{1,6})?[a-z]?(?![^\W_])")
+# After the image, a bare number counts the entries. Before it, "no. 9" can be the volume.
+ON_IMAGE_RE = re.compile(
+    r"(?<![^\W_])(?:(?:n[ro]|№|poz|pos|item)\.?\s{0,2}[0-9]{1,6}|(?:left|right|upper|lower|lewa|prawa|левая|правая|ліва|права|links|rechts)(?:\s(?:page|side|strona|half|страница|сторінка|seite))?)(?![^\W_])")
+IMAGE_LINK_RE = re.compile(
+    r"\.(?:jpe?g|png|gif|webp|jp2|bmp|heic)(?![\w.])|/ark:/61903/3:[0-9]:|^//(?:[\w-]{1,40}\.)?(?:szukajwarchiwach\.(?:gov\.)?pl/(?:.{1,80}/)?skan/|matricula-online\.eu/.{1,300}[?&]pg=[0-9]"
+    r"|ancestry\.[a-z.]{2,6}/.{1,200}/images/)", re.I)
+# One image of such a document holds events of many years.
+MANY_YEARS_RE = re.compile(
+    r"\b(?:famil(?:y|ies)[\s_-](?:list|sheet|card|book|register|bible|group|record|table|tree|page|chart)|households?|inhabitants|population|residents?|genealog|pedigree|grave|headstone|tombstone|epitaph"
+    r"|cemetery (?:register|card|book|photo)|service (?:record|file|card)|personnel|passport|notebook|diary|memoir|scrapbook|album|histor(?:y|ia|ii)\b|monograph|correspondence|kroni[kc]|chronik|хроник|хронік|истори|історі|pamiętnik|wspomn|воспоминан|спогад|tagebuch|erinnerung|monument|memorial|plaque|chronicle|marginal|margins?\b|annotation|status animarum|land (?:register|book)|cadast"
+    r"|(?:spis|kart|arkusz|ksi[ęe]g)\w{0,3} (?:rodzin|ludno|mieszka|meldunk|domow)|rodow|nagrob|adnotacj|dopisek|dopisk|przypis|kartotek|biblia"
+    r"|(?:посемейн|домов|похозяйств|семейн|родослов|надгроб|пометк|примечан|картотек|послужн|формулярн|личн\w{1,3} дел|особов\w{1,2} справ|посімейн|погосподар|сімейн|родовід|примітк|позначк)"
+    r"|(?:familien|sippen|seelen|einwohner|melde|hausbuch|grabst|randverm|beischreib|stammb|stammtaf|ahnen|kartei|grundbuch)"
+    r"|livret de famille|mentions? marginale|registre de population|pierre tombale|stato (?:di famiglia|delle anime)|annotazion|anotaci|lapid|lápida|gezins|bevolkingsreg|persoonskaart|grafste|husförh|församlingsb|familjebl|grav(?:sten|stein)|náhrob|rodinn)", re.I)
+# A page of an issue, a letter or a photograph is no page of one bound register.
+LOOSE_KIND_RE = re.compile(r"newspaper|gazet|газет|zeitung|journal|periodical|magazine|obituar|\bletter|письмо|^(?:photo(?:graph)?|фото(?:графия)?|foto(?:grafia)?|zdjęcie|postcard)$", re.I)
+INDEX_RE = re.compile(r"\b(?:ind(?:ex|ices|exes|eks\w{0,3}|ice|ici)|skorowidz\w{0,2}|индекс\w{0,3}|указател\w{1,3}|алфавит\w{0,4}|показчик\w{0,3}|індекс\w{0,3}|namen\w{0,8}verzeichnis\w{0,2}|répertoire|tables? (?:décennale|alphabétique)s?|índice|rejstřík|klapper|mutató)\b", re.I)
+
+
+def one_image_warnings(artifact_by_id: dict[str, dict[str, str]], notes: list[str]) -> list[str]:
+    """Question records of different years that cite one image. A small gap gives a note, because a page of a small parish can hold a few years."""
+    places: dict[tuple[str, str], list[tuple[int, str]]] = {}
+    for aid, row in artifact_by_id.items():
+        if (year := record_year(row.get("record_date", ""))) and not REJECTED_RE.match(row.get("status", "")):
+            link = row.get("source_url_or_path", "").strip()
+            place = ("link", address_key(link)) if group_key(link) not in PLACEHOLDERS else ("archive", chain_key(row.get("repository_or_archive", "")))
+            if place[1] not in PLACEHOLDERS:
+                places.setdefault(place, []).append((year, aid))
+    images: dict[tuple[str, str], list[tuple[int, str]]] = {}
+    for place, found in places.items():
+        if max(found)[0] - min(found)[0] > 1:
+            single = bool(place[0] == "link" and IMAGE_LINK_RE.search(place[1]))
+            for year, aid in found:
+                image = "one" if single else image_in_reference(artifact_by_id[aid].get("archival_reference", ""))
+                if image and (place[0] == "link" or image.count(" ") > 1):  # "p. 3" alone names no volume.
+                    images.setdefault((place[1], image), []).append((year, aid))
+    warnings = []
+    for found in images.values():
+        if max(found)[0] - min(found)[0] > 1:  # The search for the kind of document is slow.
+            found = sorted(pair for pair in found if not holds_many_years(artifact_by_id[pair[1]]))
+        gap = max((later[0] - year for (year, _), later in zip(found, found[1:])), default=0)
+        ids = [aid for _, aid in found]
+        if gap < 2:
+            continue
+        explained: set[str] = set()
+        for aid in ids:
+            text = " ".join(artifact_by_id[aid].get(field, "") for field in ("reliability_notes", "access_notes", "summary"))
+            if other := named_ids(text, ids) - {aid} - set(unexplained(text, ids)):
+                explained |= other | {aid}
+        if not explained.issuperset(ids):
+            (warnings if gap > 5 else notes).append(
+                f"{first_five(f'{aid} ({year})' for year, aid in found)}: these records cite one image, but {gap} years lie between them. "
+                "Review the image number, the link and the record_date of each record. If the image holds both years, name the other artifact in reliability_notes and say why.")
+    return warnings
+
+
+def record_year(day: str) -> int:
+    """Return the year of a record_date, or 0 for a doubt, a limit or a span."""
+    if SORTED_DATE_RE.fullmatch(day):
+        return int(day[:4]) if int(day[:4]) >= 1000 else 0
+    if days := full_dates(day):
+        return days[0][0]
+    return (month_only(day) or (0, 0))[0]
+
+
+def image_in_reference(reference: str) -> str:
+    """Return the part of a call number that names one image or page, without the act on it, or an empty text."""
+    if len(reference) > 300:
+        return ""
+    text = ACT_NUMBER_RE.sub(" ", chain_key(reference))
+    if not (found := next((m for m in PLACE_IN_BOOK_RE.finditer(text) if m["image"]), None) or PLACE_IN_BOOK_RE.search(text)):
+        return ""
+    rest = re.findall(r"[^\W_]+", f"{text[:found.start()]} {ON_IMAGE_RE.sub(' ', text[found.end():])}")
+    return " ".join(("image" if found["image"] else "page", str(int(found["number"])), *rest))
+
+
+def holds_many_years(artifact: dict[str, str]) -> bool:
+    kind = " ; ".join(artifact.get(field, "")[:1000] for field in ("source_type", "source_title", "archival_reference", "originality", "provenance_level"))
+    link = re.sub(r"index\.\w+|[_\W]+", " ", artifact.get("source_url_or_path", "")[:1000])
+    return bool(LOOSE_KIND_RE.search(artifact.get("source_type", "").strip()[:1000]) or group_key(artifact.get("source_type", "")) in {"book", "książka", "книга", "buch", "livre", "libro"}
+                or label_key(artifact.get("originality", "")) in {"derivative", "compiled", "abstract"} or INDEX_RE.search(f"{kind} ; {link}")
+                or MANY_YEARS_RE.search(" ; ".join((kind, link, *(artifact.get(field, "")[:1000] for field in ("summary", "reliability_notes"))))))
 
 
 def support_warnings(
@@ -1087,6 +1220,30 @@ def unbacked_declared_groups(
     return sorted(g for key, g in labels.items() if key not in valid_groups and key not in already_reported)
 
 
+def declared_group(group: str, declared: str, living: Callable[[], set[str]]) -> str:
+    """Quote a group that a row declares, or give its place in the list when its text can name a living person."""
+    if holds_name(group, living()):
+        return f"number {split_ids(declared).index(group) + 1} (it can name a living person)"
+    return repr(clean_text(group))
+
+
+def groups_held(declared: str, artifact_ids: Iterable[str], artifact_by_id: dict[str, dict[str, str]], living: Callable[[], set[str]]) -> str:
+    """Name the groups of the cited artifacts that the row does not declare. One of them can be the new name of a group.
+
+    `living` gives the words of name_words for people who can be alive. A group text with one of them stays out of the message.
+    """
+    named = {source_group_key(g) for g in split_ids(declared)}
+    held: dict[str, list[str]] = {}
+    for aid in dict.fromkeys(artifact_ids):
+        if (group := artifact_group(artifact_by_id.get(aid, {}))) and group not in named:
+            held.setdefault(group, []).append(aid)
+    shown = []
+    for ids in held.values():
+        label = artifact_by_id[ids[0]]["independence_group"]
+        shown.append(f"{'a group that can name a living person' if holds_name(label, living()) else clean_text(label)} ({first_five(ids)})")
+    return f". The cited artifacts hold: {first_five(shown)}. Correct the group or the artifacts." if shown else ""
+
+
 def is_unverified(artifact: dict[str, str]) -> bool:
     return UNVERIFIED_MARK in chain_key(artifact.get("provenance_level", ""))
 
@@ -1160,6 +1317,65 @@ def has_direct_provenanced_record(
     return False
 
 
+def merge_faults(merged: dict[str, str], states: dict[str, str], person_ids: set[str]) -> tuple[list[str], list[str]]:
+    """Question merges into a person whom the register lacks and merges in a circle. Add a note on merges that name nobody.
+
+    `merged` gives the person who took over each merged one, and `states` the candidate_status of each person.
+    """
+    prefixes = {_id_key(_id_prefix(pid)) for pid in person_ids}
+    lost: dict[str, list[str]] = {}
+    nameless: list[str] = []
+    for pid, other in merged.items():
+        target = next((m[0] for m in MERGE_TARGET_RE.finditer(states.get(pid, "")) if m[0] != pid and (m[0] in person_ids or _id_key(m[1]) in prefixes)), "")
+        if target and target not in person_ids:
+            lost.setdefault(target, []).append(pid)
+        elif not target and not other:
+            nameless.append(pid)
+    warnings = [f"{first_five(pids)}: candidate_status names {target}, which person-register.csv does not hold. "
+                "Correct the ID, or add the row of the person who stays." for target, pids in lost.items()]
+    seen: dict[str, str] = {}
+    for start in merged:
+        path, pid = [], start
+        while pid in merged and pid not in seen:
+            seen[pid] = start
+            path.append(pid)
+            pid = merged[pid]
+        if path and seen.get(pid) == start:
+            warnings.append(f"{first_five(path[path.index(pid):])}: candidate_status merges these people in a circle, so nobody stays. "
+                            "Decide who stays, and clear candidate_status in that row.")
+    return warnings, [f"{first_five(nameless)}: candidate_status speaks of a merge, but names no other person of the register. Write merged into ID."] if nameless else []
+
+
+def parent_loops(children: dict[str, dict[str, str]]) -> list[str]:
+    """Name each loop of more than two parent links. `children` gives the children of each parent with the row of the link.
+
+    Two people who are each other's parents have their own warning.
+    """
+    found: list[str] = []
+    place: dict[str, int] = {}  # The place of a person on the current path, or -1 once all their descendants are done.
+    for start in children:
+        if start in place:
+            continue
+        place[start] = 0
+        path, walk = [start], [iter(children[start])]
+        while path:
+            child = next(walk[-1], None)
+            if child is None:
+                place[path.pop()] = -1
+                walk.pop()
+            elif child not in place:
+                place[child] = len(path)
+                path.append(child)
+                walk.append(iter(children.get(child, ())))
+            elif place[child] >= 0 and (size := len(path) - place[child]) > 2:
+                ring = path[place[child]:place[child] + 6]
+                rows = [children[a][b] for a, b in zip(ring[:5], [*ring[1:], child])]
+                more = f" and {size - 5} more" if size > 5 else ""
+                found.append(f"{', '.join(rows)}{more}: these parent links run in a circle, from {', '.join(ring[:5])}{more} back to {child}. "
+                             "Nobody is their own ancestor. Check the direction and the person IDs of each row.")
+    return found
+
+
 def relationship_warnings(rows: list[dict[str, str]], people: set[str]) -> list[str]:
     if rows and "relationship_type" not in rows[0]:
         return missing_columns("relationship-register.csv", rows, {"biological_legal_household"})
@@ -1167,6 +1383,9 @@ def relationship_warnings(rows: list[dict[str, str]], people: set[str]) -> list[
     seen: dict[tuple[str, str, str, str, bool], str] = {}
     first: dict[tuple[str, str, str, str], tuple[str, int]] = {}
     parents: dict[str, dict[str, str]] = {}
+    children: dict[str, dict[str, str]] = {}
+    links: dict[tuple[str, str], str] = {}  # The first established row for each parent and child, in any role.
+    turned: set[tuple[str, str]] = set()
     spouses: dict[tuple[str, str], str] = {}
     checked = {(row.get("person_a_id", ""), row.get("person_b_id", "")) for row in rows
                if label_key(row.get("relationship_type", "")) == "parent-of" and row.get("status", "").casefold() not in {"disproven", "contradicted"}}
@@ -1200,8 +1419,13 @@ def relationship_warnings(rows: list[dict[str, str]], people: set[str]) -> list[
             role = stored_role
             if established and role == "biological":
                 parents.setdefault(b, {}).setdefault(a, rid)
+            if established and role not in {"step", "household"}:  # Such a tie can join older and younger people.
+                children.setdefault(a, {}).setdefault(b, rid)
             if established and (other := seen.get((kind, b, a, role, True))):
                 warnings.append(f"{rid} and {other}: each person is the other's parent. Check the direction.")
+                turned.add((min(a, b), max(a, b)))
+            if established:
+                links.setdefault((a, b), rid)
         else:
             continue
         other = seen.get((kind, a, b, role, not established)) if established or rank < 0 else None
@@ -1228,6 +1452,10 @@ def relationship_warnings(rows: list[dict[str, str]], people: set[str]) -> list[
             if married := spouses.get((min(parent, child), max(parent, child))):
                 warnings.append(f"{rid} and {married}: {parent} is recorded both as a biological parent and as a spouse of {child}. "
                                 "Check the person IDs in both rows.")
+    places = {link: n for n, link in enumerate(links)}
+    warnings.extend(f"{rid} and {links[b, a]}: each person is the other's parent. Check the direction and the roles."
+                    for (a, b), rid in links.items() if places.get((b, a), len(links)) < places[a, b] and (min(a, b), max(a, b)) not in turned)
+    warnings.extend(parent_loops(children))
     return warnings
 
 
@@ -1261,6 +1489,7 @@ def note_image(case_dir: Path, text: str) -> str:
     return re.split(r"[\\/]", re.split("[?#]", text)[0] if "://" in text else text)[-1]
 
 
+@lru_cache(maxsize=16384)
 def link_holds_key(text: str) -> bool:
     """Say whether a web address holds a login or a field that gedcom_check.py hides as a key."""
     if "://" not in text:
@@ -1314,6 +1543,7 @@ PAGE_NOTE_RE = re.compile(
     r"(.*\.\w{2,5})(?:\s{0,3},\s{0,3}|\s{0,3}\(\s{0,2}|\s{1,3})(?:pages?|pp?|pag|strona|strony|str|s|seiten?|blatt|bl|folio|fol|ff?|karta|karty|k|image|frame"
     r"|страниц[аы]|стор|стр|с|листы?|лл?|аркуш|арк)\.?\s{0,3}\d[\w.,\s\u2013-]{0,40}\)?\s{0,3}$", re.I)
 TEXT_SUFFIXES = {".txt", ".md", ".json", ".xml", ".doc", ".docx", ".odt", ".rtf", ".html", ".srt", ".vtt"}
+EXPORT_FOLDERS = {"page", "alto"}  # A Transkribus export keeps the text of 0001.jpg in page/0001.xml and alto/0001.xml, and mets.xml beside these folders.
 
 
 def unregistered_files(case_dir: Path, artifacts: Iterable[dict[str, str]], regions: Iterable[dict[str, str]]) -> list[str]:
@@ -1343,6 +1573,8 @@ def unregistered_files(case_dir: Path, artifacts: Iterable[dict[str, str]], regi
     for top in ("sources", "photos"):
         for folder, folders, files in os.walk(case_dir / top):
             place = Path(folder).relative_to(case_dir).as_posix()
+            export = any(name.casefold() in EXPORT_FOLDERS for name in folders)
+            scans = place.rpartition("/")[0] if place.rpartition("/")[2].casefold() in EXPORT_FOLDERS else place
             folders[:] = sorted(name for name in folders if not name.startswith(".") and key(f"{place}/{name}") not in paths
                                 and not (place == "sources" and name in IMPORT_FOLDERS))
             if key(place) in paths:
@@ -1351,7 +1583,9 @@ def unregistered_files(case_dir: Path, artifacts: Iterable[dict[str, str]], regi
                 path = key(f"{place}/{name}")
                 # act77.txt beside a registered act77.jpg is its transcription.
                 if not (name.startswith(".") or name.casefold() in {"thumbs.db", "desktop.ini"} or path in paths
-                        or key(name) in names or os.path.splitext(path)[0] in stems and os.path.splitext(path)[1] in TEXT_SUFFIXES):
+                        or key(name) in names or os.path.splitext(path)[1] in TEXT_SUFFIXES and (
+                            os.path.splitext(path)[0] in stems or scans != place and os.path.splitext(key(f"{scans}/{name}"))[0] in stems)
+                        or export and name.casefold() in {"mets.xml", "metadata.xml"}):
                     found.append(f"{place}/{name}")
     return found
 
@@ -1422,8 +1656,12 @@ def scan_log_words(case_dir: Path) -> tuple[dict[str, dict[str, tuple[int, bool]
     """Return the units that log each image name, and for each unit the pieces of its notes that start with a path in sources or photos.
 
     Each value holds the number of the last entry and whether it counts as read. For a piece it also says whether an entry was read.
-    A log without a status counts as read.
+    A log without a status counts as read. A group such as 008-009 counts as its images, by the rule of scan_log.py.
     """
+    if __package__:
+        from .scan_log import frames
+    else:
+        from scan_log import frames
     images: dict[str, dict[str, tuple[int, bool]]] = {}
     pieces: dict[str, dict[str, tuple[int, bool, bool]]] = {}
     try:
@@ -1438,8 +1676,9 @@ def scan_log_words(case_dir: Path) -> tuple[dict[str, dict[str, tuple[int, bool]
                 image, note = (unicodedata.normalize("NFC", str(row.get(name) or "")).casefold().replace("\\", "/") for name in ("image", "note"))
                 unit = str(row.get("unit") or "")
                 read = str(row.get("status") or "").casefold() not in UNREAD_SCANS
-                if image := image.rpartition("/")[2]:
-                    images.setdefault(image, {})[unit] = (number, read)
+                for image in frames(image):
+                    if image := image.rpartition("/")[2]:
+                        images.setdefault(image, {})[unit] = (number, read)
                 for piece in re.findall(r"(?<!\w)(?:sources|photos)/[^\n;\"'<>]{1,200}", note[:20_000]):
                     known = pieces.setdefault(unit, {})
                     known[piece] = (number, read, read or known.get(piece, (0, False, False))[2])
@@ -1460,6 +1699,10 @@ def in_scan_log(files: list[str], case_dir: Path) -> tuple[list[str], list[str]]
     images, pieces = scan_log_words(case_dir)
     if not images and not pieces:
         return [], []
+    if __package__:
+        from .scan_log import frames
+    else:
+        from scan_log import frames
 
     def key(name: str) -> str:
         return unicodedata.normalize("NFC", name).casefold()
@@ -1495,8 +1738,13 @@ def in_scan_log(files: list[str], case_dir: Path) -> tuple[list[str], list[str]]
             return []
         folder, alone = str(path.parent), len(places.get(path.stem, ())) < 2
         last: dict[str, tuple[int, bool]] = {}
-        for name in (path.name, path.stem):
-            for unit, entry in images.get(name, {}).items():
+        logs = [images.get(name, {}) for name in (path.name, path.stem)]
+        if len(group := frames(path.stem)) > 1:
+            # One file can hold a double page. It is read if each of its images is read.
+            parts = [images.get(name, {}) for name in group]
+            logs.append({unit: (max(part[unit][0] for part in parts), all(part[unit][1] for part in parts)) for unit in parts[0] if all(unit in part for part in parts)})
+        for entries in logs:
+            for unit, entry in entries.items():
                 if folder in unit_folders[unit] if unit in unit_folders else alone:
                     last[unit] = max(entry, last.get(unit, entry))
         return [read for _, read in last.values()]
@@ -2165,6 +2413,208 @@ def birth_estimate_warnings(persons: Iterable[dict[str, str]], events: Iterable[
     return warnings
 
 
+def plain_year(text: str) -> int:
+    """Return the year of an estimate that is a plain year or a full date, or 0."""
+    return int(text[:4]) if SORTED_DATE_RE.fullmatch(text := text.strip()) and 1000 <= int(text[:4]) <= 2100 else 0
+
+
+def estimate_year_warnings(
+    persons: Iterable[dict[str, str]], events: Iterable[dict[str, str]], relationships: Iterable[dict[str, str]],
+) -> list[str]:
+    """Compare birth_estimate and death_estimate with the events, for people without a dated birth or death event. An estimate gets two years of margin."""
+    guesses = {row["person_id"]: found for row in persons if row.get("person_id") and any(
+        found := (plain_year(row.get("birth_estimate", "")), plain_year(row.get("death_estimate", ""))))}
+    if not guesses:
+        return []
+    today = datetime.now().strftime("%Y-%m-%d")
+    births: dict[str, list[tuple[int, int, str]]] = {}  # Year, margin and the place of the year.
+    deaths: dict[str, list[tuple[int, int, str]]] = {}
+    lives: dict[str, list[tuple[int, int, str, str]]] = {}
+    for row in events:
+        day, written = row.get("date_sorted", ""), row.get("date_as_written", "")
+        if not SORTED_DATE_RE.fullmatch(day) or day > today or row.get("status", "").casefold() in {"disproven", "contradicted"}:
+            continue
+        people, kind = set(split_ids(row.get("person_ids", ""))), event_kind(row.get("event_type", ""))[0]
+        eid, year, slack = row.get("event_id") or "<no ID>", int(day[:4]), about_years(written)
+        if len(people) == 1 and (kind == "birth" or kind == "death" or RITES.get(kind) == "death"):
+            (births if kind == "birth" else deaths).setdefault(*people, []).append((year, slack, eid))
+        elif kind not in LIFE_EVENTS and not (RITES.get(kind) == "birth" and len(people) == 1):
+            continue
+        if not is_loose(written):
+            for pid in people & guesses.keys():
+                lives.setdefault(pid, []).append((year, slack, kind, f"{eid} ({kind}, {day})"))
+    warnings = []
+    for pid, found in lives.items():
+        born, died = guesses[pid]
+        early = [name for year, slack, _, name in found if year + slack + 2 < born] if pid not in births else []
+        young = [name for year, slack, kind, name in found if kind in {"marriage", "wedding"} and year + slack + 2 < born + MIN_MARRIAGE_AGE] if pid not in births and not early else []
+        late = [name for year, slack, kind, name in found if died and RITES.get(kind) != "death" and year - slack - 2 > died] if pid not in deaths else []
+        for field, year, names, fault in (("birth_estimate", born, early, "come{} earlier"), ("birth_estimate", born, young, f"give{{}} an age under {MIN_MARRIAGE_AGE}"), ("death_estimate", died, late, "come{} later")):
+            if names:
+                warnings.append(f"{pid}: {field} gives {year}, but {first_five(names)} {fault.format('s' if len(names) == 1 else '')}. "
+                                "Correct the estimate in person-register.csv, or review whether the event describes a namesake.")
+
+    def known(pid: str, dated: dict[str, list[tuple[int, int, str]]], side: int) -> list[tuple[int, int, str]]:
+        guess = guesses.get(pid, (0, 0))[side]
+        return dated.get(pid) or ([(guess, 2, ("birth_estimate", "death_estimate")[side])] if guess else [])
+
+    compared: set[tuple[str, str]] = set()
+    same: dict[tuple[str, int], tuple[int, list[str]]] = {}  # One wrong year of a parent gives one message.
+    for row in relationships:
+        parent, child = row.get("person_a_id", ""), row.get("person_b_id", "")
+        if (parent not in guesses and child not in guesses or parent == child or (parent, child) in compared or label_key(row.get("relationship_type", "")) != "parent-of"
+                or group_key(row.get("biological_legal_household", "")) != "biological" or row.get("status", "").casefold() not in CORROBORATED_STATUSES | SINGLE_CHAIN_STATUSES):
+            continue
+        compared.add((parent, child))
+        for side, dated in enumerate((births, deaths)):
+            ours, theirs = known(parent, dated, side), known(child, births, 0)
+            if not ours or not theirs or parent in dated and child in births:  # The event checks compare two events.
+                continue
+            gaps = [(later - more - year - slack, later + more - year + slack) for year, slack, _ in ours for later, more, _ in theirs]
+            year, _, place = ours[0]
+            words = f"in {theirs[0][0]} ({theirs[0][2]})"
+            if side:
+                fault = f"{parent} died in {year} ({place}), more than one year before the birth of {child} {words}" if min(low for low, _ in gaps) > 1 else ""
+            else:
+                old = next((text for text, fits in (
+                    ("was born after the child", all(high < 0 for _, high in gaps)), (f"was under {MIN_PARENT_AGE}", all(high < MIN_PARENT_AGE for _, high in gaps)),
+                    (f"was over {MAX_PARENT_AGE}", all(low > MAX_PARENT_AGE + 1 for low, _ in gaps))) if fits), "")
+                fault = old and f"{parent} was born in {year} ({place}) and {child} {words}, so the parent {old}"
+            if not fault:
+                continue
+            rid = row.get("relationship_id") or "<no ID>"
+            if place.endswith("_estimate") and (parent, side) in same:
+                same[parent, side][1].append(rid)
+                continue
+            same.setdefault((parent, side), (len(warnings), []))
+            warnings.append(f"{rid}: {fault}. Review the estimate in person-register.csv, the link and whether the parent is a namesake.")
+    for at, more in same.values():
+        if more:
+            warnings[at] += f" The same year does not fit {first_five(more)}."
+    return warnings
+
+
+BIRTH_WORD_RE = re.compile(
+    r"(?<![^\W_])(?:birth|born|dob\b|b\.\s?(?=[0-9])|bapti|christen|urodz|ur\.|chrz[ctę]|chrzest|ochrz|metryk\w{0,2} ur|рожд|родил|род\.|р\.\s?(?=[0-9])|крещ|крещён|окрещ|народ(?:ж|ив|ил)|нар\.|хрещ|охрещ|geb(?:or|urt|\.)|tauf|getauft"
+    r"|naiss|née?\b|nat(?:us|a|um|i|o)\b|natal|nasc|nacid|naci[mó]|bapt[eê]|batt[ei][sz]|bauti|batiz|geboor|gedoopt|doop|född|fødsel|født|född|dop\b|døb|dåb|naroz|křt|křest|gim[eėi]|krikšt|dzim|krist|syntyn|születe|keresztel|născ|botez|rođen|kršt|рођ)", re.I)
+# "Born in Vale" and "birth about 1850" give no day. A place name follows the preposition, not a month.
+BIRTH_PLACE_RE = re.compile(
+    r"\w{0,12}\s{1,3}(?:in|at|w|we|в|у|во|im|aus|zu|à|en|v|ve|i)\s{1,3}(?:(?:the|der|den)\s{1,3})?(?P<place>[^\W\d_]{2,30})", re.I)
+# "Anna Mill née Lis" and "Anna Mill geb. Lis" give the maiden name.
+MAIDEN_NAME_RE = re.compile(r"(?i:née?|geb\.|ur\.|нар\.|род\.)\s{1,3}(?P<place>[^\W\d_a-zà-öø-ÿа-яёіїєґąćęłńśźż][^\W\d_]{1,30})")
+NEAR_ABOUT_RE = re.compile(rf"[^0-9.;]{{0,24}}(?<![^\W\d_]){ABOUT_WORDS}", re.I)
+_ABOUT_AGE = r"(?:(?:of|about|abt|c|ca|circa|von|de|di|anni|około|ok|około|lat|около|лет|близько|etwa|ungefähr|environ)[\s.:]{1,3}){0,3}"
+AGE_RE = re.compile(
+    rf"(?<![^\W_])(?:aged?(?: at (?:death|burial|marriage|the time))?|aetatis|aet|wiek\w{{0,2}}|lat|возраст\w{{0,3}}|роду|вік\w{{0,2}}|віці|alter|alt|âgée?|edad|età|anni|annorum|annos)[\s.:,]{{1,3}}{_ABOUT_AGE}(?P<after>[0-9]{{1,3}})(?![0-9]|[.,][0-9])"
+    r"|(?<![\w./-])(?P<before>[0-9]{1,3})(?:(?:st|nd|rd|th)\s{1,2}year|[\s-]{0,2}(?:(?:years?|yrs?|y)[\s.-]{0,2}(?:old|of age)|lat[a]?|letni\w{0,3}|лет|года?|летн\w{2,3}|рок(?:и|ів)|річн\w{2,3}|jahren?|jährig\w{0,2}|ans|anni|años|anos|let|metų))(?![^\W_])", re.I)
+# "aged 54 years, 2 months and 3 days" gives the day of the birth.
+AGE_TO_THE_DAY_RE = re.compile(
+    r".{0,16}?(?<![0-9])[0-9]{1,2}(?:[mdw]|\s?[md]\.|\s{0,2}(?:mos?|months?|days?|weeks?|mies\w{0,8}|mc|dni|dzień|tyg\w{0,6}|мес\w{0,6}|дн\w{0,3}|день|нед\w{0,4}|міс\w{0,6}|тиж\w{0,5}|monat\w{0,2}|tage?n?|wochen?|mois|jours?|semaines?"
+    r"|mesi|giorn[oi]|meses|días?|mensium|dierum))(?![^\W_])|\D{0,16}(?:mies\w{0,8}|dni)\s[0-9]", re.I | re.S)
+
+
+# This plain search spares most births the slow one.
+BIRTH_TITLE_PARTS = ("birth", "bapti", "christen", "urodz", "chrzest", "chrzt", "chrzc", "рожд", "крещ", "народж", "хрещ", "gebur", "tauf", "naiss", "nasc", "nacim")
+
+
+def names_birth(text: str) -> bool:
+    """Say whether a text mentions a birth or a baptism, other than its place or an estimate of its year."""
+    for match in BIRTH_WORD_RE.finditer(text):
+        after = text[match.end():match.end() + 60]
+        place = BIRTH_PLACE_RE.match(after) or MAIDEN_NAME_RE.match(text, match.start())
+        if not (place and not month_number(group_key(place["place"]))) and not NEAR_ABOUT_RE.match(re.sub(r"^\w{0,12}", "", after)):
+            return True
+    return False
+
+
+def exact_birth(text: str) -> int:
+    """Return the year of a birth that a sentence dates to the day or the month, or 0."""
+    if len(text) > 2000 or DENIAL_RE.search(text) or WRONG_DATE_RE.search(text):
+        return 0
+    text = re.sub(r"(?<![^\W_])(?:b|ur|род|нар|geb)\.\s?(?=[0-9])", "born ", re.sub(r"(?<=[^\W\d_]):\s", " ", text))
+    for part in dict.fromkeys((text, *re.split(r"[;(]|,\s(?![0-9]{4}(?![0-9]))|\s(?:and|i|oraz|и|та|і|und|et)\s", text))):
+        if (said := dated_event(part.strip(" )."))) and said[0] == "birth":
+            return said[1][0][0]
+    for word in re.finditer(r"[^\W\d_]+", text):
+        if event_word(word[0]) == "birth" and (month := MONTH_DATE_RE.match(group_key(text[word.end():word.end() + 40]))):
+            if found := month_only(month[0]):
+                return found[0]
+    return 0
+
+
+def age_only_births(
+    claims: Iterable[dict[str, str]], events: Iterable[dict[str, str]], regions: Iterable[dict[str, str]],
+    artifact_by_id: dict[str, dict[str, str]], claim_by_id: dict[str, dict[str, str]],
+) -> list[str]:
+    """Question an exact birth date if the cited records give only an age that fits its year.
+
+    A record that names a birth, the year itself or an age to the day can give the date. So can one that says too little about itself.
+    """
+    readings: dict[str, list[str]] = {}
+    for row in regions:
+        readings.setdefault(row.get("artifact_id", ""), []).extend((row.get("reading", ""), row.get("translation", "")))
+    texts: dict[str, str] = {}
+    ages: dict[str, set[int]] = {}
+
+    @lru_cache(maxsize=None)
+    def birth_record(aid: str) -> bool:
+        row = artifact_by_id.get(aid, {})
+        title = f"{row.get('source_type', '')} {row.get('source_title', '')}".casefold()
+        return any(part in title for part in BIRTH_TITLE_PARTS)
+
+    def born_by_age(aid: str) -> set[int]:
+        """Return the years of birth that the ages in a record give."""
+        if aid not in ages:
+            row = artifact_by_id.get(aid, {})
+            texts[aid] = text = " | ".join((*(row.get(field, "") for field in (
+                "source_type", "source_title", "summary", "record_date", "archival_reference", "names_as_written", "reliability_notes", "access_notes", "source_url_or_path")), *readings.get(aid, ())))
+            found = [] if len(text) > 20_000 else list(AGE_RE.finditer(text))
+            years = {year} if found and (year := record_year(row.get("record_date", ""))) else {int(y) for y in FOUR_DIGITS_RE.findall(text)[:20]} if found else set()
+            to_the_day = any(AGE_TO_THE_DAY_RE.match(text, m.end()) for m in found)
+            ages[aid] = set() if to_the_day else {year - int(m["after"] or m["before"]) for year in years for m in found[:20]}
+        return ages[aid]
+
+    def only_ages(records: Iterable[str], birth: Callable[[], int], reason: str) -> list[str]:
+        records = [aid for aid in dict.fromkeys(records) if aid in artifact_by_id]
+        aged = [aid for aid in records if born_by_age(aid)]
+        if not aged or not (year := birth()):
+            return []
+        aged = [aid for aid in aged if any(abs(born - year) <= 5 for born in ages[aid])]
+        if not aged:
+            return []
+        for aid in records:
+            if names_birth(texts[aid]) or any(not ABOUT_WORD_RE.search(texts[aid][max(0, m.start() - 12):m.start()].casefold()) for m in re.finditer(rf"(?<![0-9]){year}(?![0-9])", texts[aid])):
+                return []
+            # A passport or a letter without a summary can give the date.
+            if aid not in aged and not any(event_word(word) for word in re.findall(r"[^\W\d_]+", texts[aid][:2000])):
+                return []
+        if any(day[0] == year for m in FIND_DATE_RE.finditer(reason[:2000]) for day in full_dates(m[0])) or any(AGE_TO_THE_DAY_RE.match(reason, m.end()) for m in AGE_RE.finditer(reason[:2000])):
+            return []
+        return aged
+
+    def message(owner: str, field: str, aged: list[str]) -> str:
+        return (f"{owner}: {field} gives an exact birth date, but {first_five(aged)} give{'s' if len(aged) == 1 else ''} only an age, and an age gives a range of years. "
+                "Cite the record that gives the date, or write the year as an estimate, such as \"about 1850\". If a cited record gives the date, copy it into its summary.")
+
+    warnings, warned = [], set()
+    good = CORROBORATED_STATUSES | SINGLE_CHAIN_STATUSES
+    for row in claims:
+        text = row.get("claim_text", "")
+        records = split_ids(row.get("artifact_ids", ""))
+        if row.get("status", "").casefold() in good and not any(map(birth_record, records)) and FOUR_DIGITS_RE.search(text) and BIRTH_WORD_RE.search(text):
+            if aged := only_ages(records, lambda: exact_birth(text), row.get("rationale", "")):
+                warnings.append(message(row.get("claim_id") or "<no ID>", "claim_text", aged))
+                warned.add(row.get("claim_id", ""))
+    for row in events:
+        day, written, cids = row.get("date_sorted", ""), row.get("date_as_written", ""), split_ids(row.get("claim_ids", ""))
+        if (len(day) > 4 and row.get("status", "").casefold() in good and warned.isdisjoint(cids) and event_kind(row.get("event_type", ""))[0] == "birth"
+                and SORTED_DATE_RE.fullmatch(day) and not is_loose(written) and not about_years(written)):
+            records = [*split_ids(row.get("artifact_ids", "")), *(aid for cid in cids for aid in split_ids(claim_by_id.get(cid, {}).get("artifact_ids", "")))]
+            if not any(map(birth_record, records)) and (aged := only_ages(records, lambda: int(day[:4]), row.get("notes", ""))):
+                warnings.append(message(row.get("event_id") or "<no ID>", "date_sorted", aged))
+    return warnings
+
+
 def records_before(day: str, years: int, written: str, records: Iterable[str], artifact_by_id: dict[str, dict[str, str]]) -> list[str]:
     """Return the records with their dates if each of them is older than the event. A record without a clear date leaves it open."""
     found = []
@@ -2630,12 +3080,24 @@ TAG_JOIN = r"(?:\s*[,;/&]\s*|\s+and\s+)"
 ID_LIST = rf"[\w{DASHES}-]+(?:{TAG_JOIN}[\w{DASHES}-]+)*"
 INLINE_STATUS_RE = re.compile(rf"\[\s*({ID_LIST})\s*:([^\[\]]*)\]")
 MARKS = "[*_`]{0,3}"
+# The next IDs in "[C-0001: Proven; C-0002: Possible]". A colon in a remark, such as "see C-0002: the other act", starts no new pair.
+NEXT_PAIR_RE = re.compile(
+    rf"(?:[,;/&|]|\band\b)\s{{0,3}}{MARKS}((?=[^\W\d_]{{1,10}}[_{DASHES}-]?[0-9])[\w{DASHES}-]{{1,40}}(?:[*`]{{0,3}}(?:\s{{0,3}}[,;/&]\s{{0,3}}|\s{{1,3}}and\s{{1,3}})[*`]{{0,3}}[\w{DASHES}-]{{1,40}}){{0,30}})"
+    rf"{MARKS}\s{{0,3}}:(?=\s{{0,3}}{MARKS}(?:(?:{'|'.join(sorted(GPS_STATUSES))})\b|[\w-]{{1,40}}{MARKS}\s{{0,3}}(?:$|[,;/&|])))", re.I)
 MARKED_ID = rf"{MARKS}[\w{DASHES}-]+{MARKS}"
+# "_Jan_, _Anna_, ...": an underscore is a mark and a letter, so "ID, join, ID" can read each name in four ways.
+# The lookahead checks an ID before a join once, and the pattern then takes all of it.
+MARKED_LIST = rf"(?:(?={MARKED_ID}[\s,;/&])[\w*`{DASHES}-]+{TAG_JOIN})*{MARKED_ID}"
+# (C-0001: Proven; C-0002: Possible) and [**C-0001**: Proven; **C-0002**: Possible], unless a change of grade follows.
+PAIR_TAG_RE = re.compile(
+    rf"[\[(]\s{{0,3}}([*`]{{0,3}}[\w{DASHES}-]+[*`]{{0,3}}(?:{TAG_JOIN}[*`]{{0,3}}[\w{DASHES}-]+[*`]{{0,3}})*)\s{{0,3}}:([^\[\]()]*)[\])]"
+    r"(?!\s{0,3}(?:\?|→|->|,?\s?(?:to|now|obecnie|teraz|теперь|сейчас|ныне|тепер|зараз|jetzt|nun|maintenant|désormais)\b))", re.I)
 # (C-0001: Proven), [C-0001, Proven], [C-0001 — Proven], [**C-0001**: Proven] and [C-0001 Proven].
 BRACKET_STATUS_RE = re.compile(
-    rf"[\[(]\s*({MARKED_ID}(?:{TAG_JOIN}{MARKED_ID})*)(?:\s*([:,;{DASHES}-])\s*|\s+)({MARKS}[A-Za-z-]{{3,24}}{MARKS})\s*[\])]"
+    rf"[\[(]\s*({MARKED_LIST})(?:\s*([:,;{DASHES}-])\s*|\s+)({MARKS}[A-Za-z-]{{3,24}}{MARKS})\s*[\])]"
 )
 GPS_GRADE = rf"{MARKS}({'|'.join(sorted(GPS_STATUSES))}){MARKS}"
+GRADE_AFTER_RE = re.compile(rf"[*_`]{{0,3}}\s{{0,3}}[:({DASHES}-]\s{{0,3}}{MARKS}(?:{'|'.join(sorted(s.capitalize() for s in GPS_STATUSES))})\b")
 # C-0001 (Proven), also with a linked ID. An arrow, "to" or "now" shows a change of grade.
 ID_GRADE_RE = re.compile(
     rf"(?<![\w{DASHES}-])([\w{DASHES}-]+)[*`]{{0,3}}(?:\]{{1,2}}(?:\([^()\s]{{0,300}}\))?{MARKS})?\s{{0,3}}"
@@ -2645,7 +3107,7 @@ EARLIER_GRADE_RE = re.compile(
     r"\b(?:old|previous(?:ly)?|formerly|earlier|poprzedni\w*|wcześniej\w*|dawn(?:iej|y)|прежн\w*|раньше|ранее|попередн\w*|раніше"
     r"|früher\w*|vorher\w*|bisher\w*|ancien(?:ne)?(?:ment)?|précéd\w*)\b[^.;|]{0,20}$", re.I)
 # The open end of a tag that an editor wrapped, after its bracket.
-OPEN_TAG_RE = re.compile(rf"\s*{MARKED_ID}(?:{TAG_JOIN}{MARKED_ID})*\s*(?:[:,;/&]|\band\b)?")
+OPEN_TAG_RE = re.compile(rf"\s*{MARKED_LIST}\s*(?:[:,;/&]|\band\b)?")
 ID_WORD_RE = re.compile(rf"[\w{DASHES}-]+")
 # "Event and status" in the template. These other columns hold no grade of a claim.
 OTHER_STATUS_RE = re.compile(
@@ -2656,7 +3118,7 @@ EVENT_GRADE_RE = re.compile(
     rf"(?=$|[,;.()\[\]{DASHES}]|<br|[*_`]{{0,3}}[^\W\d_]{{1,4}}-\d)", re.I)
 # (Proven, C-0001), [Proven: C-0001] and Proven (C-0001). A small letter can start an explanation.
 CAPITAL_GRADE = rf"{MARKS}({'|'.join(sorted(s.capitalize() for s in GPS_STATUSES))}){MARKS}"
-MARKED_IDS = rf"{MARKED_ID}(?:\s*[,;]\s*{MARKED_ID})*"
+MARKED_IDS = rf"(?:(?={MARKED_ID}[\s,;])[\w*`{DASHES}-]+\s*[,;]\s*)*{MARKED_ID}"
 GRADE_FIRST_RE = re.compile(rf"[\[(]\s{{0,3}}{CAPITAL_GRADE}\s{{0,3}}[:,;{DASHES}-]\s{{0,3}}({MARKED_IDS})\s{{0,3}}[\])]")
 GRADE_THEN_ID_RE = re.compile(
     rf"(?<![\w{DASHES}-]){CAPITAL_GRADE}\s{{0,3}}\(\s{{0,3}}({MARKED_IDS})\s{{0,3}}\)(?!\s*(?:\?|→|->|,?\s?(?:to|now)\b))")
@@ -2711,6 +3173,15 @@ FOND_AFTER_RE = re.compile(
 CALL_NUMBER_BEFORE_RE = re.compile(
     r"(?:\b(?:reels?|rolls?|films?|microfilms?|shelfmark|call n(?:o|umber)|signatur\w{0,3}|sygn\w{0,6}|rolk\w{1,3}|mikrofilm\w{0,3}|cote)"
     r"|микрофильм\w{0,3}|мікрофільм\w{0,3}|пл[её]нк\w{1,3}|плівк\w{1,3}|шифр\w{0,3}|сигнатур\w{0,3})[\s*_`.:№]*(?:n[or]\.?\s*)?$", re.I)
+# "A-File A-7654321" and "naturalization certificate C-1234567" are files of an immigration office.
+FILE_NUMBER_BEFORE_RE = re.compile(
+    rf"\b(?:[ac][{DASHES}-]files?|alien (?:files?|registration)|naturali[sz]ation (?:certificates?|files?|papers)|certificate files?)[\s*_`.:№#]*(?:(?:numbers?|n[or]\.?|№|#)[\s*_`.:]*)?$", re.I)
+# "reels C-9956, C-9957 and C-9958" and "reels C-9956 to C-9960", also over the end of a wrapped line. "microfilm C-9956, C-9957" can name a claim.
+NEXT_WORD = r"(?:and|or|to|i|oraz|lub|do|и|или|до|і|й|та|або|und|oder|bis)(?:[ \t]{1,3}|[ \t]?\r?\n[ \t]{0,3})"
+NEXT_NUMBER_RE = re.compile(rf"[ \t]{{0,3}}(?:[,/&{DASHES}-](?:[ \t]{{0,3}}|\r?\n[ \t]{{0,3}})(?:{NEXT_WORD})?|(?:\r?\n[ \t]{{0,3}})?{NEXT_WORD})")
+MANY_FILMS_RE = re.compile(
+    r"(?:\b(?:reels|rolls|films|microfilms|files|certificates|rolki|rolek|(?:mikro)?film(?:y|ów|e|en|ach))|(?:микро)?фильм(?:ы|ов|ах)|пл[её]нк(?:и|ах)|(?:мікро)?фільм(?:и|ів|ах)|плівк(?:и|ах))\b[^\w\n]*(?:\w{1,2}\b[^\w\n]*)?$", re.I)
+FILM_SENTENCE_RE = re.compile(r"(?:films?|reels?|rolls?|фильм\w{0,3}|фільм\w{0,3}|пл[её]нк\w{1,3}|плівк\w{1,3}|files?|certificates?)[*_`]{0,3}\.\s*$", re.I)
 OTHER_NUMBER_BEFORE_RE = re.compile(
     r"(?:\b(?:box|karton|pud\w{1,4}|act|acts|akt\w{0,2}|entry|room|cabin|house|highway|motorway|autobahn|autostrad\w{1,2}|road|route|form|formular\w{0,2}"
     r"|flight|hut|block|barrack|plot|grave|grab|grób|sector|sektor|kwatera|shelf|page|file|folder|teczka|manifest|ship)"
@@ -2889,11 +3360,12 @@ def _id_pattern(prefixes: tuple[str, ...]) -> re.Pattern[str]:
 
 
 def unknown_ids(
-    text: str, known_ids: dict[str, set[str]], search_prefix: str = "", in_register: bool = False,
+    text: str, known_ids: dict[str, set[str]], search_prefix: str = "", in_register: bool = False, wrapped: bool = True,
 ) -> list[tuple[str, int]]:
     """Return each ID that the registers lack with its first line, sorted by prefix. Skip archive and film numbers.
 
     In free text of a register (`in_register`), take a number after words such as "box" or "motorway" for no ID.
+    Without `wrapped`, as in the text of a page, each line is a paragraph of its own.
     """
     if not text:
         return []
@@ -2904,12 +3376,38 @@ def unknown_ids(
     if not pattern.search(text):
         return []
     missing: dict[str, dict[str, int]] = {}
+    top_artifact = -1
+    film, film_end = "", 0  # The last number in a list of films or immigration files.
     plain, counted, line_no = WEB_ADDRESS_RE.sub(" ", text) if "://" in text else text, 0, 1
     for match in pattern.finditer(plain):
         if match[0] in known_ids[match[1]] or match[0] in missing.get(match[1], ()):
             continue
         if FOND_BEFORE_RE.search(plain[max(0, match.start() - 40):match.start()]) or FOND_AFTER_RE.match(plain, match.end()):
             continue
+        number = match[0][len(match[1]):]
+        # A number such as C-0099 has the form of a register ID, and a grade makes a claim of C-9957.
+        if number[0] != "0" and len(number) < 10 and not GRADE_AFTER_RE.match(plain, match.end()):
+            before = plain[max(0, match.start() - 40):match.start()]
+            if "\n" in before:  # A heading "Films" and a paragraph that ends in "film" say nothing about the next paragraph.
+                tail = before.rpartition("\n")[2]
+                line_end = match.start() - len(tail) - 1
+                above = plain[plain.rfind("\n", 0, line_end) + 1:line_end].strip()
+                if not wrapped or len(above) < 40 or above[0] in "#|" or re.match(r"\s*(?:[-*+#|]|\d{1,3}[.)])", tail):
+                    before = tail
+            if before.endswith("[") and plain.startswith("](", match.end()):
+                before = before[:-1]
+            is_film = not FILM_SENTENCE_RE.search(before) and CALL_NUMBER_BEFORE_RE.search(before)
+            if is_film and match[1] == "A-":  # A film can be an artifact of the case, so "film A-7" stays an ID.
+                if top_artifact < 0:
+                    top_artifact = max((int(item[2:]) for item in known_ids["A-"] if item[2:].isdecimal() and len(item) < 12), default=0)
+                is_film = int(number) > top_artifact + 1000
+            if is_film or len(number) > 5 and FILE_NUMBER_BEFORE_RE.search(before):
+                film, film_end = match[0] if MANY_FILMS_RE.search(before) else "", match.end()
+                continue
+            if film.startswith(match[1]) and len(film) == len(match[0]) and (join := NEXT_NUMBER_RE.fullmatch(plain, film_end, match.start())) and (
+                    wrapped or "\n" not in join[0]):
+                film, film_end = match[0], match.end()
+                continue
         if in_register and OTHER_NUMBER_BEFORE_RE.search(plain[max(0, match.start() - 40):match.start()]):
             continue
         if (in_register or match[1] == search_prefix) and (CALL_NUMBER_BEFORE_RE.search(plain[max(0, match.start() - 40):match.start()])
@@ -2921,9 +3419,21 @@ def unknown_ids(
     return [(cited, missing[prefix][cited]) for prefix in sorted(missing) for cited in sorted(missing[prefix])]
 
 
+def tag_pairs(tag: re.Match[str]) -> list[tuple[str, str]]:
+    """Return the IDs and the grade of each part of a tag such as [C-0001: Proven; C-0002: Possible]."""
+    ids, start, pairs = tag[1], 0, []
+    for part in NEXT_PAIR_RE.finditer(tag[2]) if ":" in tag[2] else ():
+        pairs.append((ids, tag[2][start:part.start()]))
+        ids, start = part[1], part.end()
+    return [*pairs, (ids, tag[2][start:])]
+
+
 def graded_words(text: str) -> set[str]:
     """Return the words that stand with a grade in one tag, such as C-0009 in [C-0009: Proven]."""
-    found = {word for m in INLINE_STATUS_RE.finditer(text) if m[2].strip("*_` ").casefold() in GPS_STATUSES for word in re.split(TAG_JOIN, m[1])}
+    found = {word for m in INLINE_STATUS_RE.finditer(text) for ids, grade in tag_pairs(m) if grade.strip("*_` ").casefold() in GPS_STATUSES
+             for word in re.split(TAG_JOIN, ids)}
+    found |= {word.strip("*_`") for m in PAIR_TAG_RE.finditer(text) if len(pairs := tag_pairs(m)) > 1 for ids, grade in pairs
+              if grade.strip("*_` ").casefold() in GPS_STATUSES for word in re.split(TAG_JOIN, ids)}
     found |= {word.strip("*_`") for m in BRACKET_STATUS_RE.finditer(text) if m[3].strip("*_`").casefold() in GPS_STATUSES
               for word in re.split(TAG_JOIN, m[1])}
     return found | {m[1] for m in ID_GRADE_RE.finditer(text)}
@@ -3086,8 +3596,16 @@ def audit_markdown_report(
             following = re.sub(r"^(?:>\s*)+", "", lines[line_no].strip())
             if following and not following.startswith("|") and not HEADING_RE.match(following):
                 wrapped = f"{stripped[opening:]} {following}"
-        for marker in filter(None, (*INLINE_STATUS_RE.finditer(stripped), INLINE_STATUS_RE.match(wrapped))):
-            items, raw = re.split(TAG_JOIN, marker[1]), marker[2]
+        opening = stripped.rfind("[")
+        if opening < 0 or "]" in stripped[opening:]:
+            opening = stripped.rfind("(") if ")" not in stripped[stripped.rfind("("):] else -1
+        if opening >= 0 and not wrapped and ":" in stripped[opening:] and line_no < len(lines) and "|" not in stripped:
+            following = re.sub(r"^(?:>\s*)+", "", lines[line_no].strip())
+            tag = INLINE_STATUS_RE.match(f"{stripped[opening:]} {following}") or PAIR_TAG_RE.match(f"{stripped[opening:]} {following}")
+            if tag and len(tag_pairs(tag)) > 1:  # "[C-0001: Proven;" continues on the next line.
+                wrapped = tag.string
+        for marker, ids, raw in ((m, *pair) for m in filter(None, (*INLINE_STATUS_RE.finditer(stripped), INLINE_STATUS_RE.match(wrapped))) for pair in tag_pairs(m)):
+            items = re.split(TAG_JOIN, ids)
             grade = GRADE_RE.fullmatch(raw.strip()) or graded_remark(raw.strip())
             status = grade.group(2) if grade else ""
             if status.casefold() not in valid_lower:
@@ -3100,6 +3618,19 @@ def audit_markdown_report(
                 continue
             for item in dict.fromkeys(filter(None, map(register_id, items))):
                 compare(item, status)
+        for marker in filter(None, (*PAIR_TAG_RE.finditer(stripped), PAIR_TAG_RE.match(wrapped))) if ":" in stripped else ():
+            if len(pairs := tag_pairs(marker)) < 2:
+                continue
+            at = marker.start() if marker.string is stripped else stripped.rfind(wrapped[0])
+            near = stripped[max(0, at - 40):at]
+            if len(near) < 40 and line_no > 1 and not HEADING_RE.match(lines[line_no - 2]):
+                near = f"{lines[line_no - 2].strip()[-40:]} {near}"  # A sentence can start on the line above.
+            if EARLIER_GRADE_RE.search(near) or DENIED_RE.search(near) or OPEN_GRADE_RE.search(near) and not near.rstrip("*_` ").endswith(":"):
+                continue
+            for ids, raw in pairs:
+                if (grade := GRADE_RE.fullmatch(raw.strip()) or graded_remark(raw.strip())) and grade[2].casefold() in GPS_STATUSES:
+                    for item in dict.fromkeys(filter(None, (spelled_id(i.strip("*_`")) for i in re.split(TAG_JOIN, ids)))):
+                        compare(item, grade[2])
         for marker in filter(None, (*BRACKET_STATUS_RE.finditer(stripped), BRACKET_STATUS_RE.match(wrapped))):
             status = marker[3].strip("*_`")
             # After a comma or dash, "corroborated" can describe the evidence.
@@ -3207,6 +3738,10 @@ def audit_markdown_report(
                 actual = english_grade(cells[status_col]) if status_col < len(cells) else ""
                 row_ids = _cell_ids(cells[id_col], statuses, spelled_id) if id_col < len(cells) else []
                 tag = INLINE_STATUS_RE.fullmatch(actual)
+                pairs = tag_pairs(paired) if (paired := tag or PAIR_TAG_RE.fullmatch(actual)) else []
+                if len(pairs) > 1 and (tag or all(raw.strip("*_` ").casefold() in GPS_STATUSES for _, raw in pairs)) and (
+                        set(row_ids) <= {spelled_id(item.strip("*_`")) for ids, _ in pairs for item in re.split(TAG_JOIN, ids)}):
+                    row_ids = []  # The search for tags above compared each pair.
                 if tag and row_ids and set(row_ids) <= {spelled_id(item) for item in re.split(TAG_JOIN, tag[1])}:
                     actual = tag[2].strip("*_` ")
                 grade = CELL_GRADE_RE.match(actual)
@@ -3798,12 +4333,36 @@ def full_name(name: str) -> tuple[str, ...]:
     return words if usable else ()
 
 
-def named_labels(text: str, people: Iterable[dict[str, str]]) -> set[str]:
+def name_words(people: Iterable[dict[str, str]]) -> set[str]:
+    """Return each word in the names of the people, in the normal form of _name_form and in its usual cases."""
+    words = {word for person in people for name in written_names(person) for word in _name_form(_name_words(shown_text(name)))[0] if len(word) > 1 and word.isalpha()}
+    words -= HIDDEN_NAME_WORDS | TITLE_WORDS | MAIDEN_WORDS | SURNAME_JOINS
+    return words.union(*map(_case_forms, words))
+
+
+def holds_name(label: str, names: set[str], inside: bool = True) -> bool:
+    """Say whether one word of `names` stands in a short label, also in "interview_AdaMill" or "adamill".
+
+    Without `inside`, for a sentence, a word counts only as a whole or as two names in one. "January" does not name Jan.
+    """
+    apart = re.sub(r"(?<=[^\W\d_])(?=[^\W\d_])", lambda m: " " if label[m.start() - 1].islower() and label[m.start()].isupper() else "", label)
+    whole = _name_words(re.sub(r"[\d_]+", " ", label))
+    for word in {*_name_form(_name_words(re.sub(r"[\d_]+", " ", apart)))[0], *_name_form(whole)[0], *_name_form(whole, plain=False)[0]}:
+        least = 2 if word[0] > "\u2fff" else 4  # A Chinese name has two or three signs.
+        if word in names or (inside or least == 2) and any(word[i:j] in names for i in range(min(len(word), 60)) for j in range(i + least, min(len(word), i + 30) + 1)):
+            return True
+        if not inside and any(word[:i] in names and word[i:] in names for i in range(3, min(len(word), 60) - 2)):
+            return True
+    return False
+
+
+def named_labels(text: str, people: Iterable[dict[str, str]], at: dict[str, tuple[str, int]] | None = None) -> set[str]:
     """Return the IDs of the people whose full name, of two words or more, stands in the text.
 
     Read preferred_label, names_as_written and normalized_name_variants, also with the surname first.
     Read each name also without its title, middle names, patronymic and maiden name, with one of two surnames,
     in another case, and split over two cells of a table row. Labels and text share the normal form of _name_form.
+    `at` collects the first place of each person for name_lines: a word and which of its uses in the text, or "|" and a table row.
     """
     names: list[tuple[str, str, tuple[str, ...]]] = []
     for person in people:
@@ -3853,6 +4412,7 @@ def named_labels(text: str, people: Iterable[dict[str, str]]) -> set[str]:
             add((*maiden[1:], ",", maiden[0]), pid, True, True)
             add((*maiden[1:], maiden[0]), pid, True, True)
     found: set[str] = set()
+    starts: dict[int, list[str]] = {}
 
     def follows_first_name(start: int) -> bool:
         """Say whether the surname ends another name, as in "Jan Mill, Anna and Eva". "Familie MILL Anna" starts one."""
@@ -3876,8 +4436,11 @@ def named_labels(text: str, people: Iterable[dict[str, str]]) -> set[str]:
                     if turned and short and PATRONYMIC_RE.fullmatch(next(iter(report[start + size:start + size + 1]), "")):
                         continue
                     if not (turned and start and aligned and follows_first_name(start)):
+                        if at is not None and pid not in found:
+                            starts.setdefault(start, []).append(pid)
                         found.add(pid)
             if word in cases.given and not (aligned and cased[start][0].islower()):
+                before = set(found) if at is not None else found
                 written = cased[start] if aligned else word
                 for size in range(1, 5):
                     first, last = start - size, start + size
@@ -3885,14 +4448,48 @@ def named_labels(text: str, people: Iterable[dict[str, str]]) -> set[str]:
                         found |= cases.match(word, written, report[start + 1:last + 1])
                     if first >= 0 and not {first - 1, start} & glued and not (first and aligned and follows_first_name(first)):
                         found |= cases.match(word, written, report[first:start])
+                if at is not None and len(found) > len(before):
+                    starts.setdefault(start, []).extend(found - before)
         if "|" in text:
-            found |= _names_in_cells(text, labels)
+            in_cells = _names_in_cells(text, labels)
+            if at is not None:
+                at.update((pid, ("|", row)) for pid, row in in_cells.items() if pid not in found)
+            found |= in_cells.keys()
+    if starts:
+        uses = dict.fromkeys((report[start] for start in starts), 0)
+        for start, word in enumerate(report[:max(starts) + 1]):
+            if word in uses:
+                uses[word] += 1
+                at.update((pid, (word, uses[word])) for pid in starts.get(start, ()))
     return found
 
 
-def _names_in_cells(text: str, labels: dict[str, dict[int, dict[tuple[str, ...], list[tuple[str, bool, bool]]]]]) -> set[str]:
-    """Return the IDs of the people whose name fills two or three cells side by side, such as "| Anna | Nowak |"."""
-    found: set[str] = set()
+def name_lines(lines: Iterable[tuple[str, int]], at: dict[str, tuple[str, int]]) -> dict[str, int]:
+    """Return the line number of each place that named_labels found. `lines` holds the same text in lines, each with its number."""
+    wanted: dict[tuple[str, int], list[str]] = {}
+    for pid, place in at.items():
+        wanted.setdefault(place, []).append(pid)
+    lines = [(shown_text(text), number) for text, number in lines]
+    uses = {word: 0 for word, _ in wanted}
+    found: dict[str, int] = {}
+    if "|" in uses:
+        for number, row in enumerate((number for text, number in lines if "|" in text), 1):
+            found.update((pid, row) for pid in wanted.get(("|", number), ()))
+    line = 0
+    # The mark stands between two lines, so one pass reads all words.
+    for word in _name_form(_both_words(" \x02 ".join(text for text, _ in lines))[1])[0]:
+        if word == "\x02":
+            line += 1
+        elif word in uses and word != "|":
+            uses[word] += 1
+            found.update((pid, lines[line][1]) for pid in wanted.get((word, uses[word]), ()))
+    return found
+
+
+def _names_in_cells(text: str, labels: dict[str, dict[int, dict[tuple[str, ...], list[tuple[str, bool, bool]]]]]) -> dict[str, int]:
+    """Return the IDs of the people whose name fills two or three cells side by side, such as "| Anna | Nowak |", each with the first such row."""
+    found: dict[str, int] = {}
+    row = 1
     rows = "\x02".join(line for line in text.splitlines() if "|" in line).replace("\u2014", "\x03").replace("\u2015", "\x03")
     cells: list[list[str] | None] = []
     cell: list[str] | None = []
@@ -3907,11 +4504,55 @@ def _names_in_cells(text: str, labels: dict[str, dict[int, dict[tuple[str, ...],
                 near = cells[-size:]
                 if len(near) == size and None not in near:
                     words = tuple(w for part in near for w in part if w != ".")
-                    found.update(pid for pid, _, _ in labels.get(words[0] if words else "", {}).get(len(words), {}).get(words, ()))
+                    for pid, _, _ in labels.get(words[0] if words else "", {}).get(len(words), {}).get(words, ()):
+                        found.setdefault(pid, row)
         cell = []
         if word == "\x02":
             cells = []
+            row += 1
     return found
+
+
+def living_place(places: list[str] | None) -> str:
+    """Say where a report names a person. None means that the register gives no full name for the search."""
+    if places is None:
+        return "ID found, no full name in the register to search for"
+    at = [place for place in places if re.search(r":[0-9]+$", place)]
+    inside = [f"name in {'the title, a tooltip or a file name of ' if place.casefold().endswith(('.html', '.htm')) else ''}{place}" for place in places if place not in at]
+    return " and ".join(([f"name at {' and '.join(at)}"] if at else []) + inside) or "ID only"
+
+
+def range_end(start: int, short: str) -> int:
+    """Return the last year of a range such as 1890-99 or 1890-30, which ends in 1930. "1905-03" is a month, because it cannot run to 2003."""
+    size = 10 ** len(short)
+    end = start // size * size + int(short)
+    if end >= start:
+        return end
+    return start if 1 <= int(short) <= 12 and end + size - start > 50 else end + size
+
+
+@lru_cache(maxsize=4096)
+def latest_birth_year(born: str) -> int:
+    """Return the last possible year of a birth such as "15 Mar 1850", "1850 (Julian)", "before 1850" or "1820s". Return 0 if a word or a mark leaves it open."""
+    text = group_key(born.translate(DASH_FOLD)) if len(born) < 80 else ""
+    if not FOUR_DIGITS_RE.search(text) or re.search(r"[0-9]{5}|(?<![0-9])[0-9]{3}(?![0-9])|[>≥+?…]|\.\.|(?:[/→-]|\b(?:to|till|until|do|до|bis))\W*$", text):
+        return 0
+    if days := full_dates(text):
+        years = [day[0] for day in days]
+    else:
+        years = [int(year) for year in FOUR_DIGITS_RE.findall(text)]
+        if DECADE_RE.search(text):
+            years += [year + (9 if year % 100 else 99) for year in years if not year % 10]
+        rest = BIRTH_DAY_RE.sub(lambda m: " " if not (month := m["after"] or m["before"]) or month_number(month) else m[0], text)
+        spans = re.compile(r"(?<![0-9])([0-9]{4})\s?[-/]\s?([0-9]{1,2})(?![0-9])")  # 1900-20 can be a range.
+        years += [range_end(int(start), short) for start, short in spans.findall(rest)]
+        # Another short number can be the end of a range too: "1890 to 30".
+        if re.search(r"(?<![0-9])[0-9]{1,2}(?![0-9])", spans.sub(" ", rest)) or any(
+                word == "maybe" or not (word in BIRTH_WORDS or month_number(word) or CALENDAR_WORD_RE.fullmatch(word))
+                for word in re.findall(r"[^\W0-9_]+", DECADE_RE.sub(" ", text))):
+            return 0
+    # The Islamic year 1340 is 1921.
+    return max(years) if min(years) >= 1500 else 0
 
 
 def possibly_living(person: dict[str, str]) -> str:
@@ -3921,13 +4562,17 @@ def possibly_living(person: dict[str, str]) -> str:
         return ""
     if status.startswith("living"):
         return "living"
+    if len(person.get("birth_estimate", "")) < 80 and OPEN_END_RE.search(person.get("birth_estimate", "").translate(DASH_FOLD)):
+        return "unknown" if status else "not recorded"
     # "after 1801" sets no latest year.
     born = re.fullmatch(r"\W*(?:(?:c|ca|circa|about|abt|est|ok|około|ок|около|близько|um)\W+)?(\d{4}(?:\W+\d{1,4}){0,2})\W*",
                         person.get("birth_estimate", ""), re.I)
     years = list(map(int, re.findall(r"\d{4}", born[1]))) if born else []
     if born and (short := re.fullmatch(r"\d{4}\W+(\d{2})", born[1])):  # 1900-99 can be a range.
-        years.append(years[0] // 100 * 100 + int(short[1]))
+        years.append(range_end(years[0], short[1]))
     if years and max(years) < datetime.now(timezone.utc).year - 110:
+        return ""
+    if not born and 0 < latest_birth_year(person.get("birth_estimate", "")) < datetime.now(timezone.utc).year - 110:
         return ""
     return "unknown" if status else "not recorded"
 
@@ -3974,6 +4619,64 @@ def entered_twice(persons: list[dict[str, str]], left: set[str]) -> list[str]:
     return [f"person-register.csv: {'; '.join(first_five(ids) for ids in found[:5])}{f' and {len(found) - 5} more groups' if len(found) > 5 else ''}: "
             "these rows give the same name and birth. If they describe one person, write merged into ID in candidate_status of the row that leaves. "
             "If not, name the other person in notes and say how they differ."] if found else []
+
+
+def rows_entered_twice(events: list[dict[str, str]], relationships: list[dict[str, str]]) -> list[str]:
+    """Name the events and the relationships that stand twice under two IDs. A row that names the other one settles the pair."""
+    def same_rows(rows: list[dict[str, str]], field: str, key: Callable[[dict[str, str]], Iterable[tuple]], reason: str) -> list[list[str]]:
+        groups: dict[tuple, dict[str, dict[str, str]]] = {}
+        for row in rows:
+            for part in key(row) if row.get(field) else ():
+                groups.setdefault(part, {}).setdefault(row[field], row)
+        found: dict[tuple[str, ...], None] = {}
+        for group in groups.values():
+            if len(group) > 1:
+                ids = [rid for rid, row in group.items() if not (group.keys() - {rid}) & set(re.findall(r"[\w-]+", row.get(reason, "").translate(DASH_FOLD)))]
+                if len(ids) > 1:
+                    found[tuple(ids)] = None
+        return [list(ids) for ids in found if not any(set(ids) < set(other) for other in list(found)[:200])]
+
+    def rejected(row: dict[str, str]) -> bool:
+        return row.get("status", "").casefold() in {"disproven", "contradicted"}
+
+    def event_keys(row: dict[str, str]) -> Iterable[tuple]:
+        people, day, said = frozenset(split_ids(row.get("person_ids", ""))), row.get("date_sorted", ""), group_key(row.get("event_type", ""))
+        kind = event_kind(said)[0]
+        single = kind in RITES or kind in {"birth", "death"}
+        # Other notes ask first for an English type, or for one person in a birth.
+        if not people or not said or kind in VITAL_WORDS or kind in RITE_WORDS or single and len(people) > 1:
+            return
+        yield (people, said, day, rejected(row), *(" ".join(row.get(field, "").split()) for field in ("date_as_written", "place_id", "notes")),
+               *(frozenset(split_ids(row.get(field, ""))) for field in ("artifact_ids", "claim_ids")))
+        # Nobody is born, baptized or buried twice on one day. A couple can have a civil and a church act.
+        if single and len(day) == 10:
+            yield people, "baptism" if kind == "christening" else kind, day, rejected(row)
+
+    def link_keys(row: dict[str, str]) -> Iterable[tuple]:
+        kind, pair = label_key(row.get("relationship_type", "")), (row.get("person_a_id", ""), row.get("person_b_id", ""))
+        kind = "spouse-of" if kind == "spouse" else kind
+        if kind and all(pair):
+            # Two grades for one relationship have their own warning.
+            yield (kind, tuple(sorted(pair)) if kind in PARTNER_TYPES | {"spouse-of", "spouses", "married", "married-to", "marriage", "sibling", "sibling-of"} else pair,
+                   group_key(row.get("biological_legal_household", "")), row.get("status", "").casefold())
+
+    notes = []
+    # Most rows have a day and a pair of people of their own.
+    days = Counter(row.get("date_sorted", "") for row in events)
+    shared = [row for row in events if days[row.get("date_sorted", "")] > 1]
+    keys = [(row.get("date_sorted", ""), min(split_ids(row.get("person_ids", "")), default="")) for row in shared]
+    first = Counter(keys)
+    shared = [row for row, key in zip(shared, keys) if first[key] > 1]
+    pairs = [frozenset((row.get("person_a_id", ""), row.get("person_b_id", ""))) for row in relationships]
+    couples = Counter(pairs)
+    linked = [row for row, pair in zip(relationships, pairs) if couples[pair] > 1]
+    for name, found, words, reason in (
+            ("event-register.csv", same_rows(shared, "event_id", event_keys, "notes"), "people, type and date. If they record one event", "notes"),
+            ("relationship-register.csv", same_rows(linked, "relationship_id", link_keys, "rationale"), "people and relationship_type. If they record one relationship", "rationale")):
+        if found:
+            notes.append(f"{name}: {'; '.join(first_five(ids) for ids in found[:5])}{f' and {len(found) - 5} more groups' if len(found) > 5 else ''}: these rows give the same {words}, "
+                         f"keep one row and move the artifact and claim IDs of the other to it. If not, name the other ID in {reason} and say how they differ.")
+    return notes
 
 
 def deaths_without_record(persons: list[dict[str, str]], events: list[dict[str, str]], claims: list[dict[str, str]]) -> list[str]:
@@ -4037,6 +4740,451 @@ def estimate_conflict(person: dict[str, str]) -> str:
             YEAR_SPAN_RE.search(text) or is_loose(text) for text in (born, died)):
         return f"death_estimate gives {max(deaths)}, which comes before {min(births)} in birth_estimate"
     return ""
+
+
+QUOTED_RE = re.compile(
+    "[„“]([^„“”\"\n]{1,4000})[“”\"]|«([^«»\n]{1,4000})»|»([^«»\n]{1,4000})«|‘([^‘’\n]{1,4000})’|(?<![\\w\"=])\"(?=\\S)([^\"\n]{1,4000})(?<=\\S)\"(?!\\w)")
+ELLIPSIS_RE = re.compile(r"\[[^\[\]]{0,40}(?:\.\.|…)[^\[\]]{0,40}\]|\(\s?(?:\.{2,9}|…)\s?\)|\.{2,9}|…")
+# These sentences quote a wrong reading on purpose.
+MISREAD_RE = re.compile(
+    r"\b(?:mis(?:read\w*|quot\w*|transcri\w*)|wrong\w*|mistak\w*|errors?|erroneous\w*|incorrect\w*|corrected|instead|earlier|previous\w*|formerly|draft|should (?:read|be|say)|rather than"
+    r"|błędn\w*|omyłk\w*|zamiast|wcześniej\w*|poprawion\w*|ошиб\w*|неверн\w*|вместо|ранее|исправлен\w*|помилк\w*|хибн\w*|замість|раніше|виправлен\w*|falsch\w*|irrt\w*|fehler\w*|statt|früher\w*|verlesen|korrigiert)\b", re.I)
+# Here the quotation can come from another source than the artifact in the sentence.
+OTHER_VOICE_RE = re.compile(
+    r"\b(?:but|while|whereas|however|although|though|unlike|not|contradict\w*|disagree\w*|differ\w*|against|family|story|stories|tradition\w*|legend|memor\w*|remember\w*|tree|grand\w+|index\w*|obituary"
+    r"|ale|lecz|natomiast|jednak|choć|nie|rodzin\w*|tradycj\w*|wspomn\w*|drzew\w*|indeks\w*|но|а|однако|хотя|не|семь\w*|семейн\w*|предани\w*|воспомин\w*|древ\w*|індекс\w*|индекс\w*|але|проте|однак|хоча|родин\w*|спогад\w*"
+    r"|aber|doch|jedoch|während|obwohl|nicht|familie\w*|überliefer\w*|erinner\w*|stammb\w*|mais|pero)\b", re.I)
+CALENDAR_WORD_RE = re.compile(r"\b(?:julian|gregorian|(?:old|new) style|[on]\. ?s\.|juliań|gregoriań|(?:star|now)\w{1,3} styl|юлиан|юліан|григори?ан|(?:стар|нов)\w{1,3} стил|(?:ст|н)\. ?ст)", re.I)
+AFTER_QUOTE_RE = re.compile(r"[\s.,;:*_]{0,6}[(\[]([^()\[\]]{1,120})[)\]]")
+READ_WORD_RE = re.compile(r"(?P<word>[^\W_]+)(?P<doubt>\x01?)|(?P<mark>[^\w\s'’\x01-])")
+# The words for one trade in several languages stand on one line, and so do trades that translators mix. Only a word from another line is another trade.
+TRADES = tuple(tuple(line.split()) for line in (
+    "miller mlynarz млынар мельник мирошник мірошник muller mueller meunier molitor", "weaver tkacz ткач weber tisserand textor",
+    "farmer peasant husbandman yeoman gospodarz rolnik wloscian chlop kmiec крестьян селян земледел хлебороб хлебопаш господар bauer landwirt landmann colonus agricola rusticus cultivateur laboureur",
+    "labourer laborer workman wyrobnik robotnik рабоч робітник поденщик чернорабоч tagelohner taglohner arbeiter journalier operarius",
+    "blacksmith smith locksmith kowal slusarz кузнец ковал слесар слюсар schmied schmidt schlosser forgeron faber", "carpenter joiner wheelwright ciesl stolarz stelmach kolodziej плотник стельмах столяр тесля тесл zimmermann tischler schreiner charpentier menuisier lignarius",
+    "shoemaker cobbler cordwainer bootmaker szewc сапожник чоботар швец schuster schuhmacher cordonnier sutor", "tailor seamstress krawiec krawc портн кравец кравц schneider tailleur sartor",
+    "merchant trader shopkeeper dealer grocer kupiec kupc handlarz купец купц торгов крамар kaufmann handler marchand negociant mercator", "innkeeper publican brewer distiller karczmarz piwowar gorzelnik трактирщик корчмар шинкар пивовар винокур gastwirt brauer aubergiste",
+    "teacher schoolmaster nauczyciel учитель вчитель lehrer instituteur", "mason bricklayer murarz каменщик каменяр муляр maurer macon murarius", "baker piekarz пекар backer boulanger pistor", "butcher rzeznik мясник різник резник metzger fleischer schlachter boucher lanio",
+    "cooper bednarz бондар bottcher fassbinder kufer tonnelier", "fisherman rybak рыбак рибалк fischer pecheur piscator", "sailor mariner seaman marynarz матрос моряк matrose seemann nauta", "shepherd pasterz owczarz пастух чабан schafer hirte",
+    "forester gamekeeper lesnicz gajowy лесник леснич лісник лісничий forster jager", "potter garncarz гончар topfer figulus", "miner gornik шахтер шахтар горняк гірник bergmann mineur",
+    "coachman carter furman woznica кучер извозчик візник ямщик kutscher fuhrmann cocher", "tanner currier garbarz кожевник гарбар кушнір gerber tanneur furrier kusnierz скорняк kurschner"))
+# These forms of one given name share too few letters for a comparison.
+SAME_NAMES = {name: n for n, names in enumerate((
+    "george georg georgius jerzy jiri jorge giorgio jurgen georges yuri yurii георгии егор юрии юріи", "adalbert wojciech vojtech albert albrecht воитех", "john jan johann johannes joannes ioannes johannis joannis hans jean juan joao giovanni ivan iwan jack jno иван іван ян иоанн",
+    "james jakub jacob jacobus iacobus jacobi jacques jaime diego giacomo yankel jankiel jim яков якив яків иаков", "william wilhelm guillaume guillermo gulielmus guglielmo vilem bill вильгельм", "elizabeth elisabeth elzbieta isabel isabella betty bess lizzie lisa елизавета елисавета erzsebet",
+    "stephen steven stefan stephan szczepan etienne istvan esteban степан стефан", "lawrence laurence wawrzyniec laurentius lorenz лаврентии", "joseph jozef josef osip yosyp osyp giuseppe jose joe иосиф осип иосип", "theodore teodor theodor fedor fyodor fedir федор федір теодор",
+    "hedwig jadwiga", "andrew andrzej andreas andre andrei андреи андріи", "charles karl karol carolus carl carlo", "louis ludwig ludwik luigi ludovicus aloysius alojzy", "matthew mateusz matthias maciej matthaus matthaeus matvei matvii matwiej матвеи матвіи", "nicholas mikolaj nikolaus nicolaus nikolai mykola klaus claus николаи микола",
+    "giles idzi aegidius", "hyacinth jacek", "blaise blazej blasius", "basil wasyl vasily vasyl basilius василии василь bazyli", "agnes agnieszka inez jagna", "anna ann anne hanna ganna nancy анна ганна", "eve eva ewa ева єва", "mary maria marie marya polly molly мария маріа",
+    "sophia zofia sophie zosia софия софіа", "helen helena elena olena ilona nelly елена олена алена", "gregory grzegorz gregorius hryhorii григории григоріи", "michael michal mikhail miguel михаил михаило", "simon szymon semen семен симон", "catherine katarzyna katharina ekaterina kateryna kasia kate екатерина катерина",
+    "tekla thekla фекла текла", "eugene evgeny yevhen евгении", "elias eliasz elijah ilya illia илья ілля", "irene irena irina yaryna ирина ярина", "timothy tymoteusz timofei tymofii", "gabriel gavriil havrylo гавриил", "moses mojzesz moshe moisei moise", "isaac izaak itzhak icek", "solomon salomon szlama shlomo",
+    "rebecca rywka rivka", "leah lea laja", "chaim hyman", "baruch berek", "henry heinrich henryk enrico henricus jindrich harry", "gottlieb bogumil teofil theophil", "christopher krzysztof christoph kristof", "susan zuzanna susanna", "maurice moritz maurycy", "denis denys dionizy dionysius",
+    "eudokia evdokia yavdokha avdotya евдокия явдоха авдотя", "xenia ksenia aksinia oksana ксения аксиня оксана", "agatha agafia hafia агафия гафия", "margaret malgorzata margarete peggy", "sarah sara sura sally", "robert bob", "richard ryszard dick", "frederick friedrich fryderyk fritz", "stanislaw stanislaus staszek", "afanasy opanas panas афанасии панас опанас",
+    "lukerya glikeria лукеря гликерия", "peter piotr petrus pierre pedro petro pietro петр петро", "paul pawel paulus pablo paolo pavlo павел павло", "francis franz franciszek franciscus francesco frank франц", "adam адам", "alexander aleksander александр олександр", "alexius aleksy алексеи олексіи",
+    "roman роман", "daniel danylo даниил данило", "maxim максим", "nikita никита микита", "ignatius ignacy игнатии гнат", "natalia наталья наталия наталія", "tatiana tetiana татьяна тетяна", "barbara varvara варвара", "martha marfa марфа", "daria дарья дария дарія", "praskovia paraskeva прасковья параскева параска")) for name in names.split()}
+PLACE_WORDS = set("in at near from into on aboard the w we z ze pod koło przy do в во из у під з із зі зі біля возле под im am aus zu bei nahe à en près".split())
+OF_WORDS = {"of", "de", "du", "von", "des"}
+GERMAN_WORDS = {"der", "des", "dem", "von", "und"}  # German writes each noun with a capital.
+NO_NAMES = {"nn", "xx", "xxx", "unknown", "illegible", "nieznany", "nieznana", "unbekannt", "неизвестно", "невідомо"}
+# A record can name several people in one of these roles, and the summary can give another one.
+SHARED_ROLE_RE = re.compile(
+    r"witness|god|sponsor|informant|brother|sister|sibling|child|grand|neighbo|relat|cousin|swiad|kum|brat|siostr|dzie|wnu|свид|свід|восприем|кум|брат|сестр|дет|діт|внук|внуч|онук|хрещ|zeug|pat|bruder|schwest|kind|enkel|temoin|enfant|testig|herman|hij")
+
+CHILD_ROLE_RE = re.compile(r"son|dau|syn|cork|сын|доч|син|sohn|tochter|fils|fille")
+HIS_OR_HER = set("his her their jego jej ich его ее их його її їх sein seine ihr ihre son sa".split())
+
+
+class ReadWord(NamedTuple):
+    key: str
+    shown: str
+    sure: bool  # Without a question mark or square brackets.
+    joined: bool  # No comma or other mark stands before it.
+
+
+def read_words(text: str) -> list[ReadWord]:
+    """Split a reading or a quotation into words. P[eter] gives Peter, and Peter[?] gives an unsure word."""
+    text = re.sub(r"[*_`]+", "", unicodedata.normalize("NFC", shown_text(text)))
+    text = re.sub(r"\s?[\[(]\s?sic\s?!?\s?[\])]", "\x01", text, flags=re.I)
+    text = re.sub(r"(?<=\w)[\[<(](\w{1,20})[\]>)]|[\[<(](\w{1,20})[\]>)](?=\w)", lambda m: m[1] or m[2], text)
+    text = re.sub(r"\[([^\[\]]{1,60})\]", lambda m: re.sub(r"(\w+)", "\\1\x01", m[1]), text)
+    text = re.sub(r"(?<=\w)\s?[\[(]?\?{1,3}[\])]?", "\x01", text)
+    words, joined = [], False
+    for m in READ_WORD_RE.finditer(text):
+        if m["mark"]:
+            joined = False
+            continue
+        key = _fold(m["word"])
+        if number := re.fullmatch(r"([0-9]{1,18})(?:st|nd|rd|th|go|ego|го|и|ter|er|e)?", key):
+            key = str(int(number[1]))
+        words.append(ReadWord(key, m["word"], not m["doubt"], joined))
+        joined = True
+    return words
+
+
+@lru_cache(maxsize=4096)
+def trade_of(word: str) -> int:
+    """Return the line of TRADES for a folded word, also with a short ending, or -1."""
+    return next((n for n, stems in enumerate(TRADES) if word.startswith(stems) and any(word.startswith(stem) and len(word) - len(stem) < 5 for stem in stems)), -1)
+
+
+def comparable(a: str, b: str) -> bool:
+    """Say whether two folded words are two numbers, or two words in one script."""
+    return a.isdecimal() == b.isdecimal() and (a.isdecimal() or ("a" <= a[0] <= "z") == ("a" <= b[0] <= "z"))
+
+
+@lru_cache(maxsize=8192)
+def one_word(a: str, b: str) -> bool:
+    """Say whether two folded words can be spellings, forms or short forms of one word."""
+    if a == b:
+        return True
+    if not comparable(a, b) or a.isdecimal():
+        return False
+    if trade_of(a) >= 0 and trade_of(b) >= 0:
+        return trade_of(a) == trade_of(b)
+    if event_word(a) and event_word(b):
+        return event_word(a) == event_word(b)
+    if a.startswith(b) or b.startswith(a):
+        return True
+    if KIN_WORD_RE.fullmatch(a) or KIN_WORD_RE.fullmatch(b):
+        return a[:3] == b[:3] and len(os.path.commonprefix((a, b))) >= min(len(a), len(b)) - 2  # Godfather is not godmother.
+    short, long = sorted((a, b), key=len)
+    if a[0] == b[0] and 1 < len(short) < 6:
+        letters = iter(long)
+        if all(letter in letters for letter in short):
+            return True  # Wm, Thos and Chas.
+    # A name can have an ending in the reading, such as Jana for Jan.
+    names = [next((SAME_NAMES[word[:size]] for size in range(len(word), max(2, len(word) - 3), -1) if word[:size] in SAME_NAMES), None) for word in (a, b)]
+    return names[0] is not None and names[0] == names[1] or SequenceMatcher(None, _plain_vowels(a), _plain_vowels(b), autojunk=False).ratio() >= 0.55
+
+
+class ReadRow:
+    """All words of an artifact row and its readings, counted once."""
+
+    def __init__(self, words: list[ReadWord], text: str) -> None:
+        self.words = words
+        self.keys = {word.key for word in words}
+        self.counts = Counter(word.key for at, word in enumerate(words) if not month_beside(words, at))
+        self.names = {word.key for word in words if word.shown[0].isupper() and len(word.key) > 2}
+        self.calendars = bool(CALENDAR_WORD_RE.search(text))
+
+
+def month_beside(words: list[ReadWord], at: int) -> int:
+    """Return the number of a month that stands beside a number, or 0."""
+    return month_number(words[at].key) if any(0 <= near < len(words) and words[near].key.isdecimal() for near in (at - 1, at + 1)) else 0
+
+
+@lru_cache(maxsize=16384)
+def plain_word(shown: str, key: str) -> bool:
+    """Say whether a word is no name, such as a relative, a title or a trade."""
+    return bool(not shown[0].isupper() or key in TITLE_WORDS or KIN_WORD_RE.fullmatch(shown) or KIN_WORD_RE.fullmatch(key) or event_word(shown) or trade_of(key) >= 0)
+
+
+class ReadingMatch:
+    """Compare a quotation, word by word, with a stretch of a saved reading.
+
+    `equal` counts the words that agree, and `faults` holds the names, numbers and trades that differ. An added or a missing word is no fault,
+    because a summary can be shorter than the record. The rules prefer silence: another person, another role, a translation or a second date gives no fault.
+    """
+
+    def __init__(self, quote: list[ReadWord], reading: list[ReadWord], known: Callable[[], set[str]], row: ReadRow, calendars: bool) -> None:
+        self.texts = quote, reading
+        self.known, self.calendars = known, calendars
+        self.same: dict[int, int] = {}
+        self.pairs: list[tuple[int, int]] = []
+        self.equal, self.faults = 0, []
+        replaced: list[int] = []
+        for kind, a, b, c, d in SequenceMatcher(None, [word.key for word in reading], [word.key for word in quote], autojunk=False).get_opcodes():
+            if kind == "equal":
+                self.same.update(zip(range(c, d), range(a, b)))
+            elif kind == "replace":
+                replaced.extend(range(c, d))
+                if b - a == d - c or b - a > d - c and (c == 0 or d == len(quote)):  # The reading goes on before and after the quotation.
+                    self.pairs.extend(zip(range(c, d), range(b - d + c, b) if c == 0 else range(a, b)))
+                else:
+                    ours, theirs = [i for i in range(c, d) if trade_of(quote[i].key) >= 0], [j for j in range(a, b) if trade_of(reading[j].key) >= 0]
+                    self.pairs.extend(zip(ours, theirs) if len(ours) == len(theirs) == 1 else ())
+        for i, j in self.pairs:
+            month, other = self.month(0, i), self.month(1, j)
+            if month == other if month and other else one_word(quote[i].key, reading[j].key):
+                self.same[i] = j
+        self.pairs = [(i, j) for i, j in self.pairs if i not in self.same and comparable(quote[i].key, reading[j].key)]
+        support = len(self.same) + sum(word.key in row.keys for i, word in enumerate(quote) if i not in self.same)
+        if len(self.same) < 3 or len(self.same) * 2 < len(quote) or support * 5 < len(quote) * 3:
+            return
+        self.equal = len(self.same)
+        if not self.pairs:
+            return
+        # A translation agrees in names and numbers only.
+        common = [i for i, word in enumerate(quote) if self.plain(word) and word.key.isalpha() and trade_of(word.key) < 0 and not self.month(0, i)]
+        if len(self.pairs) > 4 or 2 * sum(i in replaced and i not in self.same for i in common) > sum(i in self.same for i in common):
+            return
+        dates = Counter(self.near(0, i, -1) for i, j in self.pairs if self.month(0, i) and self.month(1, j) or quote[i].key.isdecimal() and reading[j].key.isdecimal())
+        named = {(i, j): self.other_name(i, j) for i, j in self.pairs}
+        if -1 in named.values() or max(dates.values(), default=0) > 1:  # Another day and another month show another entry, such as that of a brother.
+            return
+        named = {pair for pair, found in named.items() if found}
+        faults = [pair for pair in self.pairs if quote[pair[0]].sure and reading[pair[1]].sure and (pair in named or self.other_number(*pair) or self.other_trade(*pair, named))]
+        if not faults:
+            return
+        # Another part of the row can hold the word too, such as a second date. The quotation can also hold the word of the reading at another place.
+        used = Counter(quote[i].key for i in self.same if not self.month(0, i))
+        rest = [word for i, word in enumerate(quote) if i not in self.same]
+        faults = [(i, j) for i, j in faults if not (
+            row.counts[quote[i].key] > used[quote[i].key] or any(word.key == reading[j].key for word in rest)
+            or (i, j) in named and (any(row.counts[key] > used[key] and one_word(quote[i].key, key) for key in row.names)
+                                    or any(word.shown[0].isupper() and len(word.key) > 2 and one_word(reading[j].key, word.key) for word in rest))
+            or self.month(0, i) and row.counts[str(self.month(0, i))] > used[str(self.month(0, i))]
+            # A wife can stand under the name of her father or of her husband.
+            or (i, j) in named and any(key in keys and key not in GIVEN_NAMES and key not in SAME_NAMES for key, keys in ((quote[i].key, row.keys), (reading[j].key, {word.key for word in quote}))))]
+        # The same person must stand in both texts. Else the quotation can show a part that the summary leaves out.
+        changed = {self.group(0, i) for i, word in enumerate(quote) if i not in self.same and word.key not in row.keys and not self.plain(word)}
+        if any(self.group(0, i) not in changed and not self.plain(quote[i]) and not self.place(0, i) and (
+                quote[i].key in known() or self.beside_name(0, i) or i + 1 < len(quote) and KIN_WORD_RE.fullmatch(quote[i + 1].shown)) for i in self.same):
+            self.faults = [(quote[i].shown, reading[j].shown) for i, j in faults]
+
+    def month(self, side: int, at: int) -> int:
+        return month_beside(self.texts[side], at)
+
+    @staticmethod
+    def plain(word: ReadWord) -> bool:
+        return plain_word(word.shown, word.key)
+
+    def surname(self, side: int, at: int) -> bool:
+        """Say whether a trade is a surname, as in "Jan Smith"."""
+        words = self.texts[side]
+        return at > 0 and words[at].joined and trade_of(words[at].key) >= 0 and words[at].shown[0].isupper() and not self.plain(words[at - 1])
+
+    def beside_name(self, side: int, at: int) -> bool:
+        """Say whether another name stands beside the word without a comma, as in "Peter Mill"."""
+        words = self.texts[side]
+        return at > 0 and words[at].joined and not self.plain(words[at - 1]) or at + 1 < len(words) and words[at + 1].joined and not self.plain(words[at + 1])
+
+    def group(self, side: int, at: int) -> int:
+        """Return the place of the first word of a name such as "Peter Mill"."""
+        words = self.texts[side]
+        while at and words[at].joined and words[at].shown[0].isupper() and not self.plain(words[at - 1]):
+            at -= 1
+        return at
+
+    def place(self, side: int, at: int) -> bool:
+        words, at = self.texts[side], self.group(side, at)
+        return at > 0 and (words[at - 1].key in PLACE_WORDS or words[at - 1].key in OF_WORDS and not (at > 1 and (KIN_WORD_RE.fullmatch(words[at - 2].shown) or event_word(words[at - 2].shown))))
+
+    def other_name(self, i: int, j: int) -> int:
+        """Return 1 for another name of the same person, 0 for words that say nothing, and -1 if the two texts can tell of two people."""
+        quote, reading = self.texts
+        ours, theirs = quote[i], reading[j]
+        if any(self.plain(word) and not self.surname(side, at) or not word.key.isalpha() or len(word.key) < 2 or word.key in NO_NAMES for side, at, word in ((0, i, ours), (1, j, theirs))) or self.month(0, i) or self.month(1, j) or self.place(0, i) or self.place(1, j):
+            return 0
+        german = not GERMAN_WORDS.isdisjoint(word.key for word in (*quote, *reading))
+        capitals = sum(word.shown[0].isupper() for word in quote) * 3 > len(quote) * 2
+        for side, at, key in ((0, i, ours.key), (1, j, theirs.key)):
+            if self.known().isdisjoint({key} if german else {key, key[:-1], key[:-2]}) and (german or capitals or not self.beside_name(side, at)):
+                return -1
+        first, other = self.group(0, i), self.group(1, j)
+        role, other_role = (next((at for at in range(at - 1, max(-1, at - 5), -1) if KIN_WORD_RE.fullmatch(words[at].shown) or KIN_WORD_RE.fullmatch(words[at].key)), None) for words, at in ((quote, first), (reading, other)))
+        if role is None and other_role is None:
+            # Two children of one father can stand on one page. Only the same date shows that the entry is the same.
+            numbers = [at in self.same for at, word in enumerate(quote) if word.key.isdecimal() or self.month(0, at)]
+            whole = first + 1 < len(quote) and self.group(0, first + 1) == first and not any(self.group(0, at) == first for at in self.same)
+            return 1 if numbers and all(numbers) and not whole else -1
+        if role is None or other_role is None or self.same.get(role) != other_role:
+            return -1
+        if quote[role + 1].key in OF_WORDS:
+            return 1
+        if CHILD_ROLE_RE.match(quote[role].key):
+            # "Ada, córka Jana" names the father, and "jego córka Ada" or "córka Ada, 5" names one of the children.
+            after = next((word for word in quote[i + 1:] if not word.joined or self.plain(word)), None)
+            return int(not re.match("son|dau", quote[role].key) and quote[role - 1].key not in HIS_OR_HER and any(not self.plain(word) for word in quote[max(0, role - 2):role]) and not (after and after.key.isdecimal()))
+        return 0 if any(SHARED_ROLE_RE.match(word.key) for word in quote[max(0, role - 1):role + 1]) else 1
+
+    def owner(self, side: int, at: int, step: int = -1) -> int | None:
+        """Return the nearest name or relative before a word, to which the word belongs."""
+        words = self.texts[side]
+        return next((near for near in range(at + step, -1 if step < 0 else len(words), step) if not self.month(side, near) and (
+            KIN_WORD_RE.fullmatch(words[near].shown) or not self.plain(words[near]) and not self.place(side, near))), None)
+
+    def same_owner(self, i: int, j: int, named: Iterable[tuple[int, int]] = ()) -> bool:
+        ours, theirs = self.owner(0, i), self.owner(1, j)
+        if ours is None and theirs is None:
+            ours, theirs = self.owner(0, i, 1), self.owner(1, j, 1)
+        return ours is not None and (self.same.get(ours) == theirs or (ours, theirs) in named)
+
+    def other_trade(self, i: int, j: int, named: Iterable[tuple[int, int]]) -> bool:
+        trade, other = trade_of(self.texts[0][i].key), trade_of(self.texts[1][j].key)
+        return trade >= 0 and other >= 0 and trade != other and not (self.surname(0, i) and self.surname(1, j)) and self.same_owner(i, j, named)
+
+    def near(self, side: int, at: int, step: int) -> int | None:
+        """Return the first word before or after a date or a number."""
+        words, at = self.texts[side], at + step
+        while 0 <= at < len(words) and (words[at].key.isdecimal() or self.month(side, at)):
+            at += step
+        return at if 0 <= at < len(words) else None
+
+    def other_number(self, i: int, j: int) -> bool:
+        """Say whether two numbers or months differ and stand at the same place of the same date, age or entry."""
+        quote, reading = self.texts
+        a, b = quote[i].key, reading[j].key
+        if not (self.month(0, i) and self.month(1, j)) and not (a.isdecimal() and b.isdecimal() and (len(a) == 4) == (len(b) == 4)):
+            return False
+        before, before_there, after, after_there = self.near(0, i, -1), self.near(1, j, -1), self.near(0, i, 1), self.near(1, j, 1)
+        follows = after in self.same and self.same[after] == after_there
+        if before is None and not follows or before is not None and (self.same.get(before, -1) != before_there or quote[before].key[0] != reading[before_there].key[0]):
+            return False
+        if after is not None and not follows and (event_word(quote[after].shown) or after_there is not None and event_word(reading[after_there].shown)):
+            return False
+        # A record gives the day of birth and the day of baptism.
+        there = set(self.same.values())
+        if any(event_word(quote[at].shown) and at not in self.same for at in range(max(0, i - 6), i)) or any(event_word(reading[at].shown) and at not in there for at in range(max(0, j - 6), j)):
+            return False
+        if a.isdecimal() and 10 <= abs(int(a) - int(b)) <= 13 and max(int(a), int(b)) < 32 and self.calendars:  # The day of the other calendar.
+            return False
+        return self.same_owner(i, j)
+
+
+def compare_reading(quote: list[ReadWord], reading: list[ReadWord], known: Callable[[], set[str]], row: ReadRow, calendars: bool) -> tuple[int, list[tuple[str, str]]]:
+    """Find the stretch of a saved reading that fits a quotation best. Return the number of equal words, and the names, numbers and trades that differ."""
+    wanted, size = {word.key for word in quote}, len(quote) + max(4, len(quote) // 3)
+    counts = [0, *accumulate(word.key in wanted for word in reading)]
+    scores = [counts[min(start + size, len(reading))] - counts[start] for start in range(max(1, len(reading) - size + 1))]
+    limit = max(scores) - 1
+    if (limit + 1) * 5 < len(quote) * 2:
+        return 0, []
+    starts: list[int] = []
+    for start, score in enumerate(scores):
+        if score >= limit and (not starts or start >= starts[-1] + len(quote) // 2 + 1) and len(starts) < 8:
+            starts.append(start)
+    found = [ReadingMatch(quote, reading[start:start + size], known, row, calendars) for start in starts]
+    best = max(found, key=lambda match: (match.equal, -len(match.faults)))
+    return best.equal, best.faults
+
+
+def quotation_warnings(
+    name: str, lines: list[str], numbers: Iterable[int], artifact_by_id: dict[str, dict[str, str]], regions: Iterable[dict[str, str]],
+    persons: Iterable[dict[str, str]], living: Iterable[dict[str, str]],
+) -> list[str]:
+    """Question a quotation of five words or more that fits the saved reading of its artifact, but gives another name, number or trade."""
+    if not any(mark in line for line in lines for mark in '"“„«‘'):
+        return []
+    paragraphs: list[list[tuple[str, int]]] = [[]]
+    fence, commented = "", False
+    for line, number in zip(lines, numbers):
+        text = line
+        if commented or "<!--" in text:
+            text, rest = "", line
+            while rest:
+                shown, mark, rest = rest.partition("-->" if commented else "<!--")
+                text += "" if commented else shown + " "
+                commented = commented != bool(mark)
+        text = re.sub(r"^\s{0,8}(?:>\s?){1,5}", "", text).strip()
+        if text[:3] in {"```", "~~~"} and (not fence or fence == text[:3]):
+            fence = "" if fence else text[:3]
+            text = ""
+        if fence or not text or re.match(r"[|#]|[-*+]\s|\d{1,3}[.)]\s", text):
+            paragraphs.append([])
+        if text and not fence:
+            paragraphs[-1].append((text, number))
+            if text[0] in "|#":
+                paragraphs.append([])
+
+    @lru_cache(maxsize=None)
+    def known() -> set[str]:
+        return GIVEN_NAMES | SAME_NAMES.keys() | {word for person in persons for label in written_names(person) for word in _fold(label).replace("-", " ").split() if len(word) > 2} - SURNAME_JOINS
+
+    @lru_cache(maxsize=None)
+    def private_words() -> set[str]:
+        return {word.key for person in living for label in written_names(person) for word in read_words(label)}
+
+    @lru_cache(maxsize=None)
+    def private_forms() -> set[str]:
+        return name_words(living)
+
+    def can_name_living(text: str) -> bool:
+        """Say whether a word of a quotation can be the name of a living person, also in another case or language."""
+        return holds_name(text, private_forms()) or any(one_word(word.key, name) for word in read_words(text) for name in private_words())
+
+    @lru_cache(maxsize=None)
+    def regions_of() -> dict[str, list[dict[str, str]]]:
+        found: dict[str, list[dict[str, str]]] = {}
+        for region in regions:
+            found.setdefault(region.get("artifact_id", ""), []).append(region)
+        return found
+
+    @lru_cache(maxsize=None)
+    def readings(aid: str) -> tuple[list[tuple[str, list[ReadWord]]], ReadRow | None]:
+        """Return the saved readings of an artifact, each with its place, and all words of its row. The other fields of the row have no place."""
+        row = artifact_by_id[aid]
+        texts = [("its summary in artifact-register.csv", row.get("summary", ""))] + [
+            ("its reading in artifact-region.csv", region.get(field, "")) for region in regions_of().get(aid, ()) for field in ("reading", "translation")]
+        found = [(place, words) for place, text in texts if text.strip() and len(words := read_words(text[:60_000])) > 2]
+        if not found:
+            return [], None
+        fields = " ; ".join(row.get(field, "")[:5000] for field in (
+            "source_title", "names_as_written", "record_date", "place_as_written", "archival_reference", "reliability_notes", "access_notes"))
+        found.append(("", read_words(fields)))
+        return found, ReadRow([word for _, words in found for word in words], " ; ".join([fields, *(text[:5000] for _, text in texts)]))
+
+    def cited(text: str) -> list[str]:
+        return list(dict.fromkeys(word for word in re.findall(r"[\w-]+", text.translate(DASH_FOLD)) if word in artifact_by_id))
+
+    warnings = []
+    for paragraph in paragraphs:
+        text = " ".join(part for part, _ in paragraph)
+        if not any(mark in text for mark in '"“„«‘') or not cited(text):
+            continue
+        calendars = bool(CALENDAR_WORD_RE.search(text))
+        quotes = list(QUOTED_RE.finditer(text))
+        # The dots inside a quotation end no sentence of the report.
+        masked = QUOTED_RE.sub(lambda m: "\x02" * len(m[0]), text)
+        ends = [m.end() for m in re.finditer(r"[.!?][*_]{0,3}\s+", masked) if masked[m.end():m.end() + 1].isupper() or masked[m.end():m.end() + 1] == "\x02"]
+        last = 0
+        for n, quote in enumerate(quotes):
+            words_of_quote = next(filter(None, quote.groups()))
+            beside = AFTER_QUOTE_RE.match(masked, quote.end())
+            before, last = last, beside.end() if beside else quote.end()
+            if len(words_of_quote) < 15:
+                continue
+            at = bisect_right(ends, quote.start())
+            start, at = max(quote.start() - 1000, ends[at - 1] if at else 0), bisect_left(ends, quote.end())
+            end = min(quote.end() + 1000, ends[at] if at < len(ends) else len(masked))
+            sentence = masked[start:end]
+            sources = cited(beside[1]) if beside else []
+            if not sources and not OTHER_VOICE_RE.search(sentence):
+                # An ID after the next quotation belongs to that one.
+                sources = cited(masked[max(start, before):quote.start()] + (" " + masked[quote.end():end] if n + 1 == len(quotes) or quotes[n + 1].start() >= end else ""))
+            if len(sources) != 1 or MISREAD_RE.search(sentence):
+                continue
+            aid = sources[0]
+            saved, row = readings(aid)
+            for part in ELLIPSIS_RE.split(words_of_quote) if saved else ():
+                words = read_words(part)
+                faults: list[tuple[str, str, str]] = []
+                for at in range(0, len(words), 60):  # A long quotation goes in pieces, so the comparison stays fast.
+                    piece = words[at:at + 60]
+                    if len(piece) < 5:
+                        continue
+                    found = [(*compare_reading(piece, reading, known, row, row.calendars or calendars), place) for place, reading in saved]
+                    best = max(equal for equal, _, _ in found)
+                    # One reading without a fault is enough, and so is the title of the record.
+                    if best and all(place and differ for equal, differ, place in found if equal == best):
+                        faults.extend((*pair, place) for equal, differ, place in found if equal == best for pair in differ)
+                        break
+                if not faults:
+                    continue
+                offset, number = 0, paragraph[0][1]
+                for line, at_line in paragraph:
+                    if offset > quote.start():
+                        break
+                    offset, number = offset + len(line) + 1, at_line
+                place = faults[0][2]
+                faults = [fault for fault in dict.fromkeys(faults) if fault[2] == place][:3]
+                hidden = clean_text(words_of_quote) != " ".join(words_of_quote.split()) or any(re.search("[0-9]{5}", word) or can_name_living(word) for fault in faults for word in fault[:2])
+                ours, theirs = (", ".join(f'"{fault[side][:40]}"' for fault in faults) for side in (0, 1))
+                warnings.append(f"{name}:{number}: the quotation beside {aid} gives "
+                                + (f"another name or number than {place}" if hidden else f"{ours}, but {place} gives {theirs}")
+                                + ". Compare both with the record, and correct the wrong one.")
+                break
+    return warnings
 
 
 def merged_in_report(name: str, lines: list[str], numbers: list[int], merged: dict[str, str]) -> list[str]:
@@ -4664,6 +5812,10 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
             if other in mutual:
                 del merged[other]
                 notes.append(f"{pid} and {other}: the two rows name each other in candidate_status. Write merged into ID only in the row that left the tree.")
+    if merged:
+        merge_warnings, merge_notes = merge_faults(merged, {r.get("person_id", ""): r.get("candidate_status", "") for r in persons}, person_ids)
+        warnings.extend(merge_warnings)
+        notes.extend(merge_notes)
 
     def about_others(pid: str, records: Iterable[str]) -> bool:
         """Say whether each record names people, but not this person."""
@@ -4801,8 +5953,13 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
             notes.append(f"artifact-register.csv: {field} of {first_five(odd)} {advice}")
     not_compared: list[str] = []
     warnings.extend(file_warnings(artifact_by_id, case_dir, notes, not_compared))
+    warnings.extend(one_image_warnings(artifact_by_id, notes))
 
     person_by_id = {r["person_id"]: r for r in persons if r.get("person_id")}
+
+    @lru_cache(maxsize=None)
+    def living_words() -> set[str]:
+        return name_words(filter(possibly_living, persons))
 
     @lru_cache(maxsize=None)  # Most cases need neither of them.
     def claim_names() -> ClaimNames:
@@ -4855,11 +6012,12 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
 
         groups = artifact_groups(referenced, artifact_by_id)
         warnings.extend(support_warnings(cid, status, referenced, contradictory, artifact_by_id, row.get("rationale", "")))
-        for g in unbacked_declared_groups(
+        for n, g in enumerate(unbacked_declared_groups(
             row.get("supporting_independence_groups", ""), groups, referenced, malformed_groups
-        ):
+        )):
             errors.append(
-                f"{cid}: declared independence_group {g!r} is not backed by any cited artifact_ids"
+                f"{cid}: declared independence_group {declared_group(g, row['supporting_independence_groups'], living_words)} is not backed by any cited artifact_ids"
+                + ("" if n else groups_held(row["supporting_independence_groups"], referenced, artifact_by_id, living_words))
             )
 
         stray = unknown_cited(row, "claim_text", "rationale", "next_action")
@@ -4998,11 +6156,12 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
             warnings.append(
                 f"{rid}: multiple independence_groups present under {status_raw!r}; explain why in rationale"
             )
-        for g in unbacked_declared_groups(
+        for n, g in enumerate(unbacked_declared_groups(
             row.get("independence_groups", ""), groups, backing_ids, malformed_groups
-        ):
+        )):
             errors.append(
-                f"{rid}: declared independence_group {g!r} is not backed by any supporting artifact"
+                f"{rid}: declared independence_group {declared_group(g, row['independence_groups'], living_words)} is not backed by any supporting artifact"
+                + ("" if n else groups_held(row["independence_groups"], backing_ids, artifact_by_id, living_words))
             )
         if status in CORROBORATED_STATUSES:
             if len(groups) < 2:
@@ -5082,8 +6241,11 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
                         f"status {status_raw} rests on the same artifacts as {weak}. "
                         f"Review the grades, or name the claim in rationale or notes and say why the {'rows' if many else 'row'} still hold{'' if many else 's'}.")
     warnings.extend(birth_estimate_warnings(persons, events))
+    warnings.extend(age_only_births(claims, events, regions, artifact_by_id, claim_by_id))
+    warnings.extend(estimate_year_warnings(persons, events, relationships))
     notes.extend(entered_twice(persons, merged.keys() | excluded))
     notes.extend(deaths_without_record(persons, events, claims))
+    notes.extend(rows_entered_twice(events, relationships))
     if several:
         notes.append(f"event-register.csv: {'an event names' if len(several) == 1 else f'{len(several)} events name'} several people, "
                      f"so the date checks skip {'it' if len(several) == 1 else 'them'}: {first_five(several)}. Keep only the person who was born, "
@@ -5105,6 +6267,17 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
     unknown_in_html: list[str] = []
     open_items: list[str] = []
     named_people: set[str] = set()
+    names_at: dict[str, list[str]] = {}
+
+    def living_names(name: str, text: str, lines: Callable[[], list[tuple[str, int]]]) -> set[str]:
+        """Return the possibly living people whom a report names, and collect the first line of each name."""
+        at: dict[str, tuple[str, int]] = {}
+        if found := named_labels(text, maybe_living, at):
+            numbers = name_lines(lines(), at)
+            for pid in found:
+                names_at.setdefault(pid, []).append(f"{name}:{numbers[pid]}" if numbers.get(pid) else name)
+        return found
+
     maybe_living = [r for r in persons if r.get("person_id") and possibly_living(r)]
     if nameless := [r["person_id"] for r in maybe_living if possibly_living(r) == "living" and not any(map(full_name, written_names(r)))]:
         notes.append(f"{first_five(nameless)}: living, but without a full name that a search of the report can use. "
@@ -5138,17 +6311,26 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
             )
             errors.extend(re.sub(r"^final-report\.md(?=:)", lambda m: report_path.name, e) for e in rep_errors)
             warnings.extend(re.sub(r"^final-report\.md(?=:)", lambda m: report_path.name, w) for w in rep_warnings)
-            report_checked = report_path.name
             row_warnings, row_notes = report_rows(
                 report_path.name, report_text, row_claims, row_links, events, artifact_by_id, person_by_id, merged, stays, row_searches)
             warnings.extend(row_warnings)
             notes.extend(row_notes)
+            report_lines = report_text.splitlines()
+            warnings.extend(quotation_warnings(report_path.name, report_lines, range(1, len(report_lines) + 1), artifact_by_id, regions, persons, maybe_living))
             named = named_ids(report_text, [*status_map, *person_ids])
-            open_items = open_items_beside(named)
+            if report is None or named & status_map.keys():
+                report_checked = report_path.name
+                open_items = open_items_beside(named)
+            else:  # A copy for the family can leave out the IDs of claims. The audit still compares its tables of people and artifacts.
+                in_tables = "\n".join(line for line in report_text.splitlines() if line.lstrip()[:1] == "|")
+                if in_tables and not {*person_by_id, *artifact_by_id, *search_ids}.isdisjoint(re.findall(r"[\w-]+", in_tables.translate(DASH_FOLD))):
+                    report_checked = report_path.name
             if named & merged.keys():
                 lines = report_text.splitlines()
                 notes.extend(merged_in_report(report_path.name, lines, list(range(1, len(lines) + 1)), merged))
-            named_people = named & person_ids | named_labels(f"{report_text}\n\n{link_names(report_text)}", maybe_living)
+            named_people = named & person_ids | living_names(report_path.name, f"{report_text}\n\n{link_names(report_text)}", lambda: [
+                *((line, n) for n, line in enumerate(report_text.splitlines(), 1)),
+                *((path_words(next(filter(None, m.groups()), "")), report_text.count("\n", 0, m.start()) + 1) for m in LINK_TARGET_RE.finditer(report_text))])
 
     if html_path and html_path.is_file():
         page = ReportText()
@@ -5161,12 +6343,14 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
         else:
             page.finish()
             page_text = "\n".join(page.lines)
+            warnings.extend(quotation_warnings(html_path.name, page.lines, page.numbers, artifact_by_id, regions, persons, maybe_living))
             named = named_ids(page_text, [*status_map, *person_ids])
             if named & merged.keys():
                 notes.extend(merged_in_report(html_path.name, page.lines, page.numbers, merged))
-            named_people |= named & person_ids | named_labels("\n\n".join(page.lines + page.labels), maybe_living)
+            named_people |= named & person_ids | living_names(
+                html_path.name, "\n\n".join(page.lines + page.labels), lambda: [*zip(page.lines, page.numbers), *((label, 0) for label in page.labels)])
             graded = graded_words(page_text)
-            for cited, number in unknown_ids(page_text, known_ids, search_prefix):
+            for cited, number in unknown_ids(page_text, known_ids, search_prefix, wrapped=False):
                 line = page.numbers[number - 1]
                 # A family page can hold shelfmarks such as R-9401, so a bare claim or relationship number stays a note.
                 if cited in graded or named and _id_prefix(cited) in strict_prefixes:
@@ -5206,6 +6390,7 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
         if "report" in p.name.casefold() and p.name.casefold() not in {"final-report.md", "report.html"} and p.is_file())
     unlinked_artifacts: list[str] | None = None
     unread: list[str] = []
+    access: list[dict] = []
     unfinished: dict[str, list[str]] = {"blocked": [], "partial": []}
     if search_log.is_file():
         errors.extend(search_errors)
@@ -5217,6 +6402,7 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
         open_searches: dict[tuple[str, ...], list[tuple[str, str, str]]] = {}
         finished: set[tuple[str, str]] = set()
         undated: list[str] = []
+        read_rows: list[tuple[dict[str, str], str]] = []
         for row in search_rows:
             sid = row.get("search_id")
             if not sid:
@@ -5241,6 +6427,7 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
                     slips.setdefault(f"{outcome!r} is no value that the audit reads", []).append(sid or "<no ID>")
                 else:
                     unread.append(sid or "<no ID>")
+            read_rows.append((row, read_as))
             limits = search_scope(row.get("filters", ""))
             # Without a query and a source, two rows can be different searches.
             same = tuple(chain_key(value) for value in (
@@ -5293,6 +6480,18 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
             notes.append(f"search-log.csv: the date form in timestamp leaves open which search came first: {first_five(dict.fromkeys(undated))}. "
                          "Check whether the open search is finished, and write each timestamp as YYYY-MM-DD.")
         unfinished = {outcome: [sid for sid in ids if (outcome, sid) not in finished] for outcome, ids in unfinished.items()}
+
+        @lru_cache(maxsize=None)
+        def living_word(word: str) -> bool:
+            return holds_name(word, living_words(), inside=False)
+
+        def private(texts: list[str]) -> list[bool]:
+            # The person register can be long, so ask once for all full names first.
+            full = named_labels("\n\n".join(texts), maybe_living)
+            people = [r for r in maybe_living if r["person_id"] in full]
+            return [any(map(living_word, text.split())) or bool(people and named_labels(text, people)) for text in texts]
+
+        access = site_access(read_rows, private)
         if not search_errors:
             unlinked_artifacts = sorted(artifact_by_id.keys() - searched_aids)
 
@@ -5333,8 +6532,11 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
             f"{r['person_id']} ({living})" for r in persons
             if r.get("person_id") in named_people and (living := possibly_living(r))
         ],
+        "living_names_in_report": {
+            r["person_id"]: names_at.get(r["person_id"], [] if any(map(full_name, written_names(r))) else None) for r in maybe_living if r["person_id"] in named_people},
         "uncited_leads_without_group": waiting,
         "unfinished_searches": unfinished,
+        "site_access": access,
         "unread_search_results": unread,
         "events_with_several_people": several,
         "claims_with_blank_fields": blank_claims,
@@ -5391,6 +6593,132 @@ def is_earlier(timestamp: str, other: str) -> bool | None:
         return False
     answers = {day < since for day in search_days(timestamp) for since in search_days(other)}
     return answers.pop() if len(answers) == 1 else None
+
+
+SITE_RE = re.compile(
+    r"(?<![\w@./-])(?:[\w-]{1,63}\.){0,5}[\w-]{2,63}\.(?:[a-z]{2}|com|org|net|gov|edu|info|int|mil|online|museum|рф|укр)(?![\w@-]|\.\w)", re.I)
+LINK_IN_CELL_RE = re.compile(r"https?://[^\s<>\"']{1,2000}", re.I)
+# These words can stand beside a password. "A password is needed" gives none away.
+PASSWORD_RE = re.compile(
+    r"(?<![^\W_])(?P<word>passw(?:ord|ort|d)|passcode|pwd|pin|has[łl][oa]|парол[ья]|kennwort|mot de passe|contraseña|(?:login|log in|user ?name|user|логин|логін|użytkownik|benutzer(?:name)?)(?=\s?[:=]))"
+    r"(?P<join>(?:[\s:=\"'„“«(]|\b(?:is|to|ist|lautet|jest|это|це)\b){1,8})"
+    r"(?!(?:is|to|ist|jest|needed|required|necessary|wall|page|expired|lost|wrong|forgotten|reset|and|or|for|from|i|lub|od|do|potrzebne|wymagane|wygasło|nötig|erforderlich|und|oder|для|от|и|нужен|нужна|потрібен|истек)\b)[^\s]{1,200}", re.I)
+
+
+@lru_cache(maxsize=4096)
+def sites_in(cell: str) -> tuple[str, ...]:
+    """Return the hosts that source_or_domain names."""
+    hosts = []
+    for link in LINK_IN_CELL_RE.findall(cell[:2000]):
+        try:
+            hosts.append(urllib.parse.urlsplit(link).hostname or "")
+        except ValueError:
+            continue
+    hosts.extend(SITE_RE.findall(LINK_IN_CELL_RE.sub(" ", cell[:2000])))
+    return tuple(dict.fromkeys(host.casefold().removeprefix("www.") for host in hosts if host))
+
+
+OPEN_RESULTS = {"blocked", "partial"}
+
+
+def newest_search(rows: list[tuple[dict[str, str], str]]) -> tuple[dict[str, str], str, bool]:
+    """Return the newest search with its result, and say whether a date such as 3/2/2026 leaves the order open. Then an open search counts."""
+    days: list[list[str]] = []
+    clocks = []
+    zoned: list[tuple[datetime, int]] = []
+    for at, (row, _) in enumerate(rows):
+        stamp = row.get("timestamp", "")[:60]
+        # A row without a date keeps its place in the log.
+        days.append(sorted(search_days(stamp) or {"{:04d}-{:02d}-{:02d}".format(*day) for day in full_dates(stamp)}) or (days[-1] if days else [""]))
+        clocks.append("")
+        if ":" in stamp:
+            # Python 3.9 reads neither Z nor -0500 nor half a second.
+            stamp = re.sub(r"(?<=:[0-9]{2})[.,][0-9]{1,9}", "", re.sub(r"\s?(?:Z|UTC|GMT)$", "+00:00", stamp.strip(), flags=re.I))
+            try:
+                clock = datetime.fromisoformat(re.sub(r"\s?([+-][0-9]{2}):?([0-9]{2})?$", lambda m: f"{m[1]}:{m[2] or '00'}", stamp))
+                clocks[-1] = clock.isoformat()[:19]
+                if clock.tzinfo:
+                    zoned.append((clock.astimezone(timezone.utc), at))
+            except (ValueError, OverflowError):
+                pass
+    # Of the searches with a time zone only the newest counts, whatever the local dates say. The others have their local day and time.
+    older = {i for _, i in sorted(zoned)[:-1]}
+    since = max(found[0] for i, found in enumerate(days) if i not in older)
+    last = [i for i, found in enumerate(days) if found[-1] >= since and i not in older]
+    timed = all(clocks[i] for i in last)
+    newest = max(last, key=lambda i: (days[i][-1], clocks[i] if timed else "", i))
+    others = [i for i in last if days[i] != days[newest] and (rows[i][1] in OPEN_RESULTS) != (rows[newest][1] in OPEN_RESULTS)]
+    if others and rows[newest][1] not in OPEN_RESULTS:
+        newest = others[-1]
+    return (*rows[newest], bool(others))
+
+
+def site_access(rows: Iterable[tuple[dict[str, str], str]], private: Callable[[list[str]], list[bool]]) -> list[dict]:
+    """Return the state of each site in its newest search. `rows` holds each search with its result. `private` says for each text whether it can name a living person."""
+    read = []
+    words: dict[str, set[str]] = {}
+    for row, result in rows:
+        if result in NO_RESULT_WORDS or result == "negative":
+            result = "not-found"
+        elif result not in SEARCH_RESULTS:
+            result = next((value for value in SEARCH_RESULTS if len(result) > 4 and one_slip(result, value)), "")
+        cell = " ".join(row.get("source_or_domain", "")[:2000].split())
+        if result and group_key(cell) not in PLACEHOLDERS:
+            read.append((row, result, cell, hosts := sites_in(cell)))
+            for host in hosts:
+                for word in host.split(".")[:-1]:
+                    words.setdefault(word, set()).add(host)
+    sites: dict[str, tuple[str, list[tuple[dict[str, str], str]]]] = {}
+    for row, result, cell, hosts in read:
+        if not hosts:
+            # "FamilySearch" and familysearch.org are one site, unless another host has this name too.
+            same = words.get(re.sub(r"[\W_]+", "", group_key(cell)), ())
+            hosts = tuple(same) if len(same) == 1 else ()
+        for site in hosts or (chain_key(cell),):
+            sites.setdefault(site, (site if hosts else cell, []))[1].append((row, result))
+
+    states = []
+    for name, found in sites.values():
+        row, result, unclear = newest_search(found)
+        worked = [pair for pair in found if pair[1] not in OPEN_RESULTS]
+        before = newest_search(worked)[0] if worked else {}
+        states.append(dict(
+            site=name, last_date=_search_day(row), last_result=result, search_id=row.get("search_id") or "<no ID>", blocker=row.get("blocker", ""), next_step=row.get("next_step", ""),
+            last_worked=_search_day(before), last_worked_search_id=before.get("search_id") or None, sites_in_search=max(1, len(sites_in(" ".join(row["source_or_domain"][:2000].split())))), date_order_unclear=unclear))
+    texts = ("site", "blocker", "next_step")
+    for state in states:
+        for field in texts:
+            state[field] = "" if group_key(state[field]) in PLACEHOLDERS else PASSWORD_RE.sub(r"\g<word>\g<join>[hidden]", clean_text(state[field][:2000]))
+    dates = ("last_date", "last_worked")  # A timestamp without a clear date is free text too.
+    # In kowalska.pl the last part is a country and no name.
+    named = iter(private([" ".join(re.split(r"[.-]", text)[:-1]) if field == "site" and sites_in(text) == (text,) else text
+                          for state in states for field in (*texts, *dates) for text in (state[field] or "",)]))
+    for state in states:
+        for field, hide in zip((*texts, *dates), named):
+            if field in dates:
+                state[field] = None if hide else state[field]
+            elif hide or field == "site" and "[hidden]" in state[field]:
+                state[field] = f"the source of {state['search_id']}" if field == "site" else f"see {state['search_id']}"
+            elif len(state[field]) > 160:
+                state[field] = state[field][:160].rstrip() + "..."
+    return states
+
+
+def _search_day(row: dict[str, str]) -> str | None:
+    days = search_days(row.get("timestamp", ""))
+    return days.pop() if len(days) == 1 else clean_text(row.get("timestamp", "")[:40]) or None
+
+
+def site_line(state: dict) -> str:
+    def sentence(text: str) -> str:
+        return text if text.endswith((".", "!", "?")) else text + "."
+
+    source = state["search_id"] + (f", which names {state['sites_in_search']} sites" if state["sites_in_search"] > 1 else "")
+    return (f"{state['site']}: {state['last_result']}{' on ' + state['last_date'] if state['last_date'] else ', no date'} ({source}). "
+            f"Blocker: {sentence(state['blocker'] or 'not named')} Next step: {sentence(state['next_step'] or 'not named')} "
+            + (f"It last worked{' on ' + state['last_worked'] if state['last_worked'] else ''} ({state['last_worked_search_id'] or 'no ID'})."
+               if state["last_worked"] or state["last_worked_search_id"] else "The log shows no search there that worked.")
+            + (" The date form in timestamp leaves open which search came last." if state["date_order_unclear"] else ""))
 
 
 def case_folder(value: str) -> Path:
@@ -5474,7 +6802,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{report.name if report else 'report.html'} names IDs that the registers do not hold: {', '.join(unknown)}. "
                   "Correct them, unless they are archive numbers.")
         if people := result["summary"]["people_to_review_in_report"]:
-            print("People whom the report names and the register does not mark deceased: " + ", ".join(people)
+            print("People whom the report names and the register does not mark deceased: " + "; ".join(
+                f"{person}, {living_place(result['summary']['living_names_in_report'].get(person.rpartition(' (')[0]))}" for person in people)
                   + ". Review their privacy before you share the report.")
         if open_items := result["summary"]["open_items_not_in_report"]:
             shown = "the report" if result["summary"]["report_checked"] else result["summary"]["html_report_checked"]
@@ -5512,6 +6841,10 @@ def main(argv: list[str] | None = None) -> int:
                   "Without the people, the audit does not check whether a row cites a claim about somebody else.")
         if unfinished := [f"{outcome}: {', '.join(ids)}" for outcome, ids in result["summary"]["unfinished_searches"].items() if ids]:
             print(f"Unfinished searches: {'; '.join(unfinished)}. They do not show that a record is missing.")
+        if closed := [site_line(state) for state in result["summary"]["site_access"] if state["last_result"] in OPEN_RESULTS]:
+            print(f"Sites whose newest search is blocked or partial: {len(closed)} of {len(result['summary']['site_access'])}. Read the blocker before you search there again.")
+            for item in closed:
+                print(f"  - {item}")
         if not result["summary"]["search_log_checked"]:
             print("Search log: no search-log.csv in the case folder, so the search checks did not run. "
                   "Run this script with --init to add an empty log. It keeps your other files.")

@@ -11,6 +11,7 @@ If a FamilySearch MCP server is already configured in the environment, use it wi
 - Check account, environment (**Beta vs. Production**), and target tree scope when diagnostic tools are available. A write in Beta does not update Production; an ambiguous account or target tree blocks only that write, not the rest of the research.
 - **Presence of an MCP does not change the deliverable:** If the user asked for a local GEDCOM or Obsidian vault update, do not push changes to FamilySearch Tree without explicit instruction.
 - **Never extract browser cookies/tokens or spoof clients** to configure or work around an MCP or API rejection.
+- **Ask how the server got its access.** FamilySearch gives a Beta or Production key only after its [compatibility review](https://developers.familysearch.org/main/docs/compatibility-review-process) of a registered business or nonprofit. The user signs in on FamilySearch's own page. Advise against a server that asks for the FamilySearch password, reads cookies or names no approval. The same page forbids partners to feed FamilySearch content into an AI system, so ask the maker of the server for the written permission. Without it, work with the user's own browser and with files that the user saved.
 
 ### Reading vs. writing & read-back verification
 - **Tree profiles, hints, and attached sources are leads (`Possible`):** Always evaluate underlying record images, source independence, and identity correlation under [evidence-and-identity-protocol.md](evidence-and-identity-protocol.md). A Memory or source title is not a substitute for reading the document.
@@ -65,6 +66,8 @@ Respect [FamilySearch Terms of Use](https://www.familysearch.org/en/legal/terms)
     ]
   }
   ```
+
+  If you saw the scan, add its place beside `rid` and `record`: `"locations": [{"dgs": "008123456", "image": 212}]`. If you import a known lead again with a new place, the register row gets it, and the output lists it under `new_locations`.
 
   If the row has no record ARK, put your local label in `rid` and add `"identifier_kind": "local-browser-observation"` to `record`. Without it, the import stops at a film label such as `004567890:45:3`, and stores another label as a FamilySearch record ID.
 

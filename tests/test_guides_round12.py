@@ -53,7 +53,7 @@ class TestGuides(unittest.TestCase):
         text = guide("unindexed-scans-and-paleography.md")
         section = text.split("### Export one page of a PDF or TIFF\n", 1)[1].split("\n## ", 1)[0]
         self.assertIn("pdftoppm -f 7 -l 7", section)
-        self.assertIn("'book.tif[6]'", section)
+        self.assertIn('"book.tif[6]"', section)
         self.assertIn('"Export one page of a PDF or TIFF"', (ROOT / "scripts/evidence_crop.py").read_text(encoding="utf-8"))
 
     def test_named_options_exist(self):

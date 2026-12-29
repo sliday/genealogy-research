@@ -22,7 +22,7 @@ class TestTermLimits(unittest.TestCase):
         for value in ("Li|Lee", "Lee|Li", "Lee|Li|L."):
             message = self.usage_error("--term", value)
             self.assertIn("'Li'", message)
-            self.assertIn("--term 'Lee'", message)
+            self.assertIn('--term "Lee"', message)
         message = self.usage_error("--term", "J.-K.")
         self.assertIn("'J.-K.'", message)
         self.assertIn("three letters", message)

@@ -42,7 +42,7 @@ FamilySearch holdings change. Search its catalog by the period place name, then 
 | Zimbabwe, Namibia | FamilySearch death notices and registers† | Colonial offices. Check who had to register. |
 | Kenya, Uganda, Tanzania | [Europeans in East Africa](https://www.europeansineastafrica.co.uk/) | Settlers and officials only. |
 
-We found no open name index of parish or civil records for Mozambique, São Tomé and Príncipe, Nigeria, Malawi, Morocco or Egypt. Ask the national archive, diocese, mission archive or registrar about the exact place and years.
+We found no open name index of parish or civil records for Mozambique, São Tomé and Príncipe, Nigeria, Malawi, Morocco or Egypt. Ask the national archive, diocese, mission archive or registrar about the exact place and years. For Jewish households in Egypt, the [Montefiore censuses](asia-sources.md#west-asia) cover 1839 to 1875.
 
 **Oral genealogies:** FamilySearch has recorded interviews in many African countries, including Ghana and Nigeria. Start at [familysearch.org/africa](https://www.familysearch.org/africa)†. Name the speaker, interviewer, date, language and how the speaker knew each fact. Several interviews that repeat one elder form one source chain.
 

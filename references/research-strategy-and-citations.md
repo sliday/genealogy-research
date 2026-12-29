@@ -18,6 +18,7 @@ For a full investigation, record the plan in `vault/Research/` or `PROCESS.md` b
 4. **Expected records.** Identify the office or parish responsible for each record type in the event year. Check which years survive before you search for names. Distinguish documented losses from gaps in online access or indexes.
 5. **Order:** rank searches by expected evidentiary value against effort, cost, and access. An original register image ranks above one more index site.
    Where household lists survive (confession lists, revision lists, tax or estate lists), read them before you page through years of registers. They show the family together. They also show which years to open.
+   If the user brings several leads, name for each one the question that it can settle and what it costs. Start with the lead that can settle the goal. Say in a few words why each of the others waits: an online tree without a source, for example, only suggests names to test.
 6. **Proof target:** state up front which independent chains would make the conclusion `Proven`, and which finding would disprove it.
 7. **Next actions:** 5–10 concrete steps, each with source, interface, and parameters.
 

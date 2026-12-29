@@ -142,9 +142,9 @@ python3 scripts/scan_log.py --case-dir "$CASE" --unit "Parish C, baptisms, no in
   --stop-after 60 --then "Send the archive request for the 1820 marriage book."
 ```
 
-From the 60th image on, each save and `--resume` name that step (`stop_point`). The limit counts every image logged in this unit, also blocked ones. `stop_point_images` tells how many you read. Give the user your recommendation there: the step you saved, the pages read and the odds that remain. Raise the limit only if a finding gives a reason, and write the new total: `--stop-after 100` for 40 more.
+From the 60th image on, each save and `--resume` name that step (`stop_point`). The limit counts every image logged in this unit, also blocked ones. `stop_point_images` tells how many you read. Give the user your recommendation there: the step you saved, the pages read and the odds that remain. A contact sheet or double page logged as `001-012` or `008-009` counts as 12 or 2 images, up to 50. Raise the limit only if a finding gives a reason, and write the new total: `--stop-after 100` for 40 more.
 
-Without `--range`, `--resume` lists images that you jumped over in `skipped`. If the log has a second copy, such as `scan-log 2.jsonl`, the helper names it. Compare the two before you go on. Add `--year` when you read a date on an image. The helper questions a year 30 or more years after the dated image before it. If you misread it, log the image again with `--year unknown`. Then ask where another year starts:
+Without `--range`, `--resume` lists images that you jumped over in `skipped`. If the log has a second copy, such as `scan-log 2.jsonl`, the helper names it. Compare the two before you go on. Add `--year` as a plain number when you read a date on an image. The helper questions a year 30 or more years after the dated image before it. If you misread it, log the image again with `--year unknown`. Then ask where another year starts:
 
 ```sh
 python3 scripts/scan_log.py --case-dir "$CASE" --unit "Parish C, baptisms, no index" --resume --find-year 1767
@@ -162,6 +162,10 @@ Check the edition before you reuse a frame number. Match a folio, entry number a
 Start the update with the decision that changed. Use the actual earlier grade. If none exists, state the current grade without inventing a change.
 
 > Parentage changed from Possible to Unresolved. The second baptism names a different father (Mill register, acts 8 and 12). Keep the two households separate.
+
+For a checkpoint after several finds, use four short parts: **new**, **confirmed**, **corrected** and **open**. Give each item its record. Under “corrected”, give the old value, the new value and the reason. Under “open”, name the books that nobody has read yet.
+
+> Corrected: Jan was born in 1874, not 1876. The baptism (act 9) replaces the year on the grave. Open: marriages 1901–1905, because the site was down.
 
 For an unchanged decision, name the detail that changed and the remaining gap. Count two views of one entry once.
 
