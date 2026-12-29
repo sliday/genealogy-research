@@ -36,7 +36,7 @@ The estimates concern development priorities. They play no part in grading famil
 
 A model from another family read each group of changes and ran its own examples. It returned 35 points. We corrected 31 of them with tests. The most serious ones: the note that a father died ended the privacy review of his living child. "Died: no data" counted as a death. Messages printed an identity number and an email address. An error page from a server counted as a page that somebody had read. The audit compared the death date of a father with the death of his son.
 
-A last review of all changes found five more points. We corrected all five with tests. A comparison printed a DNA kit number. "Ciocia umarła" (the aunt died) ended the review of her living niece, so an unknown word before the death word now keeps the review. The surname Privat counted as a hidden name. A transcription with `"error": false` counted as a server error, and an odd first character stopped the file check.
+A last review of all changes found five more points. We corrected all five with tests. A comparison printed a DNA kit number. "Ciocia umarła" (the aunt died) ended the review of her living niece, so an unknown word before the death word now keeps the review. The surname Privat counted as a hidden name. A transcription with `"error": false` counted as a server error, and an odd first character stopped the file check. The review of the pull request found two more, both corrected: a message of the report builder printed an Italian fiscal code, and two image tests failed without Pillow.
 
 ## Limits
 

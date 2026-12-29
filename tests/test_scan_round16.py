@@ -314,6 +314,7 @@ class TestLog(Log):
                 self.run_tool(scan_log, "--case-dir", self.root, "--unit", "Mill", "--resume", "--find-image", "007", *extra)
 
 
+@unittest.skipUnless(Image, "Pillow is not installed")
 class TestFrames(Folder):
     def test_ark_in_a_file_name(self):
         """Q1569"""
@@ -328,6 +329,7 @@ class TestFrames(Folder):
             self.assertEqual(scan_montage.frame_token(Path(name)), token, name)
 
 
+@unittest.skipUnless(Image, "Pillow is not installed")
 class TestCrops(Folder):
     def crop(self, regions, artifacts):
         """Give each artifact as (source, sha256) and each region as (artifact, image, notes)."""

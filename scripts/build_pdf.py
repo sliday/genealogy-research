@@ -1643,7 +1643,7 @@ def without_private(text: str) -> str:
     """Hide an address, a number or a folder of a person in the text that a message quotes."""
     text = URL_RE.sub(lambda url: "[address]" if holds_login(url[0]) else url[0], text)
     text = SHOWN_PATH_RE.sub("[path]", EMAIL_RE.sub("[address]", text))
-    if LONG_NUMBER_RE.search(text) or SIX_DIGITS_RE.search(text):
+    if LONG_NUMBER_RE.search(text) or SIX_DIGITS_RE.search(text) or "codice" in text.lower():
         text = IDENTITY_RE.sub(lambda m: m[0] if DATE_END_RE.search(m[0]) else "[number]", text)
         for pattern in (PHONE_RE, PHONE_AFTER_WORDS_RE, MORE_PHONES_RE):
             text = pattern.sub("[number]", text)

@@ -261,14 +261,15 @@ class TestReportRound16(Folder):
 
     def test_messages_hide_private_text(self) -> None:
         """Q1579 Q1582 Q1587"""
-        for private in ("SSN 123-45-6789", "eva@example.test", "tel. 0171 1234567", "/Users/anna/scan.jpg", "https://eva:geheim@example.test/x"):
+        for private in ("SSN 123-45-6789", "eva@example.test", "tel. 0171 1234567", "/Users/anna/scan.jpg", "https://eva:geheim@example.test/x",
+                        "codice fiscale RSSMRA85T10A562S"):
             rows = table(row("a", "Jan [1]", f"Possible ({private})", "no"))
             for body in (f'<span class="person-status no">Possible ({private})</span>', f'<span class="tag no">Possible ({private})</span>', card("a", status=f"Proven ({private})") + rows,
                          f"<p>[Name the next record for {private}.]</p>", f"<p>&lt;Name the next record for {private}&gt;</p>", f'<p>[1] <a href="#source-1" aria-label="Source [2] {private}">[1]</a></p>{TWO}'):
                 with self.subTest(body=body):
                     err = self.check(body)[1]
                     self.assertRegex(err, "on line|status mismatch|HTML validation failed")
-                    self.assertNotRegex(err, "6789|eva@|1234567|anna|geheim")
+                    self.assertNotRegex(err, "6789|eva@|1234567|anna|geheim|RSSMRA")
         code, err = self.check("<p>[Name the next record for reader@example.test.]</p>")
         self.assertEqual((code, "[Name the next record for [address].] on line 1" in err), (1, True), err)
         self.assertIn("'Possible (one act)' on line 1: its color class is 'no'", self.check('<span class="person-status no">Possible (one act)</span>')[1])
