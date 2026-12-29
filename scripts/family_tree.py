@@ -32,6 +32,7 @@ import math
 import os
 import random
 import re
+import secrets
 import sys
 from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
@@ -836,15 +837,15 @@ def days(text):
     return [(month, day) for month,day in read if month<=12 and day<=31]
 
 
-def moment(text):
-    """Return year, month and day of the first date in a text, with 0 for a missing part."""
+def moment(text, pick=min):
+    """Return year, month and day of the first date in a text, with 0 for a missing part. `pick` chooses between the days that 04/03/2020 can mean."""
     y = common_years(text)
     if not y:
         return None
     parts = text.upper().split()
     month = next((i+1 for i,t in enumerate(MONTHS) if t in parts), 0)
     day = next((int(t) for t in parts if t.isdigit() and len(t)<=2), 0)
-    return (y[0], month, day) if month else (y[0], *min(days(text), default=(month, day)))
+    return (y[0], month, day) if month else (y[0], *pick(days(text), default=(month, day)))
 
 
 def open_ended(text):
@@ -973,7 +974,7 @@ def confirmed(e):
     """Tell whether a death, burial or cremation is a past fact. Each doubt counts against it."""
     text, dates = e.value.strip(), e.find('DATE')
     today = datetime.date.today()
-    if any((moment(d.value) or (0,)) > (today.year, today.month, today.day) and not OTHER_CALENDAR.search(spelled(d)) for d in dates):
+    if any((moment(d.value, max) or (0,)) > (today.year, today.month, today.day) and not OTHER_CALENDAR.search(spelled(d)) for d in dates):
         return False
     if text.upper()=='Y' and e.tag=='DEAT':
         return True
@@ -3289,13 +3290,16 @@ def output_problem(source, target, mark=MADE_HERE, endings=('.html', '.htm')):
 def write_page(target, text):
     """Write a page in one step, so a stopped run leaves the page before it whole."""
     target.parent.mkdir(parents=True, exist_ok=True)
-    part = target.with_name(f'.{os.getpid()}-{target.name}'[:200])
-    try:
-        part.write_bytes(text.encode('utf-8', 'replace'))
-        os.replace(part, target)
-    finally:
-        if part.exists():
-            part.unlink()
+    part = target.with_name(f'.{secrets.token_hex(8)}-{target.name}'[:200])
+    with part.open('xb') as page:  # 'x' opens no file or link that is already there.
+        try:
+            page.write(text.encode('utf-8', 'replace'))
+            page.close()
+            os.replace(part, target)
+        except BaseException:
+            page.close()
+            part.unlink(missing_ok=True)
+            raise
 
 
 def main(argv=None):

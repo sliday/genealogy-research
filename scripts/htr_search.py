@@ -1765,13 +1765,27 @@ def page_formats(files: list[Path]) -> dict[Path, list[Path]]:
             for group in [sorted(found, key=lambda p: (p.parent.name.casefold() != "page", kinds.index(p.suffix.lower())))] for path in group}
 
 
-def _page_letters(lines: list[list[str]]) -> tuple[bytes, frozenset[str]]:
-    """Return a digest of the letters and digits of a page, and those of its other readings. Formats differ in spaces, line breaks and hyphens."""
+Breaks = tuple[frozenset[int], frozenset[int]]
+
+
+def _page_letters(lines: list[list[str]]) -> tuple[bytes, frozenset[str], Breaks]:
+    """Return a digest of the letters and digits of a page, those of its other readings, and the places of its word and line ends."""
     def letters(text: str) -> str:
         return re.sub(r"[\W_]+", "", unicodedata.normalize("NFC", text).casefold())
 
     others = {letters(raw) for variants in lines for raw in variants[1:] if letters(raw) != letters(variants[0])}
-    return hashlib.sha1(letters("".join(variants[0] for variants in lines)).encode("utf-8", "replace")).digest(), frozenset(others)
+    at, words, ends = 0, set(), set()
+    for variants in lines:
+        for part in re.split(r"[\W_]+", unicodedata.normalize("NFC", variants[0]).casefold()):
+            at += len(part)
+            words.add(at)
+        ends.add(at)
+    return hashlib.sha1(letters("".join(variants[0] for variants in lines)).encode("utf-8", "replace")).digest(), frozenset(others), (frozenset(words), frozenset(ends))
+
+
+def _same_words(one: Breaks, other: Breaks) -> bool:
+    """Tell whether two readings with the same letters split them into the same words. Formats can end a line at another place."""
+    return not (one[0] ^ other[0]) - one[1] - other[1] - {0}
 
 
 def _one_page(files: list[Path], json_fields: list[str], encoding: str) -> list[Path]:
@@ -1781,7 +1795,8 @@ def _one_page(files: list[Path], json_fields: list[str], encoding: str) -> list[
         texts = [_page_letters(read_lines(path, json_fields, text_encoding=encoding)) for path in group] if len(group) == len(files) else []
     except (ET.ParseError, ValueError, LookupError, OSError):
         return files
-    return next(([path] for path, (page, held) in zip(group, texts) if all(text == page and others <= held for text, others in texts)), files)
+    return next(([path] for path, (page, held, words) in zip(group, texts)
+                 if all(text == page and others <= held and _same_words(words, split) for text, others, split in texts)), files)
 
 
 def read_known(path: Path) -> list[tuple[str, str]]:
@@ -2740,7 +2755,7 @@ def main(argv: list[str] | None = None) -> int:
     metadata: list[Path] = []
     crop_notes: list[Path] = []
     formats = page_formats(files)
-    readings: dict[Path, dict[bytes, list[tuple[Path, frozenset[str]]]]] = {}
+    readings: dict[Path, dict[bytes, list[tuple[Path, frozenset[str], Breaks]]]] = {}
     other_formats: dict[Path, list[Path]] = {}
     # Lines that match a term loosely, with the pages that show them. On many pages, such a line is a signature or printed text.
     loose_lines: dict[tuple[str, str], list[Path]] = {}
@@ -2760,11 +2775,11 @@ def main(argv: list[str] | None = None) -> int:
             failed.append(f"{path}: {exc}")
             continue
         if path in formats:
-            letters, others = _page_letters(lines)
+            letters, others, words = _page_letters(lines)
             same_page = readings.setdefault(formats[path][0], {}).setdefault(letters, [])
-            kept = next((page for page, held in same_page if others <= held), None)
-            if not kept:  # A file with another reading of a line is searched too.
-                same_page.append((path, others))
+            kept = next((page for page, held, split in same_page if others <= held and _same_words(words, split)), None)
+            if not kept:  # A file with another reading of a line, or with other spaces, is searched too.
+                same_page.append((path, others, words))
             else:
                 other_formats.setdefault(kept, []).append(path)
                 empty_lines.pop(path, None)

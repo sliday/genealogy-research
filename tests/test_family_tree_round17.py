@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 from datetime import date, timedelta
-from unittest import skipUnless
+from unittest import mock, skipUnless
 
 from tests.test_files_round8 import ROOT, Folder
 
@@ -140,6 +140,28 @@ class TestFamilyTreeRound17(Folder):
                     page = self.draw(self.zelma("1 BIRT", f"2 DATE {zero}", "1 CHR", "2 DATE 1850", "1 DEAT Y", f"2 DATE {zero}"))
                     self.assertEqual([model(page)["people"][0][key] for key in ("hidden", "born", "died")], [False, "", ""])
                     self.assertNotIn('class="dates"', page)
+
+    def test_a_death_date_that_can_mean_a_day_ahead_proves_no_death(self):
+        """On 5 March, 04/03/2030 is yesterday or 4 weeks ahead."""
+        class Day(date):
+            @classmethod
+            def today(cls):
+                return cls(2030, 3, 5)
+
+        with mock.patch.object(family_tree.datetime, "date", Day):
+            for text, sure in (("04/03/2030", False), ("03/04/2030", False), ("04/02/2030", False), ("02/03/2030", True), ("04/03/2029", True), ("4 MAR 2030", True), ("4 APR 2030", False)):
+                with self.subTest(text):
+                    death = gedcom_check.parse(f"0 @I1@ INDI\n1 DEAT Y\n2 DATE {text}\n0 TRLR\n")[0][0].children[0]
+                    self.assertEqual(family_tree.confirmed(death), sure)
+
+    def test_a_planted_link_beside_the_page_is_left_alone(self):
+        victim, page = self.root / "victim.txt", self.root / "out" / "tree.html"
+        victim.write_text("keep")
+        page.parent.mkdir()
+        (page.parent / f".{os.getpid()}-tree.html").symlink_to(victim)
+        family_tree.write_page(page, "new")
+        self.assertEqual((victim.read_text(), page.read_text()), ("keep", "new"))
+        self.assertEqual(len(list(page.parent.iterdir())), 2)
 
     def test_a_grave_that_waits_for_a_person_proves_no_death(self):
         plans = ("Plot reserved for future burial", "reserved", "plot bought", "plot purchased in 2010", "future burial", "pre-paid", "Will be buried here", "Grave not yet used",

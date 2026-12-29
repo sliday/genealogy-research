@@ -298,6 +298,16 @@ class TestInput(Folder):
         known = self.write("known.csv", "file,term\n1,Kowalski\n")
         self.assertEqual(self.report(self.root / "page", self.root / "txt", "--known", known)[1]["unchecked_count"], 1)
 
+    def test_formats_that_split_a_word_in_another_way_are_both_searched(self):
+        """Q1455: a space inside a line changes what a search finds. A line that ends elsewhere does not."""
+        self.write("page/1.xml", page_xml("Jan Ko walski", "syn Piotra"))
+        self.write("txt/1.txt", "Jan Kowalski\nsyn Piotra")
+        self.write("page/2.xml", page_xml("Zofia Kowalski", "z domu Nowak"))
+        self.write("txt/2.txt", "Zofia\nKowalski z domu Nowak")
+        _, report, _ = self.report(self.root, "-r", "--term", "Kowalski", "--max-edits", "0")
+        self.assertEqual([m["source_file"] for m in report["matches"]], [str(self.root / name) for name in ("txt/1.txt", "page/2.xml", "page/1.xml")])
+        self.assertEqual([entry["file"] for entry in report["other_formats"]], [str(self.root / "page/2.xml")])
+
     def test_empty_page_in_several_formats(self):
         """Q1455"""
         self.write("page/1.xml", "<PcGts><Page><TextLine/></Page></PcGts>")
