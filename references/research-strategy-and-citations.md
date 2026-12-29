@@ -41,7 +41,7 @@ Distinguish a stop for time or cost from a complete search. Record the limit, th
 
 Work down the list; cheaper steps come first.
 
-1. **Re-read what you hold.** Witnesses, godparents, sureties, marginal notes, house numbers, *"son of the late"*, widow status, estate, occupation. Check earlier readings against the scan again. Look at the reverse side and the full margin of a copy that you already have before you pay for another one.
+1. **Re-read what you hold.** Witnesses, godparents, sureties, marginal notes, house numbers, *"son of the late"*, widow status, estate, occupation. Check earlier readings against the scan again. Look for each sponsor and witness as a parent in the other entries. If two couples share their names, compare the grandparents across all baptisms. A house number alone identifies no one. Look at the reverse side and the full margin of a copy that you already have before you pay for another one.
 2. **Build a dated timeline** of every claim for the person and household. Look for long gaps, overlaps that cannot belong to one person (two namesakes merged), and unexplained changes of place.
 3. **Follow family, associates, and neighbors (FAN).** Trace the people who recur around the subject: godparents, witnesses, sureties, co-signers, heirs, adjoining landholders, fellow recruits, travel companions. Their records often name the origin village or a relationship the subject's own records omit. Repeated witnesses across several acts mark a kin cluster.
 4. **Work collateral lines.** A sibling's marriage or death record may name the parents or birthplace when the ancestor's own does not. Check siblings born after a record reform, siblings who emigrated, second marriages, and the spouse's family. A [census count of children](#children-counted-in-a-census) can show that a sibling is missing.
@@ -189,6 +189,21 @@ Index entry only:
 [site] ([URL] : accessed [date]); citing [register reference as the index gives it].
 Original image not viewed.
 ```
+
+### Image on an online tree
+
+Fill the source fields of the site, also when you may not upload the image. This record is fictional:
+
+```
+Title:       Mill parish, baptisms, 1870-1875
+Archive:     Vale District Archive, reference VDA/PRQ/MILL/001/0007
+Entry:       baptism of Lina Roe, 3 Apr. 1872, folio 16v, act 42
+Viewed:      digital image, image 19, https://archive.example/VDA-PRQ-MILL-001-0007, accessed 29 Dec. 2026
+Transcript:  "Lina, daughter of Ada Roe, spinster of this parish"
+Credit:      Vale District Archive, CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/, cropped to act 42
+```
+
+Name the license only if the archive states it. Without the right to upload, leave out the image and the credit line and keep the link. Attach the source to the fact, not only to the person. Upload one image once and link it to each person in the entry. Put no living person into the file name or the caption: `mill-baptisms-1872-act-42.jpg`. See [the rules for online trees](online-tree-updates.md).
 
 Short form: `[Parish] [register type] [year], act [no.], [name].`
 

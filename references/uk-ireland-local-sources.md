@@ -92,6 +92,7 @@ Scope: local, governmental, archival, and volunteer databases to query **in addi
 
 **Tips:**
 - Civil registration: England/Wales 1837, Scotland 1855, Ireland 1845 (non-Catholic marriages), 1864 (all events)
+- Before 1752, a date from 1 January to 24 March can carry the year before ours. See [the English year](common-pitfalls.md#english-year-from-25-march)
 - Census: every 10 years from 1841 in England, Wales and Scotland. 1921 is the newest open one. Two later ones are missing for England and Wales, so a failed search there is no negative evidence:
   - 1931: fire destroyed the England and Wales returns in the Second World War. The Scottish returns survive and stay closed, with release expected in 2031
   - 1941: no census took place

@@ -21,7 +21,8 @@ Open the guide for the place of the event. Open a second one only if the family 
 | Poland and the former Polish lands | [Poland](poland-sources.md) |
 | Germany, Austria, German-speaking Switzerland | [Germany and Austria](germany-austria-sources.md) |
 | France, Belgium, Luxembourg, Netherlands, Switzerland | [France and neighbors](france-benelux-switzerland-sources.md) |
-| Italy, Spain, Portugal | [Southern Europe](italy-spain-portugal-sources.md) |
+| Italy, Spain | [Southern Europe](italy-spain-portugal-sources.md) |
+| Portugal | [Portuguese parish books](portugal-parish-records.md), then [other services](italy-spain-portugal-sources.md) |
 | Sweden, Norway, Denmark, Finland, Iceland, Estonia, Latvia, Lithuania | [Nordic and Baltic](nordic-baltic-sources.md) |
 | Czechia, Slovakia, Hungary, Romania, the Balkans, Greece, Cyprus, Turkey | [Central and Southeast Europe](central-southeast-europe-sources.md) |
 | Russia, Ukraine, Belarus, Moldova, Caucasus, Central Asia | [Former USSR](ex-ussr-sources-and-regions.md) |

@@ -53,7 +53,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from family_tree import (  # noqa: E402
-    CALENDAR, LANGUAGES, NOT_KIN, OTHER_CALENDAR, TIES, adoptions, asserted, closing_links, denied, dual_years, find_person, in_loops, no_birth_links,
+    CALENDAR, LANGUAGES, NOT_KIN, OTHER_CALENDAR, TIES, adoptions, asserted, buried, closing_links, denied, dual_years, find_person, in_loops, no_birth_links,
     other_year, output_problem, private, qualifier, read_records, restricted, tie_mark, tie_marks, title_note, write_page)
 
 # ------------------------------------------------------------------------------------------------ page and paper
@@ -529,9 +529,11 @@ def _place(event) -> str:
 def life_event(person, tags, death=False):
     """Return the first event with a year, else the first with a place or a year of another calendar."""
     spare = None
-    for tag in tags:
+    # A baptism would tell the year of a birth that the file marks as private. The same holds for a burial and a death.
+    alone = any(restricted(event) or denied(event) for event in person.find(tags[0]))
+    for tag in tags[:1] if alone else tags:
         for event in person.find(tag):
-            if restricted(event) or death and denied(event):
+            if restricted(event) or (death or tag != tags[0]) and denied(event) or death and tag != tags[0] and not buried(person, event):
                 continue
             when = next((got for got in (read_date(line.value) for line in event.find("DATE")) if got), None)
             other = next((line.value for line in event.find("DATE") if other_year(line.value, "en")), "")

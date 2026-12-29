@@ -25,6 +25,20 @@ Check every government or civil-registry service on three separate axes before r
 2. **Submission vs. delivery channel:** Classify routes as `online` (remote apply + digital/mail delivery), `hybrid` (online apply, **in-person pickup only** or domestic-only mail), or `offline` (in-person/postal/consular). An online portal form frequently still outputs a paper certificate requiring in-person collection or power of attorney.
 3. **Cross-border constraints:** Check international delivery, consular channels, accepted payment currencies/methods, and whether apostille/legalization is needed (do not add legalization steps automatically for ordinary research copies).
 
+### Before a visit
+
+Use this only if someone will travel to the archive. Check the archive's own site and note the source and date of each answer. If the site does not say, ask the archive before the trip.
+
+- **Opening days** of the reading room, with holidays and breaks.
+- **Reader card** and the ID it needs.
+- **Advance order:** how many days ahead, and how many files a day.
+- **Original or film:** which one the reader gets, and whether the file is out for repair or scanning.
+- **Own photos:** allowed or not, and the rules.
+- **Fees**, and how to pay them.
+- **Closed years** for this type of record.
+
+Then print the [visit list](vault-templates.md#archive-visitmd-printable-list-for-an-archive-visit).
+
 ### High-leverage drafting tactics
 - **Never fabricate a placeholder name for unknown children:** If a form demands a child's given name when you are searching for unknown children of a known couple, do *not* invent a name—the clerk may search only that name and return a false negative. Supply the parents' names, place, and bounded year range, and ask whether a parent-based search is possible and what scope/fee applies.
 - **Ask explicitly for named extra fields:** Certificates, extracts, and full register copies carry different fields. Where lawful (e.g., Russian ZAGS certificates' *"Other information"* / *«Иные сведения»* box under Ministry of Justice Order No. 200), list the exact historical columns you want transcribed—parents' birthplaces/residences/nationalities, last residence of deceased, basis for restored registration, margin corrections, name-change cross-references—rather than vaguely writing "all details." Never promise a field exists on that era's blank.

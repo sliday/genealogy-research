@@ -17,9 +17,10 @@ Access can vary by item and session. Check an empty viewer in a browser before y
 
 1. Pause requests to the site across workers. Mark the item **blocked**. In a case, save the date, last image read and next image.
 2. Hand the open tab to the user if the browser supports it. Otherwise provide the stable public item link. Include the archive, volume and target image when known.
-3. Ask the user to complete verification now. Let the user handle any login. Never ask for passwords, codes or cookies.
+3. Say in one sentence what the page could settle. If the lead is weak, such as a namesake far away, say so and name a better record to open first.
+4. Ask the user to complete verification now. Let the user handle any login. Never ask for passwords, codes or cookies.
 
-> The archive requires verification before I can read image 31 of volume 4. Please complete the check in the open tab. Tell me when you see image 31.
+> Image 31 of volume 4 may hold the marriage that names Ada's parents. The archive requires verification before I can read it. Please complete the check in the open tab. Tell me when you see image 31.
 
 If you cannot share the tab, ask for a permitted download or screenshot of the relevant page. Continue with local files or another permitted source while the request remains open. Do not retry the site or repeat the request while you wait.
 

@@ -113,7 +113,8 @@ class TestFamilyTreeRound17(Folder):
         for when in ("BET 1990 AND 1999", "FROM 1990 TO 1999", "1990s", "199?", "1999-2001", "1999/00", "ABT 1999", "EST 1999", f"BEF {year}", f"BET {year - 9} AND {year - 1}", "@#DHEBREW@ 5760", "BET @#DHEBREW@ 5750 AND @#DHEBREW@ 5760"):
             with self.subTest(when=when):
                 self.assertEqual(model(self.draw(self.zelma(*born(), "1 DEAT", f"2 DATE {when}")))["people"][0]["surname"], "Slepenā")
-        for lines in ((f"2 DATE BET 2020 AND {later}",), ("2 DATE AFT 1990",), ("2 DATE 1999", "3 PHRASE from the parish register")):
+        self.assert_hidden(self.draw(self.zelma(*born(), "1 DEAT Y", f"2 DATE BET 2020 AND {later}")))
+        for lines in (("2 DATE AFT 1990",), ("2 DATE 1999", "3 PHRASE from the parish register")):
             with self.subTest(lines=lines):
                 self.assertFalse(model(self.draw(self.zelma(*born(), "1 DEAT Y", *lines)))["people"][0]["hidden"])
         self.assertFalse(model(self.draw(self.zelma(*born(), "1 DEAT", "2 DATE 1999", "3 PHRASE from the parish register")))["people"][0]["hidden"])

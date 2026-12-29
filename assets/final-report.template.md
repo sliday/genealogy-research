@@ -64,7 +64,7 @@ Remove this comment and all examples. Run python3 scripts/evidence_audit.py --ca
 
 **What would raise or lower the status:**
 
-**For a longer path:** [List the relationship IDs and types. State the path status and the weakest link.]
+**For a longer path:** [List the relationship IDs and types. State the path status and the weakest link. If no record names a parent between two people, write that this link is unknown and do not join them.]
 
 ## 8. Claims Matrix
 

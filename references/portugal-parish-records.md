@@ -1,0 +1,141 @@
+# Portugal: Catholic parish books, with the north in depth
+
+Reviewed: 2026-12-29. Recheck links, coverage and access before use. Lines marked "not checked" need a second look.
+
+Names, links, second copies and image reuse work alike in most of Portugal. The tables cover Viana do Castelo, Braga, Porto, Vila Real, Bragança, Aveiro and Viseu. For Spain, Italy and other Portuguese services, see [Italy, Spain and Portugal](italy-spain-portugal-sources.md).
+
+## Get back to before 1911
+
+Church books before 1911 are mostly online. In the experience of researchers, later state books mostly are not. Your target: one person baptized before 1911.
+
+1. **Ask at home:** full names, village and rough years of the oldest person known; ID cards, `cédula`, `caderneta`, passports, grave photos, emigration papers.
+2. **Look online:** Digitarq has some state books, such as [Vagos births 1911-1915](https://digitarq.arquivos.pt/documentDetails/5c0caefd00ec4e0eab9c2dc984e8552e).
+3. **Order one record:** in Vagos in 1915, births name parents and grandparents. Marriages and deaths name parents and birthplace. So order the death record of the oldest person, or the marriage. Ask for the [`cópia integral`](https://berna.embaixadaportugal.mne.gov.pt/images/13._certidoes_on_line.pdf), with margin notes, not the short `narrativa`. [Anyone can ask](http://ct.advogados-carlajobling.pt/CRCivil.pdf) (article 214, with exceptions), at a registry office or [Civil Online](https://www.civilonline.mj.pt/). The user orders and pays.
+4. **Cross over:** find the baptism. Its margin can name a later marriage or death.
+5. **Emigrants:** try marriage, death and naturalization records abroad, then [passports](#name-indexes).
+
+If this fails, say that you found nothing more online. Name one record to order. People born in the last 110 years may be living. Not checked: fees, and which years Civil Online covers.
+
+## Order of work
+
+1. Write down district, `concelho`, `freguesia` and patron saint. Two parishes can share a name, such as São Pedro de Este and São Mamede de Este.
+2. Open the parish on [Tombo.pt](https://tombo.pt/). Choose the book by event and years.
+3. Open the image link. Find the entry in the book.
+4. Search the name indexes below for more leads. Check their coverage before you count a miss.
+5. No book? Look for the second copy, then the diocesan archive, then ask the archive.
+
+## From Tombo.pt to one image
+
+Tombo.pt is a private index of parish books. It holds no images: each link opens the archive.
+
+Worked example, Afife in Viana do Castelo:
+
+1. Open the parish: `https://tombo.pt/f/vct01`. The archive code ends in the same letters and number: `PT/ADVCT/PRQ/PVCT01`.
+2. Read the list of archives. One parish can have books in two.
+3. The page lists books with images only. If your years are absent, press "+" to see books without images. If the list is complete, as here (13 of 13 baptism books), you need no extra step.
+4. Click the title of the baptisms 1732-1773. The Digitarq viewer opens. Type the image number in "Navegar".
+5. Read the folio on the page. Image 40 of 238 shows folio 39. In the next book, image 40 shows folio 292, so never count one from the other.
+
+Search the old single parish with its patron saint, not the union of parishes from 2013. If a newer concelho such as Trofa shows no books, look under the former one: Santo Tirso for Trofa. For Vizela, try Guimarães, Lousada and Felgueiras.
+
+**Cite one image:** parish, event and years; archive; reference code; image N of T and folio; link; date seen; licence. Example: Afife, baptisms 1732-1773, Arquivo Distrital de Viana do Castelo, PT/ADVCT/PRQ/PVCT01/001/00007, image 40 of 238, folio 39, seen 2026-12-29, CC BY-SA 4.0. Add the link. Always keep the code, because links change.
+
+## Archive per district
+
+[Digitarq](https://digitarq.arquivos.pt/) is one national portal for the state archives, including Torre do Tombo. Viewing is free, with no login. Its search finds the book, not the person in a baptism.
+
+| District | Where the books are | Gaps to expect |
+|---|---|---|
+| Viana do Castelo | Digitarq, code ADVCT | Many books before 1860 exist but have no images |
+| Braga | Own site: [pesquisa.adb.uminho.pt](https://pesquisa.adb.uminho.pt/), not Digitarq | Tombo.pt counts all books online |
+| Braga: Guimarães parishes | Municipal archive AMAP: https://archeevo.amap.pt | Site gave no answer on 2026-12-29 |
+| Porto | Digitarq, ADPRT | Few |
+| Vila Real | Digitarq, ADVRL; some books at the [diocesan archive](https://arquivo.diocese-vilareal.pt) | 61% of books online. Most gaps are second copies and years after 1860 |
+| Bragança | Digitarq, ADBGC and the diocesan ADBM | Mostly before 1860 |
+| Aveiro | Digitarq, ADAVR | Few |
+| Viseu | Digitarq, ADVIS | Few |
+| Viseu: north | [Lamego diocesan archive](https://cloud.archeevo.pt/descriptions/23538) | Viewer not checked |
+
+Percentages come from [Tombo.pt statistics](https://tombo.pt/conteudo/estatisticas-dos-arquivos). Some counts there are years old.
+
+In the districts of Vila Real and Bragança, some parishes have images of baptisms only from 1860 or later (our count of 2026-12-29). Check the diocesan archive for older books.
+
+FamilySearch has films of these districts. Access differs by collection: see [Tombo.pt's list](https://tombo.pt/conteudo/familysearch).
+
+## Old Digitarq links
+
+An old link with an archive's own subdomain, such as `digitarq.advct`, `.adbgc` or `.adavr` before `.arquivos.pt`, lands on the home page with no error. The book is not lost. Search its reference code in the new portal. A `digitarq.arquivos.pt/documentDetails/...` link still works and needs no repair.
+
+No code, only the old number? Try `https://digitarq.arquivos.pt/legacyDocument/ADVCT/1100084`: archive code, then the old `id`. This opened the right book for ADVCT, ADVRL and ADPRT. We did not test ADBGC, ADAVR and ADVIS.
+
+The `legacyDocument` address and the internal data addresses of Digitarq are undocumented and can change. Fetch one record at a time, with a pause.
+
+## Missing book or second copy
+
+- From about 1860, priests made parish books in two copies, one for the diocese and one for the parish. If a book is missing or unreadable, search for the second: same parish, same years, word `duplicados`. It may not survive.
+- For older books, do not expect a second copy under this rule.
+- Two copies of one entry are one source. Cite the one you read, and note any difference.
+- Some books hold baptisms, marriages and deaths together. In Afife, codes `001/00001`, `002/00001` and `003/00001` share the shelf mark 3.18.2.22, on different folios. If a type of event seems to be missing, compare the shelf marks of the other series.
+- Still nothing? Copy the reference code. Ask the user to write to the archive or use "Pedir" in Digitarq, which needs a free account.
+- State registration covers all people from 1911. By [a law of 2007](https://tombo.pt/conteudo/livros-paroquiais-e-registo-civil), a book goes to an archive when its entries are computerized and more than 100 years (births), 50 (marriages) or 30 (deaths) have passed since the last entry in the book. Ask the registry office where the book is now.
+
+## Name indexes
+
+| Index | Coverage | How to search |
+|---|---|---|
+| [Repositório Genealógico](https://porgener.csarmento.uminho.pt/c1602) (seen 2026-12-29) | Most entries are in Guimarães, Fafe, Caminha, Viana do Castelo and Torre de Moncorvo. Porto, Vila Real, Aveiro and Viseu are nearly empty | Without a symbol the name must match in full. `%` stands for any letters, `_` for one: `Maria%Silva` |
+| [NÓS Portugueses](https://nosportugueses.pt/pt/paroquiais) | Shows indexed counts per parish. Porto and Aveiro have more here | Name search gave nothing without login |
+| [Genealogia FB](https://genealogiafb.blogspot.com) | Volunteer lists by parish, and passport lists | Browse by district |
+| [CEPESE passports](https://www.remessas.cepese.pt/remessas/mod/itsdatabase/view.php?id=10) | People who left for Brazil | Search by name, birthplace, father or mother. Gives the concelho, not the parish |
+
+**Passports:** take concelho and parents from CEPESE. Then search `passaporte` with the name in Digitarq. Many records in Aveiro, Vila Real, Viseu and Bragança name the parish or the parents. In Porto, Digitarq lists passport books, not people.
+
+## Braga church court files
+
+The [marriage dispensations 1698-1870](https://pesquisa.adb.uminho.pt/descriptions/1586476) hold 11,611 files. Titles name bride and groom, and the text gives both parishes. The archive's description names blood kinship and affinity (in-laws) as the bars, and says that a file can hold family trees. Elsewhere a dispensation can also concern a [godparent tie](https://www.papalencyclicals.net/councils/trent/twenty-fourth-session.htm) or another bar. Read the stated reason before you claim a common ancestor. The samples we opened had no images, so ask for a copy. The [files on future priests](https://pesquisa.adb.uminho.pt/descriptions/1193713) (`inquirições de genere`, 1620-1911) can name parents and grandparents.
+
+These files follow the diocese of their time. Parish books follow today's district.
+
+| Year | Change | Look for older court files in |
+|---|---|---|
+| 1545 | Diocese of Miranda, later Bragança, leaves Braga | Bragança after that year |
+| 1881-82 | Alfândega da Fé, Mogadouro, Torre de Moncorvo and Vila Flor go to Bragança. Santo Tirso and parts of Vila do Conde, Felgueiras and Lousada go to Porto | Braga |
+| 1922 | Diocese of Vila Real made from Braga, Lamego and Bragança | The diocese of the parish before 1922 |
+
+Concelhos changed too, many of them in 1836, 1853 and 1855. Parish books stand under today's concelho. For court, notary and council files, try the old name as well.
+
+## What entries say
+
+This comes from [a study of one parish in the Alto Minho](https://books.openedition.org/etnograficapress/1961). Years differ elsewhere.
+
+| Period | Baptism | Marriage | Death |
+|---|---|---|---|
+| Early 1700s | Child's given name, parents, place, godparents | Names, parents, birthplaces, witnesses | Short; infants often missing |
+| From about 1747 | Adds grandparents | Adds grandparents | Little change |
+| From 1860 | Adds the parents' marriage place and jobs | Adds ages and residence | Age, parents, spouse, will, children |
+
+**Reading order:** look for the priest's contents list in the first images. Then open the middle image, read its date, and go half back or forward. Read some images on each side, because late entries can break the order. The child's name often stands in the margin.
+
+## Names and spelling
+
+- Many older baptisms give only the given name of the child. If a surname is there, keep it. Search by given name, parents and hamlet.
+- Brothers and sisters can carry different surnames, and a daughter can take the mother's. A surname alone neither joins nor splits a family. This also comes from the study of one parish.
+- `Exposto` marks a foundling and can stay as a surname. Search the foundling records.
+- Search each name with and without accents, in Digitarq and at Braga: `António` and `Antonio`. Try old forms: `Manoel`, `Joze`, `baptismo`.
+- `Roiz` can stand for Rodrigues, `Glz` for Gonçalves and `Miz` for Martins. [Compare the same hand](unindexed-scans-and-paleography.md).
+- `7bro` is September, not July. See [months written with numbers](common-pitfalls.md#months-written-with-numbers).
+
+## Reuse of images
+
+A private copy for research needs no extra step. Before an image goes to an online tree, a social site or a public report, check the rule of the archive that holds the book. The approval of the user does not replace that rule.
+
+| Rule | Archive | What to do |
+|---|---|---|
+| Allowed with credit | Digitarq state archives: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | Name the archive, reference code, licence with link, and any changes. A changed version keeps the licence |
+| Ask first | Guimarães, Lamego, and any archive whose rule you do not know | Write to the archive |
+| Link only | Braga: [no publication without written permission](http://www.adb.uminho.pt/disclaimer_pt-PT.htm) | Cite and link. Upload only with written permission |
+
+- Check the licence in the viewer for each book. Write it down when you download: the file does not hold it.
+- Whether Ancestry's upload terms fit the share-alike rule is not checked. Tell the user.
+- A family photo that the user owns follows the [consent rule](archive-requests-interviews-photos.md) instead.
+- The user decides and uploads.

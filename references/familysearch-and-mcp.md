@@ -1,17 +1,27 @@
 # FamilySearch: Targeted Search, Unindexed Films, and Connected MCP Workflows
 
-Reviewed: 2026-11-26. Applies globally across all FamilySearch collections, catalogs, unindexed image groups, and connected FamilySearch MCP servers.
+Reviewed: 2026-12-29. Applies globally across all FamilySearch collections, catalogs, unindexed image groups, and connected FamilySearch MCP servers.
 
 ## 1. Using a Connected FamilySearch MCP Server
 
-If a FamilySearch MCP server is already configured in the environment, use it within the user's stated task and permissions; if none is connected, proceed normally with the user's browser, exports, and local files. Installing external apps, configuring MCP servers, or automatically syncing external trees is outside the skill's scope unless the user asks.
+**Use a server only if FamilySearch approved its app.** A connected server is no sign of approval. Check before the first call:
+
+| What you find | What you do |
+|---|---|
+| The maker names FamilySearch's approval, the user signs in on FamilySearch's own page, and the maker has written permission to pass content to an AI | Use the server for the user's task and within their permissions. |
+| One of these is missing, or you cannot tell | Do not call the server, and name what is missing. Prepare the search, and let the user run it. |
+| The server reads browser cookies, asks for the FamilySearch password or gives a false browser name | Do not call it. Say that FamilySearch did not approve this access, and advise the user to remove the server: the account at risk is theirs. |
+
+To prepare a search, give the user the collection or tab, names with spellings, place, years and parents to type, and the detail that tells the right person from a namesake. Ask them to save the record page or image, or to send its link and text. Then read what they saved. In the user's own browser, open only the pages that the question needs, one at a time, and never as a batch: FamilySearch's [terms](https://www.familysearch.org/en/legal/terms) forbid harvesting. If the user prefers to open the pages themselves, prepare the search in the same way. The approval rules in the table bind makers of apps. The terms bind the user's own account, and we could not confirm what they say about AI. Tell the user this once, and let them decide whether you read FamilySearch pages or files.
+
+If no server is connected, proceed with the user's browser, exports, and local files. Installing external apps, configuring MCP servers, or automatically syncing external trees is outside the skill's scope unless the user asks.
 
 ### Discover actual capabilities first
 - Inspect the server's actual tool schemas before calling them—do not assume every FamilySearch MCP supports DGS lookup, date ranges, parent filters, or image viewing.
 - Check account, environment (**Beta vs. Production**), and target tree scope when diagnostic tools are available. A write in Beta does not update Production; an ambiguous account or target tree blocks only that write, not the rest of the research.
 - **Presence of an MCP does not change the deliverable:** If the user asked for a local GEDCOM or Obsidian vault update, do not push changes to FamilySearch Tree without explicit instruction.
 - **Never extract browser cookies/tokens or spoof clients** to configure or work around an MCP or API rejection.
-- **Ask how the server got its access.** FamilySearch gives a Beta or Production key only after its [compatibility review](https://developers.familysearch.org/main/docs/compatibility-review-process) of a registered business or nonprofit. The user signs in on FamilySearch's own page. Advise against a server that asks for the FamilySearch password, reads cookies or names no approval. The same page forbids partners to feed FamilySearch content into an AI system, so ask the maker of the server for the written permission. Without it, work with the user's own browser and with files that the user saved.
+- **How approval works.** FamilySearch gives a Beta or Production key only after its [compatibility review](https://developers.familysearch.org/main/docs/compatibility-review-process) of a registered business or nonprofit. The same page says that partners may never feed FamilySearch content into an AI system. So approval alone is not enough: ask the maker for the written permission.
 
 ### Reading vs. writing & read-back verification
 - **Tree profiles, hints, and attached sources are leads (`Possible`):** Always evaluate underlying record images, source independence, and identity correlation under [evidence-and-identity-protocol.md](evidence-and-identity-protocol.md). A Memory or source title is not a substitute for reading the document.
@@ -77,5 +87,5 @@ Respect [FamilySearch Terms of Use](https://www.familysearch.org/en/legal/terms)
 
   Add `--person P-0001` and `--language pl` to the import command to fill `target_person_ids` and `language_locale` in the search log. Repeat `--person` for more people. The import stops for a person whom the register shows as merged into another one, and names the ID to use.
 
-  The output lists the IDs of new leads in `new_artifact_ids`. Read `already_reviewed` in the output. It lists the leads that you worked on before, with their status.
+  The output lists the IDs of new leads in `new_artifact_ids`. Read `already_reviewed` in the output. It lists the leads that you worked on before, with their status. `possible_repeats` names a new lead that has the record ID of an earlier one with other content: compare both snapshots before you count two records. With `"more_repeats": true`, the list stops at 20 and more exist. `same_input_as` names an earlier search that read the same file. Above ten IDs, the text output prints ranges such as `A-0001 to A-0040`.
 - Always download images only via the viewer's lawful Download button when enabled (never screenshot around contractual download restrictions), verify the downloaded file with `scripts/hash_artifact.py`, and read unindexed films using [unindexed-scans-and-paleography.md](unindexed-scans-and-paleography.md).

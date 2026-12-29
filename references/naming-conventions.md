@@ -136,7 +136,8 @@ Records alternate between Russian Cyrillic (pre-1918, MSSR 1940–1989) and Roma
 
 ### Italian
 
-- "di" / "de" / "del" / "della": locative prefixes, sometimes dropped
+- `di` or `fu` before a given name names the father: `Mario Rossi di Giuseppe` is Mario Rossi, son of Giuseppe. `fu` means that the father was dead
+- "di" / "de" / "del" / "della" inside a surname, as in `Di Napoli`: place or family prefixes, sometimes dropped
 - Feminine endings: -a (Maria Rossi → sometimes Maria Rossa in older records)
 - Regional dialect spellings vary significantly (Sicilian vs. Tuscan vs. Venetian)
 
@@ -144,7 +145,7 @@ Records alternate between Russian Cyrillic (pre-1918, MSSR 1940–1989) and Roma
 
 - Double surnames: paternal + maternal (García López)
 - "de" particle: María de los Santos
-- Portuguese: adds mother's maiden name FIRST, then father's surname
+- Portuguese: modern names often put the mother's surname first, then the father's. The position of a surname does not prove which parent it came from. In older parish books, surnames can differ between brothers and sisters. See [names in Portuguese parish books](portugal-parish-records.md#names-and-spelling)
 
 ---
 
@@ -220,7 +221,7 @@ Latin was used in Catholic records across Europe. Common patterns:
 | Catharina | Katarzyna | Екатерина | Catherine | Katharina |
 | Marianna | Marianna | Марианна | Mary Ann | Marianne |
 
-After `filius` or `filia`, the parent's name stands in the genitive: `filius Joannis et Catharinae` is the son of Joannes and Catharina. Change `Joannis` to Joannes, `Adalberti` to Adalbertus, `Francisci` to Franciscus and `Stanislai` to Stanislaus before you search.
+After `filius` or `filia`, the parent's name stands in the genitive: `filius Joannis et Catharinae` is the son of Joannes and Catharina. Change `Joannis` to Joannes, `Adalberti` to Adalbertus, `Francisci` to Franciscus and `Stanislai` to Stanislaus before you search an index. For the text of a page, search the written form too: `python3 scripts/htr_search.py page.txt --term "Joannes|Ioannis"` finds `Filius Ioannis et Mariæ`, but `Joannes` alone does not. Use the `I` form only where the hand writes it. Keep the original spelling in the quotation.
 
 ---
 

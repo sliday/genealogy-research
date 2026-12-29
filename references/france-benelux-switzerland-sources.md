@@ -68,3 +68,8 @@ civil`, `registres paroissiaux`, `naissances`, `baptêmes`, `mariages`, `décès
 **Dutch query pack:** `burgerlijke stand`, `doopboek`, `trouwboek`, `begraafboek`,
 `bevolkingsregister`, `gezinskaart`, `persoonskaart`, `notariële akte`, `memorie van
 successie`, `militieregister`, `woningkaart`, `overlijdensadvertentie`.
+
+**Tips for these countries:**
+- Netherlands: civil registration began in 1811 in most places, but in 1796 in [Zeeuws-Vlaanderen](https://www.zeeuwsarchief.nl/zoekgids/burgerlijke-stand/) and [1796 or 1799 in Limburg](https://regioarchiefsittard-geleen.nl/onderzoektips/stamboomonderzoek/). Use church books before that
+- Belgium: [civil registers from about 1796](https://agatha.arch.be/en/search/genealogie/), church registers before
+- Switzerland: [civil registers from 1876](https://www.zh.ch/de/familie/familienforschung.html) in all cantons. Before that, ask the cantonal archive or the parish for church books

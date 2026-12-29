@@ -135,10 +135,20 @@ Reviewed: 2026-12-01.
 ### Julian vs. Gregorian Calendar
 - Russia used Julian calendar until **February 14, 1918** (= Feb 1 Julian)
 - Days to add to a Julian date: +10 until February 1700, +11 from 1 March 1700, +12 from 1 March 1800, +13 from 1 March 1900. The change comes on 1 March of the Julian year, not on 1 January
+- Sweden and Finland had their own calendar [from 1 March 1700 to 30 February 1712](https://webspace.science.uu.nl/~gent0113/easter/easter_text3c.htm), one day ahead of the Julian one: add +10, not +11. The date 30 February 1712 is real. Then they used Julian dates (+11) until they took the Gregorian calendar in 1753
 - Example: 20 January 1900 Julian is 1 February 1900 Gregorian (+12)
 - First guess only: Julian for church registers in the Russian Empire, Gregorian for civil and Roman Catholic registers in the Habsburg lands. Greek Catholic and Orthodox books in Habsburg lands can differ, and civil registers in Russian Poland often give both dates
 - Confirm the calendar in the register's header or a double date. The empire alone does not settle it. See the notes for [Galicia and Bukovina](ex-ussr-sources-and-regions.md#4-habsburg-galicia--bukovina)
 - **When converting, note which calendar in your records**
+
+### English year from 25 March
+- In England and Wales the legal year began on 25 March [through 1751](https://www.legislation.gov.uk/apgb/Geo2/24/23). A date from 1 January to 24 March can carry the year before ours
+- Keep the year as written and add both: 10 February 1720 becomes 10 February 1720/21. Some clerks already began the year in January, so check the order of the entries
+- Expect the same in Ireland, but we have not checked it in an Irish source. Scotland differed: its year already began on 1 January
+- Dates from 25 March to 31 December, and dates from 1752 on, need no note
+
+### Months written with numbers
+- `7ber`, `8ber`, `9ber` and `10ber` or `Xber` are September, October, November and December, not July to October. So are forms such as `7bris` and `7bro` ([Brigham Young University handout](https://familyhistory.lib.byu.edu/0000018f-c0fb-d70f-a3df-caffc8610000/belgium-church-records-latin-handout-liz-hutchison-19-aug-2022-pdf)). A plain number, as in `5/7`, is a different case: there 7 can be July
 
 ### Hebrew Calendar
 - Jewish records may use Hebrew calendar dates

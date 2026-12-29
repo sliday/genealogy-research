@@ -44,6 +44,7 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 
 ## Tips
 
+- "born in Germany" or "born in Austria" can mean a place outside today's borders. For Posen, Pomerania, Silesia and East Prussia, open [Poland](poland-sources.md). Part of East Prussia is now in Russia and Lithuania. For Bohemia and Moravia, open [Central and Southeast Europe](central-southeast-europe-sources.md). For Galicia, open Poland and the [former USSR](ex-ussr-sources-and-regions.md#4-habsburg-galicia--bukovina). A place inside today's Germany or Austria needs no second guide.
 - Germany: civil registration nationwide from 1876 (earlier in some regions: French-ruled areas from about 1798–1811, Baden 1870, Prussia and Hohenzollern 1874)
 - Austria: civil registration started later, with marriages on 1 August 1938 and births and deaths on 1 January 1939 ([Tiroler Landesarchiv](https://www.tirol.gv.at/fileadmin/themen/kunst-kultur/landesarchiv/downloads/Kirchenbuch-Personenstandsbuch-Tirol.PDF)). For earlier events, search the registers of the religious community. Burgenland was Hungarian and has state registers from 1 October 1895.
 - Church books go back to 1550s in some areas

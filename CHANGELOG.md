@@ -2,6 +2,52 @@
 
 This history covers changes to the skill since March 2026. You can read it offline. The links open the original reviews and commits on GitHub.
 
+## 2026-12-29: Portuguese parish books, online trees and long searches
+
+The [eighteenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-18.md) made these 80 changes. The list of ideas now holds 1,752, and 1,251 of them are done. Two of the changes answer open issues of users.
+
+### Privacy fixes
+
+Draw your pictures again if your tree has such entries.
+
+- Both tree pictures could show a person who may be alive, if the tree says `DEAT Y` and the death date can still lie ahead, such as `AFT 05/07/2026` or `05 07 2026`. They now hide this person.
+- The round poster could show the baptism year beside a birth marked confidential, and the burial year beside a private death. It took a reserved grave for a burial.
+- The GEDCOM check could print the birth year of a person marked private in a warning about ages.
+
+### Access to FamilySearch (issue 30)
+
+- The agent uses a FamilySearch server only if FamilySearch approved the app and the maker has written permission for AI. Otherwise it prepares the search and you run it.
+
+### Working together (issue 31)
+
+- Before a long report, the agent shows one sample page: source, marked row, plain reading and open doubt.
+- Before it asks you to pass a CAPTCHA, it says what the page could settle.
+- A checkpoint says which finds concern direct ancestors and which concern side lines. A planned second reading stays apart from an accidental one.
+
+### Guides
+
+- [Portuguese parish books](references/portugal-parish-records.md): the way from a parish to one image, missing books, name indexes, passports, surnames, and which archive lets you reuse its images.
+- [Online trees such as Ancestry](references/online-tree-updates.md): a yes from you before each batch, old values saved first, one person at a time, and a check after each save.
+- A printable list for an archive visit, and the way to bring its results back into the case.
+- Date rules for England before 1752, Sweden from 1700 to 1844, and months written as `7ber`.
+
+### Long searches
+
+- The scan log shows how many images are left, marks a finished step, names the next unread image and lists all notes. It notices a skipped side such as 13v.
+
+### Pictures, trees and reports
+
+- A person known only from parish books shows baptism and burial years.
+- The GEDCOM check reads names in the old Windows and ISO character sets, and warns if it cannot trust the letters.
+- The report check warns about a full birth date of a person who may be living, tax and citizen numbers, a name stored in a photo, and marks left by AI tools.
+- The report check also questions life years in the wrong order and links that only work in Obsidian. A short family tree shows a missing generation.
+- `build_pdf.py` stops on a tree page and gives the command that prints it.
+
+### Registers and imports
+
+- The audit names the words for events and relations that it skips, such as `batizado` or `ojciec`, and finds corrupt image data in a PNG file.
+- An import names the earlier record when a changed one returns, and the earlier search when the same file comes under another goal.
+
 ## 2026-12-29: family tree pictures
 
 The [seventeenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-17.md) made these 82 changes. The list of ideas now holds 1,652, and 1,171 of them are done.

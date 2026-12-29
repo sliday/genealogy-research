@@ -202,7 +202,7 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
     <h1><bdi dir="auto"><Subject Full Name></bdi></h1>
     <!-- Link the grade to the row for this exact claim. Replace the sample parent target.
          Use a span for a claim without a matching row. Omit the citation link if you lack a source. -->
-    <p class="subtitle">
+    <p class="subtitle" id="answer">
       <strong><Answer the family’s question in one plain sentence.></strong> <a class="tag" href="#relationship-parent-1"><Status></a><br>
       <Say what you could verify in the source you checked.> <a href="#source-1" aria-label="Source [1]">[1]</a><br>
       <Explain any doubts.> <Name the next record to check, if needed.>
@@ -217,6 +217,8 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
   <!-- FAMILY TREE: adapt to known edges only. Remove unused nodes, connectors, and rows.
        For a single known parent, place in column 1 and remove .mother-branch.
        Add class "uncertain" to connectors for hypotheses.
+       If no record names a parent between two people, draw no line across the gap. Write in the caption
+       and in the text that this link is unknown, and name the two people and the record that could show it.
        If you remove the tree, also remove the link to #tree-title under Sources. -->
   <figure class="family-tree" aria-labelledby="tree-title" aria-describedby="tree-description">
     <div class="tree-heading"><h2 id="tree-title">Family Tree</h2><span><Scope of displayed branch></span></div>
@@ -312,6 +314,7 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
     <tr id="relationship-child"><td><Subject → Child></td><td><Sources and caveats></td><td class="t"><Relationship ID> <span class="tag"><Status></span></td></tr>
   </tbody>
 </table></div>
+<p class="small tree-link"><a href="#answer">Back to the answer ↑</a></p>
 <p><Why scattered records refer to the same individual, and which namesakes were ruled out on what discriminating evidence.></p>
 
 <h2 id="chronology">Chronology</h2>

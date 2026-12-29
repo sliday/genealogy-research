@@ -7,7 +7,9 @@ Usage:
   python3 family_tree.py tree.ged -o poster.html --lang ru --paper A2 --title "Our family"
 
 What it does:
-  - Draws people, couples and children, and numbers the marriages of one person in time order
+  - Draws people, couples and children, and numbers the marriages of one person in time order. A marriage whose place
+    in this order the dates do not decide gets a color without a number
+  - Shows the year of the baptism, or of the burial or cremation, with its word where the birth or the death has no date
   - Hides each person who may be living: born in the last 110 years without a sure death, or without a usable date.
     A child or a parent with an old date does not show a person without dates. If the death is sure, add "1 DEAT Y"
   - Leaves the names, dates, places and sex of hidden people, their divorces and their adoptions out of the page source
@@ -15,7 +17,8 @@ What it does:
     step or other. Foster and step links make no ancestors and no full or half siblings
   - Leaves out each parent link with STAT, _FREL or _MREL disproven, and counts these links
   - With --show-living, shows these people and says so on the page. A record with RESN confidential or privacy stays hidden
-  - Prints one line with the counts, the size and the links that it could not draw
+  - Prints one line with the counts, the size and the links that it could not draw. A note gives the lines of people who
+    are hidden only because the file gives no date for them, and says if the names are too small to read on the paper
   - Replaces its own earlier page, but no page that another program made
 
 Exit codes: 0 page written, 2 for a problem with the file, the paths or the options.
@@ -36,6 +39,7 @@ import secrets
 import sys
 from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
+from functools import lru_cache
 from itertools import combinations, islice
 from pathlib import Path
 from statistics import mean
@@ -81,6 +85,8 @@ LANGUAGES = {'en': {'title': 'Family Tree',
         'death': 'd.',
         'born': 'Birth',
         'died': 'Death',
+        'bap': 'bap.', 'bur': 'bur.', 'crem': 'crem.',
+        'baptised': 'Baptism', 'buried': 'Burial', 'cremated': 'Cremation',
         'search': 'Find a person',
         'out': 'Zoom out',
         'in': 'Zoom in',
@@ -160,6 +166,8 @@ LANGUAGES = {'en': {'title': 'Family Tree',
         'death': 'ум.',
         'born': 'Рождение',
         'died': 'Смерть',
+        'bap': 'крещ.', 'bur': 'погр.', 'crem': 'крем.',
+        'baptised': 'Крещение', 'buried': 'Погребение', 'cremated': 'Кремация',
         'search': 'Найти по имени',
         'out': 'Уменьшить',
         'in': 'Увеличить',
@@ -240,6 +248,8 @@ LANGUAGES = {'en': {'title': 'Family Tree',
         'death': 'пом.',
         'born': 'Народження',
         'died': 'Смерть',
+        'bap': 'хрещ.', 'bur': 'пох.', 'crem': 'крем.',
+        'baptised': 'Хрещення', 'buried': 'Поховання', 'cremated': 'Кремація',
         'search': 'Пошук за іменем',
         'out': 'Зменшити',
         'in': 'Збільшити',
@@ -320,6 +330,8 @@ LANGUAGES = {'en': {'title': 'Family Tree',
         'death': 'zm.',
         'born': 'Narodziny',
         'died': 'Śmierć',
+        'bap': 'chrz.', 'bur': 'poch.', 'crem': 'krem.',
+        'baptised': 'Chrzest', 'buried': 'Pogrzeb', 'cremated': 'Kremacja',
         'search': 'Znajdź osobę',
         'out': 'Pomniejsz',
         'in': 'Powiększ',
@@ -400,6 +412,8 @@ LANGUAGES = {'en': {'title': 'Family Tree',
         'death': 'mir.',
         'born': 'Dzimšana',
         'died': 'Miršana',
+        'bap': 'krist.', 'bur': 'apb.', 'crem': 'krem.',
+        'baptised': 'Kristības', 'buried': 'Apbedīšana', 'cremated': 'Kremācija',
         'search': 'Meklēt personu',
         'out': 'Tālināt',
         'in': 'Tuvināt',
@@ -480,6 +494,8 @@ LANGUAGES = {'en': {'title': 'Family Tree',
         'death': 'gest.',
         'born': 'Geburt',
         'died': 'Tod',
+        'bap': 'get.', 'bur': 'begr.', 'crem': 'eingeäsch.',
+        'baptised': 'Taufe', 'buried': 'Begräbnis', 'cremated': 'Einäscherung',
         'search': 'Person suchen',
         'out': 'Verkleinern',
         'in': 'Vergrößern',
@@ -561,6 +577,8 @@ LANGUAGES = {'en': {'title': 'Family Tree',
         'death': 'f.',
         'born': 'Nacimiento',
         'died': 'Fallecimiento',
+        'bap': 'baut.', 'bur': 'sep.', 'crem': 'crem.',
+        'baptised': 'Bautismo', 'buried': 'Entierro', 'cremated': 'Cremación',
         'search': 'Buscar a una persona',
         'out': 'Alejar',
         'in': 'Acercar',
@@ -641,6 +659,8 @@ LANGUAGES = {'en': {'title': 'Family Tree',
         'death': '†',
         'born': 'Naissance',
         'died': 'Décès',
+        'bap': 'bapt.', 'bur': 'inh.', 'crem': 'crém.',
+        'baptised': 'Baptême', 'buried': 'Inhumation', 'cremated': 'Crémation',
         'search': 'Chercher une personne',
         'out': 'Réduire',
         'in': 'Agrandir',
@@ -760,15 +780,21 @@ def qualifier(s):
     return 'FROM' if START.match(text) else 'AFT'
 
 
-def year_label(s):
+@lru_cache(maxsize=None)
+def year_parts(s):
+    """Return the qualifier and the year or years of a date. The picture asks for the same date many times."""
     nums = common_years(s)
     if not nums:
-        return ''
+        return '', ''
     dual = dual_years(s)
     label = dual.get(nums[0], str(nums[0]))
     if len(nums) > 1:
         label += '–' + dual.get(nums[-1], str(nums[-1]))
-    key = qualifier(s)
+    return qualifier(s), label
+
+
+def year_label(s):
+    key, label = year_parts(s) if s else ('', '')
     return (T[key]+' ' if key else '') + label
 
 
@@ -837,6 +863,9 @@ def days(text):
     return [(month, day) for month,day in read if month<=12 and day<=31]
 
 
+NUMERIC = re.compile(r'(?<!\d)(?:(?:\d\d?(?:\. |[-./ ])){1,2}\d{4}|\d{4}(?:[-./]\d\d?){1,2})(?!\d)')
+
+
 def moment(text, pick=min):
     """Return year, month and day of the first date in a text, with 0 for a missing part. `pick` chooses between the days that 04/03/2020 can mean."""
     y = common_years(text)
@@ -845,7 +874,11 @@ def moment(text, pick=min):
     parts = text.upper().split()
     month = next((i+1 for i,t in enumerate(MONTHS) if t in parts), 0)
     day = next((int(t) for t in parts if t.isdigit() and len(t)<=2), 0)
-    return (y[0], month, day) if month else (y[0], *pick(days(text), default=(month, day)))
+    if month:
+        return y[0], month, day
+    # "AFT 04/03/2020" and "BET 04/03/2020 AND 2022" hold such a day beside other words, and some people write 04 03 2020.
+    near = [found[0] for found in NUMERIC.finditer(text) if str(y[0]) in found[0]]
+    return (y[0], *pick(days(text) or [d for part in near[:1] for d in days(re.sub(r'(?<=\d) ', '/', part).replace(' ', ''))], default=(month, day)))
 
 
 def open_ended(text):
@@ -952,13 +985,21 @@ PLANNED = re.compile(plain(
     r'|achet|acquis|prévu|anticip|sera (?:inhum|enterr))'))
 
 
-def planned(e):
-    """Tell whether a burial or its notes speak of a grave for later. Sources and pictures do not count."""
+# Somebody who died can lie in a grave that the family bought. These words alone plan nothing if the death is sure.
+BOUGHT = re.compile(plain(
+    r'\b(?<!pre-)(?:bought|purchas(?:ed|ing)|acquired|owns)\b|\b(?:куп(?:ил|лен|ить)|купи(?:в|ла|ли|ти)\b|выкуп|викуп|приобр|придба|kupi(?:l|ł|on|c\b|ć)|(?:wy|za)kupi|naby(?:t|ł)'
+    r'|gekauft|erworben|nopirk|iegād(?:āt|āj)|compr(?:ad|ó\b|aron)|adquiri|achet|acquis)'))
+LATER = re.compile(r'\b(?:for later|in advance)\b')
+
+
+def planned(e, dead=False):
+    """Tell whether a burial or its notes speak of a grave for later. Sources and pictures do not count. With `dead`, a bought grave is no plan."""
     parts, todo = [], [e]
     for n in todo:
         parts.append(' '.join(flatten_conc(n).split()))
         todo += [c for c in n.children if c.tag not in ('CONT','CONC','SOUR','OBJE','ASSO','AGNC')]
-    return bool(PLANNED.search(plain(' | '.join(parts))))
+    text = plain(' | '.join(parts))
+    return bool(PLANNED.search(BOUGHT.sub(' ', text)) or LATER.search(text) if dead else PLANNED.search(text))
 
 
 def denied(e):
@@ -970,15 +1011,19 @@ def denied(e):
         or any(LIVING.fullmatch(v.strip(' .,!()')) for tag in ('PLAC','ADDR','AGE') for v in e.values(tag)))
 
 
-def confirmed(e):
-    """Tell whether a death, burial or cremation is a past fact. Each doubt counts against it."""
+@lru_cache(maxsize=None)
+def confirmed(e, dead=False):
+    """Tell whether a death, burial or cremation is a past fact. Each doubt counts against it. The privacy check and the card both ask.
+
+    Give `dead` only for a burial of a person whose death another event proves.
+    """
     text, dates = e.value.strip(), e.find('DATE')
     today = datetime.date.today()
     if any((moment(d.value, max) or (0,)) > (today.year, today.month, today.day) and not OTHER_CALENDAR.search(spelled(d)) for d in dates):
         return False
     if text.upper()=='Y' and e.tag=='DEAT':
         return True
-    if any(map(unsettled, dates)) or e.tag!='DEAT' and planned(e) and not any(map(old_date, dates)):
+    if any(map(unsettled, dates)) or e.tag!='DEAT' and planned(e, dead) and not any(map(old_date, dates)):
         return False
     # "AFT 1990" gives the last year in which the person was seen alive.
     dated = any(years(d.value) and (old_date(d) or not open_date(d)) for d in dates)
@@ -986,6 +1031,29 @@ def confirmed(e):
         full = any(re.search(r'\d{4}', d.value) for d in dates)
         return dated and full and bool(DIED.fullmatch(text) if e.tag=='DEAT' else not UNSURE.search(text))
     return dated or any(not NO_PLACE.issuperset(found) for v in e.values('PLAC') if (found := re.findall(r'[^\W\d_]+', v.casefold())))
+
+
+def sure_death(n):
+    """Tell whether a DEAT of the person proves the death, and nothing in the record speaks against it."""
+    deaths = n.find('DEAT')
+    return any(confirmed(e) and not ahead(e) for e in deaths) and not any(map(denied, deaths)) and not marked(n, '_LIVING', '__LIVING')
+
+
+def buried(n, e):
+    """Tell whether to show a burial or cremation of a person as a fact."""
+    return confirmed(e) or sure_death(n) and confirmed(e, True)
+
+
+def church_date(n, known, tags):
+    """Return the tag, date and place of the first dated baptism or burial. It stands in for a birth or death (`known`) without a date.
+
+    A birth or death that the file marks as private, or denies, gets no stand-in: the year would tell it. A date with a
+    number that nobody can read, such as 0000, gets none either.
+    """
+    if any(restricted(e) or denied(e) or any(re.search(r'\d', v) for v in e.values('DATE')) for e in n.find(known)):
+        return '', '', ''
+    return next(((tag, value(e, 'DATE'), value(e, 'PLAC')) for tag in tags for e in n.find(tag)
+                 if date_label(value(e, 'DATE')) and not restricted(e) and not denied(e) and (known!='DEAT' or buried(n, e))), ('', '', ''))
 
 
 def marked(n, *tags):
@@ -999,12 +1067,37 @@ def restricted(n):
         not {'LOCKED','NONE','NO','N'}.issuperset(re.findall(r'\w+', v.upper())) for v in n.values('RESN'))
 
 
+def ahead(e):
+    """Tell whether the date of a death that the file states can still be ahead, such as BET 2020 AND 2090 or, before 5 July 2026, 05/07/26."""
+    today = datetime.date.today()
+    for when in e.find('DATE'):
+        text = spelled(when)
+        if OTHER_CALENDAR.search(text) or not re.search(r'\d', text):
+            continue
+        if not re.search(r'\d{3}', text):
+            # A year of two digits: 26 can mean 2026, and 98 cannot mean 2098. In "26 JUL" it is a day.
+            read = [int(n) for n in re.findall(r'\d+(?!\d| ?(?:%s))' % '|'.join(MONTHS), text)]
+            year = read and (read[0] if read[0]>31 else read[-1] if re.search(r'\d\d\D*$', text) else None)
+            if year and 2000+year<=today.year+10 or read and year==0:
+                return True
+            continue
+        main = text.partition('(')[0].strip() or text
+        end = re.split(r'\b(?:AND|TO)\b|(?<=\d{4}) ?[–-] ?(?=.*\d{4})', main)[-1]
+        if max(last_years(main), default=0)>today.year or (moment(end, max) or (0,))>(today.year, today.month, today.day):
+            return True
+    return False
+
+
+LIFE = ('BIRT','CHR','BAPM','CHRA','CONF','FCOM','BARM','BASM','EDUC','GRAD','OCCU','RESI','CENS','EMIG','IMMI','NATU','PROB','WILL','RETI')
+
+
 def possibly_living(n):
     """Follow gedcom_check.py and evidence_audit.py. Where they differ, the stricter rule counts."""
     alive = marked(n, '_LIVING', '__LIVING')
-    dead = any(confirmed(e) for tag in ('DEAT','BURI','CREM') for e in n.find(tag) if not denied(e))
+    dead = [e for tag in ('DEAT','BURI','CREM') for e in n.find(tag) if not denied(e) and confirmed(e)]
     if dead and not alive and not any(map(denied, n.find('DEAT'))):
-        return False
+        # A death that can be ahead counts only for a person whom another date puts over the age limit.
+        return all(map(ahead, dead)) and not any(old_date(d) for tag in LIFE for e in n.find(tag) for d in e.find('DATE'))
     dates = [old_date(d) for tag in ('BIRT','CHR','BAPM','CHRA') for e in n.find(tag) for d in e.find('DATE')]
     return alive and not dead or True not in dates or False in dates
 
@@ -1012,6 +1105,13 @@ def possibly_living(n):
 def private(n, show=False):
     """Tell whether to hide a person. A restricted record stays hidden with --show-living too."""
     return restricted(n) or any(map(restricted, n.find('NAME'))) or not show and possibly_living(n)
+
+
+def without_date(n):
+    """Tell whether a person is hidden for one reason only: the file gives no year for the birth or the death."""
+    events = [e for tag in ('BIRT','CHR','BAPM','CHRA','DEAT','BURI','CREM') for e in n.find(tag)]
+    return not (restricted(n) or any(map(restricted, n.find('NAME'))) or marked(n, '_LIVING', '__LIVING') or any(map(denied, events))
+                or any(re.search(r'\d', part) for e in events for d in e.find('DATE') for part in (d.value, *d.values('PHRASE'))))
 
 
 def title_note(title, records, show):
@@ -1145,6 +1245,11 @@ class Person:
     hidden: bool = False
     sex: str = ''
     partial: bool = False
+    # Only without a date of birth or death: the baptism with its place, and the burial or cremation (`rite`: bur or crem).
+    baptised: str = ''
+    font: str = ''
+    buried: str = ''
+    rite: str = ''
 
     @property
     def name(self):
@@ -1153,6 +1258,11 @@ class Person:
     @property
     def dates(self):
         a, b = year_label(self.born), year_label(self.died)
+        baptised, buried = year_label(self.baptised), year_label(self.buried)
+        if baptised or buried:
+            first = T['bap']+' '+baptised if baptised else a if not a or b or buried else T['birth']+' '+a
+            last = T[self.rite]+' '+buried if buried else b if not b or a or baptised else T['death']+' '+b
+            return ' – '.join(filter(None, (first, last)))
         if a and b:
             return f'{a} – {b}'
         return T['birth']+' '+a if a else T['death']+' '+b if b else ''
@@ -1175,26 +1285,75 @@ class Union:
 TONES = ('#8a6414', '#4f7a45', '#41688f', '#a3525d')
 
 
+AFTER = re.compile(r'[\s(]*(?:AFT\b|%s)' % QUALIFIERS['AFT'].pattern)
+
+
+def span(text):
+    """Return the first and the last (year, month, day) that a date can mean, or None without a year."""
+    first = moment(text)
+    if not first:
+        return None
+    found, key = common_years(text), qualifier(text)
+    parts = re.split(r'\b(?:AND|TO)\b', text.partition('(')[0].upper())
+    # The end of a range keeps its month and day: "BET 1 JAN 1860 AND 1 FEB 1860" ends in February.
+    whole = len(parts)==2 and re.search(r'\d|'+'|'.join(MONTHS), parts[0]) and common_years(parts[1])[-1:]==[max(found)]
+    year, month, day = moment(parts[1] if whole else text, max)
+    last = (year, month or 12, day or 31) if whole or len(found)==1 else (max(found), 12, 31)
+    if len(found)==1 and not whole:
+        if key=='BEF':
+            # "BEF 1 JAN 1860" ends on the day before, and "BEF 1860" on the last day of 1859.
+            last = (year, month, day-1) if day>1 else (year, month-1, 31) if month>1 else (year-1, 12, 31)
+        if key in ('BEF','TO'):
+            first = (0,0,0)
+        elif key in ('AFT','FROM'):
+            last = (10000,0,0)
+            if AFTER.match(CALENDAR.sub(' ', text.upper())):
+                # "AFT 1 JAN 1860" starts on 2 January, and "AFT 1860" in 1861. "SINCE 1860" and "1860+" keep the first year.
+                year, month, day = first
+                first = (year, month, day+1) if day else (year, month+1, 0) if 0<month<12 else (year+1, 0, 0)
+    return first, last
+
+
 def number_unions(unions, records, fam):
     # Use original dates for order only. Redaction never changes an ordinal.
-    births = [moment(value(n.first('BIRT'), 'DATE')) for n in records.values()]
-    dates, links = {}, defaultdict(list)
+    children, dates, spans, links = list(records.values()), {}, {}, defaultdict(list)
+
+    def read(n, *tags):
+        return [v for tag in tags for e in n.find(tag) if moment(v := value(e, 'DATE'))]
+
     for k, u in unions.items():
-        dates[k] = (moment(value(fam[k].first('MARR'), 'DATE')) or
-                    min((births[c] for c,a in u.children.items() if births[c] and not NOT_KIN.search(a)), default=None) or
-                    moment(value(fam[k].first('DIV'), 'DATE')) or (10000,0,0))
         for p in u.parents:
             links[p].append(k)
-    used = defaultdict(set)
+    for k in {k for keys in links.values() if len(keys)>1 for k in keys}:
+        wed, ends = read(fam[k], 'MARR')[:1], read(fam[k], 'DIV')
+        kin = [] if wed else [children[c] for c,a in unions[k].children.items() if not NOT_KIN.search(a)]
+        start = wed or [v for n in kin for v in read(n, 'BIRT')[:1]]
+        # A divorce or a baptism, also of an adult, says only that the marriage or the birth was not later.
+        ends += [v for n in kin for v in read(n, 'CHR', 'BAPM')]
+        dates[k] = min(map(moment, wed or start+ends), default=(10000,0,0))
+        first = min((span(v)[0] for v in start), default=(0,0,0))
+        last = min((span(v)[1] for v in start), default=(10000,0,0))
+        end = min((span(v)[1] for v in ends), default=last)
+        spans[k] = first, last = first, min(last, end) if end>=first else last
+        dates[k] = min(max(dates[k], first), last)
+    used, places = defaultdict(set), defaultdict(int)
     for p, keys in links.items():
         if len(keys) > 1:
-            for j, k in enumerate(sorted(keys, key=dates.get), 1):
-                unions[k].numbers[p] = j
-    for k in sorted(unions, key=dates.get):
+            keys = sorted(keys, key=dates.get)
+            # A marriage has a sure place if each other one is surely before or surely after it. 0 stands for no sure place.
+            later = [(10001,0,0)]
+            for k in reversed(keys):
+                later.append(min(later[-1], spans[k][0]))
+            before = (-1,0,0)
+            for j, k in enumerate(keys, 1):
+                unions[k].numbers[p] = j if before<spans[k][0] and spans[k][1]<later[len(keys)-j] else 0
+                before = max(before, spans[k][1])
+                places[k] = max(places[k], j)
+    for k in sorted((k for k in unions if k in dates), key=dates.get):
         u = unions[k]
         if u.numbers:
             taken = set().union(*(used[p] for p in u.parents))
-            n = max(u.numbers.values())-1
+            n = places[k]-1
             u.ink = next((t for t in TONES if t not in taken), TONES[n % len(TONES)])
             for p in u.parents:
                 used[p].add(u.ink)
@@ -1323,7 +1482,7 @@ def find_person(ids, wanted):
     return found[0]
 
 
-def load(path, show=False, allow_large=False, report=None, title=None, disproven=None, loops=None):
+def load(path, show=False, allow_large=False, report=None, title=None, disproven=None, loops=None, undated=None):
     records, fam = read_records(path)
     if len(records)>5000 and not allow_large:
         raise ValueError('the file holds more than 5,000 people. Choose a part with --focus @ID@ --generations 3.')
@@ -1332,6 +1491,8 @@ def load(path, show=False, allow_large=False, report=None, title=None, disproven
     unions = {k: Union() for k in fam}
     links = defaultdict(lambda: defaultdict(list))
     hidden = [private(n, show) for n in records.values()]
+    if undated is not None:
+        undated.extend((n.line_no, k) for (k, n), secret in zip(records.items(), hidden) if secret and without_date(n))
     adopted = {}
     for k, n in fam.items():
         u = unions[k]
@@ -1395,9 +1556,12 @@ def load(path, show=False, allow_large=False, report=None, title=None, disproven
         a, _, b = (name.value if name else '').partition('/')
         a = a.strip() or value(name, 'GIVN')
         b = b.replace('/', ' ').strip() or value(name, 'SURN')
+        _, baptised, font = church_date(n, 'BIRT', ('CHR','BAPM'))
+        rite, buried, _ = church_date(n, 'DEAT', ('BURI','CREM'))
         people.append(Person(a or ('' if b else T['unknown']), b, event(n, 'BIRT'),
                              next((value(e,'DATE') for e in n.find('DEAT') if not denied(e) and not restricted(e)), ''),
-                             event(n, 'BIRT', 'PLAC'), sex=value(n, 'SEX').upper()))
+                             event(n, 'BIRT', 'PLAC'), sex=value(n, 'SEX').upper(),
+                             baptised=baptised, font=font, buried=buried, rite={'BURI':'bur','CREM':'crem'}.get(rite, '')))
     for k, u in unions.items():
         n = fam[k]
         if n.first('DIV') and not denied(n.first('DIV')):
@@ -2197,7 +2361,7 @@ def person_svg(i, p, xy):
             content += label(-9 if p.partial else 0, start+(len(lines)+bool(p.surname))*21, p.dates, 14.5, 'dates', W-(28 if p.partial else 5), spacing=.6)
     if p.partial:
         content += group(58,36,'<g transform="scale(.7)">'+omitted()+'</g>')
-    desc = ', '.join(filter(None, (p.name, p.dates, p.place, T['more'] if p.partial else '')))
+    desc = ', '.join(filter(None, (p.name, p.dates, p.place or p.font, T['more'] if p.partial else '')))
     card = f'<rect x="{-X}" y="{-Y}" width="{W}" height="{H}"/>'
     return group(x, y, f'<title>{esc(desc)}</title>'+card+content,
                  f'class="person" data-i="{i}" id="p{i}" role="button" aria-label="{esc(desc)}" '
@@ -2286,7 +2450,7 @@ def ties(layout):
         out.append(f'<g class="tie" data-f="{f}" {style}>{outline}{ink}{"".join(details)}</g>')
         glyph = '<circle r="15" class="ground"/>'+mark(u.kind)
         if u.numbers:
-            nums = [u.numbers[p] for p in sorted(u.numbers, key=lambda p:layout.cards[p][0])]
+            nums = [n for p in sorted(u.numbers, key=lambda p:layout.cards[p][0]) if (n := u.numbers[p])]
             if len(set(nums)) == 1:
                 nums = nums[:1]
             for i, num in enumerate(nums):
@@ -2315,7 +2479,7 @@ def legend_items(unions, people, show=False):
         items.append((path('M-6 0v-6a6 6 0 0 1 12 0v6M-9 0h18v13h-18Z', 'lock'), T['private' if show else 'privacy']))
     if show:
         items.append((path('M-6 0v-8a6 6 0 0 1 12 0v2M-9 0h18v13h-18Z', 'lock'), T['living']))
-    if any(u.numbers for u in unions):
+    if any(n for u in unions for n in u.numbers.values()):
         sample = ''.join(group(x, 0, ordinal(n), f'style="--branch:{TONES[n-1]}"') for x,n in [(-14,1),(12,2)])
         items.append((sample,T['order']))
     if any(p.partial for p in people):
@@ -2554,7 +2718,7 @@ def poster(people, unions, title, report=None, show=False):
         bg += group(x, y, f'<rect width="{ww}" height="{hh}" class="separate"/>'+
                     label(ww/2, 45, caption.upper(), 16, 'caps', ww-20, spacing=2.3))
     for i, (y, row) in enumerate(main.rows):
-        dates = [n for p in row for n in common_years(people[p].born)]
+        dates = [n for p in row for n in common_years(people[p].born) or common_years(people[p].baptised)]
         interval = '–'.join(map(str, sorted({min(dates), max(dates)}))) if dates else ''
         bg += group(119, y, label(0, 4, roman(i+1), 33, 'rank', 104) +
                     label(0, 32, interval, 16, 'range', 110, spacing=.6)+
@@ -2576,7 +2740,7 @@ def poster(people, unions, title, report=None, show=False):
     couples = [f for f,u in main.families.items() if len(u.parents)>=2]
     def earliest(f):
         u = unions[f]
-        return min([y for p in u.parents for y in common_years(people[p].born)] or common_years(u.wed) or [10000]), main.marks[f][1]
+        return min([y for p in u.parents for y in common_years(people[p].born) or common_years(people[p].baptised)] or common_years(u.wed) or [10000]), main.marks[f][1]
     start = main.marks[min(couples,key=earliest)] if couples else main.cards[main.rows[0][1][0]]
     diameter = 0
     if couples:
@@ -2814,7 +2978,7 @@ const mark=(f,c,p)=>f.ties?.[c]?.[typeof p==='string'?'o'+p:p]??f.children[c];
 const near=(f,c,p)=>!LOOSE.test(mark(f,c,p));
 const adults=f=>[...f.parents,...Object.keys(f.outside)];
 const parents=i=>origin[i].flatMap(f=>f.parents.filter(p=>near(f,i,p)));
-const asParent=i=>partners[i].sort((a,b)=>a.numbers[i]-b.numbers[i]);
+const asParent=i=>partners[i].sort((a,b)=>(a.numbers[i]||1e9)-(b.numbers[i]||1e9));
 const children=i=>asParent(i).flatMap(f=>kids(f).filter(c=>near(f,c,i)));
 const unique=items=>[...new Set(items)];
 const carers=i=>unique(origin[i].flatMap(f=>f.parents.filter(p=>!near(f,i,p)))).filter(p=>!parents(i).includes(p));
@@ -2949,7 +3113,9 @@ function drawPanel(i,r){
   if(p.partial)vital.append(node('p',T.more));
   if(p.hidden)vital.append(node('p',T.secure));
   if(p.born||p.place)vital.append(node('p',T.born+' '+[p.born,p.place].filter(Boolean).join(' · ')));
+  if(p.baptised)vital.append(node('p',T.baptised+' '+[p.baptised,p.font].filter(Boolean).join(' · ')));
   if(p.died)vital.append(node('p',T.died+' '+p.died));
+  if(p.buried)vital.append(node('p',(p.rite==='crem'?T.cremated:T.buried)+' '+p.buried));
   panel.append(vital);
   function section(title,list,cls,details){
     if(!list.length)return;
@@ -2975,8 +3141,8 @@ function drawPanel(i,r){
   for(let f of asParent(i)){
     const partners=f.parents.filter(p=>p!==i);
     const heading=node('h2',partners.length?word('spouse',partners[0]):Object.keys(f.outside).length?T.more:T.missing);
-    if(f.numbers[i]){
-      const number=node('b',f.numbers[i],'orderTag');number.style.background=f.ink;heading.prepend(number);
+    if(i in f.numbers){
+      const number=node('b',f.numbers[i]||'','orderTag');number.style.background=f.ink;heading.prepend(number);
     }
     panel.append(heading);
     for(let p of partners)panel.append(relative(p));
@@ -3227,7 +3393,8 @@ def document(people, unions, title, focus, paper=None, report=None, show=False):
     if any(NOT_KIN.search(a) for u in unions for a in u.children.values()):
         T = {**T, **TIES[LANG]}
     body, w, h, start = poster(people, unions, title, report, show)
-    model = {'people': [dict(vars(p),born=date_label(p.born),died=date_label(p.died))
+    church = {'baptised': date_label, 'font': str, 'buried': date_label, 'rite': str}
+    model = {'people': [{k: church.get(k, lambda v:v)(v) for k,v in dict(vars(p),born=date_label(p.born),died=date_label(p.died)).items() if v or k not in church}
                         if not p.hidden else {'hidden':True,'partial':p.partial} for p in people],
              'families': [{k: v for k,v in dict(vars(u),wed=date_label(u.wed),end=date_label(u.end)).items() if k!='ties' or v} for u in unions],
              'focus':focus, 'start':start, 'ui':T}
@@ -3242,6 +3409,7 @@ def document(people, unions, title, focus, paper=None, report=None, show=False):
     if report is not None:
         fit = min(sheet[0]/w,sheet[1]/h)
         report['size'] = f'{w*fit/10:.1f} × {h*fit/10:.1f} cm'
+        report['sheet'], report['plate'] = sheet, (w,h)
         if paper:
             report['size'] += f' on {paper} ({sheet[0]/10:g} × {sheet[1]/10:g} cm)'
     badge = f'<div id="living">{esc(T["living"])}</div>' if show else ''
@@ -3290,7 +3458,8 @@ def output_problem(source, target, mark=MADE_HERE, endings=('.html', '.htm')):
 def write_page(target, text):
     """Write a page in one step, so a stopped run leaves the page before it whole."""
     target.parent.mkdir(parents=True, exist_ok=True)
-    part = target.with_name(f'.{secrets.token_hex(8)}-{target.name}'[:200])
+    # A disk can count a name in bytes, and a letter can take four of them.
+    part = target.with_name(f'.{secrets.token_hex(8)}-{target.name}'.encode('utf-8', 'ignore')[:200].decode('utf-8', 'ignore'))
     with part.open('xb') as page:  # 'x' opens no file or link that is already there.
         try:
             page.write(text.encode('utf-8', 'replace'))
@@ -3335,11 +3504,32 @@ def main(argv=None):
     return 0
 
 
+NAME, LEAST = 22, 5.5  # Size of a name on the card, and the smallest letters in points that ancestor_fan.py prints.
+
+
+def paper_note(report, paper):
+    """Return a note if the names are too small on the paper, or if a sheet that fits the tree is larger than A0. Else ''."""
+    def points(sheet):
+        return min(sheet[0]/w, sheet[1]/h)*NAME/25.4*72
+    w, h = report['plate']
+    part = 'draw a part of the tree with --person @ID@ and a small number for --generations'
+    if paper:
+        size = points(report['sheet'])
+        larger = [name for name, short in PAPERS.items() if points(short[::-1] if w>=h else short)>=LEAST]
+        advice = f'Use --paper {larger[0]}, or {part}.' if larger else part[0].upper()+part[1:]+'.'
+        return f'on {paper} the names are only {size:.1f} pt high, too small to read. {advice}' if size<LEAST else ''
+    short, long = sorted(report['sheet'])
+    if short<=PAPERS['A0'][0] and long<=PAPERS['A0'][1]:
+        return ''
+    return f"the sheet of {report['size']} is larger than A0, so most printers cannot print it. On a screen it works. For paper, {part}."
+
+
 def draw(source, target, args):
     """Write the page and return the summary line."""
-    report, omitted_links, disproven, loops = {}, [], [], []
-    people, unions, ids = load(source, args.show_living, args.generations is not None, omitted_links, args.title, disproven, loops)
+    report, omitted_links, disproven, loops, undated = {}, [], [], [], []
+    people, unions, ids = load(source, args.show_living, args.generations is not None, omitted_links, args.title, disproven, loops, undated)
     named = [f'{ref} in {k}' for ref,k in loops if not people[ids[ref]].hidden]
+    undated = [(line, people[ids[ref]]) for line,ref in undated]
     focus = ids[find_person(ids, args.focus)] if args.focus else None
     original = len(people)
     link_count = sum(len(u.parents)+len(u.children) for u in unions)
@@ -3354,6 +3544,14 @@ def draw(source, target, args):
     title = args.title or (T['template'].format(name=counts.most_common(1)[0][0]) if counts else T['title'])
     result = document(people, unions, title, focus, args.paper, report, args.show_living)
     write_page(target, result)
+    if note := paper_note(report, args.paper):
+        print(f'Note: {note}', file=sys.stderr)
+    drawn = set(map(id, people))
+    # An ID can hold the name of a living person, so the note gives lines.
+    if undated := [str(line) for line, p in undated if id(p) in drawn]:
+        print(f"Note: the file gives no date of birth or death for {len(undated)} of {sum(p.hidden for p in people)} hidden people, see {'line' if len(undated)==1 else 'lines'} "
+              + ', '.join(undated[:6]) + (f' and {len(undated)-6} more' if len(undated)>6 else '')
+              + '. If a source shows that a person died, add the date, or "1 DEAT Y".', file=sys.stderr)
     skipped = ['left out '+', '.join(omitted_links)] if omitted_links else []
     if disproven:
         skipped.append(f"{len(disproven)} disproven {'link' if len(disproven)==1 else 'links'} left out")

@@ -23,8 +23,8 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 | **Portal de Archivos de Andalucía** — https://www.juntadeandalucia.es/cultura/archivos/ | Andalusian regional archive network and digitized collections | Official/local routing and catalog. |
 | **Arxius en Línia (Catalonia) / Badator (Basque Country)** — https://arxiusenlinia.cultura.gencat.cat/ ; https://www.artxibo.euskadi.eus/ | Regional civil, notarial, judicial, institutional and historical archive catalogs/images | Official regional portals/manual; search Catalan/Basque and Spanish place forms. |
 | **[Dokuklik: Registros Sacramentales (Basque Country)](https://www.artxibo.euskadi.eus/webartxi00-container/es/ad53aArchivoHistoricoWar/sacramentales/maintSimple?locale=es)** | Name index of Catholic baptisms, marriages and burials through 1900 from the Bilbao, San Sebastián and Vitoria diocesan archives | Official regional index/manual, separate from the Badator catalog. Search both surname fields as applicable and follow the diocesan record reference for the image. |
-| **Digitarq — Arquivos Nacionais/TT** — https://digitarq.arquivos.pt/ | Portuguese national and district archive descriptions/images | Official/manual; many district archives run Digitarq instances. Cite archive, fonds/book and image. |
-| **Tombo.pt** — https://tombo.pt/ | Routing index to Portuguese parish books by district/concelho/parish | Discovery layer; cite the district archive image. |
+| **Digitarq — Arquivos Nacionais/TT** — https://digitarq.arquivos.pt/ | Portuguese national and district archive descriptions/images | Official/manual; one national portal since 2025. Braga, Guimarães and the Lamego diocese have their [own sites](portugal-parish-records.md#archive-per-district). Cite archive, reference code and image. |
+| **Tombo.pt** — https://tombo.pt/ | Routing index to Portuguese parish books by district/concelho/parish | Discovery layer; cite the district archive image. Press "+" to see books without images. Use the old single parish and its patron saint. |
 | **[Repositório Genealógico Nacional (Portugal)](https://porgener.csarmento.uminho.pt/c1602)** | University of Minho/Casa de Sarmento parish transcriptions of baptisms, marriages and deaths; search by name and parish, municipality or district | Manual/name index. Check the map for local coverage; use Digitarq, the district archive or the parish for the underlying entry. |
 | **Portal Português de Arquivos** — https://portal.arquivos.pt/ | Aggregated Portuguese archival descriptions and participating repositories | Official network/manual; follow the result to its holding archive and Digitarq record. |
 | **Hemeroteca Digital de Lisboa** — https://hemerotecadigital.cm-lisboa.pt/ | Portuguese newspapers, directories and periodicals | OCR/manual; cite publication/page. |
@@ -37,8 +37,8 @@ morte`, `allegati`, `processetti`, `indice decennale`, `registro parrocchiale`,
 `libro parroquial`, `bautismo`, `expediente matrimonial`, `padrón de habitantes`,
 `censo`, `protocolo notarial`, `expediente militar`, `archivo diocesano`.
 
-**Portuguese:** `registro civil`, `assento de nascimento`, `casamento`, `óbito`,
-`livro paroquial`, `batismo`, `habilitação de casamento`, `passaporte`, `inventário`,
+**Portuguese:** `registo civil`, `registro civil` (Brazilian form), `registo paroquial`, `assento de nascimento`, `casamento`, `óbito`,
+`livro paroquial`, `batismo`, `baptismo`, `baptismos`, `habilitação de casamento`, `passaporte`, `inventário`,
 `testamento`, `arquivo distrital`, `freguesia`, `concelho`.
 
 ## Tips for Italy
@@ -48,5 +48,15 @@ morte`, `allegati`, `processetti`, `indice decennale`, `registro parrocchiale`,
 - Records in Italian, Latin, or local dialect depending on period
 - `fu` before a father's name means he was dead. `di` most often means he was alive
 - FamilySearch (familysearch.org) holds microfilms of Italian records.
+
+## Tips for Spain
+
+- National civil registration began on 1 January 1871 ([study of one town's registers](https://ifc.dpz.es/recursos/publicaciones/27/86/8.RegCivilPerdiguera.pdf)).
+- After an order of 1841, some towns kept their own registers until 1870. Ask the municipal archive. [Mérida](https://archivohistorico.merida.es/libros-de-registro-civil/) is an example.
+- Use parish books for the time before and for the gaps.
+
+## Tips for Portugal
+
+For Catholic families, open [Portugal: parish books](portugal-parish-records.md). It covers the way from parish to image, old links, second copies, name indexes, passports, surnames and image reuse. Its tables cover the north. For the centre, the south and the islands, start from the parish page on Tombo.pt and follow its archive link. A notice on Tombo.pt, read on 2026-12-29, says that the Azores servers block visitors from outside Portugal since 23 December. We did not test this from inside Portugal.
 
 For Brazil and Spanish America, see [South America](south-america-sources.md). For Mexico, see [North America](north-america-sources.md#mexico).
