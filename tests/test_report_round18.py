@@ -140,7 +140,8 @@ class TestReportRound18(Folder):
         """Q1732"""
         bag = b"<Iptc4xmpExt:PersonInImage><rdf:Bag>%s</rdf:Bag></Iptc4xmpExt:PersonInImage>"
         plain = {"a": xmp(b'mwg-rs:Name="Ewa Mill" mwg-rs:Type="Face"'), "b": xmp(body=b"<mwg-rs:Name>Ewa Mill</mwg-rs:Name>"), "c": xmp(body=bag % b"<rdf:li></rdf:li><rdf:li>Ewa Mill</rdf:li>"),
-                 "d": xmp(b'MPReg:PersonDisplayName="Ewa Mill"')}
+                 "d": xmp(b'MPReg:PersonDisplayName="Ewa Mill"'),
+                 "e": xmp(body=b"<Iptc4xmpExt:PersonName>Ewa Mill</Iptc4xmpExt:PersonName>"), "f": xmp(body=b'<Iptc4xmpExt:PersonName><rdf:Alt><rdf:li xml:lang="x-default">Ewa Mill</rdf:li></rdf:Alt></Iptc4xmpExt:PersonName>')}
         for name, block in plain.items():
             with self.subTest(name=name):
                 (self.root / "a.jpg").write_bytes(jpeg(block))

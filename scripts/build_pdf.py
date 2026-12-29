@@ -1543,7 +1543,7 @@ def image_problem(path: Path) -> str:
 
 XMP_PLACE_RE = re.compile(rb"GPSL(?:at|ong)itude\s{0,9}(?:=\s{0,9}[\"']|>)[0-9,.\s]{0,30}?[1-9]")
 EXIF_START_RE = re.compile(rb"(?:II\*\0|MM\0\*)(?:(?<=Exif\0\0.{4})|(?<=\0{4}.{4}))", re.S)  # A HEIC or AVIF block with the offset zero has no word Exif.
-PHOTO_NAME_MARKS = (b"mwg-rs:Name", b":PersonDisplayName", b":PersonInImage")
+PHOTO_NAME_MARKS = (b"mwg-rs:Name", b":PersonDisplayName", b":PersonName", b":PersonInImage")
 PHOTO_NAME_RE = re.compile(
     rb"(?:mwg-rs:Name|MPReg:PersonDisplayName|Iptc4xmpExt:PersonName)(?:\s{0,9}=\s{0,9}[\"']|(?:\sxml:lang=[^<>]{0,40}[^<>/])?>)\s{0,99}[^\s\"'<]|<Iptc4xmpExt:PersonName\b[^>]{0,99}>\s{0,99}<rdf:Alt>\s{0,99}<rdf:li[^>]{0,99}>\s{0,99}[^\s<]"
     rb"|<Iptc4xmpExt:PersonInImage>\s{0,99}<rdf:(?:Bag|Seq)>(?:\s{0,99}LI\s{0,99}</rdf:li>|\s{0,99}<rdf:li(?:\s[^<>]{0,99})?/>){0,20}\s{0,99}LI\s{0,99}[^\s<]".replace(b"LI", rb"<rdf:li(?:\s[^<>]{0,99}[^<>/])?>"))
