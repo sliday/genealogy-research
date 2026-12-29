@@ -2525,7 +2525,7 @@ class PeopleSearch:
         for at in (at for at, mark in enumerate(marks) if mark.rstrip("\n ").endswith("/") and not words[at][0].isdigit()):
             if at - 1 in spent and not _without_slashes(marks[at], True, False).rstrip("\n ").endswith("/"):
                 continue  # In "/Prata/ Inês / Jan" the second slash opens nothing.
-            end = next((n for n in range(at, min(at + 5, len(words))) if n + 1 == len(words) or marks[n + 1].strip()), at)
+            end = next((n for n in range(at, min(at + 12, len(words))) if n + 1 == len(words) or marks[n + 1].strip()), at)
             following = marks[end + 1].lstrip("\n") if end + 1 < len(words) else "/ "  # A name that a hyphen joins has the line break behind it.
             # The slash in "Prata i /Lis/" opens the next surname.
             closing = following.strip(" ").startswith("/") and (following[-1] != "/" or marks[end + 1].startswith("//") or following.strip(" ").strip("/") != "")

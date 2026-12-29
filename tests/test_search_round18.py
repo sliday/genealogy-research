@@ -182,6 +182,14 @@ class TestPrivacy(People):
             # A given name that this person does not bear stays.
             self.assertEqual(self.lines(f"Jan Nowak; Prata {names} Ludwik\n", f"{names} Prata"), ["Jan Nowak; [name withheld] Ludwik"])
 
+    def test_a_long_surname_between_slashes(self):
+        for name in ("de Sousa e Silva da Costa Prata", "de Sousa e Silva da Costa Prata Lopes e Mendes"):
+            for text in (f"Inês / {name} /", f"Inês /{name}/", f"/ {name} / Inês"):
+                with self.subTest(text=text):
+                    line, = self.lines(f"Jan Nowak; {text}\n", f"Inês {name}")
+                    self.assertIn("[name withheld]", line)
+                    self.assertNotIn("Inês", line)
+
     def test_a_name_repeated_on_a_whole_line(self):
         """Q1736: without its slashes, each name grew over all the others."""
         long = "Inês Clara Rosa Maria Anna Zofia Helena Marta Julia Laura Eva Olga Vera Nina Prata "

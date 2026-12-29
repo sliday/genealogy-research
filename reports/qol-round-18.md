@@ -58,10 +58,11 @@ Our own checks found privacy faults in the released version too. The change log 
 - Q917 is partial: a note must name the parent. “Adopted” alone keeps the warning.
 - The report check cannot see gender or number. “Adam died in 2001. She was born …” gives no note if nobody else is named.
 - The search for all people can still show a living person's name if the text breaks it in an unusual way, such as a surname split by another name. In 1,500 random pages with slashes this happened once. Before, it happened 741 times.
+- In a surname with “e”, such as “Inês de Sousa e Silva”, that search hides “Inês de Sousa” but not “e Silva”. The version before does the same. The next review fixes this first.
 - Files in the letter sets MacRoman and CP850 give a warning, not the right letters.
 - We did not check the terms of Ancestry. For FamilySearch, the current rules for AI tools are not clear to us. The guides say so, and the user decides.
 - Older messages of the picture tools can print the ID of a person, for example at a loop. They go to the person who runs the tool, not into the page.
-- The list of facts without a source in `gedcom_check.py` still prints the dates of a person marked private. Do not share that output. The next review fixes this first.
+- The list of facts without a source in `gedcom_check.py` still prints the dates of a person marked private. Do not share that output. The next review fixes this too.
 
 ## Performance on fictional data
 
