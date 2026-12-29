@@ -13,7 +13,7 @@ What it does:
   - Leaves the names, dates, places and sex of hidden people, their divorces and their adoptions out of the page source
   - Marks each link that the file does not give as a birth link (PEDI, _FREL, _MREL, and ADOP with FAMC): adopted, foster,
     step or other. Foster and step links make no ancestors and no full or half siblings
-  - Leaves out each parent link with STAT disproven, and counts these links
+  - Leaves out each parent link with STAT, _FREL or _MREL disproven, and counts these links
   - With --show-living, shows these people and says so on the page. A record with RESN confidential or privacy stays hidden
   - Prints one line with the counts, the size and the links that it could not draw
   - Replaces its own earlier page, but no page that another program made
@@ -732,7 +732,13 @@ def event(n, tag, part='DATE'):
 
 
 def years(s):
-    return [int(y) for y in re.findall(r'(?<!\d)\d{3,4}(?!\d)', s)]
+    # 0000 and 01/01/0001 stand for a year that nobody knows.
+    return [int(y) for y in re.findall(r'(?<!\d)\d{3,4}(?!\d)', s) if int(y)>9]
+
+
+def dual_years(s):
+    """Return the text of each year that has two numbers, such as {1731: '1731/32'}. In some old calendars the year began in March."""
+    return {int(a): f'{a}/{b}' for a,b in re.findall(r'(?<![\d/])(\d{3,4})/(\d{1,2})(?![\d/])', s) if (int(a)+1)%10**len(b)==int(b)}
 
 
 def common_years(s):
@@ -757,9 +763,10 @@ def year_label(s):
     nums = common_years(s)
     if not nums:
         return ''
-    label = str(nums[0])
+    dual = dual_years(s)
+    label = dual.get(nums[0], str(nums[0]))
     if len(nums) > 1:
-        label += '–' + str(nums[-1])
+        label += '–' + dual.get(nums[-1], str(nums[-1]))
     key = qualifier(s)
     return (T[key]+' ' if key else '') + label
 
@@ -813,6 +820,22 @@ def spelled(when, tag=None):
     return unicodedata.normalize('NFC', ' '.join(text.upper().split()))
 
 
+def days(text):
+    """Return each (month, day) that a date with one year can mean, with 0 for a missing part, or [] if a part of it cannot be read."""
+    text = re.sub(r'^(?:ABT|CAL|EST|BEF|INT)\.? ', '', ' '.join(CALENDAR.sub(' ', text.upper()).split()))
+    if found := re.fullmatch(r'(?:(?:(\d\d?) )?(%s) )?\d{4}' % '|'.join(MONTHS), text):
+        read = [(MONTHS.index(found[2])+1 if found[2] else 0, int(found[1] or 0))]
+    elif found := re.fullmatch(r'\d{4}([-./])(\d\d?)(?:\1(\d\d?))?', text):
+        read = [(int(found[2]), int(found[3] or 0))]
+    elif found := re.fullmatch(r'(?:(\d\d?)[-./])?(\d\d?)[-./]\d{4}', text):
+        # 05/06/2020 is a day in May or in June.
+        a, b = int(found[1] or 0), int(found[2])
+        read = [(b, a), (a, b)] if found[1] else [(b, 0)]
+    else:
+        read = []
+    return [(month, day) for month,day in read if month<=12 and day<=31]
+
+
 def moment(text):
     """Return year, month and day of the first date in a text, with 0 for a missing part."""
     y = common_years(text)
@@ -821,7 +844,7 @@ def moment(text):
     parts = text.upper().split()
     month = next((i+1 for i,t in enumerate(MONTHS) if t in parts), 0)
     day = next((int(t) for t in parts if t.isdigit() and len(t)<=2), 0)
-    return y[0], month, day
+    return (y[0], month, day) if month else (y[0], *min(days(text), default=(month, day)))
 
 
 def open_ended(text):
@@ -857,31 +880,38 @@ def old_date(when):
         return False
     if open_date(when) or OTHER_CALENDAR.search(text):
         return False
-    return max(last_years(text)+last_years(spelled(when, 'PHRASE'))) < YEAR-110
+    old = max(last_years(text)+last_years(spelled(when, 'PHRASE'))) < YEAR-110
+    return None if old and min(last_years(text))<10 else old
 
 
 def unsettled(when):
-    """Tell whether the date of a death can end after today. An open date counts too, unless it is over 110 years old."""
+    """Tell whether the date of a death can end after today, or holds a year of zeros. An open date counts too, unless it is over 110 years old."""
     today = datetime.date.today()
     text = spelled(when)
     main, _, aside = text.partition('(')
     last = last_years(main)
-    exact = len(last)==1 and qualifier(text) in ('','BEF','INT') and not UNENDED.search(main)
+    if last and min(last)<10:
+        return True
     if OTHER_CALENDAR.search(text):
         # A Hebrew or an Islamic year begins in one common year and ends in the next.
         scale, start = next(((a, b) for word, a, b in (('HEBREW',1,-3761),('FRENCH',1,1792),('BUDDHIST',1,-543),('SAKA',1,78),('ISLAMIC',.970229,621.6),
                                                        ('HIJRI',.970229,621.6)) if word in text), (.970229, 621.6) if re.search(r'[AS]\.? ?H', text) else (1, 0))
-        last = [int(y*scale+start)+(not exact) for y in last]
+        last = [int(y*scale+start)+1 for y in last]
     # A higher number in a remark is the number of a record.
     seen = last+[y for y in last_years(aside+' '+spelled(when, 'PHRASE')) if y<=today.year+100]
     if not seen or max(seen)>today.year:
         return bool(seen)
     if open_date(when) or UNENDED.search(main):
         return max(seen) >= today.year-110
-    if max(seen)<today.year or exact and last==[today.year]:
+    if max(seen)<today.year:
         return False
-    year, month, day = moment(re.split(r'\b(?:AND|TO)\b', main)[-1]) or (0,0,0)
-    return year!=today.year or (month or 12, day or 31) >= (today.month, today.day)
+    # In this year, the last day counts. "BEF 2020" ends before the first day of 2020.
+    key, now = qualifier(text), (today.month, today.day)
+    exact = len(last)==1 and key in ('','BEF','INT')
+    tail = re.split(r'\b(?:AND|TO)\b', main)[-1]
+    read = days(tail) if common_years(tail)==[today.year] and (exact or any(name in tail for name in MONTHS)) else []
+    end = max(((month or 1, day or 1) if key=='BEF' else (month or 12, day or 31) for month,day in read), default=(13,0))
+    return end>now or end==now and key!='BEF' and not (exact and all(day for _,day in read))
 
 
 LIVING = re.compile(r'\b(?:(?:still |now |currently )?(?:living|alive)|not (?:yet )?(?:dead|deceased|buried|cremated)|lebt|lebend|am leben'
@@ -1194,7 +1224,7 @@ def loop_message(ids, links, left):
     return f'{links[0][0]} is their own ancestor: {text}. Correct the wrong link.'
 
 
-def validate_links(records, fam, unions, report, lines, loops=None):
+def validate_links(records, fam, unions, report, lines, false=(), loops=None):
     missing = Counter()
     for n in fam.values():
         for tag in ('CHIL','HUSB','WIFE','PART','_PARTNER'):
@@ -1213,8 +1243,8 @@ def validate_links(records, fam, unions, report, lines, loops=None):
             raise ValueError(f'{k} (line {fam[k].line_no}) has more than two partners. Give each couple a family of its own.')
     refs = list(records)
     ids = {ref: i for i,ref in enumerate(refs)}
-    links = [(refs[p], refs[c], k) for k,u in unions.items() for p in u.parents for c in u.children]
-    left = in_loops(links)
+    links = [(refs[p], refs[c], k) for k,u in unions.items() for p in u.parents for c in u.children if (refs[p], refs[c], k) not in false]
+    left, closing = in_loops(links), []
     if left:
         # A person can foster a grandparent. Only a loop of birth links is an error.
         loose = set()
@@ -1225,12 +1255,15 @@ def validate_links(records, fam, unions, report, lines, loops=None):
         firm = [link for link in links if link not in loose]
         if left := in_loops(firm):
             raise ValueError(loop_message(ids, firm, left))
-        cut_links(closing_links(links, loose), ids, fam, unions, loops)
+        closing = closing_links(links, loose)
+        if loops is not None:
+            loops.extend(dict.fromkeys((c, k) for _,c,k in closing))
+    cut_links([*false, *closing], ids, fam, unions)
     if missing and report is not None:
         report.append('unresolved links ('+', '.join(f'{v} {k}' for k,v in missing.items())+')')
 
 
-def cut_links(closing, ids, fam, unions, loops=None):
+def cut_links(closing, ids, fam, unions):
     """Take the (parent, child, family) links out of the unions. The other parent of such a child stays, in a union without the partner."""
     gone = defaultdict(set)
     for p,c,k in closing:
@@ -1246,8 +1279,6 @@ def cut_links(closing, ids, fam, unions, loops=None):
                     fam[k,p] = Node(0, k, 'FAM', '', fam[k].line_no)
                     unions[k,p] = Union([p])
                 unions[k,p].children[i] = kept
-        if loops is not None:
-            loops.append((c, k))
 
 
 def read_records(path):
@@ -1330,7 +1361,7 @@ def load(path, show=False, allow_large=False, report=None, title=None, disproven
                 if ref in unions:
                     unions[ref].children.setdefault(i, '')
                     links[i].setdefault(ref, [])
-    refs = list(records)
+    refs, false = list(records), {}
     for i, homes in links.items():
         if i not in adopted and not any(link.children for found in homes.values() for link in found):
             continue
@@ -1338,12 +1369,14 @@ def load(path, show=False, allow_large=False, report=None, title=None, disproven
         for k, found in homes.items():
             found = asserted(found)
             ties = {} if found is None else tie_marks(found, fam[k], [refs[p] for p in unions[k].parents], records, adopted.get(i, {}).get(k, ()))
-            if all(mark=='Disproven' for mark in ties.values()):
+            wrong = [ref for ref, mark in ties.items() if mark=='Disproven']
+            if disproven is not None and (wrong or not ties):
+                disproven.append((refs[i], k))
+            if len(wrong)==len(ties):
                 del unions[k].children[i]
-                if disproven is not None:
-                    disproven.append((refs[i], k))
             else:
-                marks[k] = {ref: 'Nonbirth, Challenged' if mark=='Disproven' else mark for ref, mark in ties.items()}
+                marks[k] = {ref: mark for ref, mark in ties.items() if ref not in wrong}
+                false.update(dict.fromkeys((ref, refs[i], k) for ref in wrong))
         sure = {ref for found in marks.values() for ref, mark in found.items() if not NOT_KIN.search(mark)}
         for k, found in marks.items():
             # A birth parent stays one in the family with the step-parent.
@@ -1351,7 +1384,7 @@ def load(path, show=False, allow_large=False, report=None, title=None, disproven
             unions[k].children[i] = ', '.join(key for key in SIGNS if any(key in mark for mark in found.values()))
             if len(set(found.values()))>1:
                 unions[k].ties[i] = {ids[ref]: mark for ref, mark in found.items()}
-    validate_links(records,fam,unions,report,links,loops)
+    validate_links(records,fam,unions,report,links,false,loops)
     people = []
     for i,n in enumerate(records.values()):
         if hidden[i]:

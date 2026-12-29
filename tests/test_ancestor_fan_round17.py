@@ -118,6 +118,23 @@ class TestAncestorFanRound17(Folder):
             with self.subTest(lines=lines):
                 self.assert_no_secret(self.draw(self.zelma(*lines), "0 @N1@ NOTE plot bought", person="SLEPENS"))
 
+    def test_a_death_date_of_this_year_counts_only_when_it_is_read_and_over(self):
+        later = TODAY + timedelta(1)
+        for when in (*(later.strftime(form) for form in ("%Y-%m-%d", "%d.%m.%Y", "%m/%d/%Y")), f"31 декабря {TODAY.year}", str(TODAY.year)):
+            with self.subTest(when=when):
+                self.assert_no_secret(self.draw(self.zelma(*born(), "1 DEAT", f"2 DATE {when}"), person="SLEPENS"))
+        for when in ("2020-05-01", f"{TODAY:%Y-%m-%d}"):
+            with self.subTest(when=when):
+                self.assertEqual(tips(self.draw(self.zelma(*born(), "1 DEAT", f"2 DATE {when}"), person="SLEPENS"))[1][2], f"Death: {when[:4]}")
+
+    def test_a_year_of_zeros_proves_nothing_and_is_not_printed(self):
+        for zero in ("0000", "00/00/0000", "1 JAN 0000", "0000-00-00", "01.01.0001"):
+            for lines in (("1 BIRT", f"2 DATE {zero}"), (*born(), "1 DEAT", f"2 DATE {zero}", "2 PLAC Paslēptuve")):
+                with self.subTest(lines=lines):
+                    self.assert_no_secret(self.draw(self.zelma(*lines), person="SLEPENS"))
+            page = self.draw(indi("C", "Celma /Kalna/", "1 BIRT", f"2 DATE {zero}", "1 DEAT Y", f"2 DATE {zero}"))
+            self.assertEqual(tips(page)[1], ["Celma Kalna", "Person in the centre"])
+
     def test_a_hidden_person_leaves_nothing_in_the_source(self):
         adopted = ("1 FAMC @F2@", "2 PEDI adopted", "1 FAMC @F9@", "2 STAT disproven")
         grand = [indi("G", "Gusts /Vecais/", *OLD), indi("H", "Hermīne /Vecā/", *OLD), fam("F2", *members("G", "H", "SLEPENS")), fam("F9")]
@@ -415,7 +432,12 @@ class TestAncestorFanRound17(Folder):
     def test_a_year_that_is_not_exact_keeps_a_word_for_it(self):
         for date, years, wanted in (("FROM 1850", "from 1850", ""), ("TO 1850", "to 1850", ""), ("BEF 1850", "bef. 1850", ""), ("AFT 1850", "aft. 1850", ""), ("BET 1850 AND 1860", "c. 1855", "between 1850 and 1860"), ("FROM 1850 TO 1860", "c. 1855", "between 1850 and 1860"),
                                     ("1850-1860", "c. 1855", "between 1850 and 1860"), ("BEF @#DJULIAN@ 1 MAY 1850", "bef. 1850", ""), ("since 1850", "aft. 1850", ""), ("с 1850", "from 1850", ""), ("> 1850", "aft. 1850", ""), ("not later than 1850", "to 1850", ""),
-                                    ("(about 1850)", "c. 1850", ""), ("INT 1850 (told after 1912)", "c. 1850", ""), ("1850s", "c. 1850", ""), ("EST 1850", "c. 1850", ""), ("12 MAR 1850", "1850", ""), ("1850/51", "1850", "")):
+                                    ("(about 1850)", "c. 1850", ""), ("INT 1850 (told after 1912)", "c. 1850", ""), ("1850s", "c. 1850", ""), ("EST 1850", "c. 1850", ""), ("12 MAR 1850", "1850", ""), ("1850/60", "1850", "")):
+            with self.subTest(date=date):
+                self.assertEqual(self.born(date), ("b. " + years, "Birth: " + (wanted or years)))
+
+    def test_a_year_with_two_numbers_keeps_both(self):
+        for date, years, wanted in (("12 FEB 1731/32", "1731/32", ""), ("1731/2", "1731/2", ""), ("ABT 1699/00", "c. 1699/00", ""), ("BET 1731/32 AND 2 FEB 1739/40", "c. 1735", "between 1731/32 and 1739/40")):
             with self.subTest(date=date):
                 self.assertEqual(self.born(date), ("b. " + years, "Birth: " + (wanted or years)))
 
@@ -429,6 +451,11 @@ class TestAncestorFanRound17(Folder):
         self.assertIn(">b. c. 1850<", page)
         page = self.draw(self.zelma("1 BIRT", "2 DATE @#DHEBREW@ 1 TSH 5750"), person="SLEPENS")
         self.assertNotIn("5750", page)
+
+    def test_one_disproven_parent_is_left_out_and_the_other_stays(self):
+        page = self.draw(indi("C", "Child /Test/", "1 DEAT Y", "1 FAMC @F1@", "2 _FREL disproven"), indi("I2", "Wrong /Father/", "1 DEAT Y"), indi("I3", "Actual /Mother/", "1 DEAT Y"), fam("F1", *members("I2", "I3", "C")))
+        self.assertEqual({n: lines[0] for n, lines in tips(page).items()}, {1: "Child Test", 2: "?", 3: "Actual Mother"})
+        self.assertIn("the link to one parent in @F1@ is disproven. The chart leaves this parent out.", self.out)
 
     def test_a_person_with_disproven_parents_only_is_not_called_a_person_without_parents(self):
         gone, none = "The file marks the recorded parents as disproven.", "No parents are recorded for this person."

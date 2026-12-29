@@ -53,7 +53,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from family_tree import (  # noqa: E402
-    CALENDAR, LANGUAGES, NOT_KIN, OTHER_CALENDAR, TIES, adoptions, asserted, closing_links, denied, find_person, in_loops, no_birth_links,
+    CALENDAR, LANGUAGES, NOT_KIN, OTHER_CALENDAR, TIES, adoptions, asserted, closing_links, denied, dual_years, find_person, in_loops, no_birth_links,
     other_year, output_problem, private, qualifier, read_records, restricted, tie_mark, tie_marks, title_note, write_page)
 
 # ------------------------------------------------------------------------------------------------ page and paper
@@ -499,7 +499,7 @@ _PAIR = re.compile(r"(\d{4})\s*[-–/]\s*(\d{4})\b")
 
 def read_date(value: str):
     """Return (qualifier, year, second year) of a DATE. The qualifier is '', abt, bef, aft, from, to or bet."""
-    text = CALENDAR.sub(" ", clean(value)).strip()
+    text = re.sub(r"(?<!\d)0{2,3}\d(?!\d)", "", CALENDAR.sub(" ", clean(value))).strip()  # 0000 is no year
     if not text or re.search(r"\bB\.?\s?C\b", text, re.I) or OTHER_CALENDAR.search(value.upper()):
         return None
     span = _RANGE.match(text)
@@ -535,7 +535,8 @@ def life_event(person, tags, death=False):
                 continue
             when = next((got for got in (read_date(line.value) for line in event.find("DATE")) if got), None)
             other = next((line.value for line in event.find("DATE") if other_year(line.value, "en")), "")
-            found = {"tag": tag, "when": when, "place": _place(event), "other": other}
+            dual = dual_years(" ".join(line.value for line in event.find("DATE")))
+            found = {"tag": tag, "when": when, "place": _place(event), "other": other, "dual": dual}
             if when:
                 return found
             if (found["place"] or other) and spare is None:
@@ -1187,11 +1188,12 @@ class Chart:
         qualifier, first, second = event["when"]
         if qualifier == "bet":
             if not short:
-                return self.T["between"].format(a=first, b=second)
+                return self.T["between"].format(a=event["dual"].get(first, first), b=event["dual"].get(second, second))
             qualifier, first = "abt", (first + second) // 2
         if not qualifier and short and event["tag"] in ("CHR", "BAPM"):
             qualifier = "abt"
-        return self.T[qualifier].format(y=first) if qualifier else str(first)
+        first = event["dual"].get(first, str(first))
+        return self.T[qualifier].format(y=first) if qualifier else first
 
     def lifespan(self, person: Person):
         born, died = self.year(person.birth, True), self.year(person.death, True)

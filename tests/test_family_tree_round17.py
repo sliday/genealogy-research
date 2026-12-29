@@ -110,13 +110,36 @@ class TestFamilyTreeRound17(Folder):
         for phrase in ("after 2010", "2010 or later", "после 2010", "nach März 2010", "from 2010", f"or {later}"):
             with self.subTest(phrase=phrase):
                 self.assert_hidden(self.draw(self.zelma(*born(), "1 DEAT", "2 DATE 2010", f"3 PHRASE {phrase}")))
-        for when in ("BET 1990 AND 1999", "FROM 1990 TO 1999", "1990s", "199?", "1999-2001", "1999/00", "ABT 1999", "EST 1999", f"BEF {year}", str(year), f"BET {year - 9} AND {year - 1}", "@#DHEBREW@ 5760", "BET @#DHEBREW@ 5750 AND @#DHEBREW@ 5760"):
+        for when in ("BET 1990 AND 1999", "FROM 1990 TO 1999", "1990s", "199?", "1999-2001", "1999/00", "ABT 1999", "EST 1999", f"BEF {year}", f"BET {year - 9} AND {year - 1}", "@#DHEBREW@ 5760", "BET @#DHEBREW@ 5750 AND @#DHEBREW@ 5760"):
             with self.subTest(when=when):
                 self.assertEqual(model(self.draw(self.zelma(*born(), "1 DEAT", f"2 DATE {when}")))["people"][0]["surname"], "Slepenā")
         for lines in ((f"2 DATE BET 2020 AND {later}",), ("2 DATE AFT 1990",), ("2 DATE 1999", "3 PHRASE from the parish register")):
             with self.subTest(lines=lines):
                 self.assertFalse(model(self.draw(self.zelma(*born(), "1 DEAT Y", *lines)))["people"][0]["hidden"])
         self.assertFalse(model(self.draw(self.zelma(*born(), "1 DEAT", "2 DATE 1999", "3 PHRASE from the parish register")))["people"][0]["hidden"])
+
+    def test_a_death_date_of_this_year_counts_only_when_it_is_read_and_over(self):
+        year, later = TODAY.year, TODAY + timedelta(1)
+        for when in (*(later.strftime(form) for form in ("%Y-%m-%d", "%Y/%m/%d", "%d.%m.%Y", "%m/%d/%Y", "%d-%m-%Y", "%Y%m%d", "%Y %m %d", "INT %Y-%m-%d", "BEF 31.12.%Y")), f"31 декабря {year}", f"31 December {year}",
+                     f"{year}-31-12", str(year), f"DEC {year}", f"{year}-12", f"12.{year}", f"{year}-00-00", f"@#DHEBREW@ 1 ELL {year + 3760}"):
+            for lines in ((), ("2 PLAC Rīga",)):
+                with self.subTest(when=when, lines=lines):
+                    self.assert_hidden(self.draw(self.zelma(*born(), "1 DEAT", f"2 DATE {when}", *lines)))
+        self.assert_hidden(self.draw(self.zelma(*born(), "1 DEAT Y", f"2 DATE {later:%Y-%m-%d}")))
+        for lines in (*(("1 DEAT", f"2 DATE {when}") for when in ("2020-05-01", "01.05.2020", "12/31/2020", "2020-05", f"{TODAY:%Y-%m-%d}", f"01/01/{year}", f"1 JAN {year}", f"BEF {year}", f"INT {year}-01-01 (a stone)")), ("1 DEAT Y", f"2 DATE {year}")):
+            with self.subTest(lines=lines):
+                self.assertFalse(model(self.draw(self.zelma(*born(), *lines)))["people"][0]["hidden"])
+
+    def test_a_year_of_zeros_proves_nothing_and_is_not_printed(self):
+        for zero in ("0000", "00/00/0000", "0000-00-00", "1 JAN 0000", "ABT 0000", "BET 1850 AND 0000", "01/01/0001"):
+            for lines in (("1 BIRT", f"2 DATE {zero}"), ("1 CHR", f"2 DATE {zero}", "1 BIRT"), *((*born(), f"1 {tag}", f"2 DATE {zero}", *place) for tag in ("DEAT", "BURI") for place in ((), ("2 PLAC Rīga",)))):
+                with self.subTest(lines=lines):
+                    self.assert_hidden(self.draw(self.zelma(*lines)))
+            if "1850" not in zero:
+                with self.subTest(zero=zero):
+                    page = self.draw(self.zelma("1 BIRT", f"2 DATE {zero}", "1 CHR", "2 DATE 1850", "1 DEAT Y", f"2 DATE {zero}"))
+                    self.assertEqual([model(page)["people"][0][key] for key in ("hidden", "born", "died")], [False, "", ""])
+                    self.assertNotIn('class="dates"', page)
 
     def test_a_grave_that_waits_for_a_person_proves_no_death(self):
         plans = ("Plot reserved for future burial", "reserved", "plot bought", "plot purchased in 2010", "future burial", "pre-paid", "Will be buried here", "Grave not yet used",
@@ -439,10 +462,15 @@ class TestFamilyTreeRound17(Folder):
     def test_a_year_that_is_not_exact_keeps_a_word_for_it(self):
         for date, wanted in (("FROM 1850", "from 1850"), ("TO 1850", "to 1850"), ("BEF 1850", "bef. 1850"), ("AFT 1850", "aft. 1850"), ("BET 1850 AND 1860", "1850–1860"), ("BEF @#DJULIAN@ 1 MAY 1850", "bef. 1850"),
                              ("@#DJULIAN@ BEF 1850", "bef. 1850"), ("before 1850", "bef. 1850"), ("После 1850", "aft. 1850"), ("since 1850", "aft. 1850"), ("с 1850", "from 1850"), ("> 1850", "aft. 1850"), ("not later than 1850", "to 1850"),
-                             ("(about 1850)", "c. 1850"), ("1850?", "c. 1850"), ("1850s", "c. 1850"), ("INT 1850 (told after 1912)", "int. 1850"), ("12 MAR 1850", "1850"), ("1850/51", "1850"), ("@#DGREGORIAN@ 1850", "1850")):
+                             ("(about 1850)", "c. 1850"), ("1850?", "c. 1850"), ("1850s", "c. 1850"), ("INT 1850 (told after 1912)", "int. 1850"), ("12 MAR 1850", "1850"), ("1850/60", "1850"), ("@#DGREGORIAN@ 1850", "1850")):
             with self.subTest(date=date):
                 self.assertEqual(self.card(date), ("b. " + wanted, wanted))
         self.assertEqual(self.card("FROM 1850", "--lang", "lv")[1], "no 1850")
+
+    def test_a_year_with_two_numbers_keeps_both(self):
+        for date, wanted in (("12 FEB 1731/32", "1731/32"), ("1731/2", "1731/2"), ("ABT 1699/00", "c. 1699/00"), ("BET 1731/32 AND 2 FEB 1739/40", "1731/32–1739/40"), ("@#DJULIAN@ 12 FEB 1731/32", "1731/32")):
+            with self.subTest(date=date):
+                self.assertEqual(self.card(date), ("b. " + wanted, wanted))
 
     def test_a_year_of_another_calendar_is_named_and_stays_off_the_card(self):
         for date, wanted in (("@#DHEBREW@ 1 TSH 5700", "5700 (Hebrew calendar)"), ("HEBREW 1 TSH 5700", "5700 (Hebrew calendar)"), ("BEF @#DHEBREW@ 5700", "bef. 5700 (Hebrew calendar)"), ("BET @#DHEBREW@ 5600 AND @#DHEBREW@ 5610", "5600–5610 (Hebrew calendar)"),
@@ -631,15 +659,28 @@ class TestFamilyTreeRound17(Folder):
         self.draw(indi("A", "Aldis /Kalns/", *born(1850), "1 FAMC @G@", "2 STAT disproven"), indi("C", "Celma /Kalna/", *born(1880)), fam("F", *members("A", "", "C")), fam("G", *members("C", "", "A")))
 
     @skipUnless(shutil.which("node"), "The lists need a JavaScript engine")
+    def test_one_disproven_parent_is_left_out_and_the_other_stays(self):
+        father, mother = indi("I2", "Wrong /Father/", "1 DEAT Y"), indi("I3", "Actual /Mother/", "1 DEAT Y")
+        for tag, stays in (("_FREL", 2), ("_MREL", 1)):
+            for lines, link in (((), (f"2 {tag} disproven",)), (("1 FAMC @F1@", f"2 {tag} Disproven"), ()), (("1 FAMC @F1@", "2 PEDI foster", f"2 {tag} disproven"), ())):
+                with self.subTest(tag=tag, lines=lines, link=link):
+                    page = self.draw(indi("I1", "Child /Test/", "1 DEAT Y", *lines), father, mother, fam("F1", *members("I2", "I3", "I1"), *link))
+                    self.assertEqual([(family["parents"], family["children"]) for family in model(page)["families"]], [([1, 2], {}), ([stays], {"0": "Foster" if "2 PEDI foster" in lines else ""})])
+                    self.assertRegex(self.out, r"cm, 1 disproven link left out\.\s*$")
+        # Such a link makes no loop.
+        page = self.draw(indi("I1", "Child /Test/", "1 DEAT Y", "1 FAMC @F1@", "2 _FREL disproven"), father + "\n1 FAMC @F2@", mother, fam("F1", *members("I2", "I3")), fam("F2", *members("I1")))
+        self.assertEqual([(family["parents"], family["children"]) for family in model(page)["families"]], [([1, 2], {}), ([0], {"1": ""}), ([2], {"0": ""})])
+        self.assertRegex(self.out, r"cm, 1 disproven link left out\.\s*$")
+
     def test_a_disproven_parent_is_in_no_list_of_relatives(self):
         child, brother = indi("C", "Celma /Kalna/", *born(1880), "1 SEX F"), indi("K", "Klāvs /Kalns/", *born(1875), "1 SEX M")
         page = self.draw(*self.PAIR, child + "\n1 FAMC @F@\n2 STAT disproven", brother, fam("F", *members("A", "B", "C", "K")))
         self.assertEqual(self.ask(page, "['Celma','Klāvs','Aldis'].map(kinOf)"), [{}, {"above": "Aldis Berta"}, {"below": "Klāvs"}])
-        # Only the father is disproven, so the two children share the mother.
+        # Only the father is disproven. The two children share the mother, and the page does not know the father of Celma.
         page = self.draw(*self.PAIR, child, brother, fam("F", *members("A", "B", "K", "C"), "2 _FREL Disproven", "2 _MREL Natural"))
-        self.assertEqual(model(page)["families"][0]["ties"], {"2": {"0": "Nonbirth, Challenged", "1": ""}})
-        self.assertEqual(self.ask(page, "['Celma','Klāvs','Aldis'].map(kinOf)"), [{"above": "Berta", "half": "Klāvs"}, {"above": "Aldis Berta", "half": "Celma"}, {"below": "Klāvs"}])
-        self.assertIn("nothing left out", self.out)
+        self.assertEqual([(family["parents"], family["children"]) for family in model(page)["families"]], [([0, 1], {"3": ""}), ([1], {"2": ""})])
+        self.assertEqual(self.ask(page, "['Celma','Klāvs','Aldis'].map(kinOf)"), [{"above": "Berta", "possible": "Klāvs"}, {"above": "Aldis Berta", "possible": "Celma"}, {"below": "Klāvs"}])
+        self.assertIn("1 disproven link left out", self.out)
 
     @skipUnless(shutil.which("node"), "The lists need a JavaScript engine")
     def test_a_foster_sibling_is_no_full_or_half_sibling(self):
