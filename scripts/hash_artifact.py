@@ -285,7 +285,8 @@ def is_error_object(data: object) -> bool:
             return False
     if explicit:
         return True
-    success = fields.get("success") is True or fields.get("ok") is True or any(re.fullmatch("2[0-9]{2}|ok|success", code, re.I) for code in codes)
+    # "error": false or null says that the request worked, unless a status says otherwise.
+    success = not failed and bool({"error", "errors"} & fields.keys()) or fields.get("success") is True or fields.get("ok") is True or any(re.fullmatch("2[0-9]{2}|ok|success", code, re.I) for code in codes)
     return isinstance(fields.get("message"), str) and bool(fields["message"].strip()) and not success
 
 
@@ -318,7 +319,8 @@ def inspect_file(path: Path) -> dict:
         cut = bool(kind) and size > 16 and missing_end(handle, kind)
         suffix = path.suffix.lower()
         reply = False
-        if suffix in REPLY_SUFFIXES and size <= 100_000 and header.lstrip(b"\xef\xbb\xbf \t\r\n")[:1] in (b"{", b"<"):
+        content = b""
+        if suffix in REPLY_SUFFIXES and size <= 100_000 and header.lstrip(b"\xef\xbb\xbf \t\r\n\v\f")[:1] in (b"{", b"<"):
             handle.seek(0)
             content = handle.read()
             reply = is_error_reply(content)

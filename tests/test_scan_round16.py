@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import time
+import tempfile
 import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
@@ -389,6 +390,26 @@ class TestSpeed(Search):
         for text in ("OR " * 30000, "Jan OR " * 10000, "(" * 50000, "Nowak " * 120000 + "OR Kowalski"):
             htr_search._operators(text)
         self.assertLess(time.process_time() - start, 20)
+
+
+class TestReplies(unittest.TestCase):
+    def warning(self, name: str, data: bytes):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp, name)
+            path.write_bytes(data)
+            return hash_artifact.inspect_file(path)["warning"]
+
+    def test_reply_that_denies_an_error(self):
+        """Q1559"""
+        for data in (b'{"error": false, "message": "Jan Mill was born 12 May 1880."}', b'{"error": null, "message": "Jan Mill"}'):
+            self.assertIsNone(self.warning("transcript.json", data))
+        for data in (b'{"error": true, "message": "Denied"}', b'{"error": null, "status": 404, "message": "Not found"}', b'{"message": "Denied"}'):
+            self.assertIn("server", self.warning("transcript.json", data))
+
+    def test_page_that_starts_with_a_vertical_tab(self):
+        """Q1565"""
+        for start in (b"\x0b", b"\x0c", b"\xef\xbb\xbf\x0b"):
+            self.assertIn("HTML", self.warning("download", start + b"<html>Please log in to continue</html>"))
 
 
 if __name__ == "__main__":

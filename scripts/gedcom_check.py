@@ -416,6 +416,7 @@ KIN_NOUN_RE = re.compile(
     r"|батьк\w{1,3}|чоловік(?:а|ом)?|дружин\w{1,2}|син(?:а|и|ом)?|до(?:нь|ч)к\w{1,2}|дитин\w{1,2}|діти|дітей|дід(?:а|усь)?|бабус\w|дядько|тітка|онук\w?"
     r"|(?:gro(?:ß|ss)|ur|stief|schwieger|pflege|ehe)*(?:vater|mutter|eltern|bruder|schwester|sohn|tochter|mann|frau|kind)(?:s|n|es|er)?|brüder|söhne|töchter|gatt(?:e|in)|onkel|tante|oma|opa)(?![^\W_])"
     r"(?! of (?:mercy|charity))(?!['’]?s? (?:hospital|clinic|ward)\b)", re.I)
+DEATH_LEAD_WORDS = PRONOUNS | set("has had have is ist hat został została and und oraz i и та".split())
 AS_CHILD_RE = re.compile(r"(?<![^\W_])(?:as(?: an?)?|als|jako) (?:(?:\w{1,12}) )?(?:child|kind|dziecko)(?![^\W_])", re.I)
 DEATH_DOUBT_RE = re.compile(
     r"\?|\b(?:n|no|not|never|none|unknown|uncertain|unconfirmed|unverified|unsure|maybe|perhaps|possibl[ey]|probabl[ey]|presumed"
@@ -723,7 +724,7 @@ def _says_living(event: Node) -> bool:
     dates = event.find("DATE")
     texts = [event.value, *(when.value for when in dates), *(text for when in dates for text in when.values("PHRASE"))]
     # A place can be called Living Springs, so the other fields count only as a whole.
-    return any(LIVING_RE.search(text) for text in texts) or any(
+    return any(LIVING_RE.search(text) for text in texts if len(text) > 1) or any(
         LIVING_RE.fullmatch(child.value.strip(" ()[]<>.,;*\"'"))
         for child in event.children if child.tag in {"PLAC", "ADDR", "AGE", "CAUS"})
 
@@ -740,7 +741,10 @@ def _names_death(event: Node) -> bool:
         """Look for a relative earlier in the sentence, or in the next five words. "Died in Kutno, son of Jan" names the parent."""
         before = re.split(r"[;!?]|(?<=[^\W\d_]{3})\.\s", text[max(at - 80, 0):at])[-1]
         after = re.match(r"\w{0,20}(?:[^\w,;.]{1,3}\w{1,30}(?:['’]s)?){0,5}", text[end:end + 160])[0]
-        return any(KIN_NOUN_RE.search(AS_CHILD_RE.sub(" ", part)) for part in (before, after))
+        before, after = (AS_CHILD_RE.sub(" ", part) for part in (before, after))
+        # No list holds each word for a relative, so an unknown word before the death word can be one.
+        others = _WORD_RE.findall(re.sub(r"\d{1,2}\.? \w{3,12}\.? \d{4}", " ", before.rpartition(",")[2]).casefold())
+        return any(map(KIN_NOUN_RE.search, (before, after))) or not DEATH_LEAD_WORDS.issuperset(w for w in others if w.isalpha())
 
     return any(not of_relative(m.start(), m.end()) for m in DEATH_TEXT_RE.finditer(text))
 
@@ -1752,8 +1756,9 @@ def _states_nothing(event: Node) -> bool:
 
 def _hidden_details(person: Node) -> str | None:
     """Name the facts, notes and photos that the record of a hidden person still holds."""
-    words = {word for value in person.values("NAME") for word in _WORD_RE.findall(unicodedata.normalize("NFC", value).casefold())}
-    if words.isdisjoint(HIDDEN_NAMES):
+    names = [_WORD_RE.findall(unicodedata.normalize("NFC", value).casefold()) for value in person.values("NAME")]
+    # Privat is a surname too, so it hides a name only without a given name before it.
+    if not any(word in HIDDEN_NAMES and (word != "privat" or set(words) <= EMPTY_NAMES or place == 0) for words in names for place, word in enumerate(words)):
         return None
     held = [n for n in person.children if n.tag not in HIDDEN_RECORD_TAGS and not PROGRAM_TAG_RE.fullmatch(n.tag) and n.value.strip().upper() != "N"
             and any(part.value.strip() for part in n.walk())]
@@ -3395,7 +3400,7 @@ def _changed_marks(old: Node, new: Node) -> list[str]:
     def show(node: Node) -> str:
         value = " ".join(node.value.split())
         # A REFN, alias or privacy mark can hold any text, also a private one.
-        plain = {"ASSO": POINTER_RE.pattern, "ALIA": POINTER_RE.pattern, "SEX": r"[A-Za-z]", "RESN": r"(?i:(?:(?:confidential|locked|privacy)(?:, ?|\Z))+)"}.get(node.tag, r"[^\W\d_]{0,10}[-_. ]?[0-9]{1,6}")
+        plain = {"ASSO": POINTER_RE.pattern, "ALIA": POINTER_RE.pattern, "SEX": r"[A-Za-z]", "RESN": r"(?i:(?:(?:confidential|locked|privacy)(?:, ?|\Z))+)"}.get(node.tag, r"P-?[0-9]{1,6}")
         return value if re.fullmatch(plain, value) else "a text"
 
     def marks(record: Node) -> dict[str, list[Node]]:

@@ -550,6 +550,32 @@ class TestGedcomCheckRound16(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertEqual(living(value), 0)
 
+    def test_death_of_any_other_named_person(self):
+        """Q819: a word before the death word can name a relative that no list holds."""
+        for text in ("Ciocia umarła", "Dziadzio zmarł", "Grandpa died", "Тётушка умерла", "Schwägerin gestorben", "Her godmother passed away"):
+            with self.subTest(text=text):
+                found = self.body(f"0 @I1@ INDI\n1 NAME Ewa /Mill/\n1 BIRT\n2 DATE 1988\n1 DEAT {text}\n2 DATE 2020\n")
+                self.assertTrue(found["possibly_living"])
+        for text in ("She died", "umarła", "Она умерла", "Sie ist gestorben", "10 May 2020 died", "Died in Kutno"):
+            with self.subTest(text=text):
+                found = self.body(f"0 @I1@ INDI\n1 NAME Ewa /Mill/\n1 BIRT\n2 DATE 1988\n1 DEAT {text}\n2 DATE 2020\n")
+                self.assertFalse(found["possibly_living"])
+
+    def test_surname_that_looks_like_a_privacy_word(self):
+        """Q1522"""
+        rest = "1 BIRT\n2 DATE 1990\n1 OCCU Teacher\n"
+        self.assertEqual([], self.body(f"0 @I1@ INDI\n1 NAME Anna /Privat/\n{rest}")["hidden_records_with_details"])
+        for name in ("Privat /Hart/", "/Privat/", "Living /Hart/", "Anna /Private/"):
+            with self.subTest(name=name):
+                self.assertEqual(1, len(self.body(f"0 @I1@ INDI\n1 NAME {name}\n{rest}")["hidden_records_with_details"]))
+
+    def test_replaced_kit_number_stays_out(self):
+        """Q1003"""
+        tree = HEAD + "0 @I1@ INDI\n1 NAME Living\n1 REFN A123456\n2 TYPE GEDmatch kit\n0 TRLR\n"
+        found = json.dumps(self.check(tree.replace("A123456", "A654321"), old=tree)["diff"]["changed_marks"])
+        self.assertIn("REFN", found)
+        self.assertNotRegex(found, "123456|654321")
+
     def test_register_messages_hide_private_ids(self):
         """An ID with private text gives way to the line of its row."""
         def warnings(event: str, tree: str = TREE, people: str = PEOPLE) -> str:
