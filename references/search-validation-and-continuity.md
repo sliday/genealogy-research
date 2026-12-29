@@ -148,9 +148,10 @@ Without `--range`, `--resume` lists images that you jumped over in `skipped`. If
 
 ```sh
 python3 scripts/scan_log.py --case-dir "$CASE" --unit "Parish C, baptisms, no index" --resume --find-year 1767
+python3 scripts/scan_log.py --case-dir "$CASE" --unit "Parish C, baptisms, no index" --resume --find-image 0031
 ```
 
-The answer is an estimate from the nearest dated images. Open that image, read its date and log it. If the year is already dated, `starts_in` names the images where it can begin. Pages per year change with the clerk and the parish, so do not carry one rate through a book. If the years run backwards, `out_of_order` names the two images: read both dates again.
+`--find-image` shows the last entry of one image. The answer of `--find-year` is an estimate from the nearest dated images. Open that image, read its date and log it. If the year is already dated, `starts_in` names the images where it can begin. Pages per year change with the clerk and the parish, so do not carry one rate through a book. If the years run backwards, `out_of_order` names the two images: read both dates again.
 
 One reading by eye can miss an entry. Before you call a range empty, read a few pages again, the smudged ones first. Say “no match in images 40 to 99, read once”, and keep the smudged pages apart.
 

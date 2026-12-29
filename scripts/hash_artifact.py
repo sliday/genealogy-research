@@ -5,7 +5,7 @@ Stdlib only. Helps preserve provenance for downloaded scans, PDFs, exports,
 and photos—and catches silent failures where an archive returned an HTML login,
 CAPTCHA, or error page saved under another file extension, or where a JPEG, PNG,
 PDF, TIFF, WebP, HEIC, AVIF, M4A, MP4, WAV or ZIP file stopped early. Points out a text or JSON message
-saved as a scan or a recording, a file of zero bytes only, and names the right extension for an image, PDF or ZIP file.
+saved as a scan or a recording, a server error saved without an extension or as a tree or table, a file of zero bytes only, and names the right extension for an image, PDF or ZIP file.
 
 Usage:
   python3 scripts/hash_artifact.py sources/birth-1879.jpg
@@ -50,6 +50,7 @@ EXT_GROUPS = {
 SCAN_GROUPS = {
     ".jfif": "jpeg", ".jp2": "jpeg2000", ".jpx": "jpeg2000", ".jpf": "jpeg2000", ".j2k": "jpeg2000",
     ".j2c": "jpeg2000", ".djvu": "djvu", ".djv": "djvu",
+    ".odt": "zip/docx", ".ods": "zip/docx", ".odp": "zip/docx", ".epub": "zip/docx", ".pptx": "zip/docx", ".bmp": "bmp",
 }
 RECORDING_SUFFIXES = set(".mp3 .m4a .wav .aac .ogg .oga .opus .flac .wma .amr .aif .aiff .caf .mp4 .m4v .mov .avi .mkv .webm .wmv .3gp .mpg .mpeg".split())
 HTML_SUFFIXES = {".html", ".htm", ".xhtml", ".xht", ".shtml", ".mhtml", ".mht", ".hocr", ".php", ".asp", ".aspx", ".jsp"}
@@ -57,11 +58,23 @@ LEAD = rb"(?:\xef\xbb\xbf)?\s*(?:<!--(?:(?!-->).)*-->\s*)*"  # Byte order mark, 
 LEAD_IN = re.compile(LEAD, re.S)
 # An XHTML page may start with an XML declaration.
 HTML_START = re.compile(LEAD + rb"(?:<\?xml(?:(?!\?>).)*\?>\s*(?:<!--(?:(?!-->).)*-->\s*)*)*<(?:!doctype\s+html|html|head|body)(?=[\s>])", re.I | re.S)
+# Object stores answer an expired link with a short XML file.
+XML_ERROR = re.compile(LEAD + rb"(?:<\?xml(?:(?!\?>).)*\?>\s*)?<Error(?=[\s>])", re.S)
+# A tree, a table or a page file never holds one JSON object with these keys alone.
+REPLY_SUFFIXES = {"", ".ged", ".csv", ".tsv", ".json", ".xml"}
+REPLY_KEYS = set("error errors message messages status statuscode code errorcode success ok timestamp time path type title detail details description "
+                 "errordescription erroruri reason documentationurl help url requestid traceid instance method host hint data result request requesturi requesturl uri resource correlationid hostid server".split())
+PAYLOAD_KEYS = {"data", "result"}
+TEXT_KEYS = {"text", "transcript", "transcription", "content", "reading", "line", "name", "surname"}
+# A page saved on purpose can hold a word such as Login in its menu, but not these requests.
+LOGIN_PAGE = re.compile(r"please (?:log|sign) ?in\b|(?:log|sign) in to (?:continue|view|access)|access (?:is |was )?denied|permission denied|403 forbidden|"
+                        r"zaloguj się,? (?:aby|żeby|by)\b|(?:odmowa|brak) dostępu|bitte (?:melden sie sich|loggen sie sich)|zugriff verweigert|"
+                        r"доступ (?:запрещ[её]н|заборонено)|(?:пожалуйста|будь ласка),? (?:войдите|увійдіть)", re.I)
 
 
 # The extension that fits each kind of file, for a scan saved under another one.
 RIGHT_SUFFIX = {"jpeg": ".jpg", "png": ".png", "pdf": ".pdf", "tiff": ".tif", "gif": ".gif", "webp": ".webp",
-                "jpeg2000": ".jp2", "heif": ".heic", "djvu": ".djvu"}
+                "jpeg2000": ".jp2", "heif": ".heic", "djvu": ".djvu", "bmp": ".bmp"}
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0e-\x1f\x7f]")
 
 
@@ -72,6 +85,9 @@ def detect_kind(header: bytes) -> str:
         b"heic", b"heix", b"hevc", b"mif1", b"msf1", b"avif", b"avis",
     }:
         return "heif"
+    # Two letters are a weak sign, so also read the length of the second header.
+    if header[:2] == b"BM" and int.from_bytes(header[14:18], "little") in {12, 16, 40, 52, 56, 64, 108, 124}:
+        return "bmp"
     for sig, label in SIGNATURES:
         if header.startswith(sig):
             return label
@@ -252,6 +268,39 @@ def _cut_warning(detected: str) -> str:
     return f"{reason}, so the download may be incomplete. Open the file to check."
 
 
+def is_error_object(data: object) -> bool:
+    """Tell whether JSON data is the error message of a server. A page or an export has fields of its own."""
+    if not isinstance(data, dict):
+        return False
+    fields = {re.sub(r"[\W_]", "", key).lower(): value for key, value in data.items()}
+    codes = [str(fields.get(key)) for key in ("status", "statuscode", "code")]
+    failed = any(re.fullmatch("[45][0-9]{2}", code) for code in codes)
+    explicit = any(isinstance(value, (str, list, dict)) and bool(value) or value is True or type(value) is int and value >= 400
+                   for value in map(fields.get, ("error", "errors")))
+    for key, value in fields.items():
+        if isinstance(value, (list, dict)) and value and (key not in REPLY_KEYS or key in PAYLOAD_KEYS and not failed):
+            return False
+        # Beside an error, one unknown word is an ID of the request. Longer text can be a page.
+        if isinstance(value, str) and value.strip() and key not in REPLY_KEYS and (not explicit or key in TEXT_KEYS or re.search(r"\s", value.strip())):
+            return False
+    if explicit:
+        return True
+    # "error": false or null says that the request worked, unless a status says otherwise.
+    success = not failed and bool({"error", "errors"} & fields.keys()) or fields.get("success") is True or fields.get("ok") is True or any(re.fullmatch("2[0-9]{2}|ok|success", code, re.I) for code in codes)
+    return isinstance(fields.get("message"), str) and bool(fields["message"].strip()) and not success
+
+
+def is_error_reply(data: bytes) -> bool:
+    """Tell whether a whole file is a short error message in JSON or XML."""
+    if XML_ERROR.match(data[:4096]):
+        return True
+    try:
+        text = data.decode("utf-8-sig")
+        return text.lstrip()[:1] == "{" and is_error_object(json.loads(text))
+    except (ValueError, RecursionError):
+        return False
+
+
 def inspect_file(path: Path) -> dict:
     h = hashlib.sha256()
     size = 0
@@ -268,9 +317,18 @@ def inspect_file(path: Path) -> dict:
         # A few bytes hold a signature alone, and their size already shows the problem.
         kind = end_kind(header, detected)
         cut = bool(kind) and size > 16 and missing_end(handle, kind)
-    suffix = path.suffix.lower()
+        suffix = path.suffix.lower()
+        reply = False
+        content = b""
+        if suffix in REPLY_SUFFIXES and size <= 100_000 and header.lstrip(b"\xef\xbb\xbf \t\r\n\v\f")[:1] in (b"{", b"<"):
+            handle.seek(0)
+            content = handle.read()
+            reply = is_error_reply(content)
     expected = EXT_GROUPS.get(suffix) or SCAN_GROUPS.get(suffix)
-    page = suffix and suffix not in HTML_SUFFIXES and HTML_START.match(header)
+    page = suffix not in HTML_SUFFIXES and HTML_START.match(header)
+    if page and not suffix and not re.search(r"\d", path.name):
+        # A number in the name points to a record or an image. Words alone can name a page saved on purpose.
+        page = size <= 100_000 and LOGIN_PAGE.search(re.sub(r"<[^<>]{0,500}>|\s+", " ", content.decode("utf-8", "replace")).replace("  ", " "))
     warning = None
     advice = ""
     if size == 0:
@@ -282,7 +340,11 @@ def inspect_file(path: Path) -> dict:
         else:
             advice = _mismatch_advice(path, detected, header, size, cut, zeros)
     elif page:
-        warning = f"The {suffix} file starts with HTML. Check the export for a login or error page."
+        warning = (f"The {suffix} file starts with HTML. Check the export for a login or error page." if suffix else
+                   "The file starts with HTML and has no extension. Check it for a login or error page.")
+    elif reply:
+        warning = (f"The {f'{suffix} file' if suffix else 'file has no extension and'} looks like the error message of a server. "
+                   "Open it to check. Download it again")
     elif zeros:
         warning = "no content was found"
         advice = _mismatch_advice(path, detected, header, size, cut, zeros)

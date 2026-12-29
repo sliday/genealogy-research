@@ -43,8 +43,9 @@ SYSTEM_FILES = {"thumbs.db", "desktop.ini"}
 # A browser writes 'f_1 (1)', and Google Photos 'IMG_1234(1)'.
 COPY_SUFFIX = re.compile(r"(.*\d.*?)( ?\(\d+\)| copy \d+)")
 # FamilySearch image IDs, such as 3QS7-89MR-SVKB-X, hold no vowel. A last group of digits alone may be a frame number.
+# In a file named after its link, 'ark__61903_' comes first. 61903 stands for FamilySearch in each link.
 IMAGE_ID = re.compile(
-    r"(?<![^\W_])(?!(?:[A-Z]{1,3}\d{1,3}-){2,3}[A-Z]{1,3}\d{1,3}(?![^\W_]))(?:3[:_-]1[:_-])?(?=\d{0,3}[A-Z])(?=[A-Z]{0,3}\d)[0-9B-DF-HJ-NP-TV-Z]{4}-"
+    r"(?:(?<![^\W_])[Aa][Rr][Kk][:_-]{0,3}/?61903[/_:-]{1,3})?(?<![^\W_])(?!(?:[A-Z]{1,3}\d{1,3}-){2,3}[A-Z]{1,3}\d{1,3}(?![^\W_]))(?:3[:_-]1[:_-])?(?=\d{0,3}[A-Z])(?=[A-Z]{0,3}\d)[0-9B-DF-HJ-NP-TV-Z]{4}-"
     r"(?:(?!\d{4}-\d{4})(?:[0-9B-DF-HJ-NP-TV-Z]{4}-){2}[0-9B-DF-HJ-NP-TV-Z]"
     r"|(?=\d{0,3}[A-Z])[0-9B-DF-HJ-NP-TV-Z]{4}-(?=\d{0,3}[A-Z])[0-9B-DF-HJ-NP-TV-Z]{2,4})(?![^\W_])", re.A)
 

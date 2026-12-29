@@ -23,12 +23,13 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from evidence_audit import EXPORTED_RE, OPTIONAL_COLUMNS, ROTATIONS, SHA256_RE, case_path, duplicate_ids, names_other_file, note_image, parse_region_box, read_csv  # noqa: E402
+from evidence_audit import EXPORTED_RE, MULTIPAGE_RE, OPTIONAL_COLUMNS, ROTATIONS, SHA256_RE, case_path, duplicate_ids, names_other_file, note_image, parse_region_box, read_csv  # noqa: E402
 from gedcom_check import _clean_url  # noqa: E402
 from scan_montage import on_white, pillow_advice, tiff_pages, to_gray  # noqa: E402
 
@@ -94,6 +95,38 @@ def is_changed_scan(case_dir: Path, artifact: dict[str, str], row: dict[str, str
     # The notes 'scan=PATH' and 'snapshot=PATH' name the file that the hash describes, not an export.
     artifact = {**artifact, "access_notes": re.sub(r"(?:^|;)\s*(?:scan|snapshot)=[^;]*", "", artifact.get("access_notes", ""))}
     return names_other_file(artifact, row, digest, case_dir) or same_file and not EXPORTED_RE.search(row.get("notes", ""))
+
+
+def shown_artifact(case_dir: Path, artifacts: dict[str, dict[str, str]], row: dict[str, str], digest: str) -> str:
+    """Name the only other artifact that a cropped scan fits, if the cited one does not fit. Return '' in doubt."""
+    def place(text: str) -> str:
+        return os.path.normpath(case_path(case_dir, text)) if text and "://" not in text else ""
+
+    def fits(artifact: dict[str, str]) -> bool:
+        recorded = artifact.get("sha256", "").lower()
+        if SHA256_RE.fullmatch(recorded):
+            return recorded == digest
+        source = artifact.get("source_url_or_path", "")
+        return source.endswith(name) and place(source) == image
+
+    image = place(row["image_path"])
+    name = re.split(r"[/\\]", row["image_path"])[-1]
+    cited = artifacts[row["artifact_id"]]
+    source = cited.get("source_url_or_path", "")
+    notes = " ".join((row.get("notes", ""), cited.get("access_notes", ""), cited.get("reliability_notes", "")))
+    if not image or fits(cited) or MULTIPAGE_RE.search(source) or EXPORTED_RE.search(notes) or re.search(rf"(?<![\w.-]){re.escape(name)}(?!\w)", notes):
+        return ""
+    if not SHA256_RE.fullmatch(cited.get("sha256", "").lower()):
+        # Without a hash, only another local path speaks against the cited artifact. A second copy of the scan does not.
+        if not place(source):
+            return ""
+        try:
+            if hashlib.sha256(Path(place(source)).read_bytes()).hexdigest() == digest:
+                return ""
+        except OSError:
+            pass
+    found = [key for key, artifact in artifacts.items() if key != row["artifact_id"] and fits(artifact)]
+    return found[0] if len(found) == 1 and re.fullmatch(r"\w[\w.-]{0,39}", found[0]) else ""
 
 
 def crop_region(
@@ -168,9 +201,14 @@ def crop_region(
     if not (kept.exists() and kept.samefile(source)):
         print(f"Warning: {region}: the scan lies outside the case folder, so the crop note holds its file name alone. "
               "Copy the scan into the case and set image_path to the copy.", file=sys.stderr)
+    shown = "" if note["matches_artifact_sha256"] else shown_artifact(case_dir, artifacts, row, digest)
     if note["matches_artifact_sha256"] is False and is_changed_scan(case_dir, artifacts[artifact_id], row, digest):
         print(f"Warning: {region}: the scan does not match the sha256 of {artifact_id}. "
+              f"{f'It matches {shown}. ' if shown else ''}"
               "Check that image_path is that artifact or a page exported from it.", file=sys.stderr)
+    elif shown:
+        print(f"Warning: {region}: image_path is the scan of {shown}, but the region cites {artifact_id}. "
+              "Check artifact_id and image_path in artifact-region.csv.", file=sys.stderr)
     return crop_path
 
 
