@@ -183,7 +183,7 @@ python3 scripts/htr_search.py recognized_pages/ --term "Kulesza|Кулеша|К�
 - Pure Python stdlib; handles hyphenated line breaks, Cyrillic/Latin homoglyphs, pre-reform Cyrillic (`ѣ`→`е`, `і`/`ї`→`и`, `ѳ`→`ф`, `ъ`/`ь` removal), Latin diacritics, and adjectival surname endings.
 - **Search for all people of a case at once:** `python3 scripts/htr_search.py recognized_pages/ --people person-register.csv`. It groups the pages by person and lists a surname alone apart, as a weaker lead. It leaves out people who may be living. To search for one of them, add `--term` with the full name. Each hit is a lead to read on the image. If the page may shorten a surname, put the given name with the short form in `normalized_name_variants`: `João Roiz` for `João Lopes Rodrigues`. `Roiz` alone fails, because the search needs a given name and a surname. Keep the name as written on the page. `Roiz` is not always Rodrigues, so compare the same hand. For a direct search, use `--term "Rodrigues|Roiz"`.
 - **Multiple co-occurring terms** (surname + given name + village) rescue pages where a rare surname was garbled by HTR.
-- **Test the search before you trust a miss.** Read 10 or more names on the images, from several pages and hands. Save them in a private CSV with the columns `file` and `term`. Then run the same settings:
+- **Test the search before you trust a miss.** Read 10 or more names on the images, from several pages and hands. Save them in a private CSV with the columns `file` and `term`. In `file`, write the page file, its path or the file name of the scan. Then run the same settings:
 
   ```bash
   python3 scripts/htr_search.py recognized_pages/ --known known.csv

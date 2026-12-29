@@ -4,7 +4,7 @@ This history covers changes to the skill since March 2026. You can read it offli
 
 ## 2026-12-29: Portuguese parish books, online trees and long searches
 
-The [eighteenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-18.md) made these 80 changes. The list of ideas now holds 1,752, and 1,251 of them are done. Two of the changes answer open issues of users.
+The [eighteenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-18.md) made these 89 changes. The list of ideas now holds 1,752, and 1,260 of them are done. Two of the changes answer open issues of users.
 
 ### Privacy fixes
 
@@ -13,6 +13,7 @@ Draw your pictures again if your tree has such entries.
 - Both tree pictures could show a person who may be alive, if the tree says `DEAT Y` and the death date can still lie ahead, such as `AFT 05/07/2026` or `05 07 2026`. They now hide this person.
 - The round poster could show the baptism year beside a birth marked confidential, and the burial year beside a private death. It took a reserved grave for a burial.
 - The GEDCOM check could print the birth year of a person marked private in a warning about ages.
+- `htr_search.py --people` could show the name of a person who may be living, if slashes stood around the surname or a dead person's name differed by one letter, such as Maria and Marta.
 
 ### Access to FamilySearch (issue 30)
 
@@ -42,6 +43,12 @@ Draw your pictures again if your tree has such entries.
 - The report check warns about a full birth date of a person who may be living, tax and citizen numbers, a name stored in a photo, and marks left by AI tools.
 - The report check also questions life years in the wrong order and links that only work in Obsidian. A short family tree shows a missing generation.
 - `build_pdf.py` stops on a tree page and gives the command that prints it.
+
+### Search in transcriptions
+
+- A page that says only “illegible” counts as unread. The search finds names with accents stored as separate marks, and reads `Andersd:r` and `Nilsdtr` as patronymics.
+- The table of known names takes the page file, a path or the name of the scan. A folder in the path must match.
+- A line that repeats one name 2,000 times took 27 seconds. It now takes less than one.
 
 ### Registers and imports
 
