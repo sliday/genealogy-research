@@ -4,7 +4,7 @@
 Stdlib only. Helps preserve provenance for downloaded scans, PDFs, exports,
 and photos—and catches silent failures where an archive returned an HTML login,
 CAPTCHA, or error page saved under another file extension, or where a JPEG, PNG,
-PDF, TIFF, WebP, HEIC, AVIF, M4A, MP4, WAV or ZIP file stopped early. Points out a text or JSON message
+PDF, TIFF, WebP, HEIC, AVIF, M4A, MP4, WAV or ZIP file stopped early, or where the image data of a PNG file changed. Points out a text or JSON message
 saved as a scan or a recording, a server error saved without an extension or as a tree or table, a file of zero bytes only, and names the right extension for an image, PDF or ZIP file.
 
 Usage:
@@ -23,6 +23,7 @@ import re
 import shlex
 import struct
 import sys
+import zlib
 from pathlib import Path
 
 SIGNATURES: list[tuple[bytes, str]] = [
@@ -102,7 +103,10 @@ def detect_kind(header: bytes) -> str:
 CUT_KINDS = {"jpeg", "png", "pdf", "tiff", "webp", "zip/docx", "heif"}
 END_MARKERS = {"jpeg": b"\xff\xd9", "pdf": b"%%EOF"}
 CUT_REASONS = {"tiff": "The tiff image data goes past the end of the file", "webp": "The webp file is shorter than its header says",
-               "heif": "The photo file is shorter than its header says", "other": "The recording is shorter than its header says"}
+               "heif": "The photo file is shorter than its header says", "other": "The recording is shorter than its header says",
+               "pdf part": "The pdf stops in a part after its first end marker"}
+# A comment, or the start of an object, which a later part of a PDF begins with. The file can stop inside the word.
+PDF_OBJECT = re.compile(rb"%[^\r\n]*|[0-9]{1,10}\s{1,9}[0-9]{1,5}\s{1,9}o(?:bj\b|b?\Z)")
 
 
 def end_kind(header: bytes, detected: str) -> str:
@@ -212,7 +216,16 @@ def missing_end(handle, kind: str) -> bool:
         if kind == "pdf":
             # A PDF saved for the web has an early end marker, but records its full length.
             web = re.search(rb"/Linearized\b[^>]*?/L\s+(\d+)", data[:1024])
-            return data.rfind(END_MARKERS[kind]) < 0 or bool(web and len(data) < int(web[1]))
+            last = data.rfind(END_MARKERS[kind])
+            if last < 0 or web and len(data) < int(web[1]):
+                return True
+            # Saved changes stand after the first end marker and end with their own.
+            start = last + 5
+            if data.find(b"obj", start) < 0:  # Faster than the pattern on a long tail of zeros.
+                start = max(start, data.rfind(b"\n", start) + 1, data.rfind(b"\r", start) + 1)
+                if len(data) - start > 40:
+                    return False
+            return any(match[0][:1] != b"%" for match in PDF_OBJECT.finditer(data, start))
         # Skip the header segments, because a thumbnail there has its own end marker.
         start = 2
         while data[start:start + 1] == b"\xff" and data[start + 1:start + 2] != b"\xda":
@@ -221,6 +234,32 @@ def missing_end(handle, kind: str) -> bool:
             else:
                 start += 2 + max(2, int.from_bytes(data[start + 2:start + 4], "big"))
         return data.rfind(END_MARKERS[kind], start) < 0
+
+
+def damaged_block(handle) -> int:
+    """Return the number of the first PNG block of image data that does not fit its own checksum, or 0."""
+    try:
+        data = mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ)
+    except (OSError, ValueError):
+        return 0
+    with data, memoryview(data) as view:
+        at, number = 8, 0
+        while (kind := data[at + 4:at + 8]) not in (b"IEND", b""):
+            end = at + 8 + int.from_bytes(data[at:at + 4], "big")
+            if kind == b"IDAT":
+                number += 1
+                total = 0
+                for start in range(at + 4, end, 1 << 20):
+                    total = zlib.crc32(view[start:min(start + (1 << 20), end)], total)
+                if total != int.from_bytes(data[end:end + 4], "big"):
+                    return number
+            at = end + 4
+    return 0
+
+
+def _has_pdf_marker(handle) -> bool:
+    with mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        return data.find(END_MARKERS["pdf"]) >= 0
 
 
 def _is_text(header: bytes, size: int) -> bool:
@@ -232,7 +271,7 @@ def _is_text(header: bytes, size: int) -> bool:
     return bool(text.strip()) and not CONTROL.search(text) and "%PDF-" not in text[:1024]
 
 
-def _mismatch_advice(path: Path, detected: str, header: bytes, size: int, cut: bool, zeros: bool) -> str:
+def _mismatch_advice(path: Path, detected: str, header: bytes, size: int, cut: str, zeros: bool) -> str:
     """Give the next step for a file whose bytes do not fit its extension. Never repeat its text, which can hold a token."""
     if zeros:
         return "The file holds only zero bytes, as after an unfinished download or sync. Download it again."
@@ -259,13 +298,18 @@ def _mismatch_advice(path: Path, detected: str, header: bytes, size: int, cut: b
     else:
         return ""
     if cut:
-        return f"{_cut_warning(detected)} {rename} or download it again, and update its path in the register."
+        return f"{_cut_warning(cut)} {rename} or download it again, and update its path in the register."
     return f"The content can be fine. {rename} and update its path in the register."
 
 
 def _cut_warning(detected: str) -> str:
+    if detected.startswith("png block"):
+        return (f"The png image data is damaged: {detected[4:]} of the image data does not fit its checksum. The end of the file is there, so its size can look right. "
+                "Get a fresh copy from the source and check that one.")
     reason = CUT_REASONS.get(detected, f"The {detected} end marker is missing")
-    return f"{reason}, so the download may be incomplete. Open the file to check."
+    # A viewer then shows the older version without a warning.
+    return f"{reason}, so the download may be incomplete. Open the file to check." + (
+        " It can open and still lack later pages or changes, so compare its size with the source." if detected == "pdf part" else "")
 
 
 def is_error_object(data: object) -> bool:
@@ -316,7 +360,11 @@ def inspect_file(path: Path) -> dict:
         detected = detect_kind(header)
         # A few bytes hold a signature alone, and their size already shows the problem.
         kind = end_kind(header, detected)
-        cut = bool(kind) and size > 16 and missing_end(handle, kind)
+        cut = detected if kind and size > 16 and missing_end(handle, kind) else ""
+        if cut == "pdf" and _has_pdf_marker(handle):
+            cut = "pdf part"
+        if kind == "png" and not cut and size > 16 and (number := damaged_block(handle)):
+            cut = f"png block {number}"
         suffix = path.suffix.lower()
         reply = False
         content = b""
@@ -352,7 +400,7 @@ def inspect_file(path: Path) -> dict:
         warning = f"extension {suffix} expects a recording, but bytes look like text"
         advice = _mismatch_advice(path, detected, header, size, cut, zeros)
     elif cut:
-        warning = _cut_warning(detected)
+        warning = _cut_warning(cut)
     return {
         "file": str(path),
         "size_bytes": size,

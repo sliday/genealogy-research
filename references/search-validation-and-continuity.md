@@ -108,7 +108,7 @@ python3 scripts/scan_log.py --case-dir "$CASE" --unit "Archive B, vol. 4, births
 python3 scripts/scan_log.py --case-dir "$CASE" --unit "Archive B, vol. 4, births 1872" --resume
 ```
 
-To find an earlier unit, list exact labels with counts of read and pending images. To check a numeric plan without notes, use its exact label and range.
+To find an earlier unit, list exact labels with counts of read and pending images. With several units, the helper also names the next image of the newest ones, newest first. If the user says “go on”, start with the first. It keeps next steps in words out of this list, because they can name people: read them with `--resume`. To check a numeric plan without notes, use its exact label and range.
 
 ```sh
 python3 scripts/scan_log.py --case-dir "$CASE" --list-units
@@ -124,27 +124,33 @@ Use the same unit label for the same source, volume and search question. Preserv
 - Use `partial`, `unreadable`, `blocked`, `triaged` or `skipped` for incomplete work. One smudged entry or an unread margin makes the page `partial`. A page that shows only a loading sign is `blocked`. Log thumbnail or OCR checks as `triaged`. None establishes absence.
 - Set `--next` to the next frame or action, including a return to a skipped image. Stop the run if a save fails.
 
-The helper appends one timestamped line to `scan-log.jsonl` without CSV setup. Use `--resume` after a break. Read `last.next`. Check `pending` for earlier gaps. A later `read` clears the image from `pending` and keeps the earlier note.
+The helper appends one timestamped line to `scan-log.jsonl` without CSV setup. Use `--resume` after a break. Read `last.next`. If you had checked an earlier page again, start at `next_unlogged` or take `next_step` instead. Check `pending` for earlier gaps. A later `read` clears the image from `pending` and keeps the earlier note.
 
 For a consecutive numeric plan, add `--range 030 034` to the resume command. Match the exact zero padding. If you logged only 031 as partial, expect `"unlogged": [["030","030"],["032","034"]]`. Each pair includes both endpoints. The fields `last` and `pending` still cover the whole unit. Compare nonnumeric or irregular IDs with the original list by hand.
 
 At handoff, compare the planned places, periods and series with the actual review. Name each omission and the reason. A complete log proves neither page legibility nor full coverage of the historical series.
 
-Review the notes since the last handoff for findings that still need citations in the tracker. If the last line ends mid-entry, preserve the original log. Recover complete lines in a separate private folder. Check the last image again before you resume.
+Review the notes since the last handoff (`--resume --list-notes --since 2026-05-02`) for findings that still need citations in the tracker. If the last line ends mid-entry, preserve the original log. Recover complete lines in a separate private folder. Check the last image again before you resume.
 
 ### Set a stop point and find a year
 
-A long page search needs a limit that survives a break. Set it with the first image:
+A long page search needs a limit that survives a break. If the user named an end, such as image 120 or the whole book, set the limit there and do not propose a lower one midway. Otherwise choose the limit from the odds. Do not ask for it. Say in the first message what you will read, what counts as a hit, the limit and what could stop you. Then start.
+
+Read from image to image without a question until the stop point. Do not ask “should I keep reading?”. Stop earlier only for a login or CAPTCHA, a cost, an upload or message, a relationship change, a real fork that only the user can decide, or a failed save. If one site blocks you, go on with the images that you can open.
+
+Decide before the read which result ends it early, for example: “End early if a baptism names both parents.” At any other possible hit, save it, check the full entry, report it in one line and read on. A tree edit that follows from a hit still waits for approval.
+
+Set the limit with the first image. It counts images, so 40 to 99 is 60:
 
 ```sh
 python3 scripts/scan_log.py --case-dir "$CASE" --unit "Parish C, baptisms, no index" \
   --image 40 --status read --note "No match on this page." --next 41 --year 1758 \
-  --stop-after 60 --then "Send the archive request for the 1820 marriage book."
+  --stop-after 60 --then "Draft the archive request for the 1820 marriage book and ask the user to send it."
 ```
 
-From the 60th image on, each save and `--resume` name that step (`stop_point`). The limit counts every image logged in this unit, also blocked ones. `stop_point_images` tells how many you read. Give the user your recommendation there: the step you saved, the pages read and the odds that remain. Raise the limit only if a finding gives a reason, and write the new total: `--stop-after 100` for 40 more.
+Until then, each save prints how many images are left (`stop_point_left` in `--resume`). From the 60th image on, each save and `--resume` name that step (`stop_point`). The limit counts every image logged in this unit, also blocked ones. `stop_point_images` tells how many you read. Give the user your recommendation there: the step you saved, the pages read and the odds that remain. When the step is done, save the last image again with the same status and `--then done`, so a later session does not take it twice. A contact sheet or double page logged as `001-012` or `008-009` counts as 12 or 2 images, up to 50. Raise the limit only if a finding gives a reason, and write the new total: `--stop-after 100` for 40 more.
 
-Without `--range`, `--resume` lists images that you jumped over in `skipped`. If the log has a second copy, such as `scan-log 2.jsonl`, the helper names it. Compare the two before you go on. Add `--year` when you read a date on an image. The helper questions a year 30 or more years after the dated image before it. If you misread it, log the image again with `--year unknown`. Then ask where another year starts:
+Without `--range`, `--resume` lists images that you jumped over in `skipped`. If the log has a second copy, such as `scan-log 2.jsonl`, the helper names it. Compare the two before you go on. Add `--year` as a plain number when you read a date on an image. The helper questions a year 30 or more years after the dated image before it. If you misread it, log the image again with `--year unknown`. Then ask where another year starts:
 
 ```sh
 python3 scripts/scan_log.py --case-dir "$CASE" --unit "Parish C, baptisms, no index" --resume --find-year 1767
@@ -163,6 +169,14 @@ Start the update with the decision that changed. Use the actual earlier grade. I
 
 > Parentage changed from Possible to Unresolved. The second baptism names a different father (Mill register, acts 8 and 12). Keep the two households separate.
 
+For a checkpoint after several finds, use four short parts: **new**, **confirmed**, **corrected** and **open**. Give each item its record. Under “corrected”, give the old value, the new value and the reason. Under “open”, name the books that nobody has read yet. Say for each item whether it concerns a direct ancestor or a side line, so the user sees what the pass was worth.
+
+> Corrected: Jan was born in 1874, not 1876. The baptism (act 9) replaces the year on the grave. Open: marriages 1901–1905, because the site was down.
+
+During a read, a checkpoint is a statement. At a find, and about every 20 images, send one line with the range read, finds, gaps and images left. End it without a question and open the next image in the same turn. The report at the stop point gives your recommendation and can end the turn.
+
+> Images 40 to 60 read, no match. Image 52 is torn. 39 images left. I read on at 61.
+
 For an unchanged decision, name the detail that changed and the remaining gap. Count two views of one entry once.
 
 > The rescan resolves the first letter as “M” (Mill act 8, frames 21 and 48). Parentage remains Possible because both views omit the mother's surname.
@@ -180,11 +194,18 @@ For a correction, keep both readings in the tracker. Recalculate dependent dates
 - **Summaries.** At a handoff or change of direction, link the image log from the tracker. Summarize findings, coverage gaps and the next step once.
 - **Safe register updates:** When editing shared CSV registers or GEDCOM files, write atomically or keep backups, preserve unknown columns, and check IDs/counts before replacing the file.
 
+### Bring back the results of an archive visit
+
+Enter each filled row of the [visit list](vault-templates.md#archive-visitmd-printable-list-for-an-archive-visit) in the tracker: who read it, date, call number, folio, the words as copied and the photo file. A tick without text means “read by the user, no match”. A row without a tick or text stays unread. Attribute the reading to the user until you have read a photo of the page yourself.
+
+> Row 2: read by the user on 4 May, f. 12v, act 9, “Jan, son of Ewa”, photo IMG_0412. Row 3: empty, so 1862 stays unread.
+
 ### Multi-agent / parallel research hygiene
 - **Single-writer discipline for shared files:** Assign clear ownership of branches/files, or designate one writer for shared registers and GEDCOM files. Allocate disjoint ID ranges or prefixes if parallel workers create records, and never overwrite another branch's newer decisions from a stale snapshot.
 - **Shared access limits.** Pause all workers on that domain after HTTP `429`, a block or a login screen. Record the blocker and resume point. For a verification page, have one worker [ask the user for help](iiif-views.md#ask-for-browser-verification) right away. Respect rate limits. Continue with local files or other sources.
 - **Check what a download holds.** Before you plan the reading, compare the file names and image IDs with the range you asked for. If you selected 010–019 and got only 027 and 028, record those two as received and unread. Leave 010–019 unsearched. Keep the unexpected images: they can matter too.
 - **Share out images before readers start.** Give each reader separate images from one total for the question. If the limit is 12 and the log counts four, blocked ones included, eight remain: 005–008 for one reader, 009–012 for the other. `scan_log.py` counts logged images only, so note assignments in the tracker. Release what a reader did not open, and check the gaps with `--resume --range` before the next batch. An assigned image is not a searched one.
+- **Tell a planned second reading from an accidental one.** Plan one for a reason, such as a doubtful name or a key link: the second reader reads the image without sight of the first reading, logs it as a second reading of the same image, and you compare the two. If two readers got one image by accident, keep one reading and count the image once. Neither is a second source.
 - **No duplicate external requests:** Assign external archive/institution inquiries to one owner and verify sent records immediately before any submission.
 - **Verify applied outputs:** A prepared patch, generated local HTML, or queued task is not a verified update—inspect the resulting file or target state before declaring a step complete.
 - **Proportional tooling:** Before building custom indexes or bulk parsers, confirm what specific research question they answer; reuse proven tools (`scripts/gedcom_check.py`, `scripts/evidence_audit.py`, `scripts/htr_search.py`, `scripts/scan_montage.py`) instead of reinventing infrastructure.

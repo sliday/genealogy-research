@@ -82,4 +82,4 @@ Most of these sites block or refuse bots. Ask the user to open them.
 **Greek:** `ληξιαρχικές πράξεις`, `γεννήσεις`, `γάμοι`, `θάνατοι`, `μητρώο
 αρρένων`, `δημοτολόγιο`, `ενοριακά βιβλία`, `Γενικά Αρχεία του Κράτους`.
 
-For Ukraine, Moldova, Belarus and Russia, see [former USSR](ex-ussr-sources-and-regions.md). Online name data is thin in much of the Balkans, Greece, Cyprus and Turkey. Use the [sparse-online steps](worldwide-sources.md#sparse-online-jurisdictions).
+For Ukraine, Moldova, Belarus and Russia, see [former USSR](ex-ussr-sources-and-regions.md). Online name data is thin in much of the Balkans, Greece, Cyprus and Turkey. Use the [sparse-online steps](worldwide-sources.md#sparse-online-jurisdictions). For Istanbul Armenian lists, İzmir burials and graves in north Nicosia, see [West Asia](asia-sources.md#west-asia).

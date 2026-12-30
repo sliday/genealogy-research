@@ -340,6 +340,27 @@ For complex, multi-branch, or auditable investigations, maintain lightweight CSV
 <!-- Date and time zone | image log and unit | actual coverage | gaps | exact next step -->
 ```
 
+### `archive-visit.md` (Printable List for an Archive Visit)
+
+Make it when the user plans a visit or asks for work to do offline. Skip it for a lookup, or if all pages are online. Use one table per archive, one row per check, the most useful row first. Export it to PDF or HTML in landscape and leave the last column wide.
+
+```markdown
+# [Archive], [address]: visit on [date]
+Opening days, order rules, photos: [answer, source, date checked]
+
+| ☐ | Place | Call number (as the archive writes it) | Book, years | Folio or act | Person, question | Result (words as written, folio, photo no.) |
+|---|-------|----------------------------------------|-------------|--------------|------------------|---------------------------------------------|
+| ☐ | Mill | f. 12, inv. 3, file 45 | Marriages 1860–1862 | from f. 14; act unknown | Jan Roe: who were his parents? | |
+
+Tick a row when you have read it. A tick without text means no match.
+```
+
+- A viewer image number does not find a page in a paper book. Give the folio, act or date. If you know only the image, say so.
+- Leave out living people and private notes. The sheet can get lost.
+- Take open work from what you have. `scan_log.py --unit LABEL --resume --range FIRST LAST` lists unread images, and `--resume --list-notes` shows the folios in your notes. In `search-log.csv`, look for `blocked` and `partial` rows: `source_or_domain`, `filters` and `next_step` give book, years and question. In `artifact-register.csv`, `repository_or_archive` and `archival_reference` give archive and call number. Nothing fills the list for you, so check each row.
+
+After the visit, [bring back the results](search-validation-and-continuity.md#bring-back-the-results-of-an-archive-visit).
+
 ### `photos/README.md` (Historical Photograph Inventory)
 
 ```markdown
@@ -417,7 +438,7 @@ When a lead becomes a verified record, change these fields in `artifact-register
 4. `provenance_level`: say where the record comes from. Fill in `archival_reference` too.
 5. `independence_group`: use one label for all copies and indexes of the same record.
 6. `sha256`: the hash of the scan that you saved. An imported lead holds the hash of its search snapshot instead. Replace that hash and add the path of your scan to `access_notes`, such as `scan=sources/act-12.jpg`. The audit then checks the scan.
-7. `source_type`, `repository_or_archive`, `summary` and `reliability_notes`: an imported lead still says `index`, `verify from source` and `Unverified lead` here. Write the kind of record, the archive that holds it, what the record says and what limits its value.
+7. `source_type`, `repository_or_archive`, `summary` and `reliability_notes`: an imported lead still says `index`, `verify from source` and `Unverified lead` here. Write the kind of record, the archive that holds it, what the record says and what limits its value. In `summary`, keep the record's own words and any birth date it gives, because the audit compares both. If one image holds two records, say so in `reliability_notes`.
 
 Then grade the claim again. A verified record does not make a claim Proven by itself.
 
@@ -427,7 +448,7 @@ The tools read these values:
 - `source_type`: write `user-tree` for a page from an online family tree. The audit warns if a Proven or Probable grade rests on nothing else.
 - `legibility`: `clear`, `partial`, `poor` or `unreadable`. An unreadable record cannot support a Proven grade on its own.
 - `living_status`: `living`, `deceased` or `unknown`. The tree check asks for a privacy review of anyone not marked `deceased`.
-- `relationship_type`: `parent-of`, `spouse-of`. The first person in a `parent-of` row is the parent. For a couple without a marriage, write `partner-of`, with `household` in the next field. The audit does not compare other types.
+- `relationship_type`: `parent-of`, `spouse-of`. The first person in a `parent-of` row is the parent. For a couple without a marriage, write `partner-of`, with `household` in the next field. The audit does not compare other types. It names the words that it skips, so you can correct a typing error.
 - `biological_legal_household`: write `biological` for a birth tie, or `adoptive`, `step`, `legal` or `household`. Only `biological` turns on the check of a parent's age and the count of birth parents. A blank cell or `birth` turns them off.
 - `confidence`: `low`, `moderate`, `high`. Leave it blank if you use only the status.
 - `rationale`: name each contrary artifact by its ID and say why it does not change the grade. An ID alone settles nothing. For two entries on one scan, name both artifacts and say how the entries differ. If the proof rests on indirect records alone, start with `Indirect proof:` and give the argument. The audit accepts it with two independent chains of checked records.
@@ -448,6 +469,6 @@ Use the optional registers for a case with many scans, moves or events. Older ca
 - **Events** (`E-0001`): keep `date_as_written`. Put `YYYY`, `YYYY-MM` or `YYYY-MM-DD` in `date_sorted`, in the Gregorian calendar. Note the original `calendar`. Leave `date_sorted` blank for a range or an undated event. The audit warns if it repeats the day of a Julian date. It also compares the birth events of a biological parent and child, and flags a parent under 14, a marriage under 14, a life of more than 105 years and a date after today. Use the same grades as claims.
 - **Places** (`L-0001`): use one row for each period jurisdiction. Give decimal coordinates with a `precision` of building, settlement, parish, district or region, and cite the source. A modern map point cannot locate a vanished farm.
 
-The audit does not check region, event or place IDs in `final-report.md`. Cite artifact and claim IDs there.
+The audit does not check region, event or place IDs in `final-report.md`. Cite artifact and claim IDs there. Put the artifact ID directly after a quotation, so the audit can compare the words with that record.
 
-The audit compares each grade in `final-report.md` with its register. Use `[C-0001: Possible]`, or `[C-0001, C-0002: Possible]` for one shared grade. It also reads `C-0001 (Possible)`, `Possible (C-0001)`, `(Possible, C-0001)`, a list line such as `- C-0001: Possible`, a grade at the end of a heading, a `**Status:**` line under a heading, and a grade column or an “Event and status” column in a table. It checks that each `S-` ID is in `search-log.csv`. It reads a range such as `[C-0001–C-0003: Possible]`, and compares the date in a sentence with the event of its claim. In `report.html` it compares the grades beside register IDs and the rows of tables. It also compares a heading such as `R-0001: P-0001 parent-of P-0002` with its register row.
+The audit compares each grade in `final-report.md` with its register. Use `[C-0001: Possible]`, or `[C-0001, C-0002: Possible]` for one shared grade. Separate two grades with a semicolon: `[C-0001: Proven; C-0002: Possible]`. It also reads `C-0001 (Possible)`, `Possible (C-0001)`, `(Possible, C-0001)`, a list line such as `- C-0001: Possible`, a grade at the end of a heading, a `**Status:**` line under a heading, and a grade column or an “Event and status” column in a table. It checks that each `S-` ID is in `search-log.csv`. It reads a range such as `[C-0001–C-0003: Possible]`, and compares the date in a sentence with the event of its claim. In `report.html` it compares the grades beside register IDs and the rows of tables. It also compares a heading such as `R-0001: P-0001 parent-of P-0002` with its register row.

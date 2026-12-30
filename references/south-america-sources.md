@@ -79,7 +79,7 @@ Use the FamilySearch catalog to find the local authority or film. Cite the local
 6. Read `hijo natural`, `expósito`, `filho legítimo` and `padre no conocido` as the record's words. A blank father needs separate proof.
 7. Baptism books could be split by class or caste: `españoles`, `indios`, `pardos`, `libertos`, `escravos`. Search each series. Keep caste terms as recorded labels, never as ancestry.
 8. For Indigenous families, try tribute lists, mission censuses and land files. For enslaved families, try estate inventories, sales, manumission letters and notary books.
-9. For an immigrant, use the local marriage, naturalization and consular files to find the home parish. Then change to that country's guide.
+9. For an immigrant, use the local marriage, naturalization and consular files to find the home parish. Then change to that country's guide. For someone from Portugal, try the [CEPESE passport database](portugal-parish-records.md#name-indexes): it gives the concelho and the parents.
 10. Report the exact parish, series and years. An index miss is no proof of absence.
 
 FamilySearch indexes often draw on one filmed book. The index, the film and a copied tree form one source chain.

@@ -1,0 +1,62 @@
+# Family Tree Pictures
+
+Use this guide when the user asks for a family tree as a picture, a web page, a poster or a print. Do not draw a large tree by hand in Mermaid, SVG or HTML. Two helpers draw it from a GEDCOM file and need only Python.
+
+## Choose the picture
+
+| The user wants | Helper |
+|---|---|
+| The whole family, with siblings, half-siblings, several marriages and side branches | `family_tree.py` |
+| Only the direct ancestors of one person, on one wall poster | `ancestor_fan.py` |
+| A report with sources and a small tree in it | [`assets/report.template.html`](../assets/report.template.html) |
+
+Ask nothing if the request fits one row. If it says only “a big diagram”, make the whole family tree and offer the round poster.
+
+## Get one GEDCOM file
+
+Both helpers need one file with the whole family in it. Separate branches come from separate files, or from people without a family link.
+
+1. If the user has a GEDCOM file, work on a copy.
+2. If the family stands in notes, registers or a chat, write a new GEDCOM file from them. Give each person one `INDI` record and each couple one `FAM` record. A person with three marriages has three `FAM` records, and each child stands in the record of its own two parents. That is how half-siblings end up under the right couple. Leave out an unknown parent. Never invent one to join two branches.
+3. Run `python3 scripts/gedcom_check.py family.ged`. `separate_family_groups` names each group without a link to the main tree. Ask the user how it belongs, or show it as an unlinked group.
+4. A person without any date shows as “Private”, because the helper cannot tell whether they live. A note after the drawing gives the line of each of these people in the file. Look each one up in the sources. Add `1 DEAT Y` only if a source shows the death. An old date of a child is no such source. With a death date that can still be ahead, such as `BET 2020 AND 2090` or `05/07/26`, the person stays private, also with `DEAT Y`. Write the year with four digits.
+5. Add a link only if the evidence allows it. A drawn line looks like a proven one. Mark a disputed parent with `2 STAT challenged` under `FAMC`, an adoption with `2 PEDI adopted` and a foster child with `2 PEDI foster`. The picture gives each its own sign. Never leave such a link unmarked, because it then looks like a birth. The pictures leave out a parent marked `2 STAT disproven`.
+
+## Draw the whole family
+
+```sh
+python3 scripts/family_tree.py family.ged -o family-tree.html --lang en --title "Kalniņš family"
+```
+
+The page works without internet. Click a person to see parents, partners, children, and full, half and step-siblings by name. A number and a color mark each marriage, and the same color runs down to its children. If the dates do not settle the order of the marriages, the color stands without a number.
+
+A person known only from parish books shows the baptism and burial years, such as “bap. 1761 – bur. 1820”. The helper uses them only where the birth or death has no date.
+
+- **Language:** `--lang` takes `en`, `ru`, `uk`, `pl`, `lv`, `de`, `es` or `fr`. It changes the labels, not the names.
+- **A large tree:** the helper draws up to 5,000 people. A sheet with hundreds of people is wide and low. For a print, take one part with `--person @I12@ --generations 3`. `--focus` means the same as `--person`, in both helpers.
+- **Print:** press “Print poster” and save as PDF. `--paper A1` sets the size. A note says if the names are too small to read on that paper, or if the sheet is larger than A0. Pass the advice on.
+- **A file to send:** many phones open a PDF more easily than a web page. Make it yourself instead of asking the user to print. Use the full path of the page:
+
+  ```sh
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --disable-gpu --user-data-dir="$(mktemp -d)" --no-pdf-header-footer --print-to-pdf="$PWD/family-tree.pdf" "file:///full/path/family-tree.html"
+  ```
+
+  On Linux the program is `google-chrome` or `chromium`, on Windows `chrome.exe` or `msedge.exe`. The PDF has the size of the sheet. On a Mac, `sips -s format png -Z 3000 family-tree.pdf --out family-tree.png` makes an image of it. The command works for both helpers. `build_pdf.py` is for reports and refuses these pages.
+
+The last line of the output counts the people, the hidden people and what the page left out. Tell the user these numbers. The notes with lines or IDs are for you, not for the shared page.
+
+## Draw the ancestors of one person
+
+```sh
+python3 scripts/ancestor_fan.py family.ged --person @I1@ -o ancestors.html --paper A2 --lang en
+```
+
+The person stands in the center, and each ring is one generation back. A wide sector has more known ancestors behind it. Siblings and second marriages do not appear. The poster holds up to ten generations of ancestors. If names do not fit, choose larger paper or fewer `--generations`.
+
+## Before the user shares it
+
+- Both helpers write “Private” for a person who may be living, who has no dates, or whose record is marked confidential. The page source holds no name, date or place of these people.
+- `--show-living` shows living people, but never confidential records. Use it only for the user's own screen, and say that the file then holds their data.
+- Read a title that you choose yourself: it must not name a living person. A note warns if it holds the name of a hidden person, but it misses changed name forms.
+- A picture shows links, not proof. Give the grades and sources in the report, and name each disputed link in your answer.
+- Open the page and look at it before you hand it over.

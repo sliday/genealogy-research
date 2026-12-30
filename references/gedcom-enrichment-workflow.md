@@ -31,10 +31,13 @@ Normative references:
    - relationships;
    - existing sources, repositories, notes, media, and external IDs;
    - living or possibly living people.
-5. List the sources the tree already cites. Use `python3 scripts/gedcom_check.py FILE.ged --list-sources @I12@` for one person with their families, or leave out the ID for the whole tree. Open the promising ones before you search for new records. The output can name living people, so keep it private.
+5. List the sources the tree already cites. Use `python3 scripts/gedcom_check.py FILE.ged --list-sources @I12@` for one person with their families, or leave out the ID for the whole tree. It also takes a register ID such as `P-0001`, if the person holds it in a `REFN` line. Open the promising ones before you search for new records. The output can name living people, so keep it private.
+   To plan the next search, run `--list-gaps @I1@`. It lists each ancestor whose father or mother is missing, nearest generation first. To name how two people are related, run `--kinship @I1@ @I9@` (both also take a register ID such as `P-0001`) and copy the path and its uncited links into the answer. Do not count generations by eye.
 6. Run a baseline validator appropriate to the declared GEDCOM version. Preserve pre-existing errors separately from new errors.
 
-Check `chronology_warnings` in the JSON output of `gedcom_check.py`. Review any baptism, christening, death or burial before birth. Check for burial before death. Compare Gregorian dates even with a `TIME` field. Leave overlapping intervals, repeated events, qualified dates and other calendars for manual review. A warning calls for source review. It does not authorize an edit or change the exit code.
+If `gedcom_check.py` says that it cannot decode the character set, or that the letters are a guess, export the tree again as UTF-8 before you copy a name.
+
+Check `chronology_warnings` in the JSON output of `gedcom_check.py`. `dates_in_warnings` gives the compared dates by line number. Review any baptism, christening, death or burial before birth. Check for burial before death. Compare Gregorian dates even with a `TIME` field. Leave overlapping intervals, repeated events, qualified dates and other calendars for manual review. A warning calls for source review. It does not authorize an edit or change the exit code.
 
 Check `parse_problems` before you use counts or compare relationships. Exit code 1 includes unreadable lines, skipped levels and malformed direct family pointers. Exit code 2 covers invalid arguments and file access errors. Check for repeated children and competing spouse links within one family. Cite a will (`WILL`) and probate (`PROB`) separately from the death.
 
@@ -158,6 +161,17 @@ Compare candidates on independent dimensions:
 
 Do not use a numeric match score as a substitute for written reasoning. Scores may rank candidates, but they do not prove identity.
 
+### Relatives named by a family member
+
+A relative's account is a lead. Before you propose a tree change, put each person that it names into a review list:
+
+| Said by | Exact words | Who is meant | Open question | Decision |
+|---|---|---|---|---|
+| Aunt of the user, call of 3 May | “Rosa's brother Jan went to sea” | Jan, brother of Rosa Mill | Full or half-brother? | keep in list |
+| Same | “She raised him after his mother died” | “she”: Rosa or the aunt's mother; “him”: Jan? | Who is “she”? | ask again |
+
+Keep the speaker and the words with each name. Do not resolve “he”, “she” or “our grandfather” by guess. List each person who fits and ask the speaker. A person moves from the list into the proposal below when the identity is clear, with the account as the source and the grade that it earns. Leave living people out of the tree without their consent.
+
 ## Phase 7: Draft a patch, do not mutate blindly
 
 Produce a human-reviewable proposal first:
@@ -177,7 +191,7 @@ When applying:
 - **keep the link type:** mark an adoptive or foster tie on the child's family link, with `2 PEDI adopted` or `2 PEDI foster` under `1 FAMC` (in 7.0, `2 PEDI ADOPTED` or `2 PEDI FOSTER`), so an importer does not read it as a birth tie. `PEDI` has no value for a step tie. In 5.5.1, leave `PEDI` out and write `2 NOTE Stepchild of the husband`. In 7.0, write `2 PEDI OTHER` with `3 PHRASE Stepchild of the husband`;
 - **keep witnesses, godparents, and sureties as data** (`ASSO` with `RELA` in 5.5.1, `ASSO` with `ROLE` in 7.0) when the target program preserves them, with the same names in `NOTE` as a fallback; these associates feed later identity work;
 - **keep date qualifiers honest:** `ABT` for a date the record gives loosely, `EST` for your own estimate, `CAL` for a date computed from another value such as an age, `BEF`/`AFT`/`BET … AND …` for bounds; never write a computed year as an exact date;
-- **a tree in a live system** (FamilySearch, Gramps Web, or another program reached through a connected tool) follows the same gates: back up or export first, find before create, read back after each write;
+- **a tree in a live system** (FamilySearch, Gramps Web, or another program reached through a connected tool) follows the same gates: back up or export first, find before create, read back after each write. For a site that you change in the browser, such as Ancestry, follow [this guide](online-tree-updates.md);
 - **join the tree to the case registers:** give each person the ID from `person-register.csv` in a `REFN` line, as below. `gedcom_check.py FILE.ged --case-dir CASE_DIR` then compares parent links with `relationship-register.csv`. Without `REFN` it skips the check and says so;
 - add or reuse a `SOUR` record with repository and bibliographic details;
 - attach a source citation to the exact event/name/relationship;
@@ -231,6 +245,7 @@ Read these lists under `diff` before you deliver the file:
 - `changed_marks`: a sex, register ID, privacy mark or associate that another value replaced. Check that the change was on purpose.
 - `changed_citations`: a page or quality mark that another value replaced in a citation. Check it against the source.
 - `lost_sources`: citations that went with a removed person or family and that no other record holds. Move them to the person who stays.
+- `lost_facts_of_removed_records`: facts that went with a removed or merged person or family and that no matching record holds. Move them or explain the loss.
 - `header_changes`: a new GEDCOM version or character set. Check names with special letters.
 - `id_reused`: an ID that may now name another person. Check it before you trust any other change to that record.
 - `new_uncited`: names, events or family links without a citation that the original did not list. Add the source or remove the assertion.
@@ -245,6 +260,8 @@ Read these lists at the top level too:
 
 - `identical_files`: both paths hold the same bytes, so you compared the wrong file.
 - `possible_duplicates`: people with one name and one full birth date, also when the names differ only in order, accents or old spelling. They can still be two people. Compare parents and sources before you propose a merge.
+- `repeated_events`: one event that stands twice on a person or family with the same details. If they are one event, keep one and move its citations, notes and pictures there.
+- `possible_duplicate_sources` and `uncited_sources`: sources that look the same, and sources that no fact cites. Compare the titles and call numbers before you join two.
 - `parent_age_review` and `age_review`: a parent outside the usual ages, a spouse under 15, a life or event over 105 years after the birth, a burial over 60 days after the death, and a child born decades from the marriage. `format_warnings` names a couple who are siblings or parent and child. Look for a wrong date or a namesake. A rare age can be true.
 - `children_to_find`: families whose recorded number of children is higher than the number of linked children.
 - `more_children_than_recorded`: families with more linked children than the recorded number. Look for a stepchild, a namesake or a child entered twice.
@@ -256,6 +273,7 @@ Read these lists at the top level too:
 - `hidden_records_with_details`: people with a hidden name whose record still holds dates, places or notes. Remove these from a shared copy.
 - `restricted_records` and `full_file_paths`: records that someone marked confidential or private, and media paths that can show a user name. Settle both before you share the file.
 - `tree_only_facts` and `citations_without_page`: facts that rest on another family tree, and citations that name no page or entry. Look for the record itself.
+- `citation_gaps_by_type`: the same gaps counted by kind of fact, such as birth or occupation. Start with births, marriages and parent links.
 - `associates_only`: people whom only a godparent or witness link joins to the tree. Do not delete them as unlinked.
 - `separate_family_groups`: groups that no family link joins to the main tree. Ask the user whether they belong to it before you delete or join one.
 

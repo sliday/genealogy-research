@@ -2,6 +2,97 @@
 
 This history covers changes to the skill since March 2026. You can read it offline. The links open the original reviews and commits on GitHub.
 
+## 2026-12-29: Portuguese parish books, online trees and long searches
+
+The [eighteenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-18.md) made these 89 changes. The list of ideas now holds 1,752, and 1,260 of them are done. Two of the changes answer open issues of users.
+
+### Privacy fixes
+
+Draw your pictures again if your tree has such entries.
+
+- Both tree pictures could show a person who may be alive, if the tree says `DEAT Y` and the death date can still lie ahead, such as `AFT 05/07/2026` or `05 07 2026`. They now hide this person.
+- The round poster could show the baptism year beside a birth marked confidential, and the burial year beside a private death. It took a reserved grave for a burial.
+- The GEDCOM check could print the birth year of a person marked private in a warning about ages.
+- `htr_search.py --people` could show the name of a person who may be living, if slashes stood around the surname or a dead person's name differed by one letter, such as Maria and Marta.
+
+### Access to FamilySearch (issue 30)
+
+- The agent uses a FamilySearch server only if FamilySearch approved the app and the maker has written permission for AI. Otherwise it prepares the search and you run it.
+
+### Working together (issue 31)
+
+- Before a long report, the agent shows one sample page: source, marked row, plain reading and open doubt.
+- Before it asks you to pass a CAPTCHA, it says what the page could settle.
+- A checkpoint says which finds concern direct ancestors and which concern side lines. A planned second reading stays apart from an accidental one.
+
+### Guides
+
+- [Portuguese parish books](references/portugal-parish-records.md): the way from a parish to one image, missing books, name indexes, passports, surnames, and which archive lets you reuse its images.
+- [Online trees such as Ancestry](references/online-tree-updates.md): a yes from you before each batch, old values saved first, one person at a time, and a check after each save.
+- A printable list for an archive visit, and the way to bring its results back into the case.
+- Date rules for England before 1752, Sweden from 1700 to 1844, and months written as `7ber`.
+
+### Long searches
+
+- The scan log shows how many images are left, marks a finished step, names the next unread image and lists all notes. It notices a skipped side such as 13v.
+
+### Pictures, trees and reports
+
+- A person known only from parish books shows baptism and burial years.
+- The GEDCOM check reads names in the old Windows and ISO character sets, and warns if it cannot trust the letters.
+- The report check warns about a full birth date of a person who may be living, tax and citizen numbers, a name stored in a photo, and marks left by AI tools.
+- The report check also questions life years in the wrong order and links that only work in Obsidian. A short family tree shows a missing generation.
+- `build_pdf.py` stops on a tree page and gives the command that prints it.
+
+### Search in transcriptions
+
+- A page that says only “illegible” counts as unread. The search finds names with accents stored as separate marks, and reads `Andersd:r` and `Nilsdtr` as patronymics.
+- The table of known names takes the page file, a path or the name of the scan. A folder in the path must match.
+- A line that repeats one name 2,000 times took 27 seconds. It now takes less than one.
+
+### Registers and imports
+
+- The audit names the words for events and relations that it skips, such as `batizado` or `ojciec`, and finds corrupt image data in a PNG file.
+- An import names the earlier record when a changed one returns, and the earlier search when the same file comes under another goal.
+
+## 2026-12-29: family tree pictures
+
+The [seventeenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-17.md) made these 82 changes. The list of ideas now holds 1,652, and 1,171 of them are done.
+
+### Family tree pictures
+
+- `family_tree.py` draws a whole family from a GEDCOM file as one page that works offline and prints as a poster. Half-siblings, several marriages, adoptions and side branches stay in one connected tree. Each marriage has a number and a color. Click a person to see parents, partners, children, and full, half and step-siblings.
+- `ancestor_fan.py` draws up to ten generations of one person's ancestors as a round poster.
+- Both speak English, Russian, Ukrainian, Polish, Latvian, German, Spanish and French. Both hide people who may be living, in the page source too.
+- A [guide](references/family-tree-pictures.md) says which picture to choose, how to turn notes into one family file, and what to check before you share it.
+
+### Family trees
+
+- `--kinship` says how two people are related, with the path and each link without a citation. `--list-gaps` lists the ancestors where each line ends.
+- The check names a person who is their own ancestor, a sex that conflicts with a role, a couple born 40 or more years apart, and an event that stands twice.
+- A comparison lists facts that vanished with a merged person. The source list groups pages under one source and names sources that no fact cites.
+
+### Case registers and reports
+
+- The audit counts one scan once when two links differ only in zoom. It questions an exact birth date that rests on an age, and a quotation that differs from the saved reading.
+- It gives the last access state of each site, and says where a report names a living person.
+- It reads `[C-0001: Proven; C-0002: Possible]`, and reports a loop of parents or a merge into a missing person. A long bracket of names in italics no longer stops it.
+- The report builder warns when a photo holds the place where someone took it, and gives the size of the files to send.
+
+### Scans and transcriptions
+
+- `htr_search.py --people` searches the saved pages for all people of a case at once. A test with known names shows the closest line for each name that the search missed.
+- `scan_montage.py --tiles 2x2` cuts pages into overlapping parts for small script. `--number-regex` reads the frame number from names such as `f_0036_300dpi.jpg`.
+- The scan log counts `001-012` as 12 images, and open images by reason.
+- An import keeps the scan location that arrives with a known lead. The file check finds a PDF that stops in a later part.
+
+### Guides and evals
+
+- The skill offers three or four goals when you name none, and ranks leads by what each could settle.
+- A checkpoint has four parts: new, confirmed, corrected and open.
+- The FamilySearch guide gives the site's rules for apps and AI. The Africa guide links the Montefiore censuses of Egypt.
+- A new test checks that an ancestor known only from online trees stays Possible.
+
 ## 2026-12-29
 
 A claim supported only by an index or another derivative stays Possible until you check the original.
