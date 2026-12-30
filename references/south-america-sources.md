@@ -7,6 +7,7 @@ Reviewed: 2026-12-22. Recheck links, dates and access before use. Links marked �
 - [Is there a Geneteka for South America?](#is-there-a-geneteka-for-south-america)
 - [Open name indexes](#open-name-indexes)
 - [Every country](#every-country)
+- [Brazil: which register to open](#brazil-which-register-to-open)
 - [National archives and newspapers](#national-archives-and-newspapers)
 - [Search well](#search-well)
 - [Search terms](#search-terms)
@@ -42,7 +43,7 @@ FamilySearch has partial indexes or images for most of these countries. Dates be
 |---|---|---|
 | Argentina | FamilySearch baptisms 1645–1930 and marriages 1722–1911‡; provincial parish images. [Genealogía Familiar](https://www.genealogiafamiliar.net/) for compiled trees. | We found no open parish index by volunteers. Treat trees as leads. |
 | Bolivia | FamilySearch baptisms 1560–1938, marriages 1630–1940 and deaths 1750–1920‡ | Index has gaps. Ask the cathedral or parish archive. |
-| Brazil | FamilySearch, then the state archive and diocese. [Projeto Compartilhar](http://www.projetocompartilhar.org/) for old São Paulo and southern Minas families. Rio Grande do Sul: [catalogs of slavery records](https://apers.rs.gov.br/publicacoes)‡. | No national name index. Search each state apart. |
+| Brazil | FamilySearch, then the state archive and diocese. [Projeto Compartilhar](http://www.projetocompartilhar.org/) for old São Paulo and southern Minas families. Rio Grande do Sul: [catalogs of slavery records](https://apers.rs.gov.br/publicacoes)‡. | No national name index. Search each state apart. See [which register to open](#brazil-which-register-to-open). |
 | Chile | FamilySearch baptisms 1585–1932 and marriages 1579–1930‡. [Genealog.cl](https://www.genealog.cl/) for compiled families. | Index entries often lack images. Genealog.cl reported its last mass update in 2019. |
 | Colombia | FamilySearch baptisms 1630–1950 and marriages 1750–1960‡; national archive for colonial and notarial files | Before June 1938 the parish entry was the main proof of birth. |
 | Ecuador | FamilySearch Catholic registers 1565–2011‡ | We found no open index by the genealogical societies. |
@@ -53,6 +54,27 @@ FamilySearch has partial indexes or images for most of these countries. Dates be
 | Suriname | The indexes above | See the 1863 rule for surnames. |
 | Uruguay | [Instituto de Estudios Genealógicos](http://www.iegu.org.uy/) for books and guides to parish registers | We found no open name index. The institute's printed marriage extracts cover selected parishes. |
 | Venezuela | Índice Genealógico for the east; FamilySearch parish registers 1577–1995 and civil registers 1873–2003‡ | Both FamilySearch sets are incomplete. |
+
+## Brazil: which register to open
+
+The laws below were read on 30 December 2026. They say which book should exist. Check that it survives.
+
+| Problem | What to try | Law |
+|---|---|---|
+| No civil birth entry for someone born from 1889 | A late entry at the register office where the person **lived**, made from 1931 to 1934 without a fine. It sits in the book for the year of registration. | [Decree 19.710 of 1931](https://legis.senado.leg.br/norma/437557/publicacao/15619002), extended [to the end of 1934](https://legis.senado.leg.br/norma/446870) |
+| A parent called `solteiro` or children called `naturais` after 24 May 1890 | From that day only a civil marriage was valid. Look for a church marriage in the parish, then a civil one years later. The civil entry could list the children the couple already had. | [Decree 181 of 1890](https://www.planalto.gov.br/ccivil_03/decreto/1851-1899/d181.htm), articles 29 and 108 |
+| Protestants and other non-Catholics, 1863–1888 | Marriages: the book of the `Câmara Municipal`. Births and deaths: the clerk of the `Juiz de Paz`. Full books went to the `Câmara`. | [Decree 3.069 of 1863](https://www2.camara.leg.br/legin/fed/decret/1824-1899/decreto-3069-17-abril-1863-555008-publicacaooriginal-74026-pe.html), articles 19 and 20 |
+| No marriage found for the parents | The civil birth entry of any child from 1889. It had to name the parish or place where the parents married. | [Decree 9.886 of 1888](https://www2.camara.leg.br/legin/fed/decret/1824-1899/decreto-9886-7-marco-1888-542304-publicacaooriginal-50566-pe.html), article 58 |
+| A person held in slavery | The registration that began in 1872 gave parentage if known. The treasury's papers were destroyed, but [copies survive in estate files and court cases](https://revistas.usp.br/ee/article/download/156721/152264/343656). The division of the holder's estate names the heir who received the person. Children born from 28 September 1871 have separate parish books. | [Law 2.040 of 1871](https://www.planalto.gov.br/ccivil_03/leis/lim/lim2040.htm), article 8 |
+
+A surname often appears only after freedom. Join the two records by age, mother, spouse, children and holder, never by the name alone. The holder's surname does not show kinship.
+
+**Find the place as it was in that year.** Write down its name, municipality, court district (`comarca`) and diocese:
+
+- **Name and municipality:** the history page of the town at [IBGE Cidades](https://cidades.ibge.gov.br/)†. Search under the old and the new name.
+- **Court district, for estate files:** the [IBGE list for 1939–1943](https://biblioteca.ibge.gov.br/visualizacao/livros/liv83721.pdf) (60 MB). Example: Ocauçu was then Casa Grande, in the municipality of Bela Vista and the `comarca` of Assis. An estate file of 1942 belongs to Assis, not to today's court.
+- **Diocese, for marriage dispensations:** see which diocese it was split from. Uberaba was split from [Goiás in 1907](https://www.catholic-hierarchy.org/diocese/duber.html). Ask for a dispensation of 1868 in Goiás.
+- **A divided register office:** the books already made stayed with the old office ([Decree 18.542 of 1928](https://www.planalto.gov.br/ccivil_03/decreto/1910-1929/d18542.htm), article 36).
 
 ## National archives and newspapers
 
