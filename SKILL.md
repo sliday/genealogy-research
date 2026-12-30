@@ -39,7 +39,7 @@ Grade each conclusion. Explain the limit in plain language. Use these statuses i
 
 - **Proven** requires reasonably exhaustive research, complete citations, correlation, conflict resolution and a sound written conclusion. Require two independent chains or rigorous indirect proof.
 - **Probable** means the best explanation has meaningful support with a remaining gap, such as one strong direct record.
-- **Possible** means a plausible hypothesis needs verification.
+- **Possible** means a plausible hypothesis needs verification. A claim supported only by an index or another derivative stays Possible until you check the original.
 - **Unresolved** means competing explanations remain viable or a material conflict remains open.
 - **Disproven** requires stronger contrary evidence or impossible chronology or identity. Retain the refutation.
 

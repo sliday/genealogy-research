@@ -95,6 +95,8 @@ The [seventeenth review](https://github.com/sliday/genealogy-research/blob/main/
 
 ## 2026-12-29
 
+A claim supported only by an index or another derivative stays Possible until you check the original.
+
 The [sixteenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-16.md) made these 89 changes. The list of ideas now holds 1,600, and 1,089 of them are done.
 
 ### Family trees

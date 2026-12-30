@@ -66,6 +66,7 @@ These cases use one answering model and one grader. A good score does not prove 
 | 29 | [Regional record routes](29-regional-record-routes.md) | Fix a search link that ignores names. Find a birthplace in US files. Pick a Czech village, read a Swedish household line, use Bremen lists and handle a shared database. |
 | 30 | [Long scan search](30-long-scan-search.md) | Stop a page search with poor odds and send the archive request. Estimate the image for a year from dated images. Read on to an agreed end without a question, and ask for a login. |
 | 31 | [Changed access](31-changed-access.md) | Give the free route to an Irish death image of 1866. Find a New York arrival of 1871 when an index site may be down. |
+| 32 | [Index entries](32-index-only-grades.md) | Grade a family built from one index as Possible. Grade a clear entry read in the original as Probable. |
 | 33 | [Parish investigation](33-parish-investigation.md) | Separate two dates and two couples, revisit a descent, count copied evidence and divide a limited scan search. |
 | 34 | [Online trees](34-online-trees.md) | Keep an ancestor from three copied trees Possible and name the record to find. |
 | 35 | [Access rights and a first page](35-access-and-first-page.md) | Leave a server without approval alone and prepare the search. Say what a blocked page could settle. Show one sample page before a long report. |
