@@ -11,6 +11,7 @@
   HTML is the default deliverable. Export PDF only on explicit user request:
     python3 scripts/build_pdf.py --html <case-dir>/report.html --out <case-dir>/report.pdf
   Use the same status for each claim in the summary, text, tree and evidence rows.
+  Cite the speaker or writer of family testimony and grade each claim separately.
   Name each citation link by its source number, as in aria-label="Source [2]" for [2]. Translate "Source".
   Explain an unfamiliar term once in the family summary. Cite the source you saw.
   Start a case update with the change in status, its cause and its effect.
@@ -30,7 +31,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><Full Name> — <Short Research Summary></title>
 <style>
-/* Translate "Page" and "of" into the report language. */
+/* Translate "Page" and "of" into the report language. For readers in the United States or Canada, write size:Letter. */
 @page { size:A4; margin:16mm 17mm;
  @bottom-right { content:"Page " counter(page) " of " counter(pages); color:#625d5a; font:8pt system-ui,"Segoe UI","Noto Sans",Arial,sans-serif; }
 }
@@ -87,13 +88,13 @@ a.person-card:hover { background:var(--accent-soft); }
 .mother-branch.uncertain { border-right-style:dashed; border-bottom-style:dashed; }
 .child-row .person-card { grid-column:1; }
 .tree-caption { font:.75rem/1.65 var(--sans); color:var(--muted); margin-top:14px; }
-.tree-caption span { display:block; margin-top:4px; }
+.tree-caption span:not(.screen-only) { display:block; margin-top:4px; }
 .report-nav { display:flex; flex-wrap:wrap; gap:4px 32px; margin:0 52px; padding:6px 0; border-bottom:1px solid var(--ink); font:600 .75rem/1.5 var(--sans); letter-spacing:.06em; }
 .report-nav a { min-height:44px; display:inline-flex; align-items:center; text-decoration:none; }
 .report-nav a:hover { text-decoration:underline; }
 main { max-width:900px; padding:36px 52px 44px; margin:0 auto; }
 h2 { margin:44px 0 18px; padding:14px 0 0; border-top:1px solid var(--ink); color:var(--ink); font:400 clamp(1.625rem,3vw,2rem)/1.3 var(--serif); letter-spacing:-.025em; break-after:avoid; text-wrap:balance; }
-h3 { margin:28px 0 14px; color:var(--accent); font:600 .875rem/1.5 var(--sans); letter-spacing:.04em; }
+h3 { margin:28px 0 14px; color:var(--accent); font:600 .875rem/1.5 var(--sans); letter-spacing:.04em; break-after:avoid; }
 p { margin:0 0 18px; }
 p,li,td { overflow-wrap:anywhere; }
 main>p { max-width:72ch; }
@@ -163,6 +164,7 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
  main { padding:24px 20px; }
  .legend { grid-template-columns:1fr; }
  table { min-width:560px; }
+ .photos figure { width:100% !important; }
  .kinship { min-width:0; table-layout:fixed; }
  .kinship th,.kinship td { padding:10px 6px 10px 0; }
  .kinship th:last-child,.kinship td:last-child { width:32%; padding-right:0; }
@@ -176,7 +178,7 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
  .report-header { padding:16pt 0; }
  h1 { font-size:32pt; }
  .family-tree { max-width:145mm; margin-top:18pt; break-inside:avoid; }
- .report-nav,.skip-link,.tree-link { display:none; }
+ .report-nav,.skip-link,.tree-link,.screen-only { display:none; }
  main { padding:0; }
  .table-wrap { overflow:visible; }
  table { min-width:0; font-size:8.5pt; }
@@ -259,7 +261,7 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
         <span class="person-status <Tag class>"><Status></span>
       </a>
     </div>
-    <figcaption class="tree-caption" id="tree-description">Select a relative to check the evidence. A double line marks a marriage.<span><Key caveat, e.g., unverified maternal edge or living-person redaction></span></figcaption>
+    <figcaption class="tree-caption" id="tree-description"><span class="screen-only">Select a relative to check the evidence. </span>A double line marks a marriage.<span><Key caveat, e.g., unverified maternal edge or living-person redaction></span></figcaption>
   </figure>
 </header>
 
@@ -281,15 +283,15 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
 </div>
 
 <aside class="evidence-guide" aria-labelledby="evidence-guide-title">
-  <h3 id="evidence-guide-title">How to Read Evidence Labels (GPS)</h3>
+  <h3 id="evidence-guide-title">How sure is each statement?</h3>
   <div class="legend">
-    <div><span class="tag ok">Proven</span> — correlated independent chains, conflicts resolved</div>
-    <div><span class="tag ok">Probable</span> — best current explanation; single strong record or minor gaps</div>
-    <div><span class="tag maybe">Possible</span> — plausible hypothesis requiring targeted verification</div>
-    <div><span class="tag no">Unresolved</span> — competing identities or unsettled conflict</div>
-    <div><span class="tag no">Disproven</span> — contradicted by stronger evidence or chronology</div>
+    <div><span class="tag ok">Proven</span> We searched widely, separate sources agree, and we explained every conflict.</div>
+    <div><span class="tag ok">Probable</span> This is the best explanation so far. A gap remains, for example because only one strong record shows it.</div>
+    <div><span class="tag maybe">Possible</span> It fits what we know, but a record still has to confirm it.</div>
+    <div><span class="tag no">Unresolved</span> Records disagree, or more than one person fits. We cannot decide yet.</div>
+    <div><span class="tag no">Disproven</span> Stronger evidence or the dates show that it is wrong.</div>
   </div>
-  <p><b>Family testimony</b> describes a source. Cite the speaker or writer and grade each claim separately.</p>
+  <p><b>Family testimony</b> is what a relative told or wrote. It is a source, so each statement from it has its own grade.</p>
 </aside>
 
 <h2>Biography &amp; Identity</h2>
@@ -378,7 +380,7 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
 <p class="small"><What new findings could change these conclusions; summary of living-person data omitted for privacy.></p>
 </main>
 
-<footer class="report-footer"><span><Case Title></span><a href="#top">Back to top ↑</a></footer>
+<footer class="report-footer"><span><Case Title></span><a class="screen-only" href="#top">Back to top ↑</a></footer>
 </div>
 </body>
 </html>

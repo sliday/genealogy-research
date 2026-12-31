@@ -24,6 +24,19 @@ For a full investigation, record the plan in `vault/Research/` or `PROCESS.md` b
 
 Keep about three questions active at once and park the rest. A question waiting on the user (login, fee, a relative's answer) is parked with the blocker named; do not log further searches against it until the blocker clears.
 
+### Which record to get first
+
+Look at papers at home first. Then get one record. If you already hold it, read it in full and take the next row.
+
+| You know | Get next | It can name |
+|---|---|---|
+| Only a name and rough years | Papers at home, then the newest open record of the oldest known person | An exact date and place |
+| A death | The full death record | Age, spouse, often birthplace or parents |
+| A marriage | The full marriage record | Ages, home places, often the parents |
+| A birth | The full birth or baptism record | Parents, in some places grandparents. Then look for the parents' marriage |
+
+What a record names varies by country and year. Check the [guide for the place](worldwide-sources.md) before you pay. Portugal has [its own order](portugal-parish-records.md#get-back-to-before-1911).
+
 ## 2. Reasonably Exhaustive Research: Stop Test
 
 Answer these before tagging a conclusion `Proven`:
@@ -167,7 +180,7 @@ Write a full reference in layers, separated by semicolons:
 
 - **Cite what you consulted.** An index hit is cited as an index entry that cites the register. Never cite a register as read when only its index was seen; add *"original image not viewed"*.
 - **Keep the archive's own reference form and order** (`ф. / оп. / д. / л.`, `zespół / sygnatura`, `Bestand / Signatur`). Do not translate call numbers.
-- **Keep numbering systems apart:** folio with recto/verso, printed page, act number, image or frame number.
+- **Keep numbering systems apart:** folio with recto/verso, printed page, act number, image or frame number. For a reader who is new to these words, see [ten archive words](archive-requests-interviews-photos.md#ten-archive-words).
 - **A URL alone is not a citation.** Prefer a stable record ID, ARK, or permalink over a search-results URL.
 - **Privately held items:** describe the item, the holder (initials or an opaque ID for a living person), the town, and the year seen. Leave out home addresses.
 - **Interviews:** informant, interviewer, date, medium, and who holds the recording or notes.

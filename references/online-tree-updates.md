@@ -24,7 +24,7 @@ Show the user the planned rows and wait for a yes. A yes covers these rows only.
 | 14:05 | (link to Rosa Mill) | Birth date | 1871 | 3 Apr 1872 | Mill parish, baptisms 1872, act 42 | read back |
 | | (link to Rosa Mill) | Mother | none | Ada Roe | same act | planned |
 
-Copy the old value and the link before you change anything. An empty field gets “none”. The states are `planned`, `saved` and `read back`. Reading alone needs no table.
+Copy the old value and the link before you change anything. An empty field gets “none”. The states are `planned`, `saved` and `read back`. Keep the table in `online-changes.md` in the case folder, and write the new state there after each row. Reading alone needs no table and no file.
 
 ## Change one person at a time
 
@@ -33,7 +33,7 @@ Copy the old value and the link before you change anything. An empty field gets 
 - Search the tree for the person before you add one. Show possible matches to the user.
 - Do not accept a hint as a whole. A hint can bring wrong parents, dates and living relatives with it. Enter the facts that the record supports.
 - Save, load the profile again and compare it with the table. Then set the state to `read back`.
-- After a timeout, an error or a new session, read the profile before you repeat a row. The first try may have worked, and a second one adds the same child twice.
+- In a new session, open `online-changes.md` first. After a timeout, an error or a new session, read the profile before you repeat a row. The first try may have worked, and a second one adds the same child twice.
 - **After each added child, check both parents.** If a parent has several partners, choose the other parent on purpose, or leave that parent unknown. A site may offer the current partner. Then read the profile of the child and of each half-sibling. A family with one couple needs only the normal check.
 - **To correct a wrong link, remove the relationship and keep the person.** Deleting a person needs its own approval and a copy of their sources and media.
 
@@ -63,6 +63,17 @@ Export the tree again and compare it with the backup:
 python3 scripts/gedcom_check.py AFTER.ged --baseline BEFORE.ged --json
 ```
 
-Show the user `removed_facts`, `lost_sources` and `changed_dates` under `diff`, and explain each row that is not in your table. If `comparison_limits` says that the program renumbered the tree, the lists by ID are not reliable. Then compare the changed people by name. The comparison does not cover pictures, stories and comments: open these profiles and check them against your list from the start. If the user cannot export, read back each row of the table.
+Look under `diff` for changes that are not in your table. Tell the user each one in a plain sentence with the name, the old value and the new value, such as “Rosa Mill's birthplace changed from Mill to Vale”. Do not show the list names:
+
+- People: `removed` and `changed_names`.
+- Facts, sources and dates: `removed_facts`, `lost_sources` and `changed_dates`.
+- New facts, and facts or citations with another value: `added_facts`, `changed_facts` and `changed_citations`.
+- Sex, register IDs and privacy marks: `changed_marks`. People who left the list of possibly living people: `left_privacy_review`. Check that each of them may be shown.
+- Places, and facts that went with a removed person: `changed_places` and `lost_facts_of_removed_records`.
+- New parents, partners and children, and links that no longer match on both sides: `new_family_links` and `new_reciprocity_issues`.
+
+[Phase 8](gedcom-enrichment-workflow.md#phase-8-validate-and-reconcile) of the GEDCOM workflow explains the other lists.
+
+If `comparison_limits` says that the program renumbered the tree, the lists by ID are not reliable. Then compare the changed people by name. The comparison does not cover pictures, stories and comments: open these profiles and check them against your list from the start. If the user cannot export, read back each row of the table.
 
 Give the user the table, both exports and the rows that you did not finish.

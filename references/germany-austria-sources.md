@@ -2,7 +2,7 @@
 
 Reviewed: 2026-12-01. Recheck links, coverage and access before use.
 
-An index covers only part of the books. On a miss, check its coverage for the parish, event and year. Then browse the register. Record what you checked: service, parish, event, years and spellings. Use each service by hand unless [source access](source-access-catalog.md) lists an API or export. For search steps and services without a border, see [worldwide sources](worldwide-sources.md).
+An index covers only part of the books. On a miss, check its coverage for the parish, event and year. Then browse the register. [No book online?](worldwide-sources.md#no-book-online) Record what you checked: service, parish, event, years and spellings. Use each service by hand unless [source access](source-access-catalog.md) lists an API or export. For search steps and services without a border, see [worldwide sources](worldwide-sources.md).
 
 **Tell the user:** an index entry and the register it comes from are one source, not two.
 
@@ -46,9 +46,10 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 
 - "born in Germany" or "born in Austria" can mean a place outside today's borders. For Posen, Pomerania, Silesia and East Prussia, open [Poland](poland-sources.md). Part of East Prussia is now in Russia and Lithuania. For Bohemia and Moravia, open [Central and Southeast Europe](central-southeast-europe-sources.md). For Galicia, open Poland and the [former USSR](ex-ussr-sources-and-regions.md#4-habsburg-galicia--bukovina). A place inside today's Germany or Austria needs no second guide.
 - Germany: civil registration nationwide from 1876 (earlier in some regions: French-ruled areas from about 1798–1811, Baden 1870, Prussia and Hohenzollern 1874)
+- German registry offices keep births for 110 years, marriages for 80 and deaths for 30 ([law, § 5](https://www.gesetze-im-internet.de/pstg/__5.html)). Then the books are [offered to the public archive](https://www.gesetze-im-internet.de/pstg/__7.html). Ask the Standesamt inside that time and the archive after it. The archive can be municipal, so let the Standesamt name it. A miss online for a newer event is expected. The death record opens first, so it is often a good start. These periods apply to registry books, not to church books
 - Austria: civil registration started later, with marriages on 1 August 1938 and births and deaths on 1 January 1939 ([Tiroler Landesarchiv](https://www.tirol.gv.at/fileadmin/themen/kunst-kultur/landesarchiv/downloads/Kirchenbuch-Personenstandsbuch-Tirol.PDF)). For earlier events, search the registers of the religious community. Burgenland was Hungarian and has state registers from 1 October 1895.
 - Church books go back to 1550s in some areas
 - Surname spelling standardized only in 19th century — expect variations
 - Many records destroyed in WWII — check what survives before searching
 
-For Swiss cantonal archives, see [Switzerland](france-benelux-switzerland-sources.md#belgium-luxembourg-netherlands-and-switzerland).
+For Swiss cantonal archives, and for `Heimatort`, which is not a birthplace, see [Switzerland](france-benelux-switzerland-sources.md#belgium-luxembourg-netherlands-and-switzerland).

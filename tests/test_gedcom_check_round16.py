@@ -215,9 +215,10 @@ class TestGedcomCheckRound16(unittest.TestCase):
                 found = person_dates(born, died)
                 self.assertEqual(len(found), 1, found)
                 self.assertRegex(found[0], r"DEAT line 8, BIRT line 6.*Review")
-        for born, died in (("ABT 1850", "1845"), ("ABT 1850", "1840"), ("ABT 1850", "ABT 1835"), ("BEF 1880", "1850"), ("ABT 1850", "1900"), ("AFT 1880", "BEF 1850")):
+        for born, died in (("ABT 1850", "1845"), ("ABT 1850", "1840"), ("ABT 1850", "ABT 1835"), ("BEF 1880", "1850"), ("ABT 1850", "1900")):
             with self.subTest(born=born, died=died):
                 self.assertEqual(person_dates(born, died), [])
+        self.assertEqual(person_dates("AFT 1880", "BEF 1850"), ["@I1@: death before birth (DEAT line 8, BIRT line 6)"])
 
         def family(father: str, child: str, link: str = "") -> dict:
             return self.body(f"0 @I1@ INDI\n1 SEX M\n1 BIRT\n2 DATE {father}\n1 FAMS @F1@\n0 @I2@ INDI\n1 BIRT\n2 DATE {child}\n1 FAMC @F1@{link}\n0 @F1@ FAM\n1 HUSB @I1@\n1 CHIL @I2@")
