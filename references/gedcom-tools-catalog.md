@@ -1,5 +1,7 @@
 # GEDCOM Tools (gedcom.tools) — Agent Catalog
 
+> **Stop: gedcom.tools is gone (checked 2027-01-01).** Each of its addresses that we tried now opens YourRoots, a site of another company that asks for an account and DNA files. Do not send a person or a file there, and do not say that a file stays on their computer. If a person asks for the site, tell them this. The routes, tiers and links below are history. The order rules, the privacy gate and the limits still hold: do the steps with `scripts/gedcom_check.py` and a program on the person's own computer, such as [Gramps](https://gramps-project.org/).
+
 Reviewed: 2026-09-02. Third-party site, not affiliated with this skill. Routes and tiers change; re-check https://gedcom.tools/for-agents before relying on a detail here.
 
 A set of 22 single-purpose browser tools for `.ged` files. They repair, inspect, and reorganize a GEDCOM file. **None of them establishes a genealogical fact.** File hygiene is not proof. Everything in [gedcom-enrichment-workflow.md](gedcom-enrichment-workflow.md) still governs what may be written into a tree and on what evidence.

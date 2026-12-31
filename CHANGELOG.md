@@ -8,6 +8,8 @@ The [nineteenth review](https://github.com/sliday/genealogy-research/blob/main/r
 
 ### Privacy fixes
 
+**Do not use gedcom.tools.** Our guide sent you to this site and said that your file stays on your computer. The address now opens the site of another company. The guide and the agent warn you now.
+
 If you shared output of the tree check or a text search, look at it again.
 
 - The GEDCOM check printed names and dates of people marked private in the list of facts without a source, and in the comparison of two files. It now hides them in every list.

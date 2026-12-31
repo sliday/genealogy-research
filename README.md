@@ -222,7 +222,7 @@ Start by analyzing the documents and building a research plan.
 | `references/gedcom-enrichment-workflow.md` | Conservative `.ged` enrichment: backups, evidence packets, single-parent FAM separation, calendar portability, patch gates, citations, privacy, and validation |
 | `references/online-tree-updates.md` | Changes in an online tree such as Ancestry: approval, backup, one person at a time, image rights, check after each save |
 | `references/family-tree-pictures.md` | Draw a whole family or the ancestors of one person from a GEDCOM file, and what to check before you share the picture |
-| `references/gedcom-tools-catalog.md` | The 22 `gedcom.tools` browser tools: sequencing, privacy/mutation gates, and limits |
+| `references/gedcom-tools-catalog.md` | Order, privacy and limits of GEDCOM repairs. The site `gedcom.tools` is gone: do not use it |
 | `references/vault-templates.md` | Obsidian templates (`People`, `Places`, `Documents`, `Events`, `Research`), `PROCESS.md`, `SOURCES.md`, `research-state.md`, `photos/README.md`, `case-intake.yaml`, and CSV register headers |
 | `assets/report.template.html` | Standalone print-ready, responsive, multilingual editorial HTML family-history report with click-to-evidence family tree |
 | `assets/final-report.template.md` | Structured Markdown final report template audited against CSV registers |
