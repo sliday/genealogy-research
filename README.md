@@ -228,7 +228,7 @@ Start by analyzing the documents and building a research plan.
 | `assets/final-report.template.md` | Structured Markdown final report template audited against CSV registers |
 | `scripts/gedcom_check.py` | Stdlib GEDCOM 5.5.1/7.0 checker: record counts, duplicate XREFs, dangling pointers, target-type mismatches, `INDI`↔`FAM` reciprocity, format warnings, optional `--case-dir` register cross-check, uncited assertions, possibly-living people and people without dates, login details in links, private marks, parent ages, facts that rest on another tree, baseline diffs with lost facts, dates and citations |
 | `scripts/evidence_audit.py` | Stdlib CSV register scaffolder (`--init`) & auditor: referential integrity, optional region, event and place registers, malformed CSV detection, `independence_group` backing, conclusion-status discipline, `final-report.md` cross-checks, search-log linkage |
-| `scripts/family_tree.py` | Draw a whole family from a GEDCOM file as one offline HTML page with search, relation labels and a poster from A3 to A0. Hides people who may be living. |
+| `scripts/family_tree.py` | Draw a whole family from a GEDCOM file as one offline HTML page with search, relation labels and a poster from A4 to A0. Hides people who may be living. |
 | `scripts/ancestor_fan.py` | Draw up to ten generations of one person's ancestors as a round poster. Hides people who may be living. |
 | `scripts/register_search.py` | Import `manual`, `familysearch` or `gwar` leads outside the skill. Repeat imports preserve unchanged registers. Keep `blocked_pages` and `unresolved_pages` in `coverage` for partial searches. |
 | `scripts/build_pdf.py` | Stdlib static-HTML validator & headless Chrome/Chromium/Edge PDF exporter (strict CSP, rejects scripts/remote images/unfilled placeholders, atomic write) |
@@ -246,14 +246,14 @@ Start by analyzing the documents and building a research plan.
 - Check the informant for each fact. Grade a path through the family tree apart from facts about each person.
 - Compare conflicting statements and amendments with their exact locators. Keep age estimates apart from recorded dates.
 - For a Markdown report with registers, use tags such as `[C-0001: Possible]`. Run `python3 scripts/evidence_audit.py --case-dir DIR --strict`. Check the line numbers for unfinished prompts in `final-report.md`.
-- Run `python3 scripts/build_pdf.py --html DIR/report.html --check-only` before you share a report. Correct each error. Read each `Note:` line and decide: it does not stop the export. Match each numbered citation to its source link. Give each linked summary grade one matching grade in its evidence row. Send the files that the check lists together with the HTML. The PDF leaves out links to local scans, because they would show your folder names. Review the prose by hand.
+- Run `python3 scripts/build_pdf.py --html DIR/report.html --check-only` before you share a report. Use `--family-copy` to write a copy that hides contact details, identity numbers and comments. The tool cannot find them all: read the whole copy for phone numbers, home addresses, names and pictures before you send it. Correct each error. Read each `Note:` line and decide: it does not stop the export. Match each numbered citation to its source link. Give each linked summary grade one matching grade in its evidence row. Send the files that the check lists together with the HTML. The PDF leaves out links to local scans, because they would show your folder names. Review the prose by hand.
 - Inspect `chronology_warnings` in the JSON output of `gedcom_check.py` for events out of order, including baptism before birth. Verify the record before any edit.
 
 ## Maintenance
 
 Update the [changelog](CHANGELOG.md) before you rebuild the skill. The package includes a copy for offline use.
 
-We ranked [1,752 ideas by RICE](reports/qol-rice.csv) and implemented 1,260 across eighteen reviews. See the [latest 89 changes](reports/qol-round-18.md) and their checks. We also [tested the ranking](reports/qol-ranking-review.md): 163 ideas turned out to be covered and 329 remain open.
+We ranked [1,852 ideas by RICE](reports/qol-rice.csv) and implemented 1,348 across nineteen reviews. See the [latest 88 changes](reports/qol-round-19.md) and their checks. We also [tested the ranking](reports/qol-ranking-review.md): 163 ideas turned out to be covered and 341 remain open.
 
 We compare each change to the skill with the version on `main` by [running the evals](evals/README.md#compare-two-versions). A change needs a better result and no worse case. We exclude maintenance tools and reports from the distributed skill.
 

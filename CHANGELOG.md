@@ -2,6 +2,48 @@
 
 This history covers changes to the skill since March 2026. You can read it offline. The links open the original reviews and commits on GitHub.
 
+## 2026-12-31: Coming back to a case, a copy for relatives and private people
+
+The [nineteenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-19.md) made these 88 changes. The list of ideas now holds 1,852, and 1,348 of them are done.
+
+### Privacy fixes
+
+If you shared output of the tree check or a text search, look at it again.
+
+- The GEDCOM check printed names and dates of people marked private in the list of facts without a source, and in the comparison of two files. It now hides them in every list.
+- `htr_search.py --people` could show a part of a living person's surname, such as “e Silva” of “Inês de Sousa e Silva”, or the whole name if slashes stood without spaces.
+- Messages of `family_tree.py` and `ancestor_fan.py` named hidden people by ID. They now give line numbers.
+
+### Coming back to a case
+
+- After a break, the agent opens with the question, the last sure find and the next step. Then it goes on without asking.
+- The session sheet has new parts for your question, your answers and decisions, and the requests that wait for a reply. The agent does not ask the same thing twice.
+- At the first save, the agent says where the case is and what to say to go on.
+- The scan log marks a note that a later entry corrects, folds equal notes, and points to an earlier read of the same book.
+
+### Guides
+
+- [Which record to get first](references/research-strategy-and-citations.md), in one short answer, and ten archive words that you meet in each request.
+- How to photograph a box of family papers, take a screenshot of a register page that you can cite, and prove an entry that runs over two pages.
+- Family words of Portuguese parish entries, the centre, south and islands of Portugal, and the Azores.
+- “In his 41st year”, the Swiss place of citizenship, French Republican years, US censuses before 1850, and the story of the changed name at Ellis Island.
+
+### Reports and pictures
+
+- `build_pdf.py --family-copy` writes a copy for relatives that hides contact details, identity numbers and comments. It cannot find them all, so read the copy before you send it. The report itself stays as it is.
+- The report explains its five grades in words for a family. Photographs fill the width of a phone.
+- The round poster writes “bap.” and “bur.” where there is room. Both pictures print on A4.
+- You find Łucja in the tree page when you type “Lucja”.
+
+### Checks
+
+- The GEDCOM check names facts and family links that an edit added, people who left the list of possibly living people, and a child who stands twice under the same parents.
+- It warns when an open date settles an impossible order, such as a birth in 1920 and a death before 1900.
+- The audit does not accept Proven for a record that nobody can read, also in Portuguese, Polish, German and Russian. It compares parent links with baptisms and burials, and lists the IDs of claims with an open next step.
+- An import points out one web page that arrives as two leads.
+- A contact sheet or crop made from a thumbnail gives a warning.
+- A search says how many pages hold all your words, and matches McDonald with Mc Donald.
+
 ## 2026-12-29: Portuguese parish books, online trees and long searches
 
 The [eighteenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-18.md) made these 89 changes. The list of ideas now holds 1,752, and 1,260 of them are done. Two of the changes answer open issues of users.

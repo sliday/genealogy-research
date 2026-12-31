@@ -157,7 +157,9 @@ Reviewed: 2026-12-01.
 
 ### French Republican Calendar
 - Used 1793–1805 in France and occupied territories
-- Records from this period use month names like Vendémiaire, Brumaire, etc.
+- Month order: Vendémiaire, Brumaire, Frimaire, Nivôse, Pluviôse, Ventôse, Germinal, Floréal, Prairial, Messidor, Thermidor, Fructidor. Each has 30 days. Five or six extra days end the year
+- Year I began on 22 September 1792. Year N runs from September of 1791 + N to September of 1792 + N. The first day falls on 22, 23 or 24 September. The calendar ended on 1 January 1806
+- Vendémiaire to early Nivôse (about day 10) fall in the first of the two years, and the rest in the second. So 15 Vendémiaire an VII is 6 October 1798, and 15 Pluviôse an VII is 3 February 1799. For the exact day, use the [French Senate's table](https://www.senat.fr/connaitre-le-senat/lhistoire-du-senat/dossiers-dhistoire/le-senat-conservateur/tableau-de-concordance-entre-les-calendriers-republicain-et-gregorien.html). Keep the date as written beside yours
 
 ### Estimated Dates
 - Ages in documents are often approximate (± 2–5 years common)

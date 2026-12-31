@@ -141,7 +141,7 @@ class TestSheets(Folder):
     def test_sheet_ignores_converted_and_other_files(self):
         """Q209"""
         for name in ("f1.png", "f2.png"):
-            Image.new("L", (60, 40), 200).save(self.root / "scans" / name)
+            Image.new("L", (1200, 800), 200).save(self.root / "scans" / name)
         for name in ("f2.HEIC", "f1.xml", "f3.txt", "notes.md", "scan-log.jsonl", "f7.heic", ".f3.heic"):
             (self.root / "scans" / name).write_bytes(b"x")
         self.assertEqual(self.build("--first", 1, "--last", 2)[2], "Frames: 2; sheets: 1\n")

@@ -56,6 +56,10 @@ denomination, event type, and year, then browse the appropriate register or its
 contemporary alphabetical tables. Record what you actually checked. A transcription
 and its source image are not independent evidence.
 
+### No book online
+
+The book can be offline, closed or lost. [Find out which](search-validation-and-continuity.md#check-for-record-gaps) before you count a miss. Then try a second copy of the register, or ask the archive.
+
 ## Native-language query construction
 
 Build queries from five components:

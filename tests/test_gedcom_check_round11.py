@@ -264,11 +264,12 @@ class TestGedcomCheckRound11(unittest.TestCase):
         self.assertEqual(len(self.buried("1 DEAT Y\n1 BURI\n2 DATE 1 MAY 1840")), 5)
         self.assertEqual(len(self.buried("1 DEAT\n2 DATE Unknown\n1 BURI\n2 DATE 1 MAY 1840")), 5)
         self.assertEqual(self.buried(born="1839", married="1830", census="1831"), [])
-        for end in ("1 BURI\n2 DATE ABT 1840", "1 BURI\n2 DATE BEF 1840", "1 BURI N\n2 DATE 1840", "1 BURI\n2 PLAC Mill", "1 DEAT N\n1 BURI\n2 DATE 1840",
+        for end in ("1 BURI\n2 DATE ABT 1840", "1 BURI N\n2 DATE 1840", "1 BURI\n2 PLAC Mill", "1 DEAT N\n1 BURI\n2 DATE 1840",
                     "1 DEAT\n2 DATE living\n1 BURI\n2 DATE 1840", "1 DEAT\n2 DATE ABT 1870\n1 BURI\n2 DATE 1840", "1 DEAT\n2 DATE 1870\n1 BURI\n2 DATE 1871",
                     "1 BURI\n2 DATE 1840\n1 BURI\n2 DATE 1870"):
             with self.subTest(end=end):
                 self.assertEqual(self.buried(end), [])
+        self.assertEqual(self.buried("1 BURI\n2 DATE BEF 1840"), found)
         self.assertTrue(all("DEAT line" in item for item in self.buried("1 DEAT\n2 DATE 30 APR 1840\n1 BURI\n2 DATE 1 MAY 1840")))
 
     def phones(self, text: str, tag: str = "NOTE") -> list[str]:

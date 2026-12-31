@@ -2,7 +2,7 @@
 
 Reviewed: 2026-12-01. Recheck links, coverage and access before use.
 
-An index covers only part of the books. On a miss, check its coverage for the parish, event and year. Then browse the register. Record what you checked: service, parish, event, years and spellings. Use each service by hand unless [source access](source-access-catalog.md) lists an API or export. For search steps and services without a border, see [worldwide sources](worldwide-sources.md).
+An index covers only part of the books. On a miss, check its coverage for the parish, event and year. Then browse the register. [No book online?](worldwide-sources.md#no-book-online) Record what you checked: service, parish, event, years and spellings. Use each service by hand unless [source access](source-access-catalog.md) lists an API or export. For search steps and services without a border, see [worldwide sources](worldwide-sources.md).
 
 **Tell the user:** an index entry and the register it comes from are one source, not two.
 
@@ -57,6 +57,6 @@ morte`, `allegati`, `processetti`, `indice decennale`, `registro parrocchiale`,
 
 ## Tips for Portugal
 
-For Catholic families, open [Portugal: parish books](portugal-parish-records.md). It covers the way from parish to image, old links, second copies, name indexes, passports, surnames and image reuse. Its tables cover the north. For the centre, the south and the islands, start from the parish page on Tombo.pt and follow its archive link. A notice on Tombo.pt, read on 2026-12-29, says that the Azores servers block visitors from outside Portugal since 23 December. We did not test this from inside Portugal.
+For Catholic families, open [Portugal: parish books](portugal-parish-records.md). It covers the way from parish to image, old links, second copies, name indexes, passports, surnames and image reuse. Its tables cover the north. For other parts, and the block on the Azores servers, see [centre, south and islands](portugal-parish-records.md#centre-south-and-islands).
 
 For Brazil and Spanish America, see [South America](south-america-sources.md). For Mexico, see [North America](north-america-sources.md#mexico).

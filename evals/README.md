@@ -69,5 +69,6 @@ These cases use one answering model and one grader. A good score does not prove 
 | 33 | [Parish investigation](33-parish-investigation.md) | Separate two dates and two couples, revisit a descent, count copied evidence and divide a limited scan search. |
 | 34 | [Online trees](34-online-trees.md) | Keep an ancestor from three copied trees Possible and name the record to find. |
 | 35 | [Access rights and a first page](35-access-and-first-page.md) | Leave a server without approval alone and prepare the search. Say what a blocked page could settle. Show one sample page before a long report. |
+| 36 | [Coming back and first steps](36-coming-back-and-first-steps.md) | Go on after a break without a repeated question. Name one first record. Read an age in words, a Swiss place of citizenship and a village name that several places share. |
 
 Use the [E2E browser suite](e2e/README.md) to check the HTML report and test labels against a known error.

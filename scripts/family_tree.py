@@ -1125,7 +1125,7 @@ def title_note(title, records, show):
                 named[private(n, show)].setdefault((given[0], *surname), ref)
     refs = [ref for name, ref in named[True].items() if name not in named[False]]
     if refs:
-        print(f'Note: the title names {refs[0]}, a person whom the picture hides. Choose another --title before you share it.', file=sys.stderr)
+        print(f'Note: the title names the person at line {records[refs[0]].line_no}, whom the picture hides. Choose another --title before you share it.', file=sys.stderr)
 
 
 def tie_mark(node):
@@ -1363,8 +1363,8 @@ def ordinal(text, x=0, y=0):
     return group(x, y, '<circle r="12" class="order"/>'+label(0, 6, str(text), 17, 'digit', 19))
 
 
-def loop_message(ids, links, left):
-    """Name the links of one loop. `left` holds the people in a loop and their descendants, so each of them has a parent in it."""
+def loop_message(ids, links, left, person, family):
+    """Name the links of one loop. `person` and `family` turn an ID into its text. `left` holds the people in a loop and their descendants, so each of them has a parent in it."""
     back = {c: (p, k) for p,c,k in links if p in left and c in left}
     trail, i = {}, min(left, key=ids.get)
     while i not in trail:
@@ -1378,21 +1378,31 @@ def loop_message(ids, links, left):
     links.reverse()
     first = min(range(len(links)), key=lambda j: ids[links[j][0]])
     links = links[first:]+links[:first]
-    text = ', '.join(f'{p} is a parent of {c} in {k}' for p,k,c in links[:6])
+    text = ', '.join(f'{person(p)} is a parent of {person(c)} in {family(k)}' for p,k,c in links[:6])
     if len(links)>6:
         text += f' and {len(links)-6} more links'
-    return f'{links[0][0]} is their own ancestor: {text}. Correct the wrong link.'
+    return f'{person(links[0][0])} is their own ancestor: {text}. Correct the wrong link.'
 
 
-def validate_links(records, fam, unions, report, lines, false=(), loops=None):
+def family_label(family, hidden, more=''):
+    """Return the ID of a family for a message, or its line if somebody in it is hidden: the ID can hold the names of the couple."""
+    return f'the family at line {family.line_no}' if hidden else family.xref+more
+
+
+def validate_links(records, fam, unions, report, lines, false, loops, hidden):
     missing = Counter()
+
+    def named(k, more=''):
+        members = {link.value.strip() for tag in ('CHIL','HUSB','WIFE','PART','_PARTNER') for link in fam[k].find(tag)}
+        return family_label(fam[k], any(m not in records for m in members) or any(hidden[i] for i in (*unions[k].parents, *unions[k].children)), more)
+
     for n in fam.values():
         for tag in ('CHIL','HUSB','WIFE','PART','_PARTNER'):
             for link in n.find(tag):
                 if link.value.strip() not in records:
                     missing[tag] += 1
         if len(n.find('HUSB'))>2 or len(n.find('WIFE'))>2:
-            raise ValueError(f'{n.xref} (line {n.line_no}) has more than two partners. Give each couple a family of its own.')
+            raise ValueError(f'{named(n.xref, f" (line {n.line_no})")} has more than two partners. Give each couple a family of its own.')
     for n in records.values():
         for tag in ('FAMS','FAMC'):
             for link in n.find(tag):
@@ -1400,7 +1410,7 @@ def validate_links(records, fam, unions, report, lines, false=(), loops=None):
                     missing[tag] += 1
     for k,u in unions.items():
         if len(u.parents)>2:
-            raise ValueError(f'{k} (line {fam[k].line_no}) has more than two partners. Give each couple a family of its own.')
+            raise ValueError(f'{named(k, f" (line {fam[k].line_no})")} has more than two partners. Give each couple a family of its own.')
     refs = list(records)
     ids = {ref: i for i,ref in enumerate(refs)}
     links = [(refs[p], refs[c], k) for k,u in unions.items() for p in u.parents for c in u.children if (refs[p], refs[c], k) not in false]
@@ -1414,10 +1424,10 @@ def validate_links(records, fam, unions, report, lines, false=(), loops=None):
             loose |= no_birth_links(records[c], homes, records)
         firm = [link for link in links if link not in loose]
         if left := in_loops(firm):
-            raise ValueError(loop_message(ids, firm, left))
+            raise ValueError(loop_message(ids, firm, left, lambda ref: f'the person at line {records[ref].line_no}' if hidden[ids[ref]] else ref, named))
         closing = closing_links(links, loose)
         if loops is not None:
-            loops.extend(dict.fromkeys((c, k) for _,c,k in closing))
+            loops.extend(dict.fromkeys((c, named(k)) for _,c,k in closing))
     cut_links([*false, *closing], ids, fam, unions)
     if missing and report is not None:
         report.append('unresolved links ('+', '.join(f'{v} {k}' for k,v in missing.items())+')')
@@ -1441,22 +1451,22 @@ def cut_links(closing, ids, fam, unions):
                 unions[k,p].children[i] = kept
 
 
-def read_records(path):
-    """Return the people and the families of a GEDCOM file by ID, or stop with one clear sentence."""
+def read_records(path, show=False):
+    """Return the people and the families of a GEDCOM file by ID, or stop with one clear sentence. `show` is --show-living."""
     text, encoding, *_ = read_text(path)
     if 'fallback' in encoding or 'invalid' in encoding:
         print('Note: the file does not name its character set clearly, so names can show wrong letters. Export it again as UTF-8.', file=sys.stderr)
     roots, errors, _ = parse(text)
     if errors:
         raise ValueError(errors[0].split('.')[0]+'. Run gedcom_check.py on the file, and correct the lines that it names.')
-    seen = set()
+    seen, twice = {}, None
     for n in roots:
         if n.tag in ('INDI','FAM'):
             if not n.xref:
                 raise ValueError(f'the record at line {n.line_no} has no ID.')
             if n.xref in seen:
-                raise ValueError(f'the record at line {n.line_no} repeats the ID {n.xref}. Give one of the two records a new ID.')
-            seen.add(n.xref)
+                twice = twice or (seen[n.xref], n)
+            seen.setdefault(n.xref, n)
     records = {n.xref: n for n in roots if n.tag == 'INDI' and n.xref}
     if not records:
         raise ValueError('the file holds no people (INDI records).')
@@ -1467,23 +1477,30 @@ def read_records(path):
             n.children = [c for c in n.children if c.tag not in ('CONC','CONT')]
     # A shared note can say that a grave is only reserved, or that the person lives.
     notes = {n.xref: n for n in roots if n.tag in ('NOTE','SNOTE') and n.xref}
-    for link in [x for n in records.values() for tag in ('DEAT','BURI','CREM') for e in n.find(tag) for x in e.walk()] if notes else ():
+    for link in [x for n in roots if n.tag=='INDI' for tag in ('DEAT','BURI','CREM') for e in n.find(tag) for x in e.walk()] if notes else ():
         if link.tag in ('NOTE','SNOTE') and link.value.strip() in notes:
             link.children.append(notes[link.value.strip()])
+    if twice:
+        # Only now each text is whole, so a hidden person is known.
+        first, n = twice
+        ref = n.xref if all(x.tag=='INDI' and not private(x, show) for x in twice) else f'of the record at line {first.line_no}'
+        raise ValueError(f'the record at line {n.line_no} repeats the ID {ref}. Give one of the two records a new ID.')
     return records, {n.xref: n for n in roots if n.tag == 'FAM' and n.xref}
 
 
-def find_person(ids, wanted):
-    """Return the ID that the user means, with or without @ and in capital or small letters."""
+def find_person(ids, wanted, shown=()):
+    """Return the ID that the user means, with or without @ and in capital or small letters. A message can give the IDs in `shown` as examples."""
     key = '@'+wanted.strip().strip('@')+'@'
     found = [key] if key in ids else [k for k in ids if k.casefold()==key.casefold()]
     if len(found)!=1:
-        raise ValueError(f"no person has the ID {wanted}. The IDs in this file look like {', '.join(islice(ids, 3))}.")
+        examples = ', '.join(islice(shown, 3))
+        raise ValueError(f'no person has the ID {wanted}. '+(f'The IDs in this file look like {examples}.' if examples
+                         else 'Look for the lines that end in INDI: the ID stands before this word.'))
     return found[0]
 
 
 def load(path, show=False, allow_large=False, report=None, title=None, disproven=None, loops=None, undated=None):
-    records, fam = read_records(path)
+    records, fam = read_records(path, show)
     if len(records)>5000 and not allow_large:
         raise ValueError('the file holds more than 5,000 people. Choose a part with --focus @ID@ --generations 3.')
     title_note(title, records, show)
@@ -1546,7 +1563,7 @@ def load(path, show=False, allow_large=False, report=None, title=None, disproven
             unions[k].children[i] = ', '.join(key for key in SIGNS if any(key in mark for mark in found.values()))
             if len(set(found.values()))>1:
                 unions[k].ties[i] = {ids[ref]: mark for ref, mark in found.items()}
-    validate_links(records,fam,unions,report,links,false,loops)
+    validate_links(records,fam,unions,report,links,false,loops,hidden)
     people = []
     for i,n in enumerate(records.values()):
         if hidden[i]:
@@ -3204,7 +3221,8 @@ function reset(focus=false){
   $('status').textContent=T.all;
   if(focus)byId[active].focus({preventScroll:true});
 }
-const fold=s=>s.toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const letters={'ł':'l','ø':'o','đ':'d','ð':'d','ı':'i','ß':'ss','œ':'oe','æ':'ae'};
+const fold=s=>s.toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[łøđðıßœæ]/g,c=>letters[c]);
 function closeSearch(){matches.hidden=true;search.value=''}
 function filter(showAll=false){
   const q=fold(search.value.trim());
@@ -3385,7 +3403,7 @@ openTree();
 
 
 MADE_HERE = '<meta name="generator" content="family_tree.py">'
-PAPERS = {'A3':(297,420),'A2':(420,594),'A1':(594,841),'A0':(841,1189)}
+PAPERS = {'A4':(210,297),'A3':(297,420),'A2':(420,594),'A1':(594,841),'A0':(841,1189)}
 
 
 def document(people, unions, title, focus, paper=None, report=None, show=False):
@@ -3530,7 +3548,7 @@ def draw(source, target, args):
     people, unions, ids = load(source, args.show_living, args.generations is not None, omitted_links, args.title, disproven, loops, undated)
     named = [f'{ref} in {k}' for ref,k in loops if not people[ids[ref]].hidden]
     undated = [(line, people[ids[ref]]) for line,ref in undated]
-    focus = ids[find_person(ids, args.focus)] if args.focus else None
+    focus = ids[find_person(ids, args.focus, (ref for ref,i in ids.items() if not people[i].hidden))] if args.focus else None
     original = len(people)
     link_count = sum(len(u.parents)+len(u.children) for u in unions)
     if args.generations is not None:

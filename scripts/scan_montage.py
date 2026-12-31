@@ -518,14 +518,40 @@ def make_strip(
 ):
     from PIL import ImageEnhance
 
-    strip, _, _, side, upright = cut_box(path, box, half, rotate)
+    strip, _, page, side, upright = cut_box(path, box, half, rotate)
     if contrast != 1.0:
         strip = ImageEnhance.Contrast(strip).enhance(contrast)
     height = max(1, round(width * strip.size[1] / strip.size[0]))
     result = strip.resize((width, height))
     result.info["frame_side"] = side
     result.info["upright"] = upright
+    result.info["shrink"] = strip.width / width
+    result.info["small"] = max(page) <= THUMBNAIL_SIDE and strip.width < width / 2
     return result
+
+
+THUMBNAIL_SIDE = 1000  # A register page with a shorter long side is often a preview.
+SHRINK_LIMIT = 3  # Small script can get lost in a strip that shrinks the scan more than this.
+
+
+def shrink_note(shrinks: dict[int, float], width: int) -> str:
+    """Say how much smaller the writing is than on the scans, by frame number, and which --width keeps more of it."""
+    high = {number: shrink for number, shrink in shrinks.items() if shrink > SHRINK_LIMIT}
+    if not high:
+        return ""
+    where = f" in frames {list_ranges(high)}" if len(high) < len(shrinks) else ""
+    up_to = "up to " if len(set(high.values())) > 1 else ""
+    wider = math.ceil(max(high.values()) * width / SHRINK_LIMIT / 100 - 1e-9) * 100
+    return (f"Letters are {up_to}{round(max(high.values()), 1):g} times smaller than on the scans{where}, so small script can get lost. "
+            f"To see more, run again with --width {wider} or a narrower --box, and another --prefix.")
+
+
+def small_note(small: list[int]) -> str:
+    """Name the frames that look like thumbnails."""
+    if not small:
+        return ""
+    return (f"Small scans, at most {THUMBNAIL_SIDE} pixels on the long side: frame{'s' if len(small) > 1 else ''} {list_ranges(small)}. "
+            "The sheet enlarges them and shows no more detail. If they are thumbnails, download the full size before you search them for names.")
 
 
 def build_spread(
@@ -555,7 +581,10 @@ def build_spread(
         except OSError as exc:
             raise ValueError(f"{exc} (source: {path}). {frame_advice(path, exc)}, then run the command again.") from exc
     height = bands[0].height
+    small = [frame_number(path) for path, band in zip((left, right), bands) if band.info["small"]]
+    shrinks = {frame_number(path): band.info["shrink"] for path, band in zip((left, right), bands)}
     if bands[1].height != height:
+        shrinks[frame_number(right)] *= bands[1].height / height
         bands[1] = bands[1].resize((max(1, round(bands[1].width * height / bands[1].height)), height))
     gutter, top = 40, 18
     sheet = Image.new("L", (bands[0].width + gutter + bands[1].width, top + height), 255)
@@ -581,6 +610,9 @@ def build_spread(
         print(f"Both frames are wider than high, so each may already show two facing pages: {left.name}, {right.name}. If they do, this sheet sets "
               f"the rows of two openings side by side. To cut the band from one frame, use --first {number} --last {number} in place of --spread.",
               file=sys.stderr)
+    for note in (shrink_note(shrinks, width), small_note(small)):
+        if note:
+            print(note, file=sys.stderr)
     return target
 
 
@@ -647,6 +679,8 @@ def build_sheets(
     on_sheet=None,
     sides: Counter | None = None,
     upright: list[int] | None = None,
+    shrinks: dict[int, float] | None = None,
+    small: list[int] | None = None,
 ) -> list[Path]:
     from PIL import Image, ImageDraw, ImageFont
 
@@ -680,6 +714,10 @@ def build_sheets(
                     sides[strip.info["frame_side"]] += 1
                 if upright is not None and strip.info["upright"]:
                     upright.append(frame_number(current))
+                if shrinks is not None:
+                    shrinks[frame_number(current)] = strip.info["shrink"]
+                if small is not None and strip.info["small"]:
+                    small.append(frame_number(current))
                 label = f"{tokens[current]}\n{strip.info['frame_side']}"
                 row = Image.new("L", (label_width + width, max(36, strip.height + 4)), 255)
                 row.paste(strip, (label_width, 0))
@@ -869,7 +907,7 @@ def run(argv: list[str] | None = None) -> int:
                     help="Half of spread to crop after rotation; 'auto' takes right half on landscape images")
     ap.add_argument("--rotate", type=int, choices=[0, 90, -90, 180], default=0, help="Rotation in degrees before crop. A positive value turns the scan counterclockwise")
     ap.add_argument("--per-sheet", type=int, help="Frames stacked per strip sheet (default: 12)")
-    ap.add_argument("--width", type=int, help="Strip width in pixels (default: 1000)")
+    ap.add_argument("--width", type=int, help="Strip width in pixels (default: 1000). A note names a wider one if the letters get more than 3 times smaller")
     ap.add_argument("--contrast", type=float, default=1.0, help="Contrast multiplier (default: 1.0)")
     ap.add_argument("--prefix", help="Filename prefix for output sheets (default: strip-, spread- with --spread, or tile- with --tiles)")
     args = ap.parse_args(argv)
@@ -981,6 +1019,8 @@ def run(argv: list[str] | None = None) -> int:
         out_dir.mkdir(parents=True, exist_ok=True)
         sides: Counter = Counter()
         upright: list[int] = []
+        shrinks: dict[int, float] = {}
+        small: list[int] = []
         if args.tiles:
             sizes = build_tiles(frames, args.box, args.half, args.rotate, args.contrast, args.tiles, out_dir,
                                 "tile-" if args.prefix is None else args.prefix, sides, upright)
@@ -988,7 +1028,7 @@ def run(argv: list[str] | None = None) -> int:
             written = build_sheets(
                 frames, args.box, args.half, args.rotate, args.width, args.contrast,
                 args.per_sheet, out_dir, "strip-" if args.prefix is None else args.prefix,
-                on_sheet=lambda target: print(target, flush=True), sides=sides, upright=upright,
+                on_sheet=lambda target: print(target, flush=True), sides=sides, upright=upright, shrinks=shrinks, small=small,
             )
     except MontageFailure as exc:
         src = f" (source: {exc.failed_source})" if exc.failed_source else ""
@@ -1041,6 +1081,9 @@ def run(argv: list[str] | None = None) -> int:
     if side and args.box != (0, 0, 1, 1):  # A strip of the whole half marks no entry.
         print(f"Box on the whole page for artifact-region.csv, for the {side} half: {whole_page_box(args.box, side)}."
               f"{' Full frames keep the --box values.' if sides['full'] else ''}", file=sys.stderr)
+    for note in (shrink_note(shrinks, args.width), small_note(small)):
+        if note:
+            print(note, file=sys.stderr)
     print(f"Frames: {len(frames)}; sheets: {len(written)}", file=sys.stderr)
     return 0
 

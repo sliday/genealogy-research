@@ -63,13 +63,16 @@ class TestGedcomChronology(unittest.TestCase):
 
     def test_skip_uncertain_invalid_or_conflicting_dates(self) -> None:
         for death in (
-            "ABT 1900", "EST 1900", "BEF 1900", "BET 1898 AND 1900", "1899/1900",
+            "ABT 1900", "EST 1900", "1899/1900",
             "@#DJULIAN@ 1900", "JULIAN 1900", "29 FEB 1900", "31 APR 1900", "0000",
             "ABC 1900", "1900\n3 PHRASE uncertain", "1900\n2 DATE 1940",
             "1900\n1 DEAT\n2 DATE 1940",
         ):
             with self.subTest(death=death):
                 self.assertEqual(self.warnings(f"1 BIRT\n2 DATE 1920\n1 DEAT\n2 DATE {death}"), [])
+        for death in ("BEF 1900", "BET 1898 AND 1900"):
+            with self.subTest(death=death):
+                self.assertEqual(self.warnings(f"1 BIRT\n2 DATE 1920\n1 DEAT\n2 DATE {death}"), ["@I1@: death before birth (DEAT line 7, BIRT line 5)"])
 
     def test_no_inferences_from_family_links_or_nested_dates(self) -> None:
         events = (

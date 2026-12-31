@@ -12,7 +12,7 @@ Security & quality checks run before printing:
   - Rejects remote image URLs (only local files or data:image/ URIs allowed), also in styles and backgrounds
   - Verifies that local images and linked files exist, and that browsers can show the images
   - Rejects a JPEG or PNG image that lost its end during download
-  - Gives review notes, which do not stop the export: a plain number such as [7] beyond the source
+  - Gives review notes, which do not stop the export: a plain number such as [7] or a range such as [5-7] beyond the source
     list, HTML comments, file paths that work on one computer only, escaped prompts, grade tags
     without a color, links that lead nowhere, links to private case files, DNA files or a family tree
     file, links to interviews and recordings, web links that may hold a login or key or that share a cloud folder, email addresses, phone numbers, hidden text, files outside
@@ -28,6 +28,10 @@ Security & quality checks run before printing:
     people, links to a shared AI chat, citation marks that an AI chat left, a full birth date of the last 110 years
     without a death, life years in brackets that run backwards, and with --check-only a PDF older than the report
   - With --check-only lists the files to send with the report, and gives the total size with the report from 1 MB on
+  - With --family-copy writes a second file beside the report, such as report-family.html, without email addresses, phone,
+    identity and kit numbers, home folders, links that hold a login and HTML comments. It never changes the report or an
+    older copy, and it counts the notes that you still have to review. It cannot find all private details:
+    read the copy yourself for phone numbers, home addresses, names of living people and pictures
   - Stops with exit code 2 at a file that is not UTF-8 text
   - Enforces strict Content-Security-Policy and disables browser networking
   - Uses atomic staging so a failed render never clobbers an existing PDF
@@ -39,6 +43,7 @@ Security & quality checks run before printing:
 Usage:
   python3 scripts/build_pdf.py --html case/report.html --check-only
   python3 scripts/build_pdf.py --html case/report.html --out case/report.pdf
+  python3 scripts/build_pdf.py --html case/report.html --family-copy
 """
 from __future__ import annotations
 
@@ -238,7 +243,9 @@ SHARED_ROW_RE = re.compile(r"(?<![a-z])(?:grand|god|step)?(?:parents|children|si
 HOME_PATH_RE = re.compile(
     r"(?:(?<![\w./~:-])|(?<=file://)|(?<=file:)|(?<=localhost))(?:/Users/(?!Shared\b)[^\s/<>\"']|/home/[^\s/<>\"'][^/\n<>\"]{0,60}/[^\s<>\"'])"
     r"|(?<![^\W_])(?i:[a-z]:[\\/](?:Users|Documents and Settings)[\\/](?!(?:Public|Default|All Users)\b))[^\s\\/<>\"']")
-SHOWN_PATH_RE = re.compile(rf"(?:{HOME_PATH_RE.pattern})[^\s<>\"']*")
+# A folder name can hold spaces, as in C:\\Users\\Ada Mill\\My tree\\a.txt.
+SHOWN_PATH_RE = re.compile(
+    rf"(?:{HOME_PATH_RE.pattern})(?:[^\s\\/<>\"']{{0,80}}(?:[ ](?![A-Za-z]:|/)[^\s\\/<>\"']{{1,80}}){{0,3}}[\\/]){{0,30}}(?:[^\s\\/<>\"'.,;]{{0,80}}(?:[ ][^\s\\/<>\"'.,;]{{1,80}}){{0,5}}\.[A-Za-z]\w{{1,4}}(?!\w)|[^\s<>\"']*)")
 PRINT_CSP = (
     "default-src 'none'; script-src 'none'; connect-src 'none'; "
     "frame-src 'none'; object-src 'none'; media-src 'none'; "
@@ -255,9 +262,9 @@ REMOTE_URL_RE = re.compile(r"\s*(?:https?:|ftp:|[\\/]{2})", re.IGNORECASE)
 # [2] or [2, f. 14v]. A list of bare numbers such as [2, 3] names no single source.
 CITATION_RE = re.compile(r"\[([0-9]+)(?:\s*[,;:](?![0-9,;:\s]*\])[^\]]*)?\]")
 # A plain [7] may be a citation unless it is a folio, a count, or the second date of 1 [13] January.
-# [2, 9] and [9, f. 14v] count too. The limits keep a long unclosed bracket fast.
+# [2, 9], [5–7] and [9, f. 14v] count too. The limits keep a long unclosed bracket fast.
 PLAIN_CITATION_RE = re.compile(
-    r"\[([0-9]{1,2}(?:\s*[,;]\s*[0-9]{1,2}){0,9})(\s*(?:[,;]|:(?![0-9]))[^\[\]]{0,200})?\](?!\w)"
+    r"\[([0-9]{1,2}(?:\s?[-\u2013]\s?[0-9]{1,2})?(?:\s*[,;]\s*[0-9]{1,2}(?:\s?[-\u2013]\s?[0-9]{1,2})?){0,9})(\s*(?:[,;]|:(?![0-9]))[^\[\]]{0,200})?\](?!\w)"
 )
 LOCATOR_WORDS = (
     r"(?:pp?|ff?|fol|folios?|fo|ss?|str|kk?|karta|nr|no|act|akt|bl|blatt|seite|page|image|img|frame|entry|item|sheet|"
@@ -379,6 +386,10 @@ ONE_SOURCE_RE = re.compile(r"(?:source|źródł(?:o|e|em|u)|quelle|источн�
 SPACED_CITATION_RE = re.compile(r"\[\s{0,3}([0-9]{1,2}(?:\s{0,3}[,;\u2013-]\s{0,3}[0-9]{1,2}){0,9})\s{0,3}(?=[\],;)])")
 UNIT_BEFORE_RE = re.compile(r"(?:(?<![^\W\d_])(?:[kcdm]?m|[кдсм]?м|ha|ft|in|yd|mi)|(?<![0-9])[0-9]{1,2})\s{0,2}\Z")
 # Raised digits such as ¹ or ¹⁻³ cite a source, but ² and ³ after a unit do not.
+# "lines [4-6]", "1879 [10-12]" and "k. 12 [13-14]" give a range of the record and no sources.
+RANGE_OF_RECORD_RE = re.compile(
+    r"(?:[0-9][,.]?|(?<![^\W_])(?:lines?|lea(?:f|ves)|rows?|columns?|cols?|verso|recto|children|child|people|persons?|houses?|weeks?|months?|years?|ages?|aged|about|circa|ca|approximately|streets?|stron[ay]?|wiersz\w{0,2}|"
+    r"kolumn\w|dzieci|dom(?:y|u|ów)?|około|ok|kinder|haus|häuser|zeilen?|spalten?|alter|etwa|строк\w|столб\w{1,4}|дет[ие]й?|дома?|около|рядк\w{1,2}|стовп\w{1,4}|діт\w{1,2}|будин\w{1,3}|близько)\.?)\s{0,3}\Z", re.IGNORECASE)
 RAISED = "⁰¹²³⁴-⁹"
 PLAIN_DIGITS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
 RAISED_RE = re.compile(rf"((?<![^\W\d_])(?:[kcdm]?m|[кдсм]?м|ha|ft|in|yd|mi)\s?(?=[²³](?![{RAISED}])))?([{RAISED}]+)(?:[⁻–-][{RAISED}]+)?")
@@ -401,6 +412,54 @@ MORE_PHONES_RE = re.compile(
 PHONE_PARTS = "viber signal tālr ta\u0304lr ☎ ☏ ✆ 📞 📱 fono fone foni telefoon telem vil cellular puh tlf whats τηλ טלפון هاتف portable celular mobil mobiel gsm κιν נייד contact".split()
 # Each phone number holds six digits near each other. This quick test spares most reports the two slow searches.
 SIX_DIGITS_RE = re.compile(rf"\d(?:{_PHONE_GAP}{{0,3}}\d){{5}}")
+# A number of the United States or Canada without a phone word: (555) 123-4567, 555-123-4567 or 555.123.4567.
+AMERICAN_PHONE_RE = re.compile(
+    r"(?<![\w./=#&?%-])(?<![0-9]:)(?:\+?1[ .-]?)?(?:\([2-9][0-9]{2}\)\s?[0-9]{3}[-. \u2010\u2011\u2013]|[2-9][0-9]{2}([-.\u2010\u2011\u2013])[0-9]{3}\1)[0-9]{4}(?![\w-]|\.\w|/(?![2-9][0-9]{2}[-.])\w)")
+AMERICAN_QUICK_RE = re.compile(r"[2-9][0-9]{2}[).\u2010\u2011\u2013-]\s?[0-9]{3}[-. \u2010\u2011\u2013][0-9]{4}")
+# Usual ways to write a phone number that a call number can share. They give a note, and the family copy keeps them.
+LOOSE_PHONE_RE = re.compile(
+    r"(?<![\w./=#&?%+-])(?<![0-9][ \u00a0])(?:8[ -]?\(?[0-9]{3}\)?[ -][0-9]{3}[ -][0-9]{2}[ -][0-9]{2}|0[0-9]{4}[ -][0-9]{6}|0[0-9]{2}[ -][0-9]{4}[ -][0-9]{4}|0[0-9]{3}[ -][0-9]{3}[ -][0-9]{3}"
+    r"|0[0-9](?:[ .][0-9]{2}){4}|\(0?[0-9]{2}\)\s?[0-9]{3}[ -][0-9]{2}[ -][0-9]{2}|[2-9][0-9]{2}[ /][0-9]{3}-(?!(?:1[5-9]|20)[0-9]{2}(?![0-9]))[0-9]{4}"
+    r"|[2-9][0-9]{2}[ \u00a0][0-9]{3}[ \u00a0](?!1[5-9][0-9]{2}(?![0-9])|20[0-3][0-9](?![0-9]))[0-9]{4})(?![\w-]|[ \u00a0][0-9]|[./]\w)")
+# Only a long run of digits and signs can hold one of these numbers.
+NUMBER_RUN_RE = re.compile(r"[(+0-9][-0-9( .][-0-9() ./\u00a0\u2010\u2011\u2013]{7,}")
+WRITTEN_AT_RE = re.compile(r"(?<![\w.+-])[\w.+-]{1,64}(?:\s?[\[(]\s?(?:at|@)\s?[\])]\s?|\s@\s?|@\s)(?:[\w-]{1,63}\.){1,8}[^\W\d_]{2,24}\b", re.IGNORECASE)
+# A film, an act or a call number can look the same, so the word before it decides.
+RECORD_WORD_RE = re.compile(
+    r"(?:(?:micro|mikro)?film\w{0,2}|rolls?|reels?|vol(?:umes?)?|books?|acts?|akt\w{0,2}|entry|entries|pages?|pp?|ff?|fol(?:ios?)?|images?|img|items?|records?|cert(?:ificates?)?|files?|series|fonds?"
+    r"|ref(?:erences?)?|sygn(?:atur\w{0,2})?|signatur|zesp(?:ół|o\u0301ł)?|bestand|inv(?:entar\w{0,2})?|cases?|doc(?:uments?)?|code|id|rg|mg|dgs|fhl|lds|nara"
+    r"|acc(?:essions?)?|box(?:es)?|barcodes?|petitions?|declarations?|folders?|lots?|dossiers?|registre|registers?|cat(?:alog(?:ue)?)?|serial|isbn"
+    r"|bundles?|tek[aiąę]|sections?|kart[ayęą]|sheets?|plots?|graves?|memorial|neg(?:atives?)?"
+    r"|микрофильм\w{0,2}|пл[её]нк\w|фонд\w{0,2}|опис[ьи]|дел[оа]|справ[аи]|акт\w{0,2}|запис[ьи]|лист\w{0,2}|шифр|арк)", re.IGNORECASE)
+NUMBER_WORDS = {"no", "nos", "nr", "nrs", "num", "number", "numbers", "numer", "nummer", "№", "#"}
+NUMBER_JOINS = {",", ";", "&", "/", "and", "i", "und", "et", "e", "y", "и", "і", "та"}
+# A full stop after another word ends the sentence, as in "He read the book. 555-123-4567".
+SHORT_WORDS = {"no", "nos", "nr", "vol", "p", "pp", "f", "ff", "fol", "img", "cert", "ref", "sygn", "zesp", "inv", "doc", "id", "akt", "арк", "cat", "acc", "ser", "neg"}
+RECORD_TOKEN_RE = re.compile(r"[^\W\d_]+\.?|[0-9][0-9.-]*|[№#,;&/]")
+# The next numbers in a list such as "Tel. 601 234 567, 602 345 678 or 603 456 789".
+NEXT_NUMBER = (r"(?!(?:1[5-9]|20)[0-9]{2}(?![0-9])|[0-9]{1,2}[ ./-][0-9]{1,2}[ ./-](?:1[5-9]|20)[0-9]{2}(?![0-9])"
+               r"|[0-9][ .]?[0-9]{3}[ .]?[0-9]{3}\s(?!(?:or|and|i|lub|oraz|oder|und|или|и|або|та|ou|et|o|y|e)(?!\w))[^\W\d_])"  # "1234567 acts" is a count.
+               r"(?:\+?[0-9(](?:[ .()-]{0,2}[0-9]){6,13}|[A-Z]{1,2}[0-9]{6,9})(?!\w)")
+NEXT_NUMBER_RE = re.compile(NEXT_NUMBER, re.IGNORECASE)
+NUMBER_LIST_RE = re.compile(
+    r"(?<=\[number\])(?:(?:\s?\([^()0-9\n]{1,20}\))?\s{0,5}(?:[,;/&]|(?<!\w)(?:or|and|i|lub|oraz|oder|und|или|и|або|та|ou|et|o|y|e)(?!\w))\s{0,2}(?:(?:or|and)\s)?" + NEXT_NUMBER + r"){1,200}", re.IGNORECASE)
+# What the family copy must not leave without a note: a run of six digits that is no date, or the rest of a path.
+SOME_DATE_RE = re.compile(r"(?<!\d)(?:\d{1,2}[ ./-]\d{1,2}[ ./-](?:1[5-9]|20)\d\d|(?:1[5-9]|20)\d\d[ ./-]\d{1,2}[ ./-]\d{1,2}|(?:1[5-9]|20)\d\d)(?!\d)")
+HIDDEN_MARK_RE = re.compile(r"\[(?:number|address|path)\]")
+PATH_REST_RE = re.compile(r"(?<=\[path\])(?=[^\n|]{0,80}[\\/][^\W\d])")
+# "eva@example.org:/home/eva/a.ged": the check for a home folder passes a path after a colon.
+PATH_AFTER_COLON_RE = re.compile(r"(?<!\w):\x01{0,5}(?=/(?:Users|home)/[^\s/])")
+# In the text that left_beside() reads, these signs stand for a tag inside a line, for <br> and for the end of a paragraph, row or list item.
+TAG_MARK, BREAK_MARK, END_MARK = "\x01", "\x02", "\x03"
+# A tag or a line end can cut a detail in two, so that only one part is hidden: "PESEL 855448<b>53944</b>".
+CUT_DETAIL_RE = re.compile(
+    r"(?<=\[number\])[ \u00a0().-]{0,3}\x01[\x01 \u00a0().-]{0,5}(?=[0-9])|[0-9][ \u00a0().-]{0,3}\x01[\x01 \u00a0().-]{0,5}(?=\[number\])|(?<=\[address\])\x01{1,5}(?=[\w-])|[\w.+-]\x01{1,5}(?=\[address\])"
+    r"|(?<=\[path\])[ .,\u00a0-]{0,3}[\x01\x02\n][\x01\x02\n \u00a0-]{0,8}(?=[\w\\/])")
+# A year on the next line is no part of a number.
+CUT_NUMBER_RE = re.compile(r"(?<=\[number\])[\s\x01\x02().-]{0,3}[\n\x02][\s\x01\x02().-]{0,8}(?=[0-9])")
+# A link that names a person by a phone number or an email address.
+CONTACT_LINK_RE = re.compile(r"\s*(?:mailto|tel|sms):|//(?:www\.)?wa\.me/|[?&;](?:phone|tel|mobile|whatsapp|e-?mail|mail|to)=[^&]", re.IGNORECASE)
+CSS_COMMENT_RE = re.compile(r"/\*.*?(?:\*/|\Z)", re.DOTALL)
 # Prompts of the Markdown template that are left in the HTML report.
 SQUARE_PROMPT_RE = re.compile(r"\[(?:Status|YYYY-MM-DD)\](?!\s?\[sic|[\[(])|\[List each independence_group [^\[\]]{1,200}\.\]")
 # "The column reads [Status]" gives the words of a source.
@@ -1490,8 +1549,11 @@ class ReportInspector(html.parser.HTMLParser):
             seen = start
             before = data[start - 20:start] if start >= 20 else previous + data[:start]
             located = bool(LOCATOR_INSIDE_RE.match(match[2] or ""))
-            for number in re.findall("[0-9]+", match[1]):
-                self.plain_citations.append((number, located, line, before, data[end:end + 20], len(self.chunks) + 1))
+            for first, number in re.findall(r"(?:([0-9]+)\s?[-\u2013]\s?)?([0-9]+)", match[1]):
+                # [05-12] is a month and a day.
+                if first and (first[0] == "0" or int(first) >= int(number) or not re.search("[,;]", match[1]) and RANGE_OF_RECORD_RE.search(before[-20:])):
+                    continue
+                self.plain_citations.append((number, located and not first, line, before, data[end:end + 20], len(self.chunks) + 1))
 
 
 def local_path(html_path: Path, target: SplitResult) -> Path:
@@ -2038,7 +2100,30 @@ def find_phones(text: str) -> list[int]:
         return []
     low = text.lower()
     more = (MORE_PHONES_RE,) if any(part in low for part in PHONE_PARTS) else ()
-    return [m.start() for pattern in (PHONE_RE, PHONE_AFTER_WORDS_RE, *more) for m in pattern.finditer(text)]
+    found = [m.start() for pattern in (PHONE_RE, PHONE_AFTER_WORDS_RE, *more) for m in pattern.finditer(text)]
+    for run in NUMBER_RUN_RE.finditer(text):
+        for pattern in (AMERICAN_PHONE_RE, LOOSE_PHONE_RE):
+            found += [m.start() for m in pattern.finditer(text, run.start(), min(run.end() + 2, len(text))) if not after_record_word(text[max(0, m.start() - 80):m.start()])]
+    return found
+
+
+def after_record_word(before: str) -> bool:
+    """Tell whether a number after this text belongs to a film, an act or another record, as in "films no. 12, 13 and"."""
+    words = RECORD_TOKEN_RE.findall(before)
+    while len(words) > 1 and words[-1].lower() in NUMBER_JOINS and words[-2][0].isdigit():
+        del words[-2:]
+    numbered = False
+    if len(words) > 1 and words[-1].lower().rstrip(".") in NUMBER_WORDS:
+        numbered = True
+        words.pop()
+    if not words:
+        return False
+    if words[-1] in ("MS", "MSS"):  # "Ms" is a person.
+        return True
+    word = words[-1].lower()
+    if word[-1] == "." and word[:-1] not in SHORT_WORDS:
+        return False
+    return bool(RECORD_WORD_RE.fullmatch(word.rstrip("."))) or numbered and word == "call" or word == "line" and words[-2:-1] == ["manifest"] or word == "card" and words[-2:-1] in (["draft"], ["Draft"])
 
 
 def contact_lines(parser: ReportInspector) -> list[int]:
@@ -2061,6 +2146,8 @@ def contact_lines(parser: ReportInspector) -> list[int]:
             line += marked.count("\n", seen, place)
             seen = place
             lines.add(line)
+    if "@" in text or "at" in text and re.search(r"[\[(]\s?at\s?[\])]", text, re.IGNORECASE):
+        lines.update(lines_in_text(parser, lambda part: [m.start() for m in WRITTEN_AT_RE.finditer(part)]))
     if "@" in text:
         def find(part: str) -> list[int]:
             return [m.start() + m[0].index("@") for m in EMAIL_RE.finditer(URL_RE.sub(lambda url: " " * len(url[0]), part))] if "@" in part else []
@@ -2093,14 +2180,25 @@ def identity_places(text: str) -> list[int]:
     return more + [m.end() - 1 for m in IDENTITY_RE.finditer(text) if not DATE_END_RE.search(m[0])]
 
 
-def without_private(text: str) -> str:
-    """Hide an address, a number or a folder of a person in the text that a message quotes."""
+def without_private(text: str, before: str = "") -> str:
+    """Hide an address, a number or a folder of a person in the text that a message quotes. `before` is the text that stands in front of it."""
     text = URL_RE.sub(lambda url: "[address]" if holds_login(url[0]) else url[0], text)
     text = SHOWN_PATH_RE.sub("[path]", EMAIL_RE.sub("[address]", text))
+
+    def number(m: re.Match) -> str:  # The line ends stay, so that a later message names the correct line.
+        return "[number]" + "\n" * m[0].count("\n")
+
     if LONG_NUMBER_RE.search(text) or SIX_DIGITS_RE.search(text) or "codice" in text.lower():
-        text = MORE_IDENTITY_RE.sub("[number]", IDENTITY_RE.sub(lambda m: m[0] if DATE_END_RE.search(m[0]) else "[number]", text))
+        text = MORE_IDENTITY_RE.sub(number, IDENTITY_RE.sub(lambda m: m[0] if DATE_END_RE.search(m[0]) else number(m), text))
         for pattern in (PHONE_RE, PHONE_AFTER_WORDS_RE, MORE_PHONES_RE):
-            text = pattern.sub("[number]", text)
+            # The patterns stop at 15 digits, which can be in the middle of a second number. ESCAPED marks that place.
+            text = pattern.sub(lambda m: number(m) + ESCAPED * (sum(map(str.isdigit, m[0])) > 14), text)
+        if ESCAPED in text:
+            text = re.sub(ESCAPED + r"(?:[\s().\-\u2013\u2011/]{0,3}[0-9]){0,14}", lambda m: "\n" * m[0].count("\n"), text)
+        if AMERICAN_QUICK_RE.search(text):
+            text = AMERICAN_PHONE_RE.sub(lambda m: m[0] if after_record_word((before + m.string[max(0, m.start() - 80):m.start()])[-80:]) else number(m), text)
+        if "[number]" in text:
+            text = NUMBER_LIST_RE.sub(lambda m: NEXT_NUMBER_RE.sub(number, m[0]), text)
     return text
 
 
@@ -2590,6 +2688,166 @@ def drop_local_links(source: str) -> tuple[str, int]:
     return "".join(parts) + source[at:], links.count
 
 
+def private_link(address: str) -> bool:
+    """Tell whether a link holds a login, a phone number, an email address or a home folder."""
+    plain = unquote(unquote(address)) if "%" in address else address
+    return bool(CONTACT_LINK_RE.search(plain)) or holds_login(address) or "@" in plain and bool(EMAIL_RE.search(plain)) or bool(HOME_PATH_RE.search(plain))
+
+
+def left_beside(text: str) -> list[int]:
+    """Give the places of long numbers and rests of paths beside a hidden detail, on its line or within 200 letters in its paragraph. They can belong to it."""
+    if not (marks := [m.start() for m in HIDDEN_MARK_RE.finditer(text)]):
+        return []
+    plain = SOME_DATE_RE.sub(lambda m: "x" * len(m[0]), URL_RE.sub(lambda m: "x" * len(m[0]), text))
+    found = [m.start() for m in PATH_REST_RE.finditer(plain)] if "[path]" in plain else []
+    found += [m.end() for m in CUT_DETAIL_RE.finditer(text)] + [m.end() for m in CUT_NUMBER_RE.finditer(plain)]
+    for number in re.finditer(r"\d(?:[\s().\-\u2010\u2011\u2013/\x01\x02]{0,5}\d){5,}", plain):
+        at = bisect.bisect_left(marks, number.start())
+        between = (text[min(mark, number.start()):max(mark, number.start())] for mark in marks[max(0, at - 1):at + 1])
+        near = any("\n" not in part or len(part) < 200 and END_MARK not in part for part in between)
+        if near and not after_record_word(plain[max(0, number.start() - 80):number.start()]):
+            found.append(number.start())
+    return found
+
+
+class FamilyCopy(html.parser.HTMLParser):
+    """Write the report again without contact details, identity numbers, home folders, logins and comments. The lines keep their numbers."""
+
+    def __init__(self, source: str) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self.hidden = self.comments = 0
+        self.link, self.before = "a", ""
+        self.styles = "".join(re.findall(r"<style\b.*?</style", source, re.IGNORECASE | re.DOTALL))
+        self.left: set[int] = set()
+        self.shown: list[str] = []
+        self.starts: list[tuple[int, int]] = []
+        self.size = 0
+        self.feed(source)
+        self.close()
+        text = "".join(self.shown)
+        for place in left_beside(text) + [m.end() for m in PATH_AFTER_COLON_RE.finditer(text)]:
+            start, line = self.starts[bisect.bisect_right(self.starts, (place, len(source))) - 1]
+            self.left.add(line + text.count("\n", start, place))
+
+    def show(self, text: str) -> None:
+        self.starts.append((self.size, self.getpos()[0]))
+        self.shown.append(text)
+        self.size += len(text)
+
+    @staticmethod
+    def sign(tag: str) -> str:
+        return BREAK_MARK if tag == "br" else TAG_MARK if tag not in BLOCK_TAGS else "|" if tag in ("td", "th") else "|" + END_MARK
+
+    def mask(self, text: str, before: str = "") -> str:
+        if "://" in text:  # A web address stays whole or goes whole.
+            clean, at = "", 0
+            for url in URL_RE.finditer(text):
+                clean += without_private(text[at:url.start()], before + text[:at][-80:]) + ("[address]" if private_link(url[0]) else url[0])
+                at = url.end()
+            clean += without_private(text[at:], before + text[:at][-80:])
+        else:
+            clean = without_private(text, before)
+        if clean != text:
+            marks = [len(HIDDEN_MARK_RE.findall(value)) for value in (text, clean)]
+            self.hidden += marks[1] - marks[0]
+        return clean
+
+    def style(self, css: str) -> str:
+        """Drop the comments of a style. Its other text can only get a note."""
+        clean = CSS_COMMENT_RE.sub(lambda m: "\n" * m[0].count("\n"), css) if "/*" in css else css
+        self.comments += len(CSS_COMMENT_RE.findall(css)) if clean != css else 0
+        self.check(clean)
+        return clean
+
+    def check(self, value: str) -> None:
+        if not value.startswith("data:") and (self.mask(value, "file ") != value):
+            self.hidden -= 1  # It stays, so it does not count.
+            self.left.add(self.getpos()[0])
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        kept, name, line = [], tag, self.getpos()[0]
+        for key, value in attrs:
+            if key.endswith("href") and value and private_link(value):
+                self.hidden += 1
+                name = "span" if tag == "a" else tag  # A link without an address is plain text.
+            elif key.startswith("data-") and key not in self.styles:
+                self.hidden += value is not None and without_private(value) != value
+            elif not value:
+                kept.append((key, value))
+            elif key == "style":
+                kept.append((key, self.style(value)))
+            elif key.endswith("href") or key in {"src", "class", "id"}:
+                plain = unquote(value) if not value.startswith("data:") else ""
+                if EMAIL_RE.search(plain) or find_phones(re.sub("[_-]", " ", URL_RE.sub(" ", plain))) or HOME_PATH_RE.search(plain):
+                    self.left.add(line)
+                kept.append((key, value))
+            else:
+                kept.append((key, self.mask(value)))
+                clean = kept[-1][1]
+                if clean != value and left_beside(clean) or not value.startswith("data:") and (find_phones(URL_RE.sub(" ", clean)) or WRITTEN_AT_RE.search(clean)):
+                    self.left.add(line)
+        if tag == "a":
+            self.link = name
+        if tag in BLOCK_TAGS:  # As in contact_lines(): two cells are no one word.
+            self.before += "|"
+        self.show(self.sign(tag))
+        old = self.get_starttag_text() or ""
+        rest = "".join(f" {k}" if v is None else f' {k}="{html.escape(v)}"' for k, v in kept)
+        self.parts.append(old if kept == attrs else f"<{name}{rest}{chr(10) * (old.count(chr(10)) - rest.count(chr(10)))}>")
+
+    handle_startendtag = handle_starttag
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in BLOCK_TAGS:
+            self.before += "|"
+        self.show(self.sign(tag))
+        self.parts.append(f"</{self.link if tag == 'a' else tag}>")
+
+    def handle_data(self, data: str) -> None:
+        if self.cdata_elem == "style":
+            self.parts.append(self.style(data))
+            return
+        clean = self.mask(data, self.before)
+        self.parts.append(html.escape(clean, quote=False))
+        self.show(clean)
+        self.before = (self.before + data)[-80:]
+
+    def handle_decl(self, decl: str) -> None:
+        self.parts.append(f"<!{decl}>")
+
+    def handle_comment(self, data: str) -> None:
+        self.comments += 1
+        self.parts.append("\n" * data.count("\n"))
+
+
+def family_copy(html_path: Path) -> int:
+    """Write the masked copy beside the report, and count what is left to review."""
+    copy = html_path.with_name(f"{html_path.stem}-family.html")
+    made = FamilyCopy(html_path.read_text(encoding="utf-8"))
+    try:
+        with copy.open("x", encoding="utf-8") as out:
+            out.write("".join(made.parts))
+    except FileExistsError:
+        print(f"Error: the family copy exists already: {copy}. Rename or delete it first.", file=sys.stderr)
+        return 2
+    except OSError as exc:
+        print(f"Error: cannot write the family copy {copy}: {exc.strerror}. Copy the report to a folder that you can change.", file=sys.stderr)
+        return 2
+    notes: list[str] = []
+    problems, missing = check_html(copy, None, notes)
+    if made.left:
+        notes.append(f"review the copy {on_lines(sorted(made.left))}: a long number, an address or a part of a path is left beside a hidden detail or inside a tag. "
+                     "Remove it by hand if it is private. Leave the number of a record")
+    for note in problems + missing + notes:
+        print(f"Note: {note}.", file=sys.stderr)
+    left = len(problems + missing + notes)
+    print(f"Family copy: {copy}\nHidden: {made.hidden} private detail{'s' * (made.hidden != 1)} and {made.comments} comment{'s' * (made.comments != 1)}. "
+          f"The report itself is unchanged; keep it private.\nStill to review: {left} note{'s' * (left != 1)}. This check cannot find all private details. "
+          "Before you send the copy, read all of it for phone numbers, home addresses, names and dates of living people, links, file names and pictures.")
+    return 0
+
+
 def complete_size(pdf_path: Path) -> int:
     """Give the size of a PDF that has its header and end marker, or 0."""
     try:
@@ -2742,7 +3000,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--check-only", action="store_true", help="Validate HTML and images without printing PDF")
     ap.add_argument("--chrome", help="Path to Chrome/Chromium/Edge (or set CHROME_PATH)")
     ap.add_argument("--png-dir", type=Path, help="Optional directory to render PDF pages to PNG via pypdfium2")
+    ap.add_argument("--family-copy", action="store_true", help="Write a copy without contact details and identity numbers beside the report, such as report-family.html, and count what is left to review")
     args = ap.parse_args(argv)
+    if args.family_copy and args.out:
+        ap.error("--family-copy writes an HTML file beside the report. Leave out --out, read the copy, then make a PDF of it")
+    if args.family_copy and args.check_only:
+        ap.error("--check-only writes no file, but --family-copy does. Use one of them. --family-copy checks the report too")
 
     html_path = args.html.expanduser().resolve()
     if not html_path.is_file():
@@ -2767,6 +3030,8 @@ def main(argv: list[str] | None = None) -> int:
         print("Error: HTML validation failed:", file=sys.stderr)
         for p in problems:
             print(f"  - {p}", file=sys.stderr)
+    if args.family_copy and not problems and not missing:
+        return family_copy(html_path)
     for note in notes:
         print(f"Note: {note}.", file=sys.stderr)
     if problems or missing:

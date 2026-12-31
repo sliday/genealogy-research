@@ -32,7 +32,7 @@ Normative references:
    - existing sources, repositories, notes, media, and external IDs;
    - living or possibly living people.
 5. List the sources the tree already cites. Use `python3 scripts/gedcom_check.py FILE.ged --list-sources @I12@` for one person with their families, or leave out the ID for the whole tree. It also takes a register ID such as `P-0001`, if the person holds it in a `REFN` line. Open the promising ones before you search for new records. The output can name living people, so keep it private.
-   To plan the next search, run `--list-gaps @I1@`. It lists each ancestor whose father or mother is missing, nearest generation first. To name how two people are related, run `--kinship @I1@ @I9@` (both also take a register ID such as `P-0001`) and copy the path and its uncited links into the answer. Do not count generations by eye.
+   To plan the next search, run `--list-gaps @I1@`. It lists each ancestor whose father or mother is missing, nearest generation first. If it says that the gap lies above an uncited parent link, prove that link before you search further up. To name how two people are related, run `--kinship @I1@ @I9@` (both also take a register ID such as `P-0001`) and copy the path and its uncited links into the answer. Do not count generations by eye.
 6. Run a baseline validator appropriate to the declared GEDCOM version. Preserve pre-existing errors separately from new errors.
 
 If `gedcom_check.py` says that it cannot decode the character set, or that the letters are a guess, export the tree again as UTF-8 before you copy a name.
@@ -235,13 +235,19 @@ python3 scripts/gedcom_check.py NEW.ged --baseline ORIGINAL.ged --case-dir CASE_
 
 Leave out `--case-dir CASE_DIR` if the case has no registers. The 110 years include people whom the default of 100 leaves out.
 
+A person without a birth date or a death counts as historic if an own event is older than these years. `historic_by_own_event` lists them with the event. Check that the event belongs to that person before you share the file.
+
 Read these lists under `diff` before you deliver the file:
 
 - `removed_facts`: an event, note, picture, family link, adoption mark, associate, register ID, privacy mark, date qualifier, citation, page reference or custom tag that the edit lost, or a text that the edit cut short. Restore it or explain the removal.
 - `changed_dates`: a date of a birth, marriage, death, residence, occupation, emigration or similar event that another date replaced. Check the source and keep a conflicting date in a note.
 - `changed_places`: a place of such an event that another place replaced. Check the source and keep a conflicting place in a note.
+- `extended_places`: a place to which the edit added a town, region or country. Check that the source or a map supports the addition.
+- `new_family_links`: a parent, partner or child that the edit joined to a person, also with a citation. Check each one against its record.
 - `changed_facts`: an occupation, title, religion or similar fact that another value replaced. Check the source, and keep both if both are true.
 - `changed_names`: a record that now holds another name. Check that the ID still names the same person.
+- `added_facts`: facts new on a record that the baseline holds. Check that each one is in your change log.
+- `left_privacy_review`: people who no longer stand in the list of possibly living people. Check the death or date that removed them before you share the file.
 - `changed_marks`: a sex, register ID, privacy mark or associate that another value replaced. Check that the change was on purpose.
 - `changed_citations`: a page or quality mark that another value replaced in a citation. Check it against the source.
 - `lost_sources`: citations that went with a removed person or family and that no other record holds. Move them to the person who stays.

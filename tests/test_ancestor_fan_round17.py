@@ -184,7 +184,7 @@ class TestAncestorFanRound17(Folder):
             for title, note in (("Ancestors of Celma Kalna", True), ("CELMA RŪTA KALNA, 2020", True), ("Kalna family", False), ("Jānis Kalns", False), ("Celma", False)):
                 with self.subTest(tool=tool.__name__, title=title):
                     self.assertIn(title, self.draw(*people, flags=("--title", title), tool=tool, person=person))
-                    self.assertEqual(self.err.startswith("Note: the title names @C@, "), note, self.err)
+                    self.assertEqual(bool(re.match(r"Note: the title names the person at line \d+, ", self.err)), note, self.err)
             self.draw(*people, flags=("--title", "Celma Kalna", "--show-living"), tool=tool, person=person)
             self.assertEqual(self.err, "")
 
@@ -241,7 +241,7 @@ class TestAncestorFanRound17(Folder):
     def test_a_damaged_file_stops_as_in_the_family_tree(self):
         person = indi("C", "Celma /Kalna/", *OLD)
         for records, message in (([person, "RESN confidential"], "gedcom_check.py"), ([person, "4 NOTE x"], "gedcom_check.py"), ([], "no people"),
-                                 ([person, indi("C", "Cita /Kalna/", "1 RESN confidential")], "repeats the ID @C@"), ([person, "0 INDI"], "has no ID")):
+                                 ([person, indi("C", "Cita /Kalna/", *OLD)], "repeats the ID @C@"), ([person, "0 INDI"], "has no ID")):
             with self.subTest(message=message, records=records[1:]):
                 error = self.draw(*records, code=2)
                 self.assertIn(message, error)
@@ -448,7 +448,7 @@ class TestAncestorFanRound17(Folder):
         self.assertEqual(self.born("@#DISLAMIC@ 1300"), ("", ""))
         # A baptism with an ordinary year gives the lifespan.
         page = self.draw(indi("C", "Celma /Kalna/", "1 BIRT", "2 DATE @#DHEBREW@ 5610", "1 CHR", "2 DATE 1850", "1 DEAT Y"))
-        self.assertIn(">b. c. 1850<", page)
+        self.assertIn(">bap. 1850<", page)
         page = self.draw(self.zelma("1 BIRT", "2 DATE @#DHEBREW@ 1 TSH 5750"), person="SLEPENS")
         self.assertNotIn("5750", page)
 

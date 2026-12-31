@@ -2,7 +2,7 @@
 
 Reviewed: 2026-12-01. Recheck links, coverage and access before use.
 
-An index covers only part of the books. On a miss, check its coverage for the parish, event and year. Then browse the register. Record what you checked: service, parish, event, years and spellings. Use each service by hand unless [source access](source-access-catalog.md) lists an API or export. For search steps and services without a border, see [worldwide sources](worldwide-sources.md).
+An index covers only part of the books. On a miss, check its coverage for the parish, event and year. Then browse the register. [No book online?](worldwide-sources.md#no-book-online) Record what you checked: service, parish, event, years and spellings. Use each service by hand unless [source access](source-access-catalog.md) lists an API or export. For search steps and services without a border, see [worldwide sources](worldwide-sources.md).
 
 **Tell the user:** an index entry and the register it comes from are one source, not two.
 
@@ -39,6 +39,7 @@ civil`, `registres paroissiaux`, `naissances`, `baptêmes`, `mariages`, `décès
 
 **Tips:**
 - Civil registration from 1792 (Revolution). Church records before that
+- To turn a date such as “15 Pluviôse an VII” into ours, see the [Republican calendar](common-pitfalls.md#french-republican-calendar)
 - Most departmental archives have digitized records online for free
 - Paris: fires in 1871 destroyed most parish and civil registers before 1860. Only part was rebuilt
 - Naming: "dit" names (aliases), "de" particles, regional language variants
@@ -73,3 +74,4 @@ successie`, `militieregister`, `woningkaart`, `overlijdensadvertentie`.
 - Netherlands: civil registration began in 1811 in most places, but in 1796 in [Zeeuws-Vlaanderen](https://www.zeeuwsarchief.nl/zoekgids/burgerlijke-stand/) and [1796 or 1799 in Limburg](https://regioarchiefsittard-geleen.nl/onderzoektips/stamboomonderzoek/). Use church books before that
 - Belgium: [civil registers from about 1796](https://agatha.arch.be/en/search/genealogie/), church registers before
 - Switzerland: [civil registers from 1876](https://www.zh.ch/de/familie/familienforschung.html) in all cantons. Before that, ask the cantonal archive or the parish for church books
+- Swiss papers name a `Heimatort`, `Bürgerort` or `lieu d'origine`. It is the place where the person holds citizenship, which [children take from their parents](https://hls-dhs-dss.ch/articles/008969/2021-01-11/). It is [neither birthplace nor residence](https://www.swissinfo.ch/ger/ungewohnliche-schweiz/heimatort-oh-heimatort-das-einzigartige-schweizer-konzept-von-herkunft/88991007), so do not enter it as one. For your direct line, ask [the registry office of the Heimatort](https://www.zh.ch/de/familie/familienforschung.html) for the family register. An entry with `geboren in` still gives a birthplace

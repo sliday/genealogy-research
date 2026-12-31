@@ -317,6 +317,9 @@ For complex, multi-branch, or auditable investigations, maintain lightweight CSV
 ```markdown
 # Research State: [Family / Case]
 
+## Question
+[the family's question, in their words]
+
 ## Verification Queue
 <!-- one line per step: question/edge -> source -> exact check -> dependency -->
 - [ ]
@@ -336,13 +339,21 @@ For complex, multi-branch, or auditable investigations, maintain lightweight CSV
 ## Open Questions for User
 -
 
+## Answers and Decisions
+<!-- date | question | answer or decision, also “does not know” and “no”. Answers can name living people: keep this file private -->
+-
+
+## Waiting For
+<!-- who | what (reply, photo, answer) | sent on | reference number. Remove a line when it arrives -->
+-
+
 ## Resume Point
 <!-- Date and time zone | image log and unit | actual coverage | gaps | exact next step -->
 ```
 
 ### `archive-visit.md` (Printable List for an Archive Visit)
 
-Make it when the user plans a visit or asks for work to do offline. Skip it for a lookup, or if all pages are online. Use one table per archive, one row per check, the most useful row first. Export it to PDF or HTML in landscape and leave the last column wide.
+Make it when the user plans a visit or asks for work to do offline. Skip it for a lookup, or if all pages are online. Use one table per archive, one row per check. Put the most useful file first and keep all checks of one file together, so the user orders it once. If the archive limits the files a day, add a row “End of day 1” after the last file of that day. Export it to PDF or HTML in landscape and leave the last column wide.
 
 ```markdown
 # [Archive], [address]: visit on [date]
@@ -352,7 +363,10 @@ Opening days, order rules, photos: [answer, source, date checked]
 |---|-------|----------------------------------------|-------------|--------------|------------------|---------------------------------------------|
 | ☐ | Mill | f. 12, inv. 3, file 45 | Marriages 1860–1862 | from f. 14; act unknown | Jan Roe: who were his parents? | |
 
-Tick a row when you have read it. A tick without text means no match.
+Tick a row only if you read its whole range. A tick without text means no match in that range.
+If you stop early, leave the box empty and write “read to folio ...”.
+If the archive allows photos, take three for each find: the cover or label with the call number,
+the whole page with its folio, and the entry close up. Write their numbers in the last column.
 ```
 
 - A viewer image number does not find a page in a paper book. Give the folio, act or date. If you know only the image, say so.
