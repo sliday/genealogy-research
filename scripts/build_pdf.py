@@ -2761,8 +2761,9 @@ class FamilyCopy(html.parser.HTMLParser):
         return clean
 
     def check(self, value: str) -> None:
+        hidden = self.hidden
         if not value.startswith("data:") and (self.mask(value, "file ") != value):
-            self.hidden -= 1  # It stays, so it does not count.
+            self.hidden = hidden  # It stays, so it does not count.
             self.left.add(self.getpos()[0])
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:

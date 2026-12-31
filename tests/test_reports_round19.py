@@ -216,6 +216,13 @@ class TestFamilyCopy(Folder):
         self.assertEqual(code, 0, err)
         return (self.root / "report-family.html").read_text(encoding="utf-8").split("\n")[1:-1], err
 
+    def test_a_kept_style_does_not_count_as_hidden(self) -> None:
+        """Q024: two details in a style that stays left one in the count of hidden ones."""
+        css = "<style>.a::after{content:'eva.mill@example.org or eva.two@example.org'}</style>"
+        code, out, err = self.copy(f"<!doctype html><html><head><meta charset='utf-8'><title>M</title>{css}</head><body>\n<p>Tel. 601 234 567</p>\n</body></html>")
+        self.assertEqual(code, 0, err)
+        self.assertRegex(out, r"(?<!\d)1 (?:private )?detail")
+
     def test_lists_of_numbers_go_whole(self) -> None:
         """Q024, a mask must not silence the note about the next number"""
         for text in ("Tel. 601 234 567, 602 345 678", "Phone: 555 123 4567, 555 987 6543", "PESEL 85010112345, 86010112345", "Passport AB1234567 and AB7654321", "Phone: 601 234 567 / 602 345 678",
