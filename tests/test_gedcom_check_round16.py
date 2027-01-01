@@ -478,11 +478,11 @@ class TestGedcomCheckRound16(unittest.TestCase):
             item, = self.body(f"0 @I1@ INDI\n1 BIRT\n2 DATE {second}", old=old)["diff"]["changed_dates"]
             return item
 
-        for first, second in (("1850", "12 MAR 1850"), ("MAR 1850", "12 MAR 1850"), ("1850", "MAR 1850")):
+        for first, second in (("1850", "12 MAR 1850"), ("MAR 1850", "12 MAR 1850"), ("1850", "MAR 1850"), ("ABT 1850", "12 MAR 1850")):
             with self.subTest(first=first, second=second):
                 self.assertNotIn("conflicting", changed(first, second))
                 self.assertIn("more exact", changed(first, second))
-        for first, second in (("1850", "12 MAR 1851"), ("12 MAR 1850", "1850"), ("ABT 1850", "12 MAR 1850"), ("1850", "@#DJULIAN@ 12 MAR 1850")):
+        for first, second in (("1850", "12 MAR 1851"), ("12 MAR 1850", "1850"), ("ABT 1850", "12 MAR 1851"), ("1850", "@#DJULIAN@ 12 MAR 1850")):
             with self.subTest(first=first, second=second):
                 self.assertIn("keep a conflicting date in a note", changed(first, second))
 

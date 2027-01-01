@@ -20,7 +20,7 @@ image is usually held by the departmental or municipal archive.
 | **Archives municipales** | Large-city and commune collections, sometimes including recent civil tables, censuses, electoral rolls and cemetery registers | Manual/local. Search the municipality when departmental holdings are incomplete. |
 | **Archives nationales d'outre-mer (ANOM)** — https://recherche-anom.culture.gouv.fr/ | Colonial and overseas civil registration, administration, military and migration records | Official catalog/images/manual. Record territory, commune, register and image. |
 | **Archives diplomatiques — état civil consulaire** — https://www.diplomatie.gouv.fr/fr/archives-bibliotheque/effectuer-des-recherches-genealogiques-ou-familiales/actes-d-etat-civil-et-autres-archives-diplomatiques-et-consulaires | French citizens abroad, consular/diplomatic civil records and requests | Official guidance/request workflow; privacy cutoffs apply. |
-| **Grand Mémorial** — https://www.culture.fr/Grand-Memorial (redirects; search 'Grand Mémorial' on culture.gouv.fr if the link breaks) | Federated First World War military recruitment and related name indexes | Name discovery; open the departmental matricule image and cite it. |
+| **Grand Mémorial** — https://donnees.culture.gouv.fr/grand-memorial | Name index of First World War soldiers in the recruitment registers, [classes 1887 to 1921](https://www.culture.gouv.fr/rechercher-une-publication-du-ministere-de-la-culture/bases-de-donnees/grand-memorial) | Name discovery. A miss proves nothing: the Oise was [still missing in November 2025](https://www.rfgenealogie.com/infos/reouverture-du-grand-memorial). For a hit, open the departmental matricule image and cite it. |
 | **Mémoire des hommes** — https://www.memoiredeshommes.sga.defense.gouv.fr/ | Military dead, service, resistance, deportation and conflict databases | Official military source; follow each result to its record/image. |
 | **Gallica** — https://gallica.bnf.fr/ | Newspapers, directories, books, military lists, maps and local histories | SRU/OAI/IIIF/OCR available; verify OCR on page image and cite ARK/page. |
 | **RetroNews** — https://www.retronews.fr/ | Historical French press | Manual/free/subscription mix. Article claims require correlation. |
@@ -39,6 +39,7 @@ civil`, `registres paroissiaux`, `naissances`, `baptêmes`, `mariages`, `décès
 
 **Tips:**
 - Civil registration from 1792 (Revolution). Church records before that
+- By law the registers of births and marriages open [75 years after the book was closed, and those of deaths at once](https://archives.seine-et-marne.fr/fr/etat-civil). Scans come later: that archive puts births online after 100 years, marriages after 75 and deaths after 25, and a mixed book with births after 100. If the year is open but has no scan, write to the mairie or the departmental archive. A child or grandchild can [get a copy at any time](https://www.service-public.gouv.fr/particuliers/vosdroits/F1427)
 - To turn a date such as “15 Pluviôse an VII” into ours, see the [Republican calendar](common-pitfalls.md#french-republican-calendar)
 - Most departmental archives have digitized records online for free
 - Paris: fires in 1871 destroyed most parish and civil registers before 1860. Only part was rebuilt
@@ -72,6 +73,7 @@ successie`, `militieregister`, `woningkaart`, `overlijdensadvertentie`.
 
 **Tips for these countries:**
 - Netherlands: civil registration began in 1811 in most places, but in 1796 in [Zeeuws-Vlaanderen](https://www.zeeuwsarchief.nl/zoekgids/burgerlijke-stand/) and [1796 or 1799 in Limburg](https://regioarchiefsittard-geleen.nl/onderzoektips/stamboomonderzoek/). Use church books before that
+- Netherlands and Belgium: births open after 100 years, marriages after 75 and deaths after 50 ([Dutch](https://regionaalarchiefrivierenland.nl/openbaarheid) and [Belgian](https://www.arch.be/index.php?l=nl&m=genealoog&r=archief-te-raadplegen) rules). If the birth is closed, take the death record first. In Belgium an open record is not always online
 - Belgium: [civil registers from about 1796](https://agatha.arch.be/en/search/genealogie/), church registers before
 - Switzerland: [civil registers from 1876](https://www.zh.ch/de/familie/familienforschung.html) in all cantons. Before that, ask the cantonal archive or the parish for church books
 - Swiss papers name a `Heimatort`, `Bürgerort` or `lieu d'origine`. It is the place where the person holds citizenship, which [children take from their parents](https://hls-dhs-dss.ch/articles/008969/2021-01-11/). It is [neither birthplace nor residence](https://www.swissinfo.ch/ger/ungewohnliche-schweiz/heimatort-oh-heimatort-das-einzigartige-schweizer-konzept-von-herkunft/88991007), so do not enter it as one. For your direct line, ask [the registry office of the Heimatort](https://www.zh.ch/de/familie/familienforschung.html) for the family register. An entry with `geboren in` still gives a birthplace

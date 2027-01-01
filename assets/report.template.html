@@ -165,9 +165,10 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
  .legend { grid-template-columns:1fr; }
  table { min-width:560px; }
  .photos figure { width:100% !important; }
- .kinship { min-width:0; table-layout:fixed; }
- .kinship th,.kinship td { padding:10px 6px 10px 0; }
- .kinship th:last-child,.kinship td:last-child { width:32%; padding-right:0; }
+ .kinship,.chronology { min-width:0; table-layout:fixed; }
+ .kinship th,.kinship td,.chronology th,.chronology td { padding:10px 6px 10px 0; }
+ .kinship th:last-child,.kinship td:last-child,.chronology th:last-child,.chronology td:last-child { width:32%; padding-right:0; }
+ .chronology th:first-child,.chronology td:first-child { width:27%; min-width:0; }
  .kinship tr:target { box-shadow:inset 0 2px var(--accent); }
 }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { transition:none !important; scroll-behavior:auto !important; } }
@@ -320,7 +321,7 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
 <p><Why scattered records refer to the same individual, and which namesakes were ruled out on what discriminating evidence.></p>
 
 <h2 id="chronology">Chronology</h2>
-<div class="table-wrap" tabindex="0" role="region" aria-label="Chronology table"><table>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Chronology table"><table class="chronology">
   <thead><tr><th scope="col">Date (Calendar)</th><th scope="col">Event &amp; Historical Place</th><th scope="col">Status</th></tr></thead>
   <tbody>
     <tr><td class="d"><Date></td><td><Event, place, and source reference></td><td class="t"><span class="tag"><Status></span></td></tr>

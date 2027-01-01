@@ -28,7 +28,7 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 | **Archiwum Główne Akt Dawnych (AGAD)** — https://agad.gov.pl/ | Historic central records and former eastern territories; inventories and selected scans | Official catalog/manual. Essential for Kresy and pre-partition jurisdictions. |
 | **Biblioteka Kresowa PTG** — https://kresy.genealodzy.pl/ | Gazetteers, maps, heraldry, indexes, scans and reference works for former eastern territories | Discovery/context; cite underlying work or archival unit. |
 | **JRI-Poland** — https://www.jri-poland.org/ | Jewish vital and other record indexes by town/archive | Free/manual/donation-supported. Preserve town, year, act and archive reference; verify image. |
-| **Jewish Historical Institute collections** — https://cbj.jhi.pl/ | Polish Jewish archival and library collections, community records, testimony and publications | Official digital collection/manual; item rights vary. |
+| **Jewish Historical Institute collections** — https://cbj.jhi.pl/ | Polish Jewish archival and library collections, community records, testimony and publications | [Offline during a move to a new repository](https://www.jhi.pl/tymczasowe-wstrzymanie-dostepu-do-zasobow) (checked 2027-01-01, no end date). Log `blocked`, not `not-found`. Until then, use the reading room in Warsaw. |
 | **Polona** — https://polona.pl/ | Polish newspapers, directories, books, maps, school and institutional publications | Public digital library/API possibilities vary. OCR is a lead; cite publication and page. |
 | **Repozytorium Cyfrowe Poloników** — [repcyfr.pl](https://repcyfr.pl/) | Scans of single acts from Przemyśl and Brańsk court books, before parish books begin | Free |
 | **Baza PRADZIAD** — szukajwarchiwach.gov.pl | Directory of surviving parish books (what exists where) | Free |
@@ -47,6 +47,7 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 - Record language in the Prussian partition: Catholic books mostly in Latin, Protestant books in German, and civil registers in German from [October 1874](https://www.familysearch.org/en/wiki/Posen,_German_Empire_Civil_Registration)
 - Record language in the Austrian partition: Latin church books, later some Polish/German
 - Civil registration: 1808 (Duchy of Warsaw), continued in the Kingdom of Poland. Austrian partition: church books served as civil records
+- Civil records stay at the registry office (USC) for [100 years for births and 80 years for marriages and deaths](https://eli.gov.pl/api/acts/DU/2026/393/text/T/D20260393L.pdf) (art. 28), counted from the end of the year. The office then has two years to pass them to the state archive, and it keeps the birth or marriage record of a person who is still alive. For these years ask the USC first. A spouse, parent, child, grandchild, brother or sister can get a copy (art. 45)
 - Geneteka indexing is incomplete — check date coverage per parish
 - FamilySearch has microfilms of many Polish parishes — check catalog by place name
 - In Geneteka, use the "pobliskie parafie (15km)" checkbox.

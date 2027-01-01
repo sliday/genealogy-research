@@ -2,6 +2,10 @@
 
 Reviewed: 2026-12-22. Recheck links, dates and access before use. Links marked † blocked our script or need a browser.
 
+On a miss, check which places and years the index covers, then read the book itself. [No book online?](worldwide-sources.md#no-book-online)
+
+**Tell the user:** an index entry and the register it comes from are one source, not two.
+
 ## Contents
 
 - [Is there a Geneteka for Africa?](#is-there-a-geneteka-for-africa)

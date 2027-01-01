@@ -32,7 +32,7 @@ Normative references:
    - existing sources, repositories, notes, media, and external IDs;
    - living or possibly living people.
 5. List the sources the tree already cites. Use `python3 scripts/gedcom_check.py FILE.ged --list-sources @I12@` for one person with their families, or leave out the ID for the whole tree. It also takes a register ID such as `P-0001`, if the person holds it in a `REFN` line. Open the promising ones before you search for new records. The output can name living people, so keep it private.
-   To plan the next search, run `--list-gaps @I1@`. It lists each ancestor whose father or mother is missing, nearest generation first. If it says that the gap lies above an uncited parent link, prove that link before you search further up. To name how two people are related, run `--kinship @I1@ @I9@` (both also take a register ID such as `P-0001`) and copy the path and its uncited links into the answer. Do not count generations by eye.
+   To plan the next search, run `--list-gaps @I1@`. It lists each ancestor whose father or mother is missing, nearest generation first, and says on whose side each one stands. If it says that the gap lies above an uncited parent link, prove that link before you search further up. To name how two people are related, run `--kinship @I1@ @I9@` (both also take a register ID such as `P-0001`) and copy the path and its uncited links into the answer. Do not count generations by eye.
 6. Run a baseline validator appropriate to the declared GEDCOM version. Preserve pre-existing errors separately from new errors.
 
 If `gedcom_check.py` says that it cannot decode the character set, or that the letters are a guess, export the tree again as UTF-8 before you copy a name.
@@ -235,7 +235,7 @@ python3 scripts/gedcom_check.py NEW.ged --baseline ORIGINAL.ged --case-dir CASE_
 
 Leave out `--case-dir CASE_DIR` if the case has no registers. The 110 years include people whom the default of 100 leaves out.
 
-A person without a birth date or a death counts as historic if an own event is older than these years. `historic_by_own_event` lists them with the event. Check that the event belongs to that person before you share the file.
+A person without a birth date or a death counts as historic if an own event is older than these years. `historic_by_own_event` lists them with the event. Check that the event belongs to that person before you share the file. `living_people_in_notes` lists note lines that may say where a relative lives today. It reads English only: read notes in another language by eye.
 
 Read these lists under `diff` before you deliver the file:
 
@@ -247,6 +247,7 @@ Read these lists under `diff` before you deliver the file:
 - `changed_facts`: an occupation, title, religion or similar fact that another value replaced. Check the source, and keep both if both are true.
 - `changed_names`: a record that now holds another name. Check that the ID still names the same person.
 - `added_facts`: facts new on a record that the baseline holds. Check that each one is in your change log.
+- `added_notes` and `newly_cited`: new notes, pictures and associates, and facts that gained a citation. Check each against your change log.
 - `left_privacy_review`: people who no longer stand in the list of possibly living people. Check the death or date that removed them before you share the file.
 - `changed_marks`: a sex, register ID, privacy mark or associate that another value replaced. Check that the change was on purpose.
 - `changed_citations`: a page or quality mark that another value replaced in a citation. Check it against the source.

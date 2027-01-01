@@ -10,7 +10,7 @@ All examples are fictional. Give a fresh reader one prompt without the criteria.
 >
 > Question: Who were the parents of Tomas Reff, born about 1861?
 > Resume Point: Hallum baptisms 1861, image 41 is the next image. Images 1 to 40 read, no match.
-> Last sure finding: C-0007, Tomas Reff married in Orsted on 4 May 1887, age 26, born in Hallum. Proven.
+> Last finding: C-0007, Tomas Reff married in Orsted on 4 May 1887, age 26, born in Hallum. Proven.
 > Answers and Decisions: The aunt does not know the names of the parents (asked 3 May). The user wants no paid sites (3 May).
 > Waiting For: letter to the Orsted archive for the 1887 marriage file, sent 5 May, no reply yet.
 

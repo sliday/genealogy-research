@@ -58,7 +58,16 @@ and its source image are not independent evidence.
 
 ### No book online
 
-The book can be offline, closed or lost. [Find out which](search-validation-and-continuity.md#check-for-record-gaps) before you count a miss. Then try a second copy of the register, or ask the archive.
+The book can be offline, closed or lost. [Find out which](search-validation-and-continuity.md#check-for-record-gaps) before you count a miss. Then try a second copy of the register, or ask the archive. For an event of the last 100 years or so, first see [too recent to be online](#too-recent-to-be-online).
+
+### Too recent to be online
+
+Many countries close recent civil records by law. Such a record is closed, not missing.
+
+1. Work out the opening year: the year of the event plus the closure period. The guides for [Poland](poland-sources.md), [France, Belgium and the Netherlands](france-benelux-switzerland-sources.md), [Norway](nordic-baltic-sources.md) and [Ireland](uk-ireland-local-sources.md) give the periods. Scans can come online later than that.
+2. Log the search as `blocked`, not `not-found`, with the opening year as the next step.
+3. Ask the registry office that made the record. Many offices give a copy to a child or grandchild before the period ends. Ask which proof of kinship they need.
+4. Try the death or marriage record too. It often opens before the birth, and it can name the parents.
 
 ## Native-language query construction
 

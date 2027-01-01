@@ -21,7 +21,7 @@ class TestSave(Log):
             self.assertEqual(self.save(2, next)[1].count("Draft the request"), 0, next)
         for next in ("end of book", "koniec księgi", "конец книги", "кінець книги", "Ende des Buches"):
             out, err = self.save(2, next)
-            self.assertEqual(out, "6 images left before the stop point. Next: next step in words, see --resume\n")
+            self.assertEqual(out, "")
             self.assertIn("If the search ends here, take the agreed step: Draft the request to the Vale archive\n", err)
             self.assertIn("approval before you send, pay or upload", err)
 

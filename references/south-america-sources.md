@@ -2,6 +2,10 @@
 
 Reviewed: 2026-12-22. Recheck links, dates and access before use. Links marked † blocked our script, failed a check or need a browser. Rows marked ‡ rest on search extracts alone.
 
+On a miss, check which places and years the index covers, then read the book itself. [No book online?](worldwide-sources.md#no-book-online)
+
+**Tell the user:** an index entry and the register it comes from are one source, not two.
+
 ## Contents
 
 - [Is there a Geneteka for South America?](#is-there-a-geneteka-for-south-america)
@@ -82,7 +86,7 @@ Use the FamilySearch catalog to find the local authority or film. Cite the local
 9. For an immigrant, use the local marriage, naturalization and consular files to find the home parish. Then change to that country's guide. For someone from Portugal, try the [CEPESE passport database](portugal-parish-records.md#name-indexes): it gives the concelho and the parents.
 10. Report the exact parish, series and years. An index miss is no proof of absence.
 
-FamilySearch indexes often draw on one filmed book. The index, the film and a copied tree form one source chain.
+FamilySearch indexes often draw on one filmed book. A tree copied from them adds no proof.
 
 ## Search terms
 

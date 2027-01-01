@@ -22,9 +22,10 @@ Show the user the planned rows and wait for a yes. A yes covers these rows only.
 | Time | Profile link | Field | Old value | New value | Source | State |
 |---|---|---|---|---|---|---|
 | 14:05 | (link to Rosa Mill) | Birth date | 1871 | 3 Apr 1872 | Mill parish, baptisms 1872, act 42 | read back |
-| | (link to Rosa Mill) | Mother | none | Ada Roe | same act | planned |
+| | (link to Rosa Mill) | Mother | none | Ada Roe | same act | approved 29 Dec 2026 |
+| | (link to Rosa Mill) | Death place | none | Vale | Vale burials 1930, act 7 | planned |
 
-Copy the old value and the link before you change anything. An empty field gets “none”. The states are `planned`, `saved` and `read back`. Keep the table in `online-changes.md` in the case folder, and write the new state there after each row. Reading alone needs no table and no file.
+Copy the old value and the link before you change anything. An empty field gets “none”. The states are `planned`, `approved DATE`, `refused`, `saved` and `read back`. Set `approved DATE` after the yes. In a later session, do approved rows without a second question and show the `planned` rows for a yes. If the new value changes, set the row back to `planned`. Mark a row that the user refuses `refused`, and do not propose it again without new evidence. Keep the table in `online-changes.md` in the case folder, and write the new state there after each row. Reading alone needs no table and no file.
 
 ## Change one person at a time
 

@@ -58,12 +58,14 @@ The person stands in the center, and each ring is one generation back. A wide se
 The report template has a place for a picture. Draw the round poster as SVG, in the folder of the report:
 
 ```sh
-python3 scripts/ancestor_fan.py family.ged --person @I1@ -o fan.svg
+python3 scripts/ancestor_fan.py family.ged --person @I1@ --paper A4 --generations 4 -o fan.svg
 ```
 
 ```html
-<figure class="docfig"><img src="fan.svg" alt="Ancestors of Ada Roe, three generations"></figure>
+<figure class="docfig"><a href="fan.svg"><img src="fan.svg" alt="Ancestors of Ada Roe, four generations"></a></figure>
 ```
+
+The link opens the full picture, which a reader needs on a phone. More generations are too small to read in a report: send that poster as its own file.
 
 `family_tree.py` writes a web page, so make a PNG of it first (see “A file to send”). Keep the grades and sources in the evidence table, because the picture shows none. Then run `python3 scripts/build_pdf.py --html report.html --check-only`.
 

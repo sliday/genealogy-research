@@ -58,6 +58,7 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 
 - Excellent record-keeping — church books from 1600s
 - Sweden: one book of household examination rolls (husförhörslängder) covers several years, often [5 to 10](https://www.mocavo.com/swedish-genealogy/). Read the span on the title page, then follow the person into the next book
+- Norway: [church books open by type of list](https://www.digitalarkivet.no/en/content/restricted-kb). Baptisms are open to 1929; those of 1930 stay closed until the end of 2030. Marriages are open to 1949 and later ones close for 82 years. Burials close for 80 years. New years open at New Year. Single older pages can be closed because of an adoption
 - Patronymic naming until 1800s–1900s (Andersson = son of Anders). Iceland [still uses it](https://www.government.is/publications/legislation/act/2018-01-08-Personal-Names-Act-No.-45-of-17th-May-1996): a father and child there normally have a different last name, and few families have a fixed surname. See [naming by region](naming-conventions.md)
 - Farm names often used as surnames in Norway
 

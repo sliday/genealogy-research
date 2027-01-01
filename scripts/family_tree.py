@@ -9,6 +9,9 @@ Usage:
 What it does:
   - Draws people, couples and children, and numbers the marriages of one person in time order. A marriage whose place
     in this order the dates do not decide gets a color without a number
+  - Shows years on the sheet. The panel of a person gives the full date of birth and death that the file holds,
+    but only the year for a person who may be living
+  - Prints the month when the tree was made
   - Shows the year of the baptism, or of the burial or cremation, with its word where the birth or the death has no date
   - Hides each person who may be living: born in the last 110 years without a sure death, or without a usable date.
     A child or a parent with an old date does not show a person without dates. If the death is sure, add "1 DEAT Y"
@@ -68,7 +71,7 @@ LANGUAGES = {'en': {'title': 'Family Tree',
         'secure': 'Name and dates are private.',
         'Married': 'Married',
         'Divorced': 'Divorced',
-        'Union unrecorded': 'No marriage record',
+        'Union unrecorded': 'Marriage not entered',
         'Parent unknown': 'Unknown parent',
         'Adopted': 'Adopted',
         'Challenged': 'Disputed parent',
@@ -149,7 +152,7 @@ LANGUAGES = {'en': {'title': 'Family Tree',
         'secure': 'Имя и даты скрыты.',
         'Married': 'Брак',
         'Divorced': 'Развод',
-        'Union unrecorded': 'Нет записи о браке',
+        'Union unrecorded': 'Брак не указан',
         'Parent unknown': 'Родитель неизвестен',
         'Adopted': 'Усыновление',
         'Challenged': 'Родство под вопросом',
@@ -231,7 +234,7 @@ LANGUAGES = {'en': {'title': 'Family Tree',
         'secure': 'Ім’я та дати приховано.',
         'Married': 'Шлюб',
         'Divorced': 'Розлучення',
-        'Union unrecorded': 'Немає запису про шлюб',
+        'Union unrecorded': 'Шлюб не вказано',
         'Parent unknown': 'Хтось із батьків невідомий',
         'Adopted': 'Усиновлення',
         'Challenged': 'Спорідненість під сумнівом',
@@ -313,7 +316,7 @@ LANGUAGES = {'en': {'title': 'Family Tree',
         'secure': 'Imię, nazwisko i daty są ukryte.',
         'Married': 'Ślub',
         'Divorced': 'Rozwód',
-        'Union unrecorded': 'Brak zapisu o ślubie',
+        'Union unrecorded': 'Ślub nie wpisany',
         'Parent unknown': 'Nieznany rodzic',
         'Adopted': 'Adopcja',
         'Challenged': 'Pokrewieństwo niepewne',
@@ -395,7 +398,7 @@ LANGUAGES = {'en': {'title': 'Family Tree',
         'secure': 'Vārds un datumi ir privāti.',
         'Married': 'Laulība',
         'Divorced': 'Laulības šķiršana',
-        'Union unrecorded': 'Nav laulības ieraksta',
+        'Union unrecorded': 'Laulība nav ievadīta',
         'Parent unknown': 'Nezināms vecāks',
         'Adopted': 'Adopcija',
         'Challenged': 'Apstrīdēta izcelsme',
@@ -477,7 +480,7 @@ LANGUAGES = {'en': {'title': 'Family Tree',
         'secure': 'Name und Lebensdaten sind privat.',
         'Married': 'Heirat',
         'Divorced': 'Scheidung',
-        'Union unrecorded': 'Kein Heiratseintrag',
+        'Union unrecorded': 'Heirat nicht eingetragen',
         'Parent unknown': 'Elternteil unbekannt',
         'Adopted': 'Adoption',
         'Challenged': 'Abstammung strittig',
@@ -560,7 +563,7 @@ LANGUAGES = {'en': {'title': 'Family Tree',
         'secure': 'El nombre y las fechas son privados.',
         'Married': 'Matrimonio',
         'Divorced': 'Divorcio',
-        'Union unrecorded': 'Sin constancia de matrimonio',
+        'Union unrecorded': 'Matrimonio no indicado',
         'Parent unknown': 'Progenitor desconocido',
         'Adopted': 'Adopción',
         'Challenged': 'Filiación en duda',
@@ -642,7 +645,7 @@ LANGUAGES = {'en': {'title': 'Family Tree',
         'secure': 'Le nom et les dates restent privés.',
         'Married': 'Mariage',
         'Divorced': 'Divorce',
-        'Union unrecorded': 'Mariage non documenté',
+        'Union unrecorded': 'Mariage non indiqué',
         'Parent unknown': 'Parent inconnu',
         'Adopted': 'Adoption',
         'Challenged': 'Filiation contestée',
@@ -819,6 +822,43 @@ def date_label(s):
 
 
 MONTHS = 'JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC'.split()
+MONTH_NAMES = {
+    "en": "January February March April May June July August September October November December",
+    "ru": "январь февраль март апрель май июнь июль август сентябрь октябрь ноябрь декабрь",
+    "uk": "січень лютий березень квітень травень червень липень серпень вересень жовтень листопад грудень",
+    "pl": "styczeń luty marzec kwiecień maj czerwiec lipiec sierpień wrzesień październik listopad grudzień",
+    "de": "Januar Februar März April Mai Juni Juli August September Oktober November Dezember",
+    "lv": "janvāris februāris marts aprīlis maijs jūnijs jūlijs augusts septembris oktobris novembris decembris",
+    "es": "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre",
+    "fr": "janvier février mars avril mai juin juillet août septembre octobre novembre décembre",
+}
+# After a day, these languages use another form of the month.
+DAY_MONTHS = {
+    "ru": "января февраля марта апреля мая июня июля августа сентября октября ноября декабря",
+    "uk": "січня лютого березня квітня травня червня липня серпня вересня жовтня листопада грудня",
+    "pl": "stycznia lutego marca kwietnia maja czerwca lipca sierpnia września października listopada grudnia",
+}
+
+
+def spoken(year, month, day=0):
+    """Return a month of a year, or a day, in the language of the page."""
+    name = (DAY_MONTHS if day and LANG in DAY_MONTHS else MONTH_NAMES)[LANG].split()[month-1]
+    if LANG == 'lv':
+        return f'{year}. gada ' + (f'{day}. ' if day else '') + name
+    join = ' de ' if LANG == 'es' else ' '
+    return (f'{day}' + ('.' if LANG == 'de' else 'er' if LANG == 'fr' and day == 1 else '') + join if day else '') + name + join + str(year)
+
+
+def full_date(s):
+    """Return the day or the month of a date for the panel, or '' if the date gives only years or is not clear."""
+    years = common_years(s) if s else []
+    found = set(days(re.sub(r'^\s*AFT\.? ', '', s.upper()))) if len(years) == 1 and 'JULIAN' not in s.upper() else ()
+    month, day = found.pop() if len(found) == 1 else (0, 0)
+    key = qualifier(s) if month else ''
+    # A word such as "before" needs a case that these names do not have.
+    if not month or key and (LANG == 'lv' or not day and LANG in DAY_MONTHS):
+        return ''
+    return (T[key]+' ' if key else '') + spoken(years[0], month, day)
 
 
 WORD = r'(?<![^\W\d_])(?:%s)(?![^\W\d_])'
@@ -1250,6 +1290,8 @@ class Person:
     font: str = ''
     buried: str = ''
     rite: str = ''
+    # Only with --show-living: the page gives the years of this person, and no full date.
+    living: bool = False
 
     @property
     def name(self):
@@ -1578,7 +1620,7 @@ def load(path, show=False, allow_large=False, report=None, title=None, disproven
         people.append(Person(a or ('' if b else T['unknown']), b, event(n, 'BIRT'),
                              next((value(e,'DATE') for e in n.find('DEAT') if not denied(e) and not restricted(e)), ''),
                              event(n, 'BIRT', 'PLAC'), sex=value(n, 'SEX').upper(),
-                             baptised=baptised, font=font, buried=buried, rite={'BURI':'bur','CREM':'crem'}.get(rite, '')))
+                             baptised=baptised, font=font, buried=buried, rite={'BURI':'bur','CREM':'crem'}.get(rite, ''), living=show and possibly_living(n)))
     for k, u in unions.items():
         n = fam[k]
         if n.first('DIV') and not denied(n.first('DIV')):
@@ -2660,6 +2702,8 @@ def crossings(layouts):
 
 
 def poster(people, unions, title, report=None, show=False):
+    today = datetime.date.today()
+    made = spoken(today.year, today.month)
     groups = components(people, unions)
     layouts = [Layout(set(c), unions, len(people)>140) for c in groups]
     main = layouts[0]
@@ -2682,6 +2726,7 @@ def poster(people, unions, title, report=None, show=False):
         bg += label(x,235,title,49,'title',492)+path('M146 276h348M146 518h348','fine')
         for j,(symbol,caption) in enumerate(items):
             bg += group(198,549+j*39,symbol+label(34,7,caption,20,'key',320,'start'))
+        bg += label(w/2,h-50,made,15,'made',400)
         card = person_svg(0,people[0],(x,y)).replace(f'translate({x} {y})',f'translate({x} {y}) scale(2)')
         return f'<defs>{leaf_defs()}</defs><g aria-hidden="true">{bg}</g>'+card,w,h,(x,y,0)
     w = max(1240, main.width+296, max(l.width+230 for l in layouts), round(target))
@@ -2735,11 +2780,20 @@ def poster(people, unions, title, report=None, show=False):
         bg += group(x, y, f'<rect width="{ww}" height="{hh}" class="separate"/>'+
                     label(ww/2, 45, caption.upper(), 16, 'caps', ww-20, spacing=2.3))
     for i, (y, row) in enumerate(main.rows):
-        dates = [n for p in row for n in common_years(people[p].born) or common_years(people[p].baptised)]
+        births = [d for p in row if common_years(d := people[p].born) or common_years(d := people[p].baptised)]
+        dates = [n for d in births for n in common_years(d)]
         interval = '–'.join(map(str, sorted({min(dates), max(dates)}))) if dates else ''
+        if len(set(dates)) == 1:  # A row that holds only "before 1795" must not show 1795 as a known year.
+            interval = min(map(year_label, births), key=lambda text: not text[0].isdigit())
+        elif dates:  # "before 1795" can be earlier than 1795, and "after 1810" later than 1810.
+            first, last = (next((year_label(d) for d in births if year_parts(d)[0] in keys and {*common_years(d)} == {year}), str(year))
+                           for year, keys in ((min(dates), ('BEF', 'TO')), (max(dates), ('AFT', 'FROM'))))
+            interval = f'{first}–{last}'
+        lines = interval.replace('–', '–\n', 1).split('\n') if len(interval) > 14 else [interval]
         bg += group(119, y, label(0, 4, roman(i+1), 33, 'rank', 104) +
-                    label(0, 32, interval, 16, 'range', 110, spacing=.6)+
+                    ''.join(label(0, 32+18*n, line, 16, 'range', 110, spacing=.6) for n, line in enumerate(lines))+
                     path('M-18 -37h36', 'fine'))
+    bg += label(w-(400 if inset else 125), h-52, made, 15, 'made', 400, 'end')
     count = len(main.rows)
     meta = '    ·    '.join(f'{T[k].upper()} {n}' for k,n in [
         ('people',len(people)), ('generations',count), ('unions',len(unions))])
@@ -2800,9 +2854,9 @@ main{position:relative;height:calc(100dvh - 66px);overflow:hidden}
 .separate{stroke-dasharray:6 6}
 .title{font-family:Baskerville,"Iowan Old Style",Georgia,serif;letter-spacing:-3px}
 .rank,.caps,.wed,.end{fill:#934728}
-.caps,.dates,.range,.wed,.sign{font-family:"Avenir Next","Segoe UI",Arial,sans-serif}
+.caps,.dates,.range,.made,.wed,.sign{font-family:"Avenir Next","Segoe UI",Arial,sans-serif}
 .caps{font-weight:600}
-.range,.dates{fill:#495e56;font-variant-numeric:tabular-nums}
+.range,.made,.dates{fill:#495e56;font-variant-numeric:tabular-nums}
 .wed{font-weight:600}
 .end{font-style:italic}
 .person{cursor:pointer;outline:none}
@@ -3129,9 +3183,9 @@ function drawPanel(i,r){
   let vital=node('div','','vital');
   if(p.partial)vital.append(node('p',T.more));
   if(p.hidden)vital.append(node('p',T.secure));
-  if(p.born||p.place)vital.append(node('p',T.born+' '+[p.born,p.place].filter(Boolean).join(' · ')));
+  if(p.born||p.place)vital.append(node('p',T.born+' '+[p.bornFull||p.born,p.place].filter(Boolean).join(' · ')));
   if(p.baptised)vital.append(node('p',T.baptised+' '+[p.baptised,p.font].filter(Boolean).join(' · ')));
-  if(p.died)vital.append(node('p',T.died+' '+p.died));
+  if(p.died)vital.append(node('p',T.died+' '+(p.diedFull||p.died)));
   if(p.buried)vital.append(node('p',(p.rite==='crem'?T.cremated:T.buried)+' '+p.buried));
   panel.append(vital);
   function section(title,list,cls,details){
@@ -3411,9 +3465,10 @@ def document(people, unions, title, focus, paper=None, report=None, show=False):
     if any(NOT_KIN.search(a) for u in unions for a in u.children.values()):
         T = {**T, **TIES[LANG]}
     body, w, h, start = poster(people, unions, title, report, show)
+    full = [{} if p.hidden or p.living else {key: text for key, text in (('bornFull', full_date(p.born)), ('diedFull', full_date(p.died))) if text} for p in people]
     church = {'baptised': date_label, 'font': str, 'buried': date_label, 'rite': str}
-    model = {'people': [{k: church.get(k, lambda v:v)(v) for k,v in dict(vars(p),born=date_label(p.born),died=date_label(p.died)).items() if v or k not in church}
-                        if not p.hidden else {'hidden':True,'partial':p.partial} for p in people],
+    model = {'people': [{k: church.get(k, lambda v:v)(v) for k,v in dict(vars(p),born=date_label(p.born),died=date_label(p.died)).items() if k!='living' and (v or k not in church)} | more
+                        if not p.hidden else {'hidden':True,'partial':p.partial} for p, more in zip(people, full)],
              'families': [{k: v for k,v in dict(vars(u),wed=date_label(u.wed),end=date_label(u.end)).items() if k!='ties' or v} for u in unions],
              'focus':focus, 'start':start, 'ui':T}
     bar = re.sub(r'\{\{(\w+)\}\}', lambda m:esc(T[m[1]]), BAR)

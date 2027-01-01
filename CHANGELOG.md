@@ -2,6 +2,41 @@
 
 This history covers changes to the skill since March 2026. You can read it offline. The links open the original reviews and commits on GitHub.
 
+## 2027-01-01: Approval for online trees, a safer copy for relatives and more hidden names
+
+The [twentieth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-20.md) made these 89 changes. The list of ideas now holds 1,952, and 1,437 of them are done.
+
+### Privacy
+
+- The text search hides living people in more forms: “B. Noronha”, “Fran.co”, a first name and a surname between the labels of a form, and a name that runs over a line end.
+- The family tree check hides the name of a person without dates whose parent may have been alive in the last 110 years. It lists notes such as “His great-grandson Peter Mill lives in Ohio”. It reads these notes in English only.
+- `build_pdf.py --family-copy` names the lines that it changed and the pictures to send along. It warns about a recent birth year without a death. Links to your private report or its PDF do not get into the copy.
+
+### Online trees and long reads
+
+- The list of tree changes shows which ones you approved. After a break, the agent looks for changes that it did not finish.
+- The scan log asks for your approval before a step that writes to an archive, calls or asks a person, or changes an online tree.
+- When a book ends, the log names the images that nobody has read in full. In a plain run of images it fills in the next one.
+- `scan_log.py --list-units --list-notes --since DATE` lists the notes of all books since a day, for research on paper.
+- One contact sheet can show the left and the right page of each spread: `scan_montage.py --half both`.
+
+### Guides
+
+- A recent record is closed, not missing. The guides give the years for Poland, France, Norway, the Netherlands and Belgium, and say who can give you the record.
+- [Programs for a tree file](references/gedcom-tools-catalog.md) is short now: the jobs, a safe program for each, and how to repair wrong letters.
+- The cheapest copy of an English or Welsh record, the newer birth and death indexes there, and the parents' names that are blacked out on a US Social Security form.
+- New addresses for the French war dead, the Russian provincial yearbooks and the archive of old acts in Moscow.
+
+### Checks, reports and pictures
+
+- The comparison of two trees lists facts that gained a source and notes that were added. “About 1850” and then “12 March 1850” counts as a better date.
+- `--list-gaps` says whether a missing ancestor stands on the father's or the mother's side.
+- The audit compares years, tables and headings of the report with the events. It asks about a sentence that turns parent and child round, and about a death without a record.
+- The tree page shows the full dates of a person who died when you open them, and says “Marriage not entered” where the file holds no marriage.
+- On a phone, each event in the report keeps its grade in view.
+- The search puts a line such as “Ant.o Prata” first when you look for Antonio.
+- The tree check is faster, although it checks more.
+
 ## 2026-12-31: Coming back to a case, a copy for relatives and private people
 
 The [nineteenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-19.md) made these 88 changes. The list of ideas now holds 1,852, and 1,348 of them are done.

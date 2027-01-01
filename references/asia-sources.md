@@ -4,6 +4,10 @@ Reviewed: 2026-12-22. Recheck links, dates and access before use. Links marked �
 
 For Armenia, Azerbaijan, Georgia, Central Asia and Asian Russia, use the [former USSR guide](ex-ussr-sources-and-regions.md) first. This file adds only new indexes for them.
 
+On a miss, check which places and years the index covers, then read the book itself. [No book online?](worldwide-sources.md#no-book-online)
+
+**Tell the user:** an index entry and the register it comes from are one source, not two.
+
 ## Contents
 
 - [Is there a Geneteka for Asia?](#is-there-a-geneteka-for-asia)
@@ -86,7 +90,7 @@ The British Library's India Office family search was offline when we checked. Us
 |---|---|---|
 | Georgia | [Georgian Open List](https://ge.openlist.wiki/) | About 3,600 victims of Soviet repression |
 | Uzbekistan | [Evacuation archive](https://evacuation.archive.uz/) | People evacuated there in the war. Check whether a hit matches a surname or a patronymic. |
-| Kazakhstan, Kyrgyzstan, Tajikistan, Turkmenistan, Armenia, Azerbaijan | Nothing beyond the [former USSR guide](ex-ussr-sources-and-regions.md) | Try the [Russian Open List](https://ru.openlist.wiki/) by birthplace. The name search at e-memory.kz showed “access denied” when we checked. |
+| Kazakhstan, Kyrgyzstan, Tajikistan, Turkmenistan, Armenia, Azerbaijan | Nothing beyond the [former USSR guide](ex-ussr-sources-and-regions.md) | Try the [Russian Open List](https://ru.openlist.wiki/) by birthplace. For e-memory.kz, see [Central Asia](ex-ussr-sources-and-regions.md#central-asia--1944-deportation--special-settlement-routes). |
 
 ## West Asia
 

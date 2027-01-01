@@ -53,7 +53,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from family_tree import (  # noqa: E402
-    CALENDAR, LANGUAGES, NOT_KIN, OTHER_CALENDAR, TIES, adoptions, asserted, buried, closing_links, denied, dual_years, family_label, find_person, in_loops, no_birth_links,
+    CALENDAR, LANGUAGES, MONTH_NAMES as MONTHS, NOT_KIN, OTHER_CALENDAR, TIES, adoptions, asserted, buried, closing_links, denied, dual_years, family_label, find_person, in_loops, no_birth_links,
     other_year, output_problem, private, qualifier, read_records, restricted, tie_mark, tie_marks, title_note, write_page)
 
 # ------------------------------------------------------------------------------------------------ page and paper
@@ -90,17 +90,6 @@ SERIF = "Georgia,'Times New Roman','Liberation Serif','DejaVu Serif',serif"
 SANS = "'Helvetica Neue',Helvetica,Arial,'Liberation Sans',sans-serif"
 
 # ------------------------------------------------------------------------------------------------------- words
-
-MONTHS = {
-    "en": "January February March April May June July August September October November December",
-    "ru": "январь февраль март апрель май июнь июль август сентябрь октябрь ноябрь декабрь",
-    "uk": "січень лютий березень квітень травень червень липень серпень вересень жовтень листопад грудень",
-    "pl": "styczeń luty marzec kwiecień maj czerwiec lipiec sierpień wrzesień październik listopad grudzień",
-    "de": "Januar Februar März April Mai Juni Juli August September Oktober November Dezember",
-    "lv": "janvāris februāris marts aprīlis maijs jūnijs jūlijs augusts septembris oktobris novembris decembris",
-    "es": "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre",
-    "fr": "janvier février mars avril mai juin juillet août septembre octobre novembre décembre",
-}
 
 WORDS = {
     "en": {
@@ -1484,15 +1473,16 @@ class Poster:
         self.out.append(self.text(CX, 150 + size * 0.42, self.title, "fh", size))
         visible = [chart.source.facts(cell.ref) for cell in chart.cells.values() if cell.known]
         refs = {cell.ref for cell in chart.people if cell.gen}
-        years = [event["when"][1] for person in visible for event in (person.birth, person.death)
-                 if event and event["when"]]
+        years = [(event["when"][1], bool(event["when"][0]), event) for person in visible
+                 for event in (person.birth, person.death) if event and event["when"]]
         self.surnames = sorted({person.surname for person in visible if person.surname and
                                 any(ch.isalnum() for ch in person.surname)},
                                key=lambda name: (unicodedata.normalize("NFD", name.casefold()), name))
         hidden = sum(1 for ref in refs if chart.source.facts(ref).hidden)
         stats = [T["s_anc"].format(n=len(refs)), T["s_gen"].format(n=chart.rings)]
         if years:
-            stats.append(T["s_year"].format(n=min(years)))
+            year, open_date, event = min(years, key=lambda found: found[:2])
+            stats.append(T["s_year"].format(n=chart.year(event, False) if open_date else year))
         if self.surnames:
             stats.append(T["s_sur"].format(n=len(self.surnames)))
         if hidden:
@@ -1695,7 +1685,10 @@ class Poster:
         chart, T = self.chart, self.T
         self.out.append(f'<line x1="120" y1="2066" x2="{PAGE_W - 120:.0f}" y2="2066" stroke="#e2dacd" stroke-width="1"/>')
         cells = chart.cells.values()
-        lines = [T["how1"], T["how2"]]
+        lines = [T["how1"]]
+        # A side that fills much more than half of the circle also stands on the other side.
+        if all(chart.cells[n].a1 - chart.cells[n].a0 <= 1.15 * math.pi for n in (2, 3) if n in chart.cells):
+            lines.append(T["how2"])
         if chart.rings >= 2:
             lines.append(T["how3"])
         if any(not cell.known for cell in cells):

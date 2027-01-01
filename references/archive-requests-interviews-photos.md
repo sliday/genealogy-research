@@ -134,7 +134,7 @@ Always state photo dates as hypotheses with explicit evidence:
 Use this when the user has a box or drawer of family papers. If they are already scanned, skip the photo steps and ask for the ten best files.
 
 1. Ask for ten papers first: those with names, dates or stamps. Do not ask for a typed list.
-2. For each, ask for one photo of the whole sheet and one of its back, in daylight and without a flash. All four edges must show.
+2. For each, ask for one photo of the whole sheet and one of its back, in daylight and without a flash. All four edges must show. Ask for the original picture, sent “as a file”: a messaging app can shrink a photo until small script is unreadable. If a picture is too small to read, ask once for the original.
 3. Keep the order of the box, because neighbors can explain each other. Photograph an envelope beside its letter. The postmark can date it.
 4. Ask the user to leave out papers of living people that the question does not need.
 5. Read the ten, say what they settle, and name which kind of paper to look for next.

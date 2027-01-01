@@ -1385,7 +1385,7 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
                 }, ensure_ascii=False, sort_keys=True),
                 "result_status": result_status,
                 "artifact_ids": ";".join(artifact_ids),
-                "blocker": json.dumps(blocked, ensure_ascii=False) if blocked else "",
+                "blocker": blocked if isinstance(blocked, str) else json.dumps(blocked, ensure_ascii=False) if blocked else "",
                 "next_step": " ".join(filter(None, (
                     REVIEWED_STEP if artifact_ids and len(reviewed) == len(artifact_ids) else
                     "Verify originals, disambiguate candidates, and assign independence_group." if artifact_ids else "",

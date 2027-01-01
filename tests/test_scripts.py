@@ -302,7 +302,7 @@ class TestScanLog(unittest.TestCase):
 
     def test_invalid_args_leave_no_files(self) -> None:
         invalid = [
-            self.entry[:-2], ["--resume", "--image", "2"],
+            ["--image", "cover", *self.entry[2:-2]], ["--resume", "--image", "2"],
             [*self.entry[:-1], " "], [*self.entry[:3], "negative", *self.entry[4:]],
         ]
         for fields in invalid:
