@@ -1483,7 +1483,7 @@ class ReportInspector(html.parser.HTMLParser):
             if value and key == "style" and "url(" in value.lower():
                 self.find_style_files(value)
             elif value and key == "background":
-                self.style_files.append((value, self.getpos()[0]))
+                self.style_files.append((value.strip(), self.getpos()[0]))
             if value and (key == "background" and REMOTE_URL_RE.match(value) or key == "style" and CSS_REMOTE_RE.search(value)):
                 self.problems.append(
                     f"remote image in the {key} attribute on line {self.getpos()[0]}: {value.strip()[:80]}. "

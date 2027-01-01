@@ -148,7 +148,7 @@ class TestReports(Copies):
                 self.assertIn(base64.b64encode(PNG).decode(), text)
                 self.assertNotIn("a.png", text + out)
                 self.assertEqual(err, "")
-        for body in ('<style>.y { background:url("drawing.svg") }</style><p>a</p>', '<table background="drawing.svg"><tr><td>a</td></tr></table>'):
+        for body in ('<style>.y { background:url("drawing.svg") }</style><p>a</p>', '<table background="drawing.svg"><tr><td>a</td></tr></table>', '<table background=" drawing.svg "><tr><td>a</td></tr></table>'):
             text, out, _ = self.copy(body)
             self.assertIn(body, text)
             self.assertTrue(out.endswith(SEND + "  drawing.svg\n"), out)
