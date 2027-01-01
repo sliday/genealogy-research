@@ -3544,7 +3544,7 @@ class FamilyCopy(html.parser.HTMLParser):
         return bool(self.copy and target.path) and target.scheme.lower() in {"", "file"} and target.netloc in {"", "localhost"} \
             and full_report(local_path(self.copy, target), self.copy)
 
-    def embed(self, address: str) -> str:
+    def embed(self, address: str, line: int = 0) -> str:
         """Give the picture itself as an address, without its metadata. An unknown kind of picture keeps its address."""
         name = shown_file(address)
         if not self.copy or not name:
@@ -3553,7 +3553,7 @@ class FamilyCopy(html.parser.HTMLParser):
             self.addresses[name] = self.photo(name, local_path(self.copy, urlsplit(address.strip())))
         for lines in (self.kept_out.get(name), self.unclean.get(name)):
             if lines is not None:
-                lines.append(self.getpos()[0])
+                lines.append(line or self.getpos()[0])
         return self.addresses[name] or address
 
     def photo(self, name: str, path: Path) -> str:
@@ -3594,11 +3594,22 @@ class FamilyCopy(html.parser.HTMLParser):
         return clean(text, 0) if whole else DATA_PICTURE_RE.sub(lambda m: clean(m[0], m.start()), text)
 
     def style(self, css: str) -> str:
-        """Drop the comments of a style. Its other text can only get a note."""
+        """Drop the comments of a style, and take its pictures into the copy. Its other text can only get a note."""
         clean = CSS_COMMENT_RE.sub(lambda m: "\n" * m[0].count("\n"), css) if "/*" in css else css
         self.comments += len(CSS_COMMENT_RE.findall(css)) if clean != css else 0
         self.check(clean)
-        return clean
+        if not self.copy or "url(" not in clean.lower():
+            return clean
+        line, seen = self.getpos()[0], 0
+
+        def put(found: re.Match[str]) -> str:
+            nonlocal line, seen
+            line, seen = line + clean.count("\n", seen, found.start()), found.start()
+            address = found[1] or found[2] or found[3]
+            made = self.embed(address, line)
+            return found[0] if made == address else f"url({made})"
+
+        return CSS_FILE_RE.sub(put, clean)
 
     def check(self, value: str) -> None:
         hidden, lines, self.hidden_lines = self.hidden, self.hidden_lines, set()
@@ -3611,9 +3622,8 @@ class FamilyCopy(html.parser.HTMLParser):
         kept, name, line, given = [], tag, self.getpos()[0], attrs
         if self.copy and "data:image" in (self.get_starttag_text() or "").lower():
             attrs = [(key, self.clean_inside(value, line, key == "src") if value else value) for key, value in attrs]
-        if tag == "img":
-            attrs = [(key, self.embed(value) if key == "src" and value else value) for key, value in attrs]
-        elif tag == "a" and self.getpos() in self.pictures and self.embed(dict(attrs)["href"] or "").startswith("data:"):
+        attrs = [(key, self.embed(value) if value and (key == "background" or key == "src" and tag == "img") else value) for key, value in attrs]
+        if tag == "a" and self.getpos() in self.pictures and self.embed(dict(attrs)["href"] or "").startswith("data:"):
             attrs, name = [(key, value) for key, value in attrs if key != "href"], "span"
         for key, value in attrs:
             if key.endswith("href") and value and (private_link(value) or self.opens_full_report(value)):

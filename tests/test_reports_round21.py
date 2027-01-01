@@ -131,9 +131,29 @@ class TestReports(Copies):
             self.file(name, PNG)
         body = ("<style>/* url(c.jpg) */ .y { background:url(j.jpg) }\n.z { background:url( 'my%20k.png' ) } .q { background:url(#a) url(none.jpg) url(data:image/png;base64,AA) url(interviews/eva.png) }</style>", '<p style="background:url(&quot;l.svg&quot;)">a</p>')
         text, out, err = self.copy(*body)
-        self.assertTrue(out.endswith(SEND + "  j.jpg\n  my k.png\n  l.svg\n"), out)
+        self.assertIn("url(data:image/png;base64,AA) url(interviews/eva.png)", text)
+        self.assertEqual(text.count(f"url(data:image/png;base64,{base64.b64encode(PNG).decode()})"), 3)
+        self.assertIn("Inside the copy: 1 picture, without its metadata.", out)
+        self.assertNotIn("Send these files", out)
         self.assertIn("interviews/eva.png on line 3: it may hold an interview", err)
         self.assertIn("j.jpg\n", self.run_tool(build_pdf, "--html", self.html, "--check-only")[1])
+
+    def test_pictures_of_a_style_lose_their_metadata(self) -> None:
+        """Q1993: the copy told the reader to send the original file, with the private text that a camera or a program adds."""
+        self.file("a.png", PNG[:33] + chunk(b"tEXt", b"Comment\0Eva Mill") + PNG[33:])
+        self.file("drawing.svg", b"<svg/>")
+        for body in ('<style>\n.y { background:url("a.png") }</style><p>a</p>', "<div style='background-image:URL( \"a.png\" )'>a</div>", '<table background="a.png"><tr><td>a</td></tr></table>'):
+            with self.subTest(body=body):
+                text, out, err = self.copy(body)
+                self.assertIn(base64.b64encode(PNG).decode(), text)
+                self.assertNotIn("a.png", text + out)
+                self.assertEqual(err, "")
+        body = '<style>.y { background:url("drawing.svg") }</style><p>a</p>'
+        text, out, _ = self.copy(body)
+        self.assertIn(body, text)
+        self.assertTrue(out.endswith(SEND + "  drawing.svg\n"), out)
+        self.file("a.png", PNG[:40])
+        self.assertIn("review the picture on line 3: this script cannot remove its metadata", self.copy('<style>\n.y { background:url("a.png") }</style><p>a</p>')[2])
 
     def test_words_that_also_tell_of_things(self) -> None:
         """Q1987: one ordinary sentence for each word."""

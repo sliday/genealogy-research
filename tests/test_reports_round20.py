@@ -60,7 +60,7 @@ class TestFilesToSend(Copies):
 class TestLinksToTheFullReport(Copies):
     def setUp(self) -> None:
         super().setUp()
-        for name in ("report.html", "report.pdf", "report.md", "final-report.md", "scans/act7.pdf", "scans/report.pdf", "reporter.pdf", "report-2.pdf", "my file.pdf", "my file.html"):
+        for name in ("report.html", "report.pdf", "REPORT.PDF", "report.md", "final-report.md", "scans/act7.pdf", "scans/report.pdf", "reporter.pdf", "report-2.pdf", "my file.pdf", "my file.html"):
             self.file(name, b"%PDF-1.4\n%%EOF\n" if name.endswith("pdf") else b"text")
 
     def test_the_copy_drops_them(self) -> None:
