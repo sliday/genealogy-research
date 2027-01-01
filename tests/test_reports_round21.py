@@ -148,10 +148,17 @@ class TestReports(Copies):
                 self.assertIn(base64.b64encode(PNG).decode(), text)
                 self.assertNotIn("a.png", text + out)
                 self.assertEqual(err, "")
-        body = '<style>.y { background:url("drawing.svg") }</style><p>a</p>'
-        text, out, _ = self.copy(body)
-        self.assertIn(body, text)
-        self.assertTrue(out.endswith(SEND + "  drawing.svg\n"), out)
+        for body in ('<style>.y { background:url("drawing.svg") }</style><p>a</p>', '<table background="drawing.svg"><tr><td>a</td></tr></table>'):
+            text, out, _ = self.copy(body)
+            self.assertIn(body, text)
+            self.assertTrue(out.endswith(SEND + "  drawing.svg\n"), out)
+        # The letters of a picture can look like a phone number or an identity number.
+        number = PNG[:33] + chunk(b"IDAT", bytes(1) + base64.b64decode("/48/601/234/567/+48/601234567/85010112345/AA")) + PNG[33:]
+        self.file("b.png", number)
+        text, out, err = self.copy('<table background="b.png"><tr><td>a</td></tr></table>')
+        self.assertIn(base64.b64encode(number).decode(), text)
+        self.assertIn("Hidden: 0 private details", out)
+        self.assertEqual(err, "")
         self.file("a.png", PNG[:40])
         self.assertIn("review the picture on line 3: this script cannot remove its metadata", self.copy('<style>\n.y { background:url("a.png") }</style><p>a</p>')[2])
 

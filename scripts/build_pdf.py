@@ -1482,6 +1482,8 @@ class ReportInspector(html.parser.HTMLParser):
                     self.escaped += [(p[1:-1], self.getpos()[0]) for p in PLACEHOLDER_RE.findall(value)]
             if value and key == "style" and "url(" in value.lower():
                 self.find_style_files(value)
+            elif value and key == "background":
+                self.style_files.append((value, self.getpos()[0]))
             if value and (key == "background" and REMOTE_URL_RE.match(value) or key == "style" and CSS_REMOTE_RE.search(value)):
                 self.problems.append(
                     f"remote image in the {key} attribute on line {self.getpos()[0]}: {value.strip()[:80]}. "
@@ -3638,7 +3640,7 @@ class FamilyCopy(html.parser.HTMLParser):
                 kept.append((key, value))
             elif key == "style":
                 kept.append((key, self.style(value)))
-            elif key.endswith("href") or key in {"src", "class", "id"}:
+            elif key.endswith("href") or key in {"src", "class", "id", "background"}:
                 plain = unquote(value) if not value.startswith("data:") else ""
                 if EMAIL_RE.search(plain) or find_phones(re.sub("[_-]", " ", URL_RE.sub(" ", plain))) or HOME_PATH_RE.search(plain):
                     self.left.add(line)
