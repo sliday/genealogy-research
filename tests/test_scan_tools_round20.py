@@ -422,7 +422,7 @@ class TestApproval(unittest.TestCase):
         """Q1855"""
         for step in ("Call up the registry office", "Request the next scan from the archive", "Write to the register of deeds", "Apply for the next certificate",
                      "Request marriage record 12 from the registry office", "Call up cousin Eva", "Apply for all certificates", "Request act 9 from the parish",
-                     "Write to the file clerk", "Call the record office", "Write to the Archiwum Państwowe"):
+                     "Write to the file clerk", "Call the record office", "Request letters from the parish", "Request files from the archive", "Request forms from the registry office", "Write to the Archiwum Państwowe"):
             self.assertTrue(scan_log.needs_approval(step), step)
         for step in ("Write to the log: the archive replied", "Write to the log that the archive replied", "Call number 929.3: search the library list", "Request list: ask for the archive",
                      "Request letters for the parish: read them", "Read the archive index", "Apply to the remaining images the same box", "Call up the 1821 index"):
@@ -437,10 +437,11 @@ class TestApproval(unittest.TestCase):
     def test_changes_in_an_online_tree_ask(self):
         """Q1855"""
         for step in ("Update Ancestry with the baptism", "update my Ancestry tree", "Correct the name on WikiTree", "Add the baptism of Eva Roe to Ancestry", "Merge the two profiles on FamilySearch",
-                     "Attach the scan to the online tree", "Remove the wrong father from Geni", "Delete the double profile from Ancestry"):
+                     "Attach the scan to the online tree", "Remove the wrong father from Geni", "Delete the double profile from Ancestry", "Add a note on Ancestry", "Attach the file to my Ancestry tree",
+                     "Correct the note on Ancestry", "Put the report on the online tree"):
             self.assertTrue(scan_log.needs_approval(step), step)
         for step in ("Search Ancestry for Eva Roe", "Update the log with the hit on Ancestry", "Add the Ancestry link to the notes", "Read the FamilySearch film", "Update the GEDCOM from Ancestry",
-                     "Compare the tree with Ancestry", "Save the image from FamilySearch", "Correct the year in image 14"):
+                     "Compare the tree with Ancestry", "Save the image from FamilySearch", "Add the find to the log on Ancestry", "Save the hits in my notes on Ancestry", "Correct the year in image 14"):
             self.assertFalse(scan_log.needs_approval(step), step)
 
     def test_questions_to_people_ask(self):

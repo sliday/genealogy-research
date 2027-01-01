@@ -55,14 +55,14 @@ LEAF_WORDS = {"f", "fol", "folio", "л", "лист", "арк", "аркуш", "k"
 APPROVAL = re.compile(r"(?:please\s)?(?:send|submit|mail|e-?mail|post|pay|buy|order|purchase|upload|publish|share|contact(?!\s+sheets?(?!\w))|message|"
                       r"write\sto|call|(?:tele)?phone|apply\s(?:for|to)|"
                       r"request\s(?:the|an?|my|our|this|these|access|permission|(?:\w{1,20}\s)?(?:cop(?:y|ies)|scans?|records?|certificates?|extracts?))(?!\s?:))(?![\w‐‑-])", re.I)
-REQUEST = re.compile(r"(?:please\s)?request\s(?!(?:lists?|logs?|letters?|forms?|templates?|status|files?|folders?|drafts?)(?!\w))", re.I)
+REQUEST = re.compile(r"(?:please\s)?request\s(?!(?:lists?|logs?|letters?|forms?|templates?|status|files?|folders?|drafts?)(?!\w)(?!\sfrom\s))", re.I)
 # A question to a person or an office, such as 'Ask the cousin for the photo'.
 ASKING = re.compile(r"(?:please\s)?(?:ask|ring|visit|invite|remind|text|tell)(?!\w)(?!\s(?:the\s)?user(?!\w))", re.I)
 # A change in a tree on a website, such as 'Update Ancestry with the baptism' or 'Correct the name on WikiTree'.
 TREE_SITE = (r"(?:(?:the|my|our|your|their)\s)?(?:ancestry|family\s?search|my\s?heritage|wiki\s?tree|geni|geneanet|find\s?a\s?grave|find\s?my\s?past|online\s(?:family\s)?tree|(?:public|shared)\stree)(?!\w)")
 TREE_CHANGE = re.compile(
     r"(?:please\s)?(?:(?:update|edit|change|correct|fix)\s" + TREE_SITE +
-    r"|(?:update|edit|change|correct|fix|add|attach|enter|merge|save|link|(?P<out>delete|remove)|put)\s(?:(?!(?:log|notes?|files?|folder|tracker|report|csv|disk|draft|vault|gedcom)(?!\w))\w{1,40}\W{1,3}){1,12}"
+    r"|(?:update|edit|change|correct|fix|add|attach|enter|merge|save|link|(?P<out>delete|remove)|put)\s(?:(?!(?:log|notes?|files?|folder|tracker|report|csv|disk|draft|vault|gedcom)\swith\s|(?:to|in|into)\s(?:(?:the|an?|my|our|your)\s)?(?:log|notes?|files?|folder|tracker|report|csv|disk|draft|vault|gedcom)(?!\w))\w{1,40}\W{1,3}){1,12}"
     r"(?:to|in|into|on|onto|(?(out)from|to))\s" + TREE_SITE + r")", re.I)
 # The same words can start a step that stays on this computer, such as 'Write to the log' or 'Call number: note it'.
 LOCAL_STEP = re.compile(
