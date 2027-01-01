@@ -984,13 +984,17 @@ def parse_terms(values: list[str]) -> list[Term]:
                 term.capital[pattern] = capital
                 term.gaps.setdefault(pattern, set()).update(_gap_offsets(re.split(r"[\W\d_]+", written), cyr)[1])
         for v in variants:
-            for letter in "IJ" if not is_cyrillic_term(v) else "":
-                text = INITIAL_I_J.sub(letter, unicodedata.normalize("NFC", v))
-                whole = normalize_for_script(text, False)
-                if whole == normalize_for_script(v, False) or (stem(whole, False), False) in groups:
+            written = unicodedata.normalize("NFC", v)
+            if not INITIAL_I_J.search(written) or is_cyrillic_term(v):
+                continue
+            given = fold_latin(v)
+            own = groups[stem(given, False), False]
+            for letter in "IJ":
+                text = INITIAL_I_J.sub(letter, written)
+                if text == written or (whole := fold_latin(text)) == given or (stem(whole, False), False) in groups:
                     continue
                 base, endings = next(((found[1], ends) for rule, ends in I_J_ENDINGS if (found := rule.fullmatch(whole))), (whole, RESPELLED_ENDINGS[False]))
-                own, pattern = groups[stem(normalize_for_script(v, False), False), False], (base, False)
+                pattern = (base, False)
                 if pattern not in groups and pattern not in term.respelled:
                     term.respelled[pattern] = term.capital[pattern] = frozenset(e for e in endings if groups.get((stem(base + e, False), False), own) == own)
                     term.gaps.setdefault(pattern, set()).update(_gap_offsets(re.split(r"[\W\d_]+", text), False)[1])

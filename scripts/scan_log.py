@@ -492,9 +492,8 @@ def needs_approval(step: str) -> bool:
         return True
     if (invited := INVITE.match(step)) and step[invited.end():][:1].isupper():
         return True
-    if ON_TREE_SITE.search(step) and not PLAIN_START.match(step) and not LOCAL_STEP.match(step):
-        return True
-    if ON_TREE_SITE.search(step) and any(not AT_HOME.search(change["part"]) for change in THEN_CHANGE.finditer(step)):
+    if ON_TREE_SITE.search(step) and (
+            not PLAIN_START.match(step) and not LOCAL_STEP.match(step) or any(not AT_HOME.search(change["part"]) for change in THEN_CHANGE.finditer(step))):
         return True
     return bool((APPROVAL.match(step) or outside and (REQUEST.match(step) or ASKING.match(step))) and not SORTING.fullmatch(step) and (outside or not LOCAL_STEP.match(step)))
 
