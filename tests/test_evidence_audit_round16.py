@@ -422,7 +422,7 @@ class TestReport(Case):
                 self.report(f"# Report\n\n{text}\n")
                 self.one(r"^final-report\.md:[34]: the sentence for C-1 gives 1889-03-15, but E-1 in event-register\.csv has 1879-03-15")
         for text in ("Jan was born on 15 March 1879 [C-1: Probable].", "Jan was born on 3 March 1879 [C-1: Probable].", "Jan was born on 15 March 1889 and died on 10 June 1911 [C-1: Probable].",
-                     "Jan was born on 15 March 1889 [C-1: Probable] in Vale [C-1: Probable].", "Jan was born on 15 March 1889 and died\non 10 June 1911 [C-1: Probable].", "Jan was born in 1889 [C-1: Probable].",
+                     "Jan was born on 15 March 1889 [C-1: Probable] in Vale [C-1: Probable].", "Jan was born on 15 March 1889 and died\non 10 June 1911 [C-1: Probable].",
                      "Jan was born about 15 March 1889 [C-1: Probable].", "Jan was not born on 15 March 1889 [C-1: Probable].", "The act of 15 March 1889 names the birth [C-1: Probable].",
                      "Jan married on 15 March 1889 [C-1: Probable].", "Jan's father was born on 15 March 1889 [C-1: Probable].", "[C-1: Probable] Jan was born on 15 March 1889.", "Jan was born on 15 March 1889.",
                      "Jan ochrzczony 15 marca 1889 [C-1: Probable].", "The index says he was born on 15 March 1889, but the act differs [C-1: Probable].", "Was Jan born on 15 March 1889? [C-1: Probable]", "```\nJan was born on 15 March 1889 [C-1: Probable].\n```", "## Old versions\n\nJan was born on 15 March 1889 [C-1: Probable]."):

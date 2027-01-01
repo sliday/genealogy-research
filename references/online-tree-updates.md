@@ -21,10 +21,11 @@ Show the user the planned rows and wait for a yes. A yes covers these rows only.
 
 | Time | Profile link | Field | Old value | New value | Source | State |
 |---|---|---|---|---|---|---|
-| 14:05 | (link to Rosa Mill) | Birth date | 1871 | 3 Apr 1872 | Mill parish, baptisms 1872, act 42 | read back |
-| | (link to Rosa Mill) | Mother | none | Ada Roe | same act | planned |
+| 29 Dec 2026, 14:05 | (link to Rosa Mill) | Birth date | 1871 | 3 Apr 1872 | Mill parish, baptisms 1872, act 42 | read back |
+| | (link to Rosa Mill) | Mother | none | Ada Roe | same act | approved 29 Dec 2026 |
+| | (link to Rosa Mill) | Death place | none | Vale | Vale burials 1930, act 7 | planned |
 
-Copy the old value and the link before you change anything. An empty field gets “none”. The states are `planned`, `saved` and `read back`. Reading alone needs no table.
+Copy the old value and the link before you change anything. An empty field gets “none”. Fill in `Time` with the date when you save the change, and leave it empty in a planned row. The states are `planned`, `approved DATE`, `refused`, `saved` and `read back`. Set `approved DATE` after the yes. In a later session, do approved rows without a second question and show the `planned` rows for a yes. If the new value changes, set the row back to `planned`. Mark a row that the user refuses `refused`, and do not propose it again without new evidence. Keep the table in `online-changes.md` in the case folder, and write the new state there after each row. Reading alone needs no table and no file.
 
 ## Change one person at a time
 
@@ -33,7 +34,7 @@ Copy the old value and the link before you change anything. An empty field gets 
 - Search the tree for the person before you add one. Show possible matches to the user.
 - Do not accept a hint as a whole. A hint can bring wrong parents, dates and living relatives with it. Enter the facts that the record supports.
 - Save, load the profile again and compare it with the table. Then set the state to `read back`.
-- After a timeout, an error or a new session, read the profile before you repeat a row. The first try may have worked, and a second one adds the same child twice.
+- In a new session, open `online-changes.md` first. After a timeout, an error or a new session, read the profile before you repeat a row. The first try may have worked, and a second one adds the same child twice.
 - **After each added child, check both parents.** If a parent has several partners, choose the other parent on purpose, or leave that parent unknown. A site may offer the current partner. Then read the profile of the child and of each half-sibling. A family with one couple needs only the normal check.
 - **To correct a wrong link, remove the relationship and keep the person.** Deleting a person needs its own approval and a copy of their sources and media.
 
@@ -60,9 +61,13 @@ An image alone is no source. Enter the citation too, as in [Image on an online t
 Export the tree again and compare it with the backup:
 
 ```sh
-python3 scripts/gedcom_check.py AFTER.ged --baseline BEFORE.ged --json
+python3 scripts/gedcom_check.py AFTER.ged --baseline BEFORE.ged
 ```
 
-Show the user `removed_facts`, `lost_sources` and `changed_dates` under `diff`, and explain each row that is not in your table. If `comparison_limits` says that the program renumbered the tree, the lists by ID are not reliable. Then compare the changed people by name. The comparison does not cover pictures, stories and comments: open these profiles and check them against your list from the start. If the user cannot export, read back each row of the table.
+Read the part “Diff vs baseline”. Tell the user each change that is not in your table, in a plain sentence with the name, the old value and the new value, such as “Rosa Mill's birthplace changed from Mill to Vale”.
+
+Start with “Added records” and “New people for privacy review”. Then look at removed records, replaced names, added, replaced or removed facts and citations, and replaced dates and places. Look at sources and facts lost with removed records too, at new family links, and at “New reciprocity issues”, which are links that no longer match on both sides. For “People no longer under privacy review”, check that each of them may be shown. Check “Replaced sex, register IDs, privacy marks and associates” too, above all a changed privacy mark. If a list ends with “... more”, add `--json` for the full list. [Phase 8](gedcom-enrichment-workflow.md#phase-8-validate-and-reconcile) of the GEDCOM workflow explains the lists.
+
+If “Limits of this comparison” (`comparison_limits` in JSON) says that the program renumbered the tree, the lists by ID are not reliable. Then compare the changed people by name. The comparison does not cover pictures, stories and comments: open these profiles and check them against your list from the start. If the user cannot export, read back each row of the table.
 
 Give the user the table, both exports and the rows that you did not finish.

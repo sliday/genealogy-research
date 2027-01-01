@@ -4,6 +4,25 @@ Reviewed: 2026-11-26. Use this guide when drafting institutional/archive request
 
 ## 1. Archive and Institutional Requests
 
+### Ten archive words
+
+Explain a word once, the first time the user meets it. The examples are fictional.
+
+| Word | Meaning | Example |
+|---|---|---|
+| Fonds | [All records of one office, family or person](https://dictionary.archivists.org/entry/fonds.html) | Fonds 12, Mill parish |
+| Inventory | The list of files in a fonds, or one part of that list | Inventory 3 |
+| File | One folder or book that you can order | File 45, baptisms 1870–1875 |
+| Folio | [A numbered leaf](https://dictionary.archivists.org/entry/folio.html). The recto (r) is its front, the verso (v) its back | Folio 16v, the back of leaf 16 |
+| Act number | The number of one entry in a register | Act 42 |
+| Image number | The place of a picture in the online viewer | Image 19 of 238 |
+| Index | A list of names that leads to entries. It is not the record | “Roe, Ada: act 42” |
+| Extract | A new paper with some facts from the entry | Name, date and parents of Ada Roe |
+| Certified copy | [A copy that an official confirms](https://dictionary.archivists.org/entry/certified-copy.html) | Copy of act 42 with stamp and signature |
+| Duplicate | A second copy of the same register, often kept elsewhere | Baptisms 1872, the bishop's copy |
+
+Folio 16v and image 19 can show the same page, but they are different numbers. Cite both.
+
 ### Choosing the custodian and channel
 Identify the **current custodian** from the event-year jurisdiction, record type, and transfer/privacy cutoffs. Always verify the institution's current official website (save URL + check date) before drafting—never guess email addresses from a domain pattern, and never assume one region's retention cutoff or fee rule applies to another.
 
@@ -47,7 +66,7 @@ Then print the [visit list](vault-templates.md#archive-visitmd-printable-list-fo
 - **Authorization, attachments, and send verification:**
   - Drafting a request never authorizes sending it; connecting an email tool never authorizes unsupervised sending.
   - Attach only the minimum documents the user approved for that recipient—never attach passports, signatures, or full family archives by default.
-  - Avoid duplicate sends: on timeout or ambiguous tool errors, check "Sent" / portal status before retrying. Record the recipient, channel, exact text sent, attachments, reply-to address (if different), confirmation/ticket ID, and date in `PROCESS.md` / `requests/`.
+  - Avoid duplicate sends: on timeout or ambiguous tool errors, check "Sent" / portal status before retrying. Save one file per request in `requests/`: recipient, channel, exact text sent, attachments, reply-to address (if different), confirmation/ticket ID and date. Add one line under `Waiting For` in `research-state.md`. `PROCESS.md` needs no copy.
   - Treat institutional replies as artifacts: a clerk's letter summarizing an attached scan shares the **same `independence_group`** as the scan, and a negative reply applies **only** to the records/years the institution actually states it searched.
 
 ## 2. Interviewing Living Relatives
@@ -107,3 +126,29 @@ Always state photo dates as hypotheses with explicit evidence:
 - Never upload family photos to third-party AI upscalers, colorizers, or face-matchers without explicit user consent.
 - Online availability does **not** equal permission to republish—verify source rights before embedding third-party images in shareable reports.
 - If no photos are found after checking relevant sources, log `not-found` with the exact sources checked—never conclude no photographs ever existed.
+
+## 4. Papers and Notes at Home
+
+### A box of papers
+
+Use this when the user has a box or drawer of family papers. If they are already scanned, skip the photo steps and ask for the ten best files.
+
+1. Ask for ten papers first: those with names, dates or stamps. Do not ask for a typed list.
+2. For each, ask for one photo of the whole sheet and one of its back, in daylight and without a flash. All four edges must show. Ask for the original picture, sent “as a file”: a messaging app can shrink a photo until small script is unreadable. If a picture is too small to read, ask once for the original.
+3. Keep the order of the box, because neighbors can explain each other. Photograph an envelope beside its letter. The postmark can date it.
+4. Ask the user to leave out papers of living people that the question does not need.
+5. Read the ten, say what they settle, and name which kind of paper to look for next.
+
+### Old notebooks from an archive
+
+A relative may have copied entries from original books years ago. Such notes make a good checklist. A note alone supports no `Proven` grade.
+
+1. Record who wrote it and when, for example “seen in the original, May 1987, notebook 2, page 14”. If nobody knows whether the writer saw the original, say so.
+2. List each noted person with book and folio.
+3. Compare each line with the scan or the book. Keep the old note as written, also when it is wrong.
+
+| Note (fictional) | Book and folio | Result |
+|---|---|---|
+| Ada Roe, baptized 3 Apr. 1872 | Mill baptisms 1870–1875, folio 16v | confirmed, image 19 |
+| Tom Roe, died 1869 | Mill burials 1860–1870, folio 8r | corrected: the entry reads 1867 |
+| Eva Roe, married 1891 | Mill marriages, no folio | not found in 1889–1893. The note stays a lead |

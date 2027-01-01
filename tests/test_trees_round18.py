@@ -202,7 +202,7 @@ class TestTreesRound18(Folder):
     def test_the_picture_guide_makes_a_file_to_send(self):
         """Q1689, Q1695, Q1686: the guide gives the PDF command and warns about 1 DEAT Y."""
         text = guide("family-tree-pictures.md")
-        for part in ("--print-to-pdf=", "--no-pdf-header-footer", "`build_pdf.py` is for reports", "only if a source shows the death", "bap. 1761 – bur. 1820"):
+        for part in ("python3 scripts/build_pdf.py --html family-tree.html", "`build_pdf.py` takes the pages of both helpers", "only if a source shows the death", "bap. 1761 – bur. 1820"):
             self.assertIn(part, text)
 
     def test_the_online_tree_guide(self):
@@ -210,7 +210,7 @@ class TestTreesRound18(Folder):
         text = guide("online-tree-updates.md")
         for part in ("Name the tree", "owner, editor or guest", "who can see it", "current terms of the site", "Not checked for this guide", "pictures, stories and comments",
                      "| Time | Profile link | Field | Old value | New value | Source | State |", "before you repeat a row", "check both parents", "remove the relationship and keep the person",
-                     "gedcom_check.py AFTER.ged --baseline BEFORE.ged", "`removed_facts`, `lost_sources` and `changed_dates`", "renumbered the tree", "without that person's consent",
+                     "gedcom_check.py AFTER.ged --baseline BEFORE.ged", "removed facts and citations", "sources and facts lost with removed records", "replaced dates", "renumbered the tree", "without that person's consent",
                      "CC BY-SA 4.0", "Upload only with the written permission"):
             self.assertIn(part, text)
         self.assertIn("(online-tree-updates.md)", guide("gedcom-enrichment-workflow.md"))

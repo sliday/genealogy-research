@@ -11,6 +11,8 @@ Reads artifact-region.csv in a case folder. For each region, saves:
 Boxes hold fractions of the upright image (after EXIF rotation, then `rotation`):
 x0,y0,x1,y1 from the upper left. Originals stay unchanged. Existing crops stay
 unless you pass --replace. A TIFF with several pages needs one file per cited page.
+A crop that may be too small to read, such as one from a thumbnail, is saved with a warning.
+So is a crop of a whole page, because it marks no entry.
 Requires Pillow. Without it, the script prints the install steps.
 
 Usage:
@@ -31,10 +33,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from evidence_audit import EXPORTED_RE, MULTIPAGE_RE, OPTIONAL_COLUMNS, REQUIRED_COLUMNS, ROTATIONS, SHA256_RE, case_path, duplicate_ids, names_other_file, no_registers, note_image, parse_region_box, read_csv, tool_command  # noqa: E402
 from gedcom_check import _clean_url  # noqa: E402
-from scan_montage import on_white, pillow_advice, tiff_pages, to_gray  # noqa: E402
+from scan_montage import THUMBNAIL_SIDE, on_white, pillow_advice, tiff_pages, to_gray  # noqa: E402
 
 REGISTER = "artifact-region.csv"
 PAGE_SIZE = 1600
+WHOLE_PAGE = 0.9  # The part of a page above which a box marks no entry.
+LOW_CROP = 40  # Pixels. A line of script needs about this height.
 EXPORT_GUIDE = 'See "Export one page of a PDF or TIFF" in references/unindexed-scans-and-paleography.md.'
 
 
@@ -134,9 +138,25 @@ def shown_artifact(case_dir: Path, artifacts: dict[str, dict[str, str]], row: di
     return found[0] if len(found) == 1 and re.fullmatch(r"\w[\w.-]{0,39}", found[0]) else ""
 
 
+def is_small(page: tuple[int, int], crop: tuple[int, int]) -> bool:
+    """Tell whether a crop may be too small to read. A small scan of one entry or card, shown nearly whole, is no thumbnail of a page."""
+    return (crop[1] < LOW_CROP or max(page) <= THUMBNAIL_SIDE) and 2 * crop[0] * crop[1] < page[0] * page[1]
+
+
+def small_warnings(small: dict[tuple[str, tuple[int, int]], list[str]]) -> list[str]:
+    """Give one warning for all small crops of one scan."""
+    return [f"Warning: {', '.join(crops)}: " + (
+        f"the scan has only {width} x {height} pixels, so the writing may be too small to read. "
+        "If this is a thumbnail, save the full-size scan, set image_path to it and run again with --replace."
+        if max(width, height) <= THUMBNAIL_SIDE else
+        "the crop is very low, so it may cut the writing. Widen the box in artifact-region.csv and run again with --replace.")
+        for (_, (width, height)), crops in small.items()]
+
+
 def crop_region(
     case_dir: Path, row: dict[str, str], artifacts: dict[str, dict[str, str]],
-    margin: float = 0.03, replace: bool = False,
+    margin: float = 0.03, replace: bool = False, small: dict[tuple[str, tuple[int, int]], list[str]] | None = None,
+    whole: list[str] | None = None,
 ) -> Path:
     from PIL import Image, ImageDraw, ImageOps
 
@@ -202,6 +222,11 @@ def crop_region(
     overview.info.clear()  # Pillow copies the comment of the source into a new JPEG.
     overview.save(page_path, quality=85)
     note_path.write_text(json.dumps(note, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if small is not None and is_small(page.size, crop.size):
+        small.setdefault((digest, page.size), []).append(f"{region} ({crop.width} x {crop.height} pixels)")
+    # A small scan can be one entry that someone cut out already.
+    if whole is not None and max(page.size) > THUMBNAIL_SIDE and (x1 - x0) * (y1 - y0) > WHOLE_PAGE:
+        whole.append(region)
     kept = case_dir / note["image_path"]
     if not (kept.exists() and kept.samefile(source)):
         print(f"Warning: {region}: the scan lies outside the case folder, so the crop note holds its file name alone. "
@@ -264,14 +289,22 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Crops: 0; failed: 0. {REGISTER} has no regions. Add one row for each region that you want to cut.", file=sys.stderr)
         return 0
     failed = 0
+    small: dict[tuple[str, tuple[int, int]], list[str]] = {}
+    whole: list[str] = []
     for row in rows:
         try:
-            saved = crop_region(case_dir, row, artifacts, args.margin, args.replace)
+            saved = crop_region(case_dir, row, artifacts, args.margin, args.replace, small, whole)
         except (OSError, ValueError, Image.DecompressionBombError) as exc:
             failed += 1
             print(f"Error: {row['region_id'] or '<no ID>'}: {exc}", file=sys.stderr)
         else:
             print(saved)
+    for warning in small_warnings(small):
+        print(warning, file=sys.stderr)
+    if whole:
+        print(f"Warning: {', '.join(whole)}: the box covers the whole page, so it marks no entry, and the page can show other families too. "
+              "Set the box around the entry in artifact-region.csv and run again with --replace. Keep it if the sheet or card holds this entry alone.",
+              file=sys.stderr)
     print(f"Crops: {len(rows) - failed}; failed: {failed}. Open each crop and its page view before use.", file=sys.stderr)
     return 1 if failed else 0
 

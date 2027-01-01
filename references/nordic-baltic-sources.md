@@ -2,7 +2,7 @@
 
 Reviewed: 2026-12-01. Recheck links, coverage and access before use.
 
-An index covers only part of the books. On a miss, check its coverage for the parish, event and year. Then browse the register. Record what you checked: service, parish, event, years and spellings. Use each service by hand unless [source access](source-access-catalog.md) lists an API or export. For search steps and services without a border, see [worldwide sources](worldwide-sources.md).
+An index covers only part of the books. On a miss, check its coverage for the parish, event and year. Then browse the register. [No book online?](worldwide-sources.md#no-book-online) Record what you checked: service, parish, event, years and spellings. Use each service by hand unless [source access](source-access-catalog.md) lists an API or export. For search steps and services without a border, see [worldwide sources](worldwide-sources.md).
 
 **Tell the user:** an index entry and the register it comes from are one source, not two.
 
@@ -31,6 +31,7 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 | **Finland's Family History Association** — https://www.sukuhistoria.fi/ | Church-book and other scans | Free/member/manual; cite original archive/book. |
 | **Tímarit.is (Iceland)** — https://timarit.is/ | Icelandic newspapers and periodicals | OCR/manual; verify page. |
 | **National Archives of Iceland** — https://island.is/s/thjodskjalasafn | Census, church, probate and national archival guidance | Official/manual; local interfaces vary. |
+| **[Íslendingabók (Iceland)](https://www.islendingabok.is/english)** | Family links of Icelanders | Login only for citizens and legal residents with an Icelandic ID number (`kennitala`); in Icelandic. Ask a relative who has one to look. It holds living people: leave them out of shared files. Treat a link as a lead and check the church book or census. |
 | **Rahvusarhiiv AIS / Saaga (Estonia)** — https://ais.ra.ee/ ; https://www.ra.ee/dgs/explorer.php | Estonian archival catalog and digitized church, census, estate and personal records | Free/manual images; search German and Russian historical forms too. |
 | **DIGAR newspapers and open data (Estonia)** — https://dea.digar.ee/ ; https://data.digar.ee/ | Historical newspapers plus documented open datasets | OCR/data discovery; cite publication/page and verify scan. |
 | **Raduraksti (Latvia)** — https://raduraksti.arhivi.lv/ | Latvian church books, revision lists, censuses and related scans | Registration/manual; search Latvian, German and Russian names/places. |
@@ -40,7 +41,8 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 | **ePaveldas (Lithuania)** — https://www.epaveldas.lt/ | Lithuanian digitized cultural heritage, newspapers and some church records | Free/manual; cite contributing archive/item. |
 | **EAIS — Lithuanian Electronic Archive Information System** — https://eais.archyvai.lt/ | State archive descriptions and digital reading-room material | Official/manual; login or anti-bot controls may apply. Never automate around them. |
 | **Cemety.lt** — https://cemety.lt/ | Participating Lithuanian cemetery and burial data | Manual/local derivative evidence; confirm against the cemetery register or marker. |
-| **Lithuanian State Historical Archives** — https://lvia.archyvai.lrv.lt/ | Church, nobility, estate and civil holdings | Official catalog/request; Polish, Latin, Russian, Yiddish/Hebrew may occur. |
+| **Lithuanian State Historical Archives** — https://lvia.archyvai.lrv.lt/ | Church, nobility, estate and civil holdings | Official catalog/request; Polish, Latin, Russian, Yiddish/Hebrew may occur. Follow the [steps for Lithuanian parish books](iiif-views.md#lithuanian-parish-books). |
+| **Geneteka, `Litwa` section (Lithuania)** — https://geneteka.genealodzy.pl/ | Polish society's name index of births, marriages and deaths | Free/manual index, seen 2027-01-01. Check its coverage by parish, event and year, then the register. |
 | **LitGenSoc** — lithuaniangenealogy.org | Lithuanian genealogy resources | Free |
 
 **Swedish:** `kyrkbok`, `födelse- och dopbok`, `lysnings- och vigselbok`,
@@ -57,7 +59,8 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 
 - Excellent record-keeping — church books from 1600s
 - Sweden: one book of household examination rolls (husförhörslängder) covers several years, often [5 to 10](https://www.mocavo.com/swedish-genealogy/). Read the span on the title page, then follow the person into the next book
-- Patronymic naming until 1800s–1900s (Andersson = son of Anders)
+- Norway: [church books open by type of list](https://www.digitalarkivet.no/en/content/restricted-kb). Baptisms are open to 1929; those of 1930 stay closed until the end of 2030. Marriages are open to 1949 and later ones close for 82 years. Burials close for 80 years. New years open at New Year. Single older pages can be closed because of an adoption
+- Patronymic naming until 1800s–1900s (Andersson = son of Anders). Iceland [still uses it](https://www.government.is/publications/legislation/act/2018-01-08-Personal-Names-Act-No.-45-of-17th-May-1996): a father and child there normally have a different last name, and few families have a fixed surname. See [naming by region](naming-conventions.md)
 - Farm names often used as surnames in Norway
 
 ### Read a Norwegian name

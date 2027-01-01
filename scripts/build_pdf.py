@@ -12,7 +12,7 @@ Security & quality checks run before printing:
   - Rejects remote image URLs (only local files or data:image/ URIs allowed), also in styles and backgrounds
   - Verifies that local images and linked files exist, and that browsers can show the images
   - Rejects a JPEG or PNG image that lost its end during download
-  - Gives review notes, which do not stop the export: a plain number such as [7] beyond the source
+  - Gives review notes, which do not stop the export: a plain number such as [7] or a range such as [5-7] beyond the source
     list, HTML comments, file paths that work on one computer only, escaped prompts, grade tags
     without a color, links that lead nowhere, links to private case files, DNA files or a family tree
     file, links to interviews and recordings, web links that may hold a login or key or that share a cloud folder, email addresses, phone numbers, hidden text, files outside
@@ -28,6 +28,12 @@ Security & quality checks run before printing:
     people, links to a shared AI chat, citation marks that an AI chat left, a full birth date of the last 110 years
     without a death, life years in brackets that run backwards, and with --check-only a PDF older than the report
   - With --check-only lists the files to send with the report, and gives the total size with the report from 1 MB on
+  - With --family-copy writes a second file beside the report, such as report-family.html, without email addresses, phone,
+    identity and kit numbers, home folders, links that hold a login, links to the full report and HTML comments. It never
+    changes the report or an older copy. It puts JPEG, PNG and WebP pictures inside the copy, without their metadata.
+    It names the lines of what it hid and the files to send, notes recent birth years, birthdays and present ages
+    without a death, and counts the notes that you still have to review. It cannot find all private details:
+    read the copy yourself for phone numbers, home addresses, names of living people and pictures
   - Stops with exit code 2 at a file that is not UTF-8 text
   - Enforces strict Content-Security-Policy and disables browser networking
   - Uses atomic staging so a failed render never clobbers an existing PDF
@@ -35,10 +41,13 @@ Security & quality checks run before printing:
   - Refuses to replace a PDF that another program made
   - Leaves links to local files out of the PDF, because they show your folder names and work on one
     computer only
+  - Prints a page of family_tree.py or ancestor_fan.py too, in the size of its sheet and without the checks for reports
 
 Usage:
   python3 scripts/build_pdf.py --html case/report.html --check-only
   python3 scripts/build_pdf.py --html case/report.html --out case/report.pdf
+  python3 scripts/build_pdf.py --html case/report.html --family-copy
+  python3 scripts/build_pdf.py --html case/family-tree.html
 """
 from __future__ import annotations
 
@@ -71,7 +80,7 @@ from urllib.request import url2pathname
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gedcom_check import (  # noqa: E402
-    _NO_PHONE, _PHONE_FILLER, _PHONE_GAP, BORN_RE, DIED_AFTER_RE, EMAIL_RE, EMPTY_URL_FIELD_RE, IDENTITY_RE, KIN_WORDS, PHONE_RE, URL_RE, _clean_url,
+    _NO_PHONE, _PHONE_FILLER, _PHONE_GAP, BORN_AFTER_RE, BORN_RE, DIED_AFTER_RE, EMAIL_RE, EMPTY_URL_FIELD_RE, IDENTITY_RE, KIN_WORDS, PERIODICAL_RE, PHONE_RE, URL_RE, _clean_url,
 )
 from hash_artifact import RECORDING_SUFFIXES, detect_kind, missing_end  # noqa: E402
 
@@ -167,6 +176,10 @@ MONTH_START = (r"(?:jan|ene|gen|sty|led|feb|fev|fév|lut|úno|mar|mär|mrt|bře|
 FULL_DATE_RE = re.compile(
     rf"(?<![\w./-])(?:[0-9]{{1,2}}(?:st|nd|rd|th|\.|º|-?го)?\s{{0,3}}(?:(?:de|of)\s)?(?:{MONTH_START}|[IVX]{{1,4}}\b\.?),?\s{{0,3}}(?:(?:de|del|of)\s)?((?:19|20)[0-9]{{2}})"
     rf"|{MONTH_START}\s[0-9]{{1,2}}(?:st|nd|rd|th)?,?\s((?:19|20)[0-9]{{2}})|[0-9]{{1,2}}([./-])\s?[0-9]{{1,2}}\3\s?((?:19|20)[0-9]{{2}})|((?:19|20)[0-9]{{2}})-[0-9]{{2}}-[0-9]{{2}})(?![\w/-])", re.IGNORECASE)
+NO_MONTH_RE = re.compile(rf"(?!{MONTH_START}|[IVX]{{1,4}}\Z|(?:de|del|of|st|nd|rd|th)\Z)", re.IGNORECASE)
+# The end of a life after the date of the birth: "3 May 1920 - 4 June 1980".
+LIFE_END_RE = re.compile(
+    r"(?:\s(?:r|г|р)\.)?\s?[-\u2010-\u2015\u2212]\s?(?:(?:19|20)[0-9]{2}(?![0-9])|" + FULL_DATE_RE.pattern.replace("(?<![\\w./-])", "") + r")(?!\s?\(?\?)", re.IGNORECASE)
 # These words between "born" and a date give the date to another event, such as a marriage or the visit to a web page.
 OTHER_EVENT_RE = re.compile(
     r"[;!?\0]|[0-9]{4}|[^\W\d_]{3}\.\s+[^\W\d_]|(?<![^\W_])(?:marri|wed|bapti|christen|emigr|immigr|arriv|moved|regist|record|certif|issued|dated|access|view|check|consult|retriev|download|read\b|cop(?:y|ie)"
@@ -178,12 +191,60 @@ LATER_EVENT_RE = re.compile(
     r"(?:(?!raised|named|called|delivered)[a-z]{2,12}ed|left|went|began|took|swore|became|wstąpił|zaciągn|powołan|wcielon|zmobiliz|rozpocz|służył|призван|поступил|вступи|зачислен|мобилизован|служил|начал|мобілізован|зарахован|служив"
     r"|eingezogen|einberufen|eingerückt|trat|meldete|diente|begann|alist|ingres|incorpor|recrut|reclut|engagé|enrôlé|mobilisé)[^\W\d_]{0,6}(?:-se)?(?=\s(?:[^\W\dA-ZĄĆĘŁŃÓŚŹŻА-ЯЁІЇЄҐÀ-Þ_]|\Z))[^,;]{0,60}\Z")
 # The words between a date and "born" in "am 3. Mai 1991 in Köln geboren" and "On 3 May 1991 Ewa Nowak was born".
+BEFORE_BIRTH_YEAR_RE = re.compile(
+    r"[\s,.:]{0,3}(?:się\s)?(?:(?:in|w|we|в|во|у|im|em|en|zu|à|a)\s(?-i:[^\W\da-zà-öø-ÿа-яёіїєґąćęłńśźżčěřšťůž_])[^\W\d_]{0,30}(?:[ -][^\W\d_]{1,30}){0,2}[\s,]{1,2})?"
+    r"(?:(?:się|in|on|w|we|в|во|у|im|em|en|vers|am|um|the|year|roku|году|році|jahre?|año|ano|anno|about|around|abt|circa|ca?|before|after|since|between|ok|około|przed|po|około|около|ок|до|после|біля|близько|etwa|vor|nach|environ|avant|après|hacia|cerca|de|nel)"
+    rf"(?![^\W_])[\s.]{{1,2}}){{0,4}}(?:[0-9]{{1,2}}[./]\s?|(?:{MONTH_START}|мае)[\s,]{{1,2}}(?:(?:de|del|of)\s)?)?\(?", re.IGNORECASE)
+# "born in Lipowa, 1950 census" gives the year of a source.
+SOURCE_AFTER_YEAR_RE = re.compile(r"\s(?:(?-i:[A-Z])[\w.]{0,20}\s){0,2}(?:census|edition|book|register|directory|map|atlas|photo(?:graph)?)(?![^\W_])", re.IGNORECASE)
+DIGIT_RE = re.compile(r"[0-9]")
+RECENT_YEAR_RE = re.compile(r"(?<![0-9])(?:19|20)[0-9]{2}(?![0-9])")
+# "Year of birth: 1961", and "(1961– )" after a name.
+LABELLED_BIRTH_YEAR_RE = re.compile(
+    r"(?<![^\W_])(?:year of birth|birth ?year|rok urodzenia|geburtsjahr|год рождения|рік народження|année de naissance|año de nacimiento|ano de nascimento|dzimšanas gads)\s?:?\s?((?:19|20)[0-9]{2})(?![0-9])", re.IGNORECASE)
+OPEN_LIFE_RE = re.compile(r"\(\s?((?:19|20)[0-9]{2})\s?[-\u2010-\u2015\u2212]\s?(?:\?|living|alive|żyj\w{1,4}|lebt|lebend\w{0,2}|жив\w{0,4}|vivante?|viv[aeo]|vivente|viviente|en vie)?\s?\)", re.IGNORECASE)
+# "Records of people born after 1920" and "The club was born in 1920" tell of no single person, and "ur. 1920, akt 5" without a name is a record.
+NO_PERSON_BORN_RE = re.compile(
+    r"(?<![^\W_])(?:people|persons|individuals|anyone|anybody|everyone|everybody|those|records|births|osób|osoby|osobach|ludzie?|лиц\w{0,2}|людей|люди|осіб|personen|personnes|personas|pessoas"
+    r"|club|society|association|company|firm|band|orchestra|choir|team|newspaper|journal|magazine|city|town|village|idea|project|nation|republic|state|party|union|movement)"
+    r"\s(?:(?:who|that|które|die)\s)?(?:(?:was|were|is|are)\s)?\Z", re.IGNORECASE)
+ACT_AFTER_YEAR_RE = re.compile(r"(?:\s?(?:r|г|р)\.)?[,;]?\s(?:akt\w{0,2}|acts?|nr|no|entry|poz|sygn|акт|запис\w?|№)\.?\s?[0-9]", re.IGNORECASE)
+# The column of a table with the births, and the one with the deaths.
+BORN_COLUMN_RE = re.compile(
+    r"(?:born|birth|year of birth|birth ?year|date of birth|ur\.?|urodz\w{1,7}|(?:rok|data) urodzenia|geb\.?|geboren|geburt|geburts(?:jahr|datum)|род\.?|родил(?:ся|ась)|рождение|(?:год|дата) рождения"
+    r"|нар\.?|народи(?:вся|лася)|народження|(?:рік|дата) народження|née?|naissance|nacid[oa]|nacimiento|nat[oa]|nascita|nascid[oa]|nascimento|dzim\w{0,7}|b\.|\*):?", re.IGNORECASE)
+DEATH_COLUMN_RE = re.compile(
+    r"(?:died|death|year of death|date of death|zm\.?|zmarł[ay]?|zgon|śmierć|(?:rok|data) (?:zgonu|śmierci)|gest\.?|gestorben|tod|todes(?:jahr|datum)|ум\.?|умер(?:ла)?|смерть|(?:год|дата) смерти|пом\.?|помер(?:ла)?"
+    r"|(?:рік|дата) смерті|décès|décédée?|mort[oea]?|fallecid[oa]|fallecimiento|defunción|muerte|falecid[oa]|falecimento|óbito|mir\w{0,5}|d\.|†):?", re.IGNORECASE)
+YEAR_CELL_RE = re.compile(r"[^0-9\0]{0,40}((?:19|20)[0-9]{2})[^0-9\0]{0,10}")
+DEATH_YEAR_RE = re.compile(r"(?<![^\W_])(?:year of death|death year|rok śmierci|rok zgonu|todesjahr|sterbejahr|год смерти|рік смерті|année de décès|año de (?:muerte|fallecimiento)|ano de (?:morte|falecimento)|nāves gads)(?![^\W_])", re.IGNORECASE)
 BORN_AFTER_DATE_RE = re.compile(
     r"(?:\s(?:r\.|roku|г\.|года|р\.|року))?(?:[ \n](?:(?-i:[^\W\d_a-zà-öø-ÿа-яёіїєґąćęłńśźżčěřšťůž])[^\W\d_]{0,30}\.?|was|were|wurden?|ist|in|w|we|в|во|у|bei|zu|em|en|się|a|o))"
     r"{0,7}[ \n](?:born|geboren|urodził[ao]?|родил(?:ся|[ао]сь)|народи(?:вся|лася)|nasceu|nació|född|født|né|née)(?![^\W_])")
 MORE_DEATHS = (r"(?<![^\W_])(?:ver)?starb(?![^\W_])|(?<![^\W_])(?:morreu|faleceu|falecid[oa]|falleció|mourut|morì|decedut[oa]|avled|umarł[ao]?|poległ[ao]?|perished|passed away|buried|pochowan[aoy]"
                r"|скончал(?:ся|ась)|похоронен[ао]?|похован(?:ий|а)|убит[ао]?|расстрелян[ао]?|begraben)(?![^\W_])")
 DEATH_WORDS_RE = re.compile(rf"{DIED_AFTER_RE.pattern}|{MORE_DEATHS}", re.IGNORECASE)
+# More words for a death. They end the note about a bare year only.
+OTHER_DEATHS_RE = re.compile(
+    r"(?<![^\W_])(?:executed(?!\s(?:the|an?|his|her|this|their)\s)|murdered|drowned|shot dead|missing in action|lost at sea|fell in (?:action|battle)|k\.?i\.?a|m\.?i\.?a|rozstrzelan[aey]|zamordowan[aey]|stracon[aey]|zagin(?:ął|ęła)"
+    r"|казн[её]н[аы]?|пропал[а]? без вести|зник(?:ла)? безвісти|розстрілян(?:ий|а)|страчен(?:ий|а)|hingerichtet|ermordet|erschossen|vermisst|fusillée?|disparue?|fusilad[oa]|asesinad[oa]|fuzilad[oa]|assassinad[oa]|fucilat[oa]|dispers[oa])(?![^\W_])", re.IGNORECASE)
+YEAR_DEATHS_RE = re.compile(rf"{DEATH_WORDS_RE.pattern}|{OTHER_DEATHS_RE.pattern}", re.IGNORECASE)
+DEATH_BEFORE_BIRTH_RE = re.compile(
+    r"\s?(?:(?:in|w|we|в|im|em|en)\s)?(?:[0-9]{1,2}\.?\s[^\W\d_]{3,12}\s)?(?:19|20)[0-9]{2}(?:\s(?:r\.|roku|году|г\.))?\)?[,;]?\s?(?:(?:and|und|i|и|e)\s)?((?:he|she|on|ona|он|она|він|вона|er|sie)\s)?(?:was\s|wurde\s)?")
+# "granddaughter of Jan, executed in 1942" gives the death of Jan. A town can stand after "of" too.
+RELATIVE_RE = re.compile(
+    r"(?<![^\W_])(?:(?:great-?)*(?:grand|step)\w{3,10}|in-law|heirs?|fianc\w{1,3}|spouse|synow\w{1,3}|zięć|wnu[kc]\w{0,4}|prawnu\w{1,5}|syna|córk[ąi]|żon[ąy]|внук\w{0,2}|внуч\w{1,3}|онук\w{0,2}|онуч\w{1,3}|зять|невестка|enkel\w{0,3}|ehe(?:frau|mann)|net[oa]|niet[oa]"
+    r"|petite?-fil\w{1,4}|sons?|daughters?|child|syn|córka|сын|дочь|син|дочка|донька|sohn|tochter|filh[oa]|hij[oa]|fils|fille|épou(?:x|se))(?![^\W_])", re.IGNORECASE)
+OF_NAME_RE = re.compile(r"(?<![^\W_])(?:(town|village|city|parish|county|district|month|[0-9]{1,2}(?:st|nd|rd|th)?)\s)?(?:of|von|der|des|du|de|di|da|do)\s(?-i:[A-ZĄĆĘŁŃÓŚŹŻА-ЯЁІЇЄҐÀ-Þ])", re.IGNORECASE)
+NAME_RUN_RE = re.compile(r"(?<![^\W_])[A-ZĄĆĘŁŃÓŚŹŻА-ЯЁІЇЄҐÀ-Þ][^\W\d_]{1,30}(?:[ -][A-ZĄĆĘŁŃÓŚŹŻА-ЯЁІЇЄҐÀ-Þ][^\W\d_]{1,30}){0,5}")
+# "living in 2020" and "not before 1950" in a column for deaths give no death.
+NO_DEATH_RE = re.compile(
+    r"(?<![^\W_])(?:living|alive|lives?|still|żyj\w{1,4}|żyw[aey]?|lebt\w{0,2}|lebend\w{0,2}|жив\w{0,4}|viv[aeo]|vivante?|viv[ei]\w{0,4}|dzīv\w{0,2}|not?|never|nie|brak|не|ні|нет|nicht|kein\w{0,2}|non|pas|unknown|census|seen)(?![^\W_])", re.IGNORECASE)
+PLACE_COLUMN_RE = re.compile(r"place|where|town|village|parish|miejsc|(?<![^\W_])ort(?![^\W_])|мест|місц|lieu|lugar|luogo", re.IGNORECASE)
+# Headings inside the part about one person.
+SECTION_WORD_RE = re.compile(
+    r"(?<![^\W_])(?:youth|childhood|early|later|life|birth|family|biography|origins?|background|service|military|work|career|marriage|summary|timeline|chronology|education|facts|notes|młodość|dzieciństwo|życie|rodzina|narodziny|urodzenie|życiorys|biografia"
+    r"|молодость|детство|жизнь|биография|рождение|семья|молодість|дитинство|життя|біографія|народження|родина|jugend|kindheit|leben|geburt|familie|biografie|jeunesse|enfance|vie|naissance|famille|biographie|juventud|infancia|vida|nacimiento|familia|biografía)(?![^\W_])", re.IGNORECASE)
 # The parts of a sentence. A death counts for the person before it only if its part names nobody and holds no other word than these.
 PART_END_RE = re.compile(r"[,;:.!?()|]|(?<![^\W_])(?:and|but|i|oraz|ale|und|aber|и|но|та|й|і|але|e|et|y|mas|pero|mais|och|og|en|until|till|where|aż|gdzie|wo|где|де|onde|donde|où)(?![^\W_])", re.IGNORECASE)
 OWN_DEATH_WORDS = set(
@@ -221,6 +282,83 @@ BRACKET_LIFE_RE = re.compile(
     r"\(\s?(?:(?:born|b|ur|geb|род|р|нар|nasc|nac|n|née?|ca?|ok|ок)\.?\s|(?:b|ur|geb|род|нар|n|c)\.|\*\s?){0,2}" + BRACKET_DAY + r"([12][0-9]{3})(?:\s(?:r|г|р)\.)?\s?"
     r"(?:[-\u2010-\u2015\u2212]\s?(?:DIED\s?)?|[,;/]?\s?DIED\s?)".replace("DIED", r"(?:(?:died|zm|gest|ум|пом|fal|dec|déc|m|d|†|✝|\+)\.?)")
     + BRACKET_DAY + r"([12][0-9]{3})(?:\s(?:r|г|р)\.)?\s?\)(?!\s?(?:\[?sic|B\.?\s?C|p\.?\s?n\.?\s?e|до н|v\.?\s?Chr|a\.?\s?C\.|av\. J|f\.\s?Kr))", re.IGNORECASE)
+# "on her 85th birthday", "Anna turns 85" and "Anna, now 84," give the year of birth to each reader who knows the year of the text.
+# Each pattern has a part of a word that finds it fast. The last sign tells of a birthday (b), of a word for another anniversary too (a), of an age at a past or present day (t) of an age now (n) or of an age now after a name (s).
+AGE = r"(?<![\w.,/-])(1[01][0-9]|[1-9][0-9]?)(?![0-9])"
+AGE_AT = r"(?<![^\W_])(?:%s)\s{1,3}(1[01][0-9]|[1-9][0-9]?)(?![0-9])"
+AGE_STOP = r"(?=\s{0,3}(?:[,.;:!?()\0]|\Z|(?:%s)(?![^\W_])))"
+AGE_FORMS = [(stems.split("|"), re.compile(pattern, re.IGNORECASE), kind) for stems, pattern, kind in (
+    ("birthday", AGE + r"\s?(?:st|nd|rd|th)?\s{1,3}birthday", "b"),
+    ("geburtstag", AGE + r"(?:\.|-?s?te[nrs]?)?(?:\s{1,3}|-)geburtstag", "b"),
+    ("urodzin", AGE + r"(?:\.|-?[^\W\d_]{1,4})?\s{1,3}(?:roczni\w{1,3}\s)?urodzin", "b"),
+    ("рожд|народж", AGE + r"(?:-?[^\W\d_]{1,3})?\s{1,3}(?:день|дня|дню|дн[её]м|дне|дні) (?:рожд|народж)", "b"),
+    ("dzimšanas dien", AGE + r"\.?\s{1,3}dzimšanas dien", "b"),
+    ("cumpleaños", AGE + r"(?:\.?º)?\s{1,3}cumpleaños", "b"),
+    ("лети|річч", AGE + r"-?\s?(?:лети(?:е|ю|я|ем)|річч(?:я|ю|ям))(?![^\W_])", "a"),
+    ("anniversaire", AGE + r"(?:e|è?me|er|i?[èe]me)?\s{1,3}anniversaire", "a"),
+    ("aniversário", AGE + r"(?:\.?[ºo])?\s{1,3}aniversário", "a"),
+    ("turn", AGE_AT % "turn(?:s|ed|ing)?" + AGE_STOP % "on|in|this|last|next|years?|and|today|yesterday|when|at|just", "t"),
+    ("now", r"(?:(?<=[^\W\d_])\s{0,2}[,(]|(?<![^\W_])(?:is|she|he))\s{0,3}now\s{1,3}(?:aged?\s)?(1[01][0-9]|[1-9][0-9]?)(?![0-9])" + AGE_STOP % "and|years? old", "n"),
+    ("jetzt|heute", r"(?:(?<=[^\W\d_])\s{0,2}[,(]|(?<![^\W_])(?:ist|sie|er))\s{0,3}(?:jetzt|heute)\s{1,3}(1[01][0-9]|[1-9][0-9]?)(?![0-9])" + AGE_STOP % "und|jahre", "n"),
+    ("is now|ist jetzt|ist heute|wird", AGE_AT % r"is now|ist (?:jetzt|heute)|wird(?:\s20[0-9]{2})?" + AGE_STOP % "and|und", "s"),
+    ("dziś|dzisiaj|obecnie|teraz", r"(?:(?<=[^\W\d_])\s{0,2}[,(]\s{0,3}|(?<![^\W_])ma\s)(?:dziś|dzisiaj|obecnie|teraz)\s{1,3}(1[01][0-9]|[1-9][0-9]?)(?:-letni\w{0,3}|\s{1,3}lata?(?!\s(?:po|od|temu|później|przed)(?![^\W_])))(?![^\W_])", "n"),
+    ("сейчас|ныне|теперь", r"(?<=[^\W\d_])\s{0,2}[,(]\s{0,3}(?:сейчас|ныне|теперь)\s{1,3}(1[01][0-9]|[1-9][0-9]?)\s{1,3}(?:лет|года?)(?![^\W_])(?!\s(?:назад|после|спустя|со?|как)(?![^\W_]))", "n"),
+    ("нині|зараз|тепер", r"(?<=[^\W\d_])\s{0,2}[,(]\s{0,3}(?:нині|зараз|тепер)\s{1,3}(1[01][0-9]|[1-9][0-9]?)\s{1,3}(?:років|рок[иу]|рік)(?![^\W_])(?!\s(?:тому|після|потому|від|з|як)(?![^\W_]))", "n"),
+    (" ans d", r"(?<![^\W_])les\s(1[01][0-9]|[1-9][0-9]?)\sans\sd(?:e\s|['’])(?=(?-i:[A-ZÀ-Þ][a-zà-ÿ]))", "b"),
+    ("jahre alt", AGE + r"\s{1,3}jahre alt(?![^\W_])", "t"),
+    ("kończ", AGE_AT % "(?:s|u)?kończy(?:ła?)?" + r"\s{1,3}lata?(?![^\W_])", "t"),
+    ("исполн", AGE_AT % "исполн(?:яется|ялось|ится|илось)" + r"\s{1,3}(?:лет|года?)(?![^\W_])", "t"),
+    ("виповн", AGE_AT % "виповн(?:юється|ювалося|иться|илося|илось)" + r"\s{1,3}(?:років|рок[иу]|рік)(?![^\W_])", "t"),
+    ("fêt", AGE_AT % "fêt(?:e|é|era|ait|a|ent)\\s{1,3}ses" + r"\s{1,3}ans(?!\sde (?!vie|naissance))(?![^\W_])", "t"),
+    ("faz|fez|fará|complet", AGE_AT % "faz|fez|fará|complet(?:a|ou|ará)" + r"\s{1,3}anos(?!\s(?:que|desde|de (?!idade|vida)))(?![^\W_])", "t"),
+)]
+# These keep their sense without a year: each reader of a letter or a card knows the year of the text.
+AGE_NOW_RE = re.compile(r"(?:turn(?:s|ing)|kończy|исполняется|виповнюється|fête|faz|completa)(?![^\W_])", re.IGNORECASE)
+# "Anna is now 84 (2026)" tells of a person, and "The index is now 84 (2026)" does not.
+AGE_OWNER_RE = re.compile(r"(?:\A|(?<![^\W_]))(?!(?:the|this|a|an|our|der|die|das|ein|eine|dies\w{1,2}|unsere?)\s)(?:[^\W\d_]+\s|\A|(?<=[\0(.,;:] )|(?<=[\0(.,;:\n]))(?:(?-i:[A-ZÀ-Þ])[^\W\d_]{1,30}|she|he|who|sie|er)\s{1,3}\Z", re.IGNORECASE)
+# "Mill Street, now 12, was sold" gives a number of a house.
+NUMBERED_RE = re.compile(r"(?:(?<![^\W_])(?:street|st|road|avenue|lane|square|house|farm|plot|number|nummer|zahl|total|count|parish|district|ward|\w{2,20}(?:stra(?:ß|ss)e|gasse))|[0-9]\s?[a-z]?)\s{0,3}\Z", re.IGNORECASE)
+# Things have anniversaries too. Mill, Church and Baum are also surnames, so these words need a small letter or an article.
+THING = (r"(?:librar(?:y|ies)|parish|church|chapel|cathedral|synagogue|monastery|cemetery|firm|company|business|club|school|university|college|institute|society|association|foundation|organi[sz]ation|museum|archives?|mill|factory|brewery|farm"
+         r"|village|town|city|district|house|building|bridge|hospital|hotel|shop|store|bank|railway|station|theat(?:re|er)|newspaper|journal|magazine|gazette|band|choir|orchestra|team|party|union|country|state|republic|nation|regiment|brigade|tree|ship"
+         r"|vereins?|schule|kirche|pfarrei|gemeinde|firma|fabrik|gesellschaft|bibliothek|museums|stadt|dorf(?:es)?|haus(?:es)?|gebäudes?|zeitung|bund(?:es)?|baum(?:es)?|mühle|brücke|werks?|republik"
+         r"|paroisse|église|école|entreprise|société|maison|usine|ville|village|pont|bibliothèque|musée|journal|république|libération|armistice|indépendance|association|arbre"
+         r"|paróquia|igreja|escola|empresa|sociedade|casa|fábrica|cidade|aldeia|vila|ponte|biblioteca|museu|jornal|república|independência|associação|árvore)")
+THING_RE = re.compile(
+    rf"(?<![^\W_])(?:(?-i:{THING})|(?:the|this|our|its|das|der|die|des|dem|den|unser\w{{0,2}}|la|le|les|du|de la|l['’]|d['’]|de l['’]|[oa]|d[oa])\s?{THING}"
+    r"|(?:библиотек|приход|церк(?:ов|в)|храм|завод|фабрик|фирм|компани|школ|университет|институт|музе[йяю]|архив|сел(?:о|а|у)(?![^\W_])|город|деревн|дом(?:а|у)?(?![^\W_])|мост|газет|клуб|обществ|союз|республик|театр|больниц|победы|октябр|ссср"
+    r"|бібліотек|парафі|церкв|підприємств|університет|інститут|музе[йюя]|архів|міст[оаук]|будин|товариств|спілк|республік|лікарн|перемоги|незалежності"
+    r"|parafi|kości[oó]ł|szkoł|szkół|firm|fabryk|zakład|bibliotek|muzeum|archiw|miast|wieś|wsi|wioski|dom(?:u|owi)?(?![^\W_])|most|gazet|klub|stowarzyszeni|towarzystw|związ|republik|budyn|niepodległości|teatr|szpital)[^\W\d_]{0,6})(?![^\W_])", re.IGNORECASE)
+THING_AFTER_RE = re.compile(rf"\s{{1,3}}(?:(?:of|the|this|our|of the|von|unseres|naszej|naszego|nasz|нашего|нашей|нашого|нашої|великой|великой отечественной|de|da|do|de notre|da nossa|do nosso|de sa|de son)\s){{0,2}}(?:{THING_RE.pattern})", re.IGNORECASE)
+# The words that can stand between a thing and its age: "The library in Radom has just", "The school's", "Завод отметил".
+THING_JOIN_RE = re.compile(
+    r"(?:['’]s)?(?:\s(?:in|at|w|we|в|во|у|à|em|zu)\s(?-i:[^\W\d_a-zà-öø-ÿа-яёіїєґąćęłńśźż])[\w-]{1,30})?(?:\s(?:is|was|has|had|will|just|now|ist|wird|jetzt|heute|celebrat\w{1,3}|mark(?:s|ed)|its|her|feiert\w?|seinen|ihren|den|das|sein|ihr|obchodzi\w{0,2}|świętuje|swoj\w{1,3}|swe"
+    r"|отме\w{1,6}|праздн\w{1,6}|сво[йеёи]\w?|святк\w{1,6}|відзнач\w{1,5}|своє|a|le|son|sa|fêt\w{1,4}|celebr\w{1,4}|comemor\w{1,4}|[oa]|seus?|seu|já|(?:19|20)[0-9]{2}(?:\s(?:году|році|roku|r\.))?|in|en|em|w|в|у)){0,6}\s{0,3}", re.IGNORECASE)
+# "the head of the school" and "a woman at the library" are people.
+PERSON_OF_RE = re.compile(r"(?<![^\W_])(?:of|from|at|by|for|with|near|in|von|aus|an|in|im|bei|mit|für|de|du|des|d|à|da|do|dos|na|no|em|z|ze|w|we|od|przy|в|из|с|у|на|при|від|з|із)['’]?\s(?:\w{1,20}\s){0,2}\Z", re.IGNORECASE)
+# Such a word tells of a birthday only before or beside these: "de notre mère", "бабушки", "em 2027" or a name.
+OWN_DAY_RE = re.compile(
+    r"\s{0,3}(?:\Z|[^\w\s]|[0-9]|(?-i:[^\W\d_a-zà-öø-ÿа-яёіїєґąćęłńśźż])|(?:em|en|le|no|a|à|e|et|est|é|foi|в|у|и|і|й|та|г|р)(?![^\W_])(?!\s(?:de|da|do)\s)|со дня рожд|від дня народж|з дня народж"
+    r"|(?:моей|моего|нашей|нашего|её|ее|его|мо[єй]\w{1,3}|наш\w{1,3}|її|його)?\s?(?:мам|матер|пап|отц|батьк|тат[аоу]|бабу?[шс]|дед|дід|т[её]т|дяд|муж|жен|чолові|дружин|брат|сестр|сын|син|доч|друг|подруг)"
+    r"|(?:de|du|da|do|d['’])\s?(?:(?:notre|votre|ma|mon|sa|son|leur|la|minha|meu|nossa|nosso|sua|seu)\s)?(?:(?-i:[^\W\d_a-zà-öø-ÿ])|grands?-|mère|père|maman|papa|m[ãa]e|pai|av[óôo]|ti[oa]|tante|oncle|sœur|frère|irm|filh|fil[sl]|épou|mari(?!a)|naissance|nascimento|vida))", re.IGNORECASE)
+AGE_SENTENCE_RE = re.compile(r"(?:(?<=[0-9]{3})|(?<![0-9]))[.!?;](?:\s?\[[0-9, -]{1,20}\])?\s{1,9}(?=[A-ZĄĆĘŁŃÓŚŹŻА-ЯЁІЇЄҐÀ-Þ])")
+LIFE_RE = re.compile(r"(?<![0-9])(1[5-9][0-9]{2}|20[0-9]{2})(?:\s(?:r|г|р)\.)?\s?(?:[-\u2010-\u2015\u2212]|,?\s?(?:died|d\.|zm\.|gest\.|ум\.|пом\.|[†✝]))\s?[^0-9()\0]{0,12}" + BRACKET_DAY + r"(?:1[5-9]|20)[0-9]{2}(?![0-9])(?!\s?\?)", re.IGNORECASE)
+YEAR_OF_AGE_RE = re.compile(r"(?<![0-9])(?:1[5-9]|20)[0-9]{2}(?![0-9])")
+# In a war, "fell at Radom" and "was shot" tell of a death.
+WAR_DEATH_RE = re.compile(r"(?<![^\W_])(?:fell(?= (?:at|in|near|19))|was shot|fiel(?= (?:bei|in|im|am|19))|погиб(?:ла)?|загинув|загинула|zginął|zginęła|poległ)(?![^\W_])(?=[^0-9\0]{0,50}(?:[0-9]{1,2}\s[^\W\d_]{3,10}\s)?19(?:1[4-9]|2[01]|39|4[0-9]|5[0-3])(?![0-9]))", re.IGNORECASE)
+# A part of each word for a death. A text without them needs no slow search.
+DEATH_PARTS = tuple("""died dead deceas killed d. zm gin ум. умер помер погиб загин gest verstorben gefallen décéd mort murió overleden död død zemř † ✝ + starb morreu falec fallec mourut morì decedut avled umar poleg perish
+ passed buried pochowan сконча похорон похован убит расстрел begrab execut murder drown shot missing lost fell fiel kia k.i ki.a mia m.i mi.a rozstrzel zamordowan stracon казн пропал зник розстр страчен hingericht ermordet erschoss
+ vermisst fusil dispar asesin fuzil assassin fucilat dispers""".split())
+OWN_RE = re.compile(r"(?<![^\W_])(?:(his|sein\w{0,2})|(her|ihr\w{0,2})|its|own|sw[oe]\w{0,3}|сво\w{1,3}|seus?|suas?|ses|sa)(?![^\W_])", re.IGNORECASE)
+AT_PLACE_RE = re.compile(r"(?<![^\W_])(?:in|at|near|from|aus|z|ze|из|w|we|pod|в|во|у|под|під|bei|im|à|em|en)\s(?:(?-i:[A-ZĄĆĘŁŃÓŚŹŻА-ЯЁІЇЄҐÀ-Þ])[^\W\d_]{0,30}(?!['’])(?:[\s-]|\b)){1,3}", re.IGNORECASE)
+# Words with a capital letter that name nobody.
+NO_NAME_WORD_RE = re.compile(
+    r"(?<![^\W_])(?:photo(?:graph)?|picture|portrait|this|here|for|from|at|on|in|the|foto|zdjęcie|bild|zum|am|im|nach|nachdem|(?-i:Tage?n?|Wochen?|Monate?n?|Jahre?n?|Stunden?)|z|w|na|dla|po|фото(?:графия|графія)?|на|в|у|до|к|pour|le|la|les|après)(?![^\W_])", re.IGNORECASE)
+PICTURE_OF_RE = re.compile(r"(?<![^\W_])(?:photo(?:graph)?|picture|portrait|foto|bild|retrato)\s(?:of|von|de|du|da|do)\s", re.IGNORECASE)
+# "the 75th birthday of Mary Martin (1921–2000)"
+NAMED_AFTER_RE = re.compile(r"\w{0,4}\s{1,3}(?:(?:of|von|de|du|da|do|for|für)\s|d['’])?[A-ZĄĆĘŁŃÓŚŹŻА-ЯЁІЇЄҐÀ-Þ][^\W\d_]{1,30}(?:[ -][A-ZĄĆĘŁŃÓŚŹŻА-ЯЁІЇЄҐÀ-Þ][^\W\d_]{1,30}){0,4}\s?[,(]\s?(?:(?:born|b\.|ur\.|geb\.|род\.|нар\.|née?|\*)\s?)?")
+CSS_FILE_RE = re.compile(r"url\(\s*(?:\"([^\"\n]+)\"|'([^'\n]+)'|([^\s\"'()]+))\s*\)", re.IGNORECASE)
 SIC_RE = re.compile(r"(?<![^\W_])sic(?![^\W_])", re.IGNORECASE)
 # The arrows that show who descends from whom. A <-> joins a couple.
 KIN_ARROW_RE = re.compile("[→⇒]|(?<!<)->")
@@ -238,7 +376,9 @@ SHARED_ROW_RE = re.compile(r"(?<![a-z])(?:grand|god|step)?(?:parents|children|si
 HOME_PATH_RE = re.compile(
     r"(?:(?<![\w./~:-])|(?<=file://)|(?<=file:)|(?<=localhost))(?:/Users/(?!Shared\b)[^\s/<>\"']|/home/[^\s/<>\"'][^/\n<>\"]{0,60}/[^\s<>\"'])"
     r"|(?<![^\W_])(?i:[a-z]:[\\/](?:Users|Documents and Settings)[\\/](?!(?:Public|Default|All Users)\b))[^\s\\/<>\"']")
-SHOWN_PATH_RE = re.compile(rf"(?:{HOME_PATH_RE.pattern})[^\s<>\"']*")
+# A folder name can hold spaces, as in C:\\Users\\Ada Mill\\My tree\\a.txt.
+SHOWN_PATH_RE = re.compile(
+    rf"(?:{HOME_PATH_RE.pattern})(?:[^\s\\/<>\"']{{0,80}}(?:[ ](?![A-Za-z]:|/)[^\s\\/<>\"']{{1,80}}){{0,3}}[\\/]){{0,30}}(?:[^\s\\/<>\"'.,;]{{0,80}}(?:[ ][^\s\\/<>\"'.,;]{{1,80}}){{0,5}}\.[A-Za-z]\w{{1,4}}(?!\w)|[^\s<>\"']*)")
 PRINT_CSP = (
     "default-src 'none'; script-src 'none'; connect-src 'none'; "
     "frame-src 'none'; object-src 'none'; media-src 'none'; "
@@ -255,9 +395,9 @@ REMOTE_URL_RE = re.compile(r"\s*(?:https?:|ftp:|[\\/]{2})", re.IGNORECASE)
 # [2] or [2, f. 14v]. A list of bare numbers such as [2, 3] names no single source.
 CITATION_RE = re.compile(r"\[([0-9]+)(?:\s*[,;:](?![0-9,;:\s]*\])[^\]]*)?\]")
 # A plain [7] may be a citation unless it is a folio, a count, or the second date of 1 [13] January.
-# [2, 9] and [9, f. 14v] count too. The limits keep a long unclosed bracket fast.
+# [2, 9], [5–7] and [9, f. 14v] count too. The limits keep a long unclosed bracket fast.
 PLAIN_CITATION_RE = re.compile(
-    r"\[([0-9]{1,2}(?:\s*[,;]\s*[0-9]{1,2}){0,9})(\s*(?:[,;]|:(?![0-9]))[^\[\]]{0,200})?\](?!\w)"
+    r"\[([0-9]{1,2}(?:\s?[-\u2013]\s?[0-9]{1,2})?(?:\s*[,;]\s*[0-9]{1,2}(?:\s?[-\u2013]\s?[0-9]{1,2})?){0,9})(\s*(?:[,;]|:(?![0-9]))[^\[\]]{0,200})?\](?!\w)"
 )
 LOCATOR_WORDS = (
     r"(?:pp?|ff?|fol|folios?|fo|ss?|str|kk?|karta|nr|no|act|akt|bl|blatt|seite|page|image|img|frame|entry|item|sheet|"
@@ -379,6 +519,10 @@ ONE_SOURCE_RE = re.compile(r"(?:source|źródł(?:o|e|em|u)|quelle|источн�
 SPACED_CITATION_RE = re.compile(r"\[\s{0,3}([0-9]{1,2}(?:\s{0,3}[,;\u2013-]\s{0,3}[0-9]{1,2}){0,9})\s{0,3}(?=[\],;)])")
 UNIT_BEFORE_RE = re.compile(r"(?:(?<![^\W\d_])(?:[kcdm]?m|[кдсм]?м|ha|ft|in|yd|mi)|(?<![0-9])[0-9]{1,2})\s{0,2}\Z")
 # Raised digits such as ¹ or ¹⁻³ cite a source, but ² and ³ after a unit do not.
+# "lines [4-6]", "1879 [10-12]" and "k. 12 [13-14]" give a range of the record and no sources.
+RANGE_OF_RECORD_RE = re.compile(
+    r"(?:[0-9][,.]?|(?<![^\W_])(?:lines?|lea(?:f|ves)|rows?|columns?|cols?|verso|recto|children|child|people|persons?|houses?|weeks?|months?|years?|ages?|aged|about|circa|ca|approximately|streets?|stron[ay]?|wiersz\w{0,2}|"
+    r"kolumn\w|dzieci|dom(?:y|u|ów)?|około|ok|kinder|haus|häuser|zeilen?|spalten?|alter|etwa|строк\w|столб\w{1,4}|дет[ие]й?|дома?|около|рядк\w{1,2}|стовп\w{1,4}|діт\w{1,2}|будин\w{1,3}|близько)\.?)\s{0,3}\Z", re.IGNORECASE)
 RAISED = "⁰¹²³⁴-⁹"
 PLAIN_DIGITS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
 RAISED_RE = re.compile(rf"((?<![^\W\d_])(?:[kcdm]?m|[кдсм]?м|ha|ft|in|yd|mi)\s?(?=[²³](?![{RAISED}])))?([{RAISED}]+)(?:[⁻–-][{RAISED}]+)?")
@@ -401,6 +545,64 @@ MORE_PHONES_RE = re.compile(
 PHONE_PARTS = "viber signal tālr ta\u0304lr ☎ ☏ ✆ 📞 📱 fono fone foni telefoon telem vil cellular puh tlf whats τηλ טלפון هاتف portable celular mobil mobiel gsm κιν נייד contact".split()
 # Each phone number holds six digits near each other. This quick test spares most reports the two slow searches.
 SIX_DIGITS_RE = re.compile(rf"\d(?:{_PHONE_GAP}{{0,3}}\d){{5}}")
+# A number of the United States or Canada without a phone word: (555) 123-4567, 555-123-4567 or 555.123.4567.
+AMERICAN_PHONE_RE = re.compile(
+    r"(?<![\w./=#&?%-])(?<![0-9]:)(?:\+?1[ .-]?)?(?:\([2-9][0-9]{2}\)\s?[0-9]{3}[-. \u2010\u2011\u2013]|[2-9][0-9]{2}([-.\u2010\u2011\u2013])[0-9]{3}\1)[0-9]{4}(?![\w-]|\.\w|/(?![2-9][0-9]{2}[-.])\w)")
+AMERICAN_QUICK_RE = re.compile(r"[2-9][0-9]{2}[).\u2010\u2011\u2013-]\s?[0-9]{3}[-. \u2010\u2011\u2013][0-9]{4}")
+# Usual ways to write a phone number that a call number can share. They give a note, and the family copy keeps them.
+LOOSE_PHONE_RE = re.compile(
+    r"(?<![\w./=#&?%+-])(?<![0-9][ \u00a0])(?:8[ -]?\(?[0-9]{3}\)?[ -][0-9]{3}[ -][0-9]{2}[ -][0-9]{2}|0[0-9]{4}[ -][0-9]{6}|0[0-9]{2}[ -][0-9]{4}[ -][0-9]{4}|0[0-9]{3}[ -][0-9]{3}[ -][0-9]{3}"
+    r"|0[0-9](?:[ .][0-9]{2}){4}|\(0?[0-9]{2}\)\s?[0-9]{3}[ -][0-9]{2}[ -][0-9]{2}|[2-9][0-9]{2}[ /][0-9]{3}-(?!(?:1[5-9]|20)[0-9]{2}(?![0-9]))[0-9]{4}"
+    r"|[2-9][0-9]{2}[ \u00a0][0-9]{3}[ \u00a0](?!1[5-9][0-9]{2}(?![0-9])|20[0-3][0-9](?![0-9]))[0-9]{4})(?![\w-]|[ \u00a0][0-9]|[./]\w)")
+# Only a long run of digits and signs can hold one of these numbers.
+NUMBER_RUN_RE = re.compile(r"[(+0-9][-0-9( .][-0-9() ./\u00a0\u2010\u2011\u2013]{7,}")
+WRITTEN_AT_RE = re.compile(r"(?<![\w.+-])[\w.+-]{1,64}(?:\s?[\[(]\s?(?:at|@)\s?[\])]\s?|\s@\s?|@\s)(?:[\w-]{1,63}\.){1,8}[^\W\d_]{2,24}\b", re.IGNORECASE)
+# A film, an act or a call number can look the same, so the word before it decides.
+RECORD_WORD_RE = re.compile(
+    r"(?:(?:micro|mikro)?film\w{0,2}|rolls?|reels?|vol(?:umes?)?|books?|acts?|akt\w{0,2}|entry|entries|pages?|pp?|ff?|fol(?:ios?)?|images?|img|items?|records?|cert(?:ificates?)?|files?|series|fonds?"
+    r"|ref(?:erences?)?|sygn(?:atur\w{0,2})?|signatur|zesp(?:ół|o\u0301ł)?|bestand|inv(?:entar\w{0,2})?|cases?|doc(?:uments?)?|code|id|rg|mg|dgs|fhl|lds|nara"
+    r"|acc(?:essions?)?|box(?:es)?|barcodes?|petitions?|declarations?|folders?|lots?|dossiers?|registre|registers?|cat(?:alog(?:ue)?)?|serial|isbn"
+    r"|bundles?|tek[aiąę]|sections?|kart[ayęą]|sheets?|plots?|graves?|memorial|neg(?:atives?)?"
+    r"|микрофильм\w{0,2}|пл[её]нк\w|фонд\w{0,2}|опис[ьи]|дел[оа]|справ[аи]|акт\w{0,2}|запис[ьи]|лист\w{0,2}|шифр|арк)", re.IGNORECASE)
+NUMBER_WORDS = {"no", "nos", "nr", "nrs", "num", "number", "numbers", "numer", "nummer", "№", "#"}
+NUMBER_JOINS = {",", ";", "&", "/", "and", "i", "und", "et", "e", "y", "и", "і", "та"}
+# A full stop after another word ends the sentence, as in "He read the book. 555-123-4567".
+SHORT_WORDS = {"no", "nos", "nr", "vol", "p", "pp", "f", "ff", "fol", "img", "cert", "ref", "sygn", "zesp", "inv", "doc", "id", "akt", "арк", "cat", "acc", "ser", "neg"}
+RECORD_TOKEN_RE = re.compile(r"[^\W\d_]+\.?|[0-9][0-9.-]*|[№#,;&/]")
+# The next numbers in a list such as "Tel. 601 234 567, 602 345 678 or 603 456 789".
+NEXT_NUMBER = (r"(?!(?:1[5-9]|20)[0-9]{2}(?![0-9])|[0-9]{1,2}[ ./-][0-9]{1,2}[ ./-](?:1[5-9]|20)[0-9]{2}(?![0-9])"
+               r"|[0-9][ .]?[0-9]{3}[ .]?[0-9]{3}\s(?!(?:or|and|i|lub|oraz|oder|und|или|и|або|та|ou|et|o|y|e)(?!\w))[^\W\d_])"  # "1234567 acts" is a count.
+               r"(?:\+?[0-9(](?:[ .()-]{0,2}[0-9]){6,13}|[A-Z]{1,2}[0-9]{6,9})(?!\w)")
+NEXT_NUMBER_RE = re.compile(NEXT_NUMBER, re.IGNORECASE)
+NUMBER_LIST_RE = re.compile(
+    r"(?<=\[number\])(?:(?:\s?\([^()0-9\n]{1,20}\))?\s{0,5}(?:[,;/&]|(?<!\w)(?:or|and|i|lub|oraz|oder|und|или|и|або|та|ou|et|o|y|e)(?!\w))\s{0,2}(?:(?:or|and)\s)?" + NEXT_NUMBER + r"){1,200}", re.IGNORECASE)
+# The number itself at the end of a match, with the letters of its series. The word before it stays in the text.
+NUMBER_END_RE = re.compile(
+    r"(?:\+\s{0,2}|\()*(?:(?<![^\W_])(?!(?:nr|no|n(?=\.)|num|is|to|kit|id|kom|mob|моб|dom)(?![^\W\d_]))[^\W\d_]{1,3}[ -]?)?[0-9][0-9\s().\-\u2010\u2011\u2013/]*(?:[A-Z]{1,2}[0-9]?)?\Z"
+    r"|(?<![^\W_])[A-Z]{4,6}[0-9]{2}[A-Z0-9]{8,14}\Z", re.IGNORECASE)
+# After 12 digits, a further group that is no year belongs to a second number.
+MORE_DIGITS_RE = re.compile(r"[ .-]{1,2}(?!(?:1[5-9]|20)[0-9]{2}(?![0-9]))[0-9]{3}")
+TOUCHING_RE = re.compile(r"(?<![^\W_])(?:[^\W_]{1,40}|[^\W_]{1,3}-)\Z")
+SHOWN_LABEL_RE = re.compile(r"[^\W\d_]{4}")
+LABEL_SHIFT = 0xF0000
+HIDDEN_LABEL_RE = re.compile(r"[\U000F0000-\U0010FFFF]+(?=\[number\])")
+# What the family copy must not leave without a note: a run of six digits that is no date, or the rest of a path.
+SOME_DATE_RE = re.compile(r"(?<!\d)(?:\d{1,2}[ ./-]\d{1,2}[ ./-](?:1[5-9]|20)\d\d|(?:1[5-9]|20)\d\d[ ./-]\d{1,2}[ ./-]\d{1,2}|(?:1[5-9]|20)\d\d)(?!\d)")
+HIDDEN_MARK_RE = re.compile(r"\[(?:number|address|path)\]")
+PATH_REST_RE = re.compile(r"(?<=\[path\])(?=[^\n|]{0,80}[\\/][^\W\d])")
+# "eva@example.org:/home/eva/a.ged": the check for a home folder passes a path after a colon.
+PATH_AFTER_COLON_RE = re.compile(r"(?<!\w):\x01{0,5}(?=/(?:Users|home)/[^\s/])")
+# In the text that left_beside() reads, these signs stand for a tag inside a line, for <br> and for the end of a paragraph, row or list item.
+TAG_MARK, BREAK_MARK, END_MARK = "\x01", "\x02", "\x03"
+# A tag or a line end can cut a detail in two, so that only one part is hidden: "PESEL 855448<b>53944</b>".
+CUT_DETAIL_RE = re.compile(
+    r"(?<=\[number\])[ \u00a0().-]{0,3}\x01[\x01 \u00a0().-]{0,5}(?=[0-9])|[0-9][ \u00a0().-]{0,3}\x01[\x01 \u00a0().-]{0,5}(?=\[number\])|(?<=\[address\])\x01{1,5}(?=[\w-])|[\w.+-]\x01{1,5}(?=\[address\])"
+    r"|(?<=\[path\])[ .,\u00a0-]{0,3}[\x01\x02\n][\x01\x02\n \u00a0-]{0,8}(?=[\w\\/])")
+# A year on the next line is no part of a number.
+CUT_NUMBER_RE = re.compile(r"(?<=\[number\])[\s\x01\x02().-]{0,3}[\n\x02][\s\x01\x02().-]{0,8}(?=[0-9])")
+# A link that names a person by a phone number or an email address.
+CONTACT_LINK_RE = re.compile(r"\s*(?:mailto|tel|sms):|//(?:www\.)?wa\.me/|[?&;](?:phone|tel|mobile|whatsapp|e-?mail|mail|to)=[^&]", re.IGNORECASE)
+CSS_COMMENT_RE = re.compile(r"/\*.*?(?:\*/|\Z)", re.DOTALL)
 # Prompts of the Markdown template that are left in the HTML report.
 SQUARE_PROMPT_RE = re.compile(r"\[(?:Status|YYYY-MM-DD)\](?!\s?\[sic|[\[(])|\[List each independence_group [^\[\]]{1,200}\.\]")
 # "The column reads [Status]" gives the words of a source.
@@ -572,6 +774,7 @@ class ReportInspector(html.parser.HTMLParser):
         self.chunks: list[str] = []
         self.chunk_lines: list[int] = []
         self.images: list[tuple[str, int]] = []
+        self.style_files: list[tuple[str, int]] = []  # The files that a style names, such as a background.
         self.file_links: list[tuple[str, int]] = []
         self.login_links: list[int] = []
         self.share_lines: set[int] = set()
@@ -639,6 +842,7 @@ class ReportInspector(html.parser.HTMLParser):
         self.person: tuple[str, int] | None = None  # The tag of the open card and its depth.
         self.recent_years: list[int] = []
         self.recent_births: list[int] = []
+        self.labels: list[tuple[str, int]] = []
         self.long_lives: list[tuple[int, str]] = []
         self.tree_rows: list[int] = []  # The number of cards before each row of the tree.
         self.tree_lines: list[tuple[str, int, int, int]] = []
@@ -1236,6 +1440,7 @@ class ReportInspector(html.parser.HTMLParser):
                     self.identities.append(self.getpos()[0])
                 if birth_places(value):
                     self.recent_births.append(self.getpos()[0])
+                self.labels.append((value, self.getpos()[0]))
         self.whole_page = self.whole_page or tag in {"html", "head", "body", "title"}
         if self.hiding or "style" in attr_map or "hidden" in attr_map:
             self.track_hidden(tag, attr_map)
@@ -1275,6 +1480,10 @@ class ReportInspector(html.parser.HTMLParser):
                     self.problems.append(f"unfilled placeholder in attribute {key} on line {self.getpos()[0]}: {without_private(value)}")
                 else:
                     self.escaped += [(p[1:-1], self.getpos()[0]) for p in PLACEHOLDER_RE.findall(value)]
+            if value and key == "style" and "url(" in value.lower():
+                self.find_style_files(value)
+            elif value and key == "background":
+                self.style_files.append((value.strip(), self.getpos()[0]))
             if value and (key == "background" and REMOTE_URL_RE.match(value) or key == "style" and CSS_REMOTE_RE.search(value)):
                 self.problems.append(
                     f"remote image in the {key} attribute on line {self.getpos()[0]}: {value.strip()[:80]}. "
@@ -1464,9 +1673,19 @@ class ReportInspector(html.parser.HTMLParser):
     def handle_decl(self, decl: str) -> None:
         self.whole_page = True
 
+    def find_style_files(self, css: str) -> None:
+        css = CSS_COMMENT_RE.sub(lambda m: "\n" * m[0].count("\n"), css)
+        line, seen = self.getpos()[0], 0
+        for found in CSS_FILE_RE.finditer(css):
+            line += css.count("\n", seen, found.start())
+            seen = found.start()
+            self.style_files.append((found[1] or found[2] or found[3], line))
+
     def handle_data(self, data: str) -> None:
         if self.in_style and CSS_REMOTE_RE.search(data):
             self.problems.append("remote CSS @import or remote url(...) inside <style> is forbidden")
+        if self.in_style and "url(" in data.lower():
+            self.find_style_files(data)
         self.card_colors = self.card_colors or self.in_style and ".person-status.ok" in data
         if not self.skip:
             if self.quotes:
@@ -1490,8 +1709,11 @@ class ReportInspector(html.parser.HTMLParser):
             seen = start
             before = data[start - 20:start] if start >= 20 else previous + data[:start]
             located = bool(LOCATOR_INSIDE_RE.match(match[2] or ""))
-            for number in re.findall("[0-9]+", match[1]):
-                self.plain_citations.append((number, located, line, before, data[end:end + 20], len(self.chunks) + 1))
+            for first, number in re.findall(r"(?:([0-9]+)\s?[-\u2013]\s?)?([0-9]+)", match[1]):
+                # [05-12] is a month and a day.
+                if first and (first[0] == "0" or int(first) >= int(number) or not re.search("[,;]", match[1]) and RANGE_OF_RECORD_RE.search(before[-20:])):
+                    continue
+                self.plain_citations.append((number, located and not first, line, before, data[end:end + 20], len(self.chunks) + 1))
 
 
 def local_path(html_path: Path, target: SplitResult) -> Path:
@@ -1667,6 +1889,149 @@ def embedded_photo(src: str) -> BinaryIO:
     with contextlib.suppress(ValueError):
         return io.BytesIO(base64.b64decode(data[:len(data) // 4 * 4]))
     return io.BytesIO()
+
+
+def turned(block: bytes) -> int:
+    """Give the way an EXIF block turns the photo, from 1 to 8."""
+    block = block[6:] if block.startswith(b"Exif\0\0") else block
+    order = "little" if block[:2] == b"II" else "big"
+    at = int.from_bytes(block[4:8], order)  # type: ignore[arg-type]
+    for n in range(at + 2, at + 2 + 12 * min(int.from_bytes(block[at:at + 2], order), 200), 12):  # type: ignore[arg-type]
+        if int.from_bytes(block[n:n + 2], order) == 0x112:  # type: ignore[arg-type]
+            way = int.from_bytes(block[n + 8:n + 10], order)  # type: ignore[arg-type]
+            return way if 1 <= way <= 8 else 1
+    return 1
+
+
+def only_turn(way: int) -> bytes:
+    """Give an EXIF block that holds nothing but the way the photo is turned."""
+    return b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0" + bytes([way]) + b"\0" * 7
+
+
+def clean_jpeg(data: bytes) -> bytes:
+    """Keep the parts of a JPEG that draw the picture. Leave out comments, EXIF, XMP, previews and what follows the end.
+
+    A part that is not as the format wants it can hide text, so such a file gives nothing.
+    """
+    out, at, way, drawn, end = [], 2, 1, False, re.compile(rb"\xff[^\0\xd0-\xd7\xff]")
+    while fill := re.compile(rb"\xff+").match(data, at):
+        at = fill.end() - 1
+        mark = data[at + 1] if at + 1 < len(data) else 0
+        if mark == 0xD9:
+            turn = b"Exif\0\0" + only_turn(way)
+            return b"\xff\xd8" + (b"\xff\xe1" + (len(turn) + 2).to_bytes(2, "big") + turn if way > 1 else b"") + b"".join(out) + b"\xff\xd9" if drawn else b""
+        size = int.from_bytes(data[at + 2:at + 4], "big")
+        part = data[at:at + 2 + size]
+        if size < 2 or len(part) < size + 2:
+            break
+        at += len(part)
+        if mark == 0xE1 and part[4:10] == b"Exif\0\0":
+            way = turned(part[4:])
+        elif mark == 0xE0 and part[4:9] == b"JFIF\0" and size >= 16:
+            out.append(b"\xff\xe0\0\x10" + part[4:16] + b"\0\0")  # Without its small preview.
+        elif mark == 0xE2 and part[4:16] == b"ICC_PROFILE\0" or mark == 0xEE and part[4:9] == b"Adobe" and size == 14:
+            out.append(part)
+        elif 0xE0 <= mark <= 0xEF or mark == 0xFE:
+            continue
+        elif jpeg_part(mark, part[4:]):
+            out.append(part)
+        else:
+            break
+        if mark == 0xDA:
+            if not (following := end.search(data, at)):
+                break
+            out.append(data[at:following.start()])
+            at, drawn = following.start(), True
+    return b""
+
+
+def jpeg_part(mark: int, body: bytes) -> bool:
+    """Tell whether a part of a JPEG has the size that its own numbers give."""
+    at = 0
+    if mark == 0xDB:  # Tables of 64 numbers.
+        while at < len(body) and body[at] & 15 < 4 and body[at] >> 4 < 2:
+            at += 65 + 64 * (body[at] >> 4)
+    elif mark == 0xC4:
+        while at + 17 <= len(body) and body[at] & 15 < 4 and body[at] >> 4 < 2:
+            at += 17 + sum(body[at + 1:at + 17])
+    elif mark == 0xDA:
+        at = 4 + 2 * body[0] if body else 0
+    elif mark in {0xDD, 0xDC}:
+        at = 2
+    elif mark == 0xCC:
+        at = len(body) // 2 * 2 if len(body) <= 64 else 0
+    elif 0xC0 <= mark <= 0xCF and mark != 0xC8 and len(body) > 5:
+        at = 6 + 3 * body[5]
+    return 0 < at == len(body)
+
+
+def clean_png(data: bytes) -> bytes:
+    """Keep the parts of a PNG that draw the picture, up to its end. A part with a wrong check sum gives nothing."""
+    out, at = [data[:8]], 8
+    while at + 12 <= len(data):
+        size, name = int.from_bytes(data[at:at + 4], "big"), data[at + 4:at + 8]
+        part = data[at:at + 12 + size]
+        if len(part) < size + 12 or zlib.crc32(part[4:-4]) != int.from_bytes(part[-4:], "big"):
+            break
+        at += len(part)
+        if name == b"eXIf" and (way := turned(part[8:-4])) > 1:
+            turn = name + only_turn(way)
+            out.append((len(turn) - 4).to_bytes(4, "big") + turn + zlib.crc32(turn).to_bytes(4, "big"))
+        elif name in {b"IHDR", b"PLTE", b"IDAT", b"IEND", b"tRNS", b"gAMA", b"cHRM", b"sRGB", b"iCCP", b"cICP", b"sBIT", b"bKGD", b"pHYs", b"acTL", b"fcTL", b"fdAT"}:
+            out.append(part)
+        elif name[:1].isupper():
+            break
+        if name == b"IEND":
+            return b"".join(out)
+    return b""
+
+
+def webp_parts(data: bytes, at: int, frame: bool = False) -> list[bytes]:
+    """Give the parts of a WebP picture or of one of its frames, or nothing if they do not fill it."""
+    parts = []
+    while at + 8 <= len(data):
+        size = int.from_bytes(data[at + 4:at + 8], "little")
+        part = data[at:at + 8 + size + size % 2]
+        name, body = part[:4], part[8:]
+        if len(part) != 8 + size + size % 2 or name not in {b"VP8X", b"VP8 ", b"VP8L", b"ALPH", b"ANIM", b"ANMF", b"ICCP", b"EXIF", b"XMP "} \
+                or name == b"VP8 " and body[3:6] != b"\x9d\x01\x2a" or name == b"VP8L" and body[:1] != b"\x2f" or name == b"VP8X" and size != 10 or name == b"ANIM" and size != 6 or name == b"ANMF" and frame:
+            return []
+        if name == b"ANMF":
+            inner = [p for p in webp_parts(body, 16, True) if p[:4] in {b"VP8 ", b"VP8L", b"ALPH"}]
+            if not inner:
+                return []
+            body = body[:16] + b"".join(inner)
+            part = name + len(body).to_bytes(4, "little") + body
+        parts.append(part)
+        at += 8 + size + size % 2
+    return parts if at == len(data) else []
+
+
+def clean_webp(data: bytes) -> bytes:
+    """Keep the parts of a WebP picture that draw it."""
+    end = 8 + int.from_bytes(data[4:8], "little")
+    parts = webp_parts(data[:end], 12) if end <= len(data) else []
+    way = next((turned(part[8:]) for part in parts if part[:4] == b"EXIF"), 1)
+    out = [part for part in parts if part[:4] not in {b"EXIF", b"XMP "}]
+    if not any(part[:4] in {b"VP8 ", b"VP8L", b"ANMF"} for part in out):
+        return b""
+    if out[0][:4] == b"VP8X":  # Its first byte tells which parts follow: 8 is EXIF, 4 is XMP.
+        out[0] = out[0][:8] + bytes([out[0][8] & ~12 | (8 if way > 1 else 0)]) + out[0][9:]
+        if way > 1:
+            out.append(b"EXIF" + len(only_turn(way)).to_bytes(4, "little") + only_turn(way))
+    body = b"WEBP" + b"".join(out)
+    return b"RIFF" + len(body).to_bytes(4, "little") + body
+
+
+CLEANERS = {"jpeg": clean_jpeg, "png": clean_png, "webp": clean_webp}
+# A picture inside a style or a list of pictures. That of an img can hold line breaks too.
+DATA_PICTURE_RE = re.compile(r"data:image/[^\s,\"'()<>]{0,200},[^\s,\"'()<>]*", re.IGNORECASE)
+
+
+def clean_raster(data: bytes) -> tuple[str, bytes]:
+    """Return the kind of a photo and the photo without metadata, or nothing for a kind that this script cannot clean and for a damaged photo."""
+    kind = detect_kind(data[:64])
+    return kind, CLEANERS[kind](data) if kind in CLEANERS else b""
 
 
 def document_problem(path: Path) -> str:
@@ -1849,17 +2214,23 @@ def markdown_marks(parser: ReportInspector) -> list[tuple[str, list[int]]]:
     return found
 
 
-def lines_in_text(parser: ReportInspector, find: Callable[[str], list[int]], quotes: bool = True) -> list[int]:
-    """Give the lines of the places that `find` returns. A mark parts two blocks or cells, but not the two sides of a <br> or a <b>."""
-    parts, starts, at = [], [], 0
-    for number, chunk in enumerate(parser.chunks):
-        tags = parser.breaks.get(number, ())
-        starts.append(at)
-        apart = "" if not tags else "\0" if {*tags} - {"br", "/br"} else " "
-        parts.append(apart + (re.sub(r"[^\n]", " ", chunk) if not quotes and number in parser.quoted else chunk))
-        at += len(parts[-1])
-    text = "".join(parts)
-    places = find(text)
+def lines_in_text(parser: ReportInspector, find: Callable[[str], list[int]], quotes: bool = True, starts: list[int] | None = None) -> list[int]:
+    """Give the lines of the places that `find` returns. A mark parts two blocks or cells, but not the two sides of a <br> or a <b>. `starts` gets the start of each chunk for `find`."""
+    texts = parser.__dict__.setdefault("joined", {})  # Each check reads the same text, so the parser keeps it.
+    key = quotes, len(parser.chunks)
+    if key not in texts:
+        parts, firsts, at = [], [], 0
+        for number, chunk in enumerate(parser.chunks):
+            tags = parser.breaks.get(number, ())
+            firsts.append(at)
+            apart = "" if not tags else "\0" if {*tags} - {"br", "/br"} else " "
+            parts.append(apart + (re.sub(r"[^\n]", " ", chunk) if not quotes and number in parser.quoted else chunk))
+            at += len(parts[-1])
+        texts[key] = "".join(parts), firsts
+    text, firsts = texts[key]
+    if starts is not None:
+        starts.extend(firsts)
+    places, starts = find(text), firsts
     ends = [m.start() for m in re.finditer("\n", text)] if places else []
     lines = []
     for place in places:
@@ -1932,12 +2303,20 @@ def own_death(between: str) -> bool:
     return True
 
 
+LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+
 def recent_dates(text: str) -> Iterator[re.Match[str]]:
     """Give each full date of the last 110 years. The search starts at the years, because a search for a date at each letter is slow."""
     now = time.localtime().tm_year
     done = 0
     for year in re.finditer(r"(?<![0-9])(?:19|20)[0-9]{2}(?![0-9])", text):
         if now - LONG_LIFE <= int(year[0]) <= now and year.start() >= done:
+            # A word that is no month, as in "born 1961", spares the slow search.
+            before = text[max(0, year.start() - 20):year.start()].rstrip().rstrip(",.")
+            word = before[len(before.rstrip(LETTERS)):]
+            if word and text[year.end():year.end() + 1] != "-" and before[-len(word) - 1:-len(word)] in {" ", "\n", "\0", "("} and NO_MONTH_RE.match(word):
+                continue
             for date in FULL_DATE_RE.finditer(text, max(done, year.start() - 45), year.end() + 12):
                 if year.start() in (date.start(1), date.start(2), date.start(4), date.start(5)):
                     done = date.end()
@@ -1945,12 +2324,12 @@ def recent_dates(text: str) -> Iterator[re.Match[str]]:
                     break
 
 
-def names_nobody_else(text: str, names: list[str]) -> bool:
-    """Tell whether a text holds no pronoun, no relative and no name but these. A name after "in" is a place."""
+def names_nobody_else(text: str, names: list[str], pronouns: bool = False) -> bool:
+    """Tell whether a text holds no pronoun, no relative and no name but these. A name after "in" is a place. `pronouns` permits "he" and "she"."""
     before = ""
     for word in re.findall(r"[^\W_]+", MONTH_IN_DATE_RE.sub(lambda m: m[1] or "", text)):
         low = word.casefold()
-        if low in OTHER_PEOPLE or low in {*HE_WORDS, *SHE_WORDS, "they"} - {"on", "il"}:
+        if low in OTHER_PEOPLE or not pronouns and low in {*HE_WORDS, *SHE_WORDS, "they"} - {"on", "il"}:
             return False
         if word[0].isupper() and word not in names and low not in DETERMINERS and low not in PRONOUN_STARTS and before not in PLACE_BEFORE:
             return False
@@ -1973,36 +2352,102 @@ def dead_before(earlier: str) -> bool:
         and names_nobody_else(earlier[:end.start()], name[0].split())
 
 
-def birth_places(text: str) -> list[int]:
-    """Give the place of each full birth date of the last 110 years whose person has no death beside it."""
-    found = []
-    for date in recent_dates(text):
+def own_year_death(between: str) -> bool:
+    """Judge like `own_death`, but leave a death after a relative or after "of Jan" to that person."""
+    return own_death(between) and not RELATIVE_RE.search(between) and all(m[1] for m in OF_NAME_RE.finditer(between))
+
+
+def names_other(text: str, names: list[str]) -> bool:
+    """Tell whether a cell holds a relative or another name than these. One word beside a full name can be a place."""
+    text = MONTH_IN_DATE_RE.sub(lambda m: m[1] or "", text)
+    if RELATIVE_RE.search(text) or any(word.casefold() in OTHER_PEOPLE for word in NAME_WORD_RE.findall(text)):
+        return True
+    return any(not {*NAME_WORD_RE.findall(run[0])} <= {*names} and (sum(name[0].isupper() for name in names) < 2 or " " in run[0]) and text[:run.start()].split()[-1:] not in [[word] for word in PLACE_BEFORE]
+               for run in NAME_RUN_RE.finditer(text))
+
+
+def record_year(text: str, start: int, end: int) -> bool:
+    """Tell whether a year of birth such as "ur. 1920, akt 5" belongs to a record, because no name stands before it."""
+    if not ACT_AFTER_YEAR_RE.match(text, end) or text[max(0, start - 2):start].strip()[-1:] not in "\0.;:|(":
+        return False
+    *others, own = text[max(0, start - 80):start].split("\0")
+    last = next((part for part in reversed(others) if part.strip()), "")
+    return not NAME_RUN_RE.search(own) and not any(" " in run[0] for run in NAME_RUN_RE.finditer(last))
+
+
+def birth_years(text: str, records: list[int]) -> Iterator[tuple[re.Match[str], re.Match[str] | None]]:
+    """Give each bare year of the last 110 years that stands directly after a word for a birth, or before one as in "1988 r. urodził się". The word before it stands beside it. `records` gets the years of records."""
+    now = time.localtime().tm_year
+    born, words = None, BORN_RE.finditer(text)
+    word = next(words, None)
+    for year in RECENT_YEAR_RE.finditer(text):
+        while word and word.end() <= year.start():
+            born, word = word, next(words, None)
+        if not now - LONG_LIFE <= int(year[0]) <= now or SOURCE_AFTER_YEAR_RE.match(text, year.end()):
+            continue
+        near = born if born and year.start() - born.end() < 80 and BEFORE_BIRTH_YEAR_RE.fullmatch(text, born.end(), year.start()) else None
+        start = near.end() if near else max(0, year.start() - 45)
+        if near:
+            if text[near.start() - 1:near.start()] == " " and NO_PERSON_BORN_RE.search(text[max(0, near.start() - 40):near.start()].rpartition(",")[2]):
+                continue
+            if record_year(text, near.start(), year.end()):
+                records.append(year.start())
+                continue
+        else:
+            if not BORN_AFTER_DATE_RE.match(text, year.end(), year.end() + 250):
+                continue
+        # The year of a full date belongs to `recent_dates`. Such a date has a further digit near its year.
+        if (DIGIT_RE.search(text, start, year.start()) or DIGIT_RE.search(text, year.end(), year.end() + 12)) \
+                and any(year.start() in map(date.start, (1, 2, 4, 5)) for date in FULL_DATE_RE.finditer(text, max(0, year.start() - 45), year.end() + 12)):
+            continue
+        yield year, near
+
+
+def birth_places(text: str, years: Iterator[tuple[re.Match[str], re.Match[str] | None]] | None = None) -> list[int]:
+    """Give the place of each full birth date of the last 110 years whose person has no death beside it. `years` can give bare years to judge, each with its word for the birth."""
+    found, deadly = [], DEATH_WORDS_RE if years is None else None
+    for date, word in ((date, None) for date in recent_dates(text)) if years is None else years:
+        deadly = deadly or (YEAR_DEATHS_RE if OTHER_DEATHS_RE.search(text) else DEATH_WORDS_RE)  # The short pattern is faster.
         first = max(0, date.start() - 100)
         window = text[first:date.end()]
         size = date.start() - first
-        born = [m for m in BORN_RE.finditer(window) if m.end() <= size and not STILLBORN_RE.search(window[max(0, m.start() - 8):m.end() + 8])]
+        if years is None:
+            words = [m.span() for m in BORN_RE.finditer(window)]
+        else:
+            words = [(max(0, word.start() - first), word.end() - first)] if word else []
+        born = [(start, end) for start, end in words if end <= size and not STILLBORN_RE.search(window[max(0, start - 8):end + 8])]
         after = text[date.end():date.end() + 250].partition("\0")[0]
         subject = ""
-        if born and not window.startswith(". ", born[-1].end()) and not OTHER_EVENT_RE.search(window[born[-1].end():size]) and not LATER_EVENT_RE.search(window[born[-1].end():size]) and not DEATH_WORDS_RE.search(window[born[-1].end():size]):
-            start = born[-1].start()
+        gap = window[born[-1][1]:size] if born else ""
+        # Only words or other signs can give the date to another event.
+        if born and not gap.startswith(". ") and not (gap.strip(" (,.:") and (OTHER_EVENT_RE.search(gap) or LATER_EVENT_RE.search(gap) or deadly.search(gap))):
+            start = born[-1][0]
             subject = window[:start]
         elif turned := BORN_AFTER_DATE_RE.match(after):
             start, subject, after = size, window[:size] if turned[0].lstrip()[:1].islower() else re.sub(r"\s\S+\Z", " ", turned[0]).lstrip(), after[turned.end():]
         else:
             continue
         # "3 May 1920 - 4 June 1980" is a whole life.
-        if re.match(r"(?:\s(?:r|г|р)\.)?\s?[-\u2010-\u2015\u2212]\s?(?:(?:19|20)[0-9]{2}(?![0-9])|" + FULL_DATE_RE.pattern.replace("(?<![\\w./-])", "") + r")(?!\s?\(?\?)", after, re.IGNORECASE):
+        if LIFE_END_RE.match(after):
             continue
-        name = SUBJECT_RE.search(subject)
-        known = UNKNOWN_DEATH_RE.sub(lambda m: " unknown ", same_name(name[1] if name else "", after))
-        died = DEATH_WORDS_RE.search(known)
-        if died and own_death(known[:died.start()]) and not DOUBT_RE.search(DEATH_END_RE.split(known[died.end():], maxsplit=1)[0]):
+        if years is not None and (other := BORN_RE.search(after)):  # `own_death` gives a death after the next birth to somebody else.
+            after = after[:other.start()]
+        died = deadly.search(after)
+        if died:
+            name = SUBJECT_RE.search(subject)
+            known = UNKNOWN_DEATH_RE.sub(lambda m: " unknown ", same_name(name[1] if name else "", after))
+            died = deadly.search(known)
+        if died and (own_death if years is None else own_year_death)(known[:died.start()]) and not DOUBT_RE.search(DEATH_END_RE.split(known[died.end():], maxsplit=1)[0]):
             continue
         # "Jan, who died in 1980, was born on 3 May 1920."
         earlier = window[:start].rpartition("\0")[2]
-        deaths = [*DEATH_WORDS_RE.finditer(earlier)]
+        deaths = [*deadly.finditer(earlier)]
         if deaths and re.fullmatch(r"\s?(?:(?:in|w|we|в|im|em|en)\s)?(?:[0-9]{1,2}\.?\s[^\W\d_]{3,12}\s)?(?:19|20)[0-9]{2}(?:\s(?:r\.|roku|году|г\.))?,?\s?(?:(?:and|und|i|и|e)\s)?(?:was\s|wurde\s)?", earlier[deaths[-1].end():]) \
-                and not UNKNOWN_DEATH_RE.search(earlier):
+                and not UNKNOWN_DEATH_RE.search(earlier) and (years is None or own_year_death(earlier[deaths[-1].end():]) and not relative_before(earlier[:deaths[-1].start()])):
+            continue
+        # "Jan (d. 1980) was born in 1920." and "Jan died in 1980; he was born in 1920." After "his aunt", "he" can be somebody else.
+        if deaths and years is not None and (turned := DEATH_BEFORE_BIRTH_RE.fullmatch(earlier, deaths[-1].end())) and not UNKNOWN_DEATH_RE.search(earlier) \
+                and not relative_before(earlier[:deaths[-1].start()], turned[1]):
             continue
         # The paragraph before the birth. A longer one can name somebody whom this check does not see.
         paragraph = text[max(0, first + start - 400):first + start]
@@ -2010,6 +2455,318 @@ def birth_places(text: str) -> list[int]:
             continue
         found.append(date.start())
     return found
+
+
+def relative_before(earlier: str, pronoun: str | None = None) -> bool:
+    """Tell whether the death after this text can be that of a relative: "granddaughter of Jan (d. 1985)", "his aunt Ewa died in 1985; he" and "Jan died in 1985; she"."""
+    words = NAME_WORD_RE.findall(earlier)
+    if RELATIVE_RE.search(earlier) or any(not m[1] for m in OF_NAME_RE.finditer(earlier)) or pronoun and OTHER_PEOPLE & {word.casefold() for word in words}:
+        return True
+    return bool(pronoun and words) and (pronoun.strip().casefold() in SHE_WORDS) != (words[0][-1] in "aeiyаяь")
+
+
+def own_life(before: str, year: str, between: str) -> bool:
+    """Tell whether a text such as "Jan Borek (1920–1985)" gives the whole life of the person whose birth year stands after `between`."""
+    life = re.search(rf"(?<![0-9]){year}(?:\s(?:r|г|р)\.)?\s?[-\u2010-\u2015\u2212]\s?[^0-9()\0]{{0,12}}{BRACKET_DAY}(?:19|20)[0-9]{{2}}(?![0-9])(?!\s?\?)", before)
+    return bool(life) and not NO_DEATH_RE.search(life[0]) and names_nobody_else(BORN_RE.sub(" ", before[life.end():] + " " + between), NAME_WORD_RE.findall(before[:life.start()]), pronouns=True)
+
+
+def death_cell(cell: str) -> bool:
+    """Tell whether a cell such as "died 1985 in Radom" gives a sure death and no other person."""
+    died = YEAR_DEATHS_RE.match(cell)
+    return bool(died and DIGIT_RE.search(cell)) and not DOUBT_RE.search(cell) and not NO_DEATH_RE.search(cell) and names_nobody_else(cell[died.end():], [])
+
+
+def dead_beside(text: str, at: int) -> bool:
+    """Tell whether the block or the cell before a birth year gives the whole life, or the next one the death."""
+    *others, own = text[max(0, at - 300):at].split("\0")
+    last = next((part for part in reversed(others) if part.strip()), "")
+    rest, *after = text[at + 4:at + 200].split("\0")
+    return own_life(own, text[at:at + 4], "") or own_life(last, text[at:at + 4], own) \
+        or death_cell(next(filter(None, map(str.strip, after)), "")) and not names_other(rest, NAME_WORD_RE.findall(BORN_RE.sub(" ", last + " " + own)))
+
+
+def birth_year_places(text: str, records: list[int] | None = None) -> list[int]:
+    """Give the place of each bare birth year that `birth_places` finds no death for. `records` gets the years such as "ur. 1920, akt 5" without a name."""
+    if not RECENT_YEAR_RE.search(text):
+        return []
+    text = re.sub(r"(?<!\w)пом\.", " ум.", text, flags=re.IGNORECASE) if "пом." in text.lower() else text  # The Ukrainian short form has the same length.
+    found = birth_places(text, birth_years(text, [] if records is None else records))
+    now = time.localtime().tm_year
+    for born in [*BORN_AFTER_RE.finditer(text), *LABELLED_BIRTH_YEAR_RE.finditer(text)]:  # "1961 г.р."
+        after = UNKNOWN_DEATH_RE.sub(" unknown ", text[born.end():born.end() + 250].partition("\0")[0])
+        died = DEATH_WORDS_RE.search(after)
+        if now - LONG_LIFE <= int(born[1]) <= now and not (died and own_year_death(after[:died.start()])) and not DEATH_YEAR_RE.search(after):
+            found.append(born.start(1))
+    for life in OPEN_LIFE_RE.finditer(text):
+        before = text[max(0, life.start() - 60):life.start()]
+        name = re.search(r"([^\W\d_]+)[.\"'”’»\]]{0,2}\s{0,3}\Z", before)
+        if now - LONG_LIFE <= int(life[1]) <= now and name and name[1][0].isupper() and not LOCATOR_BEFORE_RE.search(before) and not paper_name(before):
+            found.append(life.start(1))
+    return [place for place in sorted({*found}) if not dead_beside(text, place)]
+
+
+def age_places(text: str) -> list[int]:
+    """Give the place of each birthday or age that puts a birth in the last 110 years, if the person has no death beside it. One place is enough for a line."""
+    low, now = text.replace("\u0130", "I").lower(), time.localtime().tm_year
+    hits: dict[int, tuple[int, int, str, int]] = {}
+    for stems, pattern, kind in AGE_FORMS:
+        for stem in stems:
+            at = low.find(stem)
+            while at >= 0:
+                if age := pattern.search(text, max(0, at - 20), at + 60):
+                    hits[age.start()] = age.start(1), age.end(), kind, int(age[1])
+                at = low.find(stem, at + len(stem))
+    found: list[int] = []
+    line, many = -1, 0
+    for place in sorted(hits):
+        if text.find("\n", line + 1, place) >= 0:
+            line, many = text.rfind("\n", 0, place), 0
+        many += 1
+        if found and found[-1] > line:
+            continue
+        if many > 200:  # A reader has to look at such a line, and a check of each age would be slow.
+            found.append(place)
+            continue
+        number, end, kind, years_old = hits[place]
+        first, last = max(0, place - 300), end + 250
+        if years_old > LONG_LIFE:
+            continue
+        # The sentence of the age, and the one before it. That can be the block before.
+        own = text.rfind("\0", first, place) + 1 or first
+        ends = [m.end() for m in AGE_SENTENCE_RE.finditer(text, own, place + 1)]
+        start = ends[-1] if ends else own
+        before = ends[-2] if len(ends) > 1 else own
+        if not ends and own > first:
+            shown = text[first:own].rstrip("\0 \n")
+            before = first + shown.rfind("\0") + 1
+        block = text.find("\0", end, last)
+        stop = block if block >= 0 else min(last, len(text))
+        after = AGE_SENTENCE_RE.search(text, end, stop)
+        sentence = text[start:after.start() if after else stop]
+        years = ages_years(sentence)
+        if not years and (kind in "ba" or kind == "t" and not AGE_NOW_RE.match(text, place)):  # The year can stand in the next line, as on a title page.
+            years = ages_years(text[max(0, place - 80):end + 80])
+        if years and not any(0 <= now - (year - years_old) <= LONG_LIFE for year in years if year <= now + 5):
+            continue
+        if of_a_thing(text, start, place, end, kind):
+            continue
+        if kind == "s" and not AGE_OWNER_RE.search(text[max(start, place - 70):place]):
+            continue
+        if kind in "ns" and (NUMBERED_RE.search(text, max(start, place - 40), place) or LOCATOR_BEFORE_RE.search(text[first:place]) or after_record_word(text[first:place])):
+            continue
+        near = low[before:stop]
+        deaths = [m.span() for words in (YEAR_DEATHS_RE, WAR_DEATH_RE) for m in words.finditer(text, before, stop)] if any(part in near for part in DEATH_PARTS) else []
+        earlier = sorted((a - before, b - before) for a, b in deaths if b <= place)
+        if not dead_at_age(text[before:place], start - before, text[end:stop], earlier, any(a >= end for a, _ in deaths), years_old, years):
+            found.append(place)
+    return found
+
+
+def ages_years(text: str) -> list[int]:
+    """Give the years of a text that do not belong to a life such as 1920–1990."""
+    lives = [m.span() for m in LIFE_RE.finditer(text)]
+    return [int(y[0]) for y in YEAR_OF_AGE_RE.finditer(text) if not any(a <= y.start() < b for a, b in lives)]
+
+
+def of_a_thing(text: str, start: int, place: int, end: int, kind: str) -> bool:
+    """Tell whether an age belongs to a parish, a firm or another thing: "The library turned 50" and "the 100th birthday of the school"."""
+    while text[end:end + 1].isalpha():  # "urodzin" stands for "urodziny" too.
+        end += 1
+    if kind == "a" and not OWN_DAY_RE.match(text, end, end + 60) or THING_AFTER_RE.match(text, end, end + 90):
+        return True
+    for thing in THING_RE.finditer(text, max(start, place - 120), place):
+        if THING_JOIN_RE.fullmatch(text, thing.end(), place) and not PERSON_OF_RE.search(text, max(start, thing.start() - 60), thing.start()):
+            return True
+    return kind == "t" and text[place:place + 3] == "Faz"  # "Faz 85 anos que" counts years, not a life.
+
+
+def dead_at_age(before: str, own: int, after: str, earlier: list[tuple[int, int]], later: bool, years_old: int, years: list[int]) -> bool:
+    """Tell whether the text before an age, which starts with the sentence before, or the text after it gives the death of the same person. The sentence of the age starts at `own`. `earlier` gives the words for a death before the age, and `later` tells of one after it."""
+    if later:
+        known = UNKNOWN_DEATH_RE.sub(" unknown ", after)
+        died = min(filter(None, (YEAR_DEATHS_RE.search(known), WAR_DEATH_RE.search(known))), key=lambda m: m.start(), default=None)
+        if died and own_year_death(known[:died.start()]) and not DOUBT_RE.search(DEATH_END_RE.split(known[died.end():], maxsplit=1)[0]) or dead_in_next(before[own:], known, years):
+            return True
+    if (name := NAMED_AFTER_RE.match(after)) and (life := LIFE_RE.match(after, name.end())) and not NO_DEATH_RE.search(life[0]):
+        return True
+    for life in [*LIFE_RE.finditer(before)][-1:]:
+        if not NO_DEATH_RE.search(life[0]) and not all_later(years, life[0][-4:]) and same_person(before[:life.start()], before[life.end():], True):
+            return True
+    for life in [*LIFE_RE.finditer(after)][:1]:  # "Photo: the 60th birthday of Jan, 1980. Jan Mill (1920–1990)."
+        names = [name for name in NAME_WORD_RE.findall(AT_PLACE_RE.sub(" ", before)) if name[0].isupper()]
+        if any(abs(year - years_old - int(life[1])) < 2 for year in years) and not NO_DEATH_RE.search(life[0]) and names_nobody_else(OWN_RE.sub(" ", after[:life.start()]), names + NAME_WORD_RE.findall(after[:life.start()])) \
+                and (not names or {*names} & {*NAME_WORD_RE.findall(after[:life.start()])}):
+            return True
+    if not earlier or UNKNOWN_DEATH_RE.search(before) or DOUBT_RE.search(before):
+        return False
+    between = before[earlier[-1][1]:]
+    died = YEAR_OF_AGE_RE.search(between[:60])
+    return not (died and all_later(years, died[0])) and same_person(before[:earlier[-1][0]], between)
+
+
+def all_later(years: list[int], death: str) -> bool:
+    """Tell whether each year that can belong to an age comes after a death. Then the age is that of another person."""
+    return bool(years) and min(years) > int(death)
+
+
+def same_name_of(one: str, two: str) -> bool:
+    """Compare two names. Two forms of a name, such as Jan and Jana, differ by one letter at the end."""
+    first, second = one.split(), two.split()
+    return all(abs(len(a) - len(b)) < 2 and a[:max(3, min(len(a), len(b)) - 1)] == b[:max(3, min(len(a), len(b)) - 1)] for a, b in zip(first, second)) and (len(first) == len(second) or one in two or two in one)
+
+
+def dead_in_next(own: str, after: str, years: list[int]) -> bool:
+    """Tell whether the sentence after that of an age gives the death of the same person: "Photo of Jan Mill's 60th birthday, 1980. Jan Mill died in 1985."."""
+    stop = AGE_SENTENCE_RE.search(after)
+    name = NAME_RUN_RE.match(after, stop.end()) if stop else None
+    if not name:
+        return False
+    at = re.compile(r"\s(?:(?:est|was|is|ist|wurde|został[ay]?|a été|был[аи]?|був|була)\s)?").match(after, name.end())
+    died = at and (YEAR_DEATHS_RE.match(after, at.end()) or WAR_DEATH_RE.match(after, at.end()))
+    if not died:
+        return False
+    following = AGE_SENTENCE_RE.search(after, died.end())
+    told = after[died.end():following.start() if following else len(after)]
+    year = YEAR_OF_AGE_RE.search(told)
+    if DOUBT_RE.search(told) or year and all_later(years, year[0]):
+        return False
+    own = f"{own} \0 {after[:stop.start()]}"
+    if RELATIVE_RE.search(own) or any(word.casefold() in OTHER_PEOPLE for word in NAME_WORD_RE.findall(OWN_RE.sub(" ", own))):
+        return False
+    runs = [run.strip() for run in NAME_RUN_RE.findall(MONTH_IN_DATE_RE.sub(lambda m: m[1] or "", NO_NAME_WORD_RE.sub(" , ", AT_PLACE_RE.sub(" , ", own))))]
+    if runs:
+        return all(same_name_of(run, name[0]) for run in runs)
+    return bool(year) and same_person(name[0], own) and bool(OWN_RE.search(own))
+
+
+def same_person(subject: str, between: str, life: bool = False) -> bool:
+    """Tell whether the text between a death and an age leaves the age to the person who died: "Jan Mill died in 1990. He celebrated"."""
+    subject = re.split(r"\0|(?<=[^\W_]{3})[.!?;]\s", subject)[-1]
+    runs = NAME_RUN_RE.findall(AT_PLACE_RE.sub(" ", subject))
+    names = NAME_WORD_RE.findall(runs[-1] if runs else subject)  # After "Anna and Jan Mill died in 1990", Anna can be another person.
+    between = re.sub(r"(?<![^\W_])son\s{0,3}\Z", " ", between) if re.search(r"(?<![^\W_])(?:de|du|après|pour|avant)\sson\s{0,3}\Z", between) else between  # "la veille de son 22e anniversaire"
+    between = NO_NAME_WORD_RE.sub(" ", AT_PLACE_RE.sub(" ", between))
+    if RELATIVE_RE.search(between):
+        return False
+    # In "her brother Jan Mill (1920–1990) turned 60", the years and the age stand directly beside one name.
+    direct = life and runs and re.match(r"\)?\s(?!(?:and|und|i|oraz|et|e|y|и|та|і)\s)(?:[^\W\d_]|\Z)", between) and not re.search(r"(?<![^\W_])(?:of|von|de|du|da|do|d['’]|married|and|und|i|et|e|y|и)\s\Z", subject[:subject.rfind(runs[-1])], re.IGNORECASE)
+    subject = PICTURE_OF_RE.sub(" ", subject)
+    if not direct and (RELATIVE_RE.search(subject) or any(not m[1] for m in OF_NAME_RE.finditer(subject)) or any(OWN_RE.sub("", name) and name.casefold() in OTHER_PEOPLE for name in NAME_WORD_RE.findall(subject))):
+        return False
+    words = {word.casefold() for word in NAME_WORD_RE.findall(between)}
+    his = bool(words & HE_WORDS - {"on", "il"}) or any(m[1] for m in OWN_RE.finditer(between))
+    hers = bool(words & SHE_WORDS) or any(m[2] for m in OWN_RE.finditer(between))
+    named = next((name for name in names if name[0].isupper()), "")
+    if named and (his or hers):  # "Jan died on her 85th birthday" tells of two people.
+        first = named.casefold()
+        if hers and his or hers != (first in SHE_WORDS or first not in HE_WORDS and first[-1] in "aeiyаяь"):
+            return False
+    return names_nobody_else(OWN_RE.sub(" ", between), names, pronouns=True)
+
+
+def paper_name(before: str) -> bool:
+    """Tell whether the name at the end of a text is one of a journal, a museum or a society, as in "Radom Gazette"."""
+    joins, after = {"of", "the", "and", "i", "für", "de", "для", "и"}, ""
+    for word in reversed(before.split()):
+        if len(word) > 2 and word.endswith((".", ",", ";", ":")):
+            return False
+        if PERIODICAL_RE.match(word) and (word[0].isupper() or after in joins):  # Not "founder of the museum Ola Borek".
+            return True
+        if not word[0].isupper() and word not in joins:
+            return False
+        after = word
+    return False
+
+
+def birth_year_lines(parser: ReportInspector) -> list[int]:
+    """Give the lines of the bare birth years without a death in the same sentence, table row or heading."""
+    starts: list[int] = []
+
+    def find(text: str) -> list[int]:
+        records: list[int] = []
+        places = {*birth_year_places(text, records)}
+        rows, heads, row, columns = [], [], [], None  # A heading holds its start, its end, its level and the number of the heading above it.
+        now = time.localtime().tm_year
+        for number, tags in parser.breaks.items():
+            at = starts[number] if number < len(starts) else len(text)
+            for tag in tags:
+                if tag in {"td", "th"}:
+                    row.append([at, at])
+                elif tag in {"/td", "/th"} and row:
+                    row[-1][1] = at
+                elif tag in {"tr", "/tr", "table", "/table"}:
+                    if row:
+                        row = [(start, end if end > start else following) for (start, end), following in zip(row, [*(start for start, _ in row[1:]), at])]
+                        cells = [text[start:end].strip("\0 \n\t") for start, end in row]
+                        if columns is None:
+                            born, died = ([n for n, cell in enumerate(cells) if name.fullmatch(cell)] for name in (BORN_COLUMN_RE, DEATH_COLUMN_RE))
+                            columns = born, died, [n for n, cell in enumerate(cells) if PLACE_COLUMN_RE.search(cell)]
+                        elif columns[0]:
+                            for n in columns[0]:
+                                year = YEAR_CELL_RE.fullmatch(cells[n]) if n < len(cells) else None
+                                if year and now - LONG_LIFE <= int(year[1]) <= now:
+                                    place = text.index(year[1], row[n][0])
+                                    (places.discard if dead_in_column(cells, n, *columns) else places.add)(place)
+                        rows.append((row[0][0], at, cells, [start for start, _ in row]))
+                        row = []
+                    if tag in {"table", "/table"}:
+                        columns = None
+                elif tag[0] == "h" and tag[1:].isdigit():
+                    level, above = int(tag[1:]), len(heads) - 1
+                    while above >= 0 and heads[above][2] >= level:
+                        above = heads[above][3]
+                    heads.append([at, at, level, above])
+                elif tag[:2] == "/h" and tag[2:].isdigit() and heads:
+                    heads[-1][1] = at
+        row_starts, head_starts = [row[0] for row in rows], [head[0] for head in heads]
+        for place in records:  # The name can stand in a cell before "ur. 1920, akt 5".
+            index = bisect.bisect_right(row_starts, place) - 1
+            if index >= 0 and place < rows[index][1] and NAME_RUN_RE.search(text, row_starts[index], place) and not YEAR_DEATHS_RE.search(text[place:place + 200].partition("\0")[0]) and not dead_beside(text, place):
+                places.add(place)
+        return [place for place in sorted(places) if not dead_in_row(text, place, rows, bisect.bisect_right(row_starts, place) - 1)
+                and not dead_in_heading(text, place, heads, bisect.bisect_right(head_starts, place) - 1)]
+
+    return lines_in_text(parser, find, starts=starts)
+
+
+def dead_in_row(text: str, at: int, rows: list[tuple[int, int, list[str], list[int]]], index: int) -> bool:
+    """Tell whether another cell of the table row gives the death."""
+    if index < 0 or at >= rows[index][1]:
+        return False
+    _, _, cells, starts = rows[index]
+    own = bisect.bisect_right(starts, at) - 1
+    before = text[starts[own]:at]
+    names, between = NAME_WORD_RE.findall(BORN_RE.sub(" ", " ".join([*cells[:own], before]))), [text[at + 4:starts[own] + len(cells[own]) + 1].partition("\0")[0]]
+    for cell in cells[own + 1:]:
+        if BORN_RE.search(cell) or names_other(between[-1], names):  # A death after another name belongs to that person.
+            break
+        if death_cell(cell):
+            return True
+        between.append(cell)
+    return any(own_life(cell, text[at:at + 4], before) and not any(names_other(other, NAME_WORD_RE.findall(cell)) for other in cells[n + 1:own]) for n, cell in enumerate(cells[:own]))
+
+
+def dead_in_column(cells: list[str], own: int, born: list[int], died: list[int], places: list[int]) -> bool:
+    """Tell whether the column for the death gives a year for the person whose birth year stands in the cell `own`."""
+    following = min((n for n in born if n > own), default=len(cells))
+    for n in (n for n in died if own < n < following or n < own and len(born) == len(died) == 1):
+        if n < len(cells) and re.search(r"(?<![0-9])[12][0-9]{3}(?![0-9])", cells[n]) and not DOUBT_RE.search(cells[n]) and not NO_DEATH_RE.search(cells[n]):
+            names = NAME_WORD_RE.findall(" ".join(cells[:min(n, own)]))
+            return not any(names_other(cells[k], names) for k in range(min(n, own) + 1, max(n, own)) if k not in places)
+    return False
+
+
+def dead_in_heading(text: str, at: int, heads: list[list[int]], index: int) -> bool:
+    """Tell whether a heading above gives the whole life of the person. Another name or a relative below it ends its reach."""
+    while index >= 0:
+        start, end, _, above = heads[index]
+        if at - end > 600:
+            return False  # A long text can name somebody whom this check does not see.
+        if end <= at and own_life(text[start:end], text[at:at + 4], SECTION_WORD_RE.sub(" ", text[end:at])) and not RELATIVE_RE.search(text[end:at]):
+            return True
+        index = above
+    return False
 
 
 def backward_lives(text: str) -> list[int]:
@@ -2038,7 +2795,30 @@ def find_phones(text: str) -> list[int]:
         return []
     low = text.lower()
     more = (MORE_PHONES_RE,) if any(part in low for part in PHONE_PARTS) else ()
-    return [m.start() for pattern in (PHONE_RE, PHONE_AFTER_WORDS_RE, *more) for m in pattern.finditer(text)]
+    found = [m.start() for pattern in (PHONE_RE, PHONE_AFTER_WORDS_RE, *more) for m in pattern.finditer(text)]
+    for run in NUMBER_RUN_RE.finditer(text):
+        for pattern in (AMERICAN_PHONE_RE, LOOSE_PHONE_RE):
+            found += [m.start() for m in pattern.finditer(text, run.start(), min(run.end() + 2, len(text))) if not after_record_word(text[max(0, m.start() - 80):m.start()])]
+    return found
+
+
+def after_record_word(before: str) -> bool:
+    """Tell whether a number after this text belongs to a film, an act or another record, as in "films no. 12, 13 and"."""
+    words = RECORD_TOKEN_RE.findall(before)
+    while len(words) > 1 and words[-1].lower() in NUMBER_JOINS and words[-2][0].isdigit():
+        del words[-2:]
+    numbered = False
+    if len(words) > 1 and words[-1].lower().rstrip(".") in NUMBER_WORDS:
+        numbered = True
+        words.pop()
+    if not words:
+        return False
+    if words[-1] in ("MS", "MSS"):  # "Ms" is a person.
+        return True
+    word = words[-1].lower()
+    if word[-1] == "." and word[:-1] not in SHORT_WORDS:
+        return False
+    return bool(RECORD_WORD_RE.fullmatch(word.rstrip("."))) or numbered and word == "call" or word == "line" and words[-2:-1] == ["manifest"] or word == "card" and words[-2:-1] in (["draft"], ["Draft"])
 
 
 def contact_lines(parser: ReportInspector) -> list[int]:
@@ -2061,6 +2841,8 @@ def contact_lines(parser: ReportInspector) -> list[int]:
             line += marked.count("\n", seen, place)
             seen = place
             lines.add(line)
+    if "@" in text or "at" in text and re.search(r"[\[(]\s?at\s?[\])]", text, re.IGNORECASE):
+        lines.update(lines_in_text(parser, lambda part: [m.start() for m in WRITTEN_AT_RE.finditer(part)]))
     if "@" in text:
         def find(part: str) -> list[int]:
             return [m.start() + m[0].index("@") for m in EMAIL_RE.finditer(URL_RE.sub(lambda url: " " * len(url[0]), part))] if "@" in part else []
@@ -2093,14 +2875,37 @@ def identity_places(text: str) -> list[int]:
     return more + [m.end() - 1 for m in IDENTITY_RE.finditer(text) if not DATE_END_RE.search(m[0])]
 
 
-def without_private(text: str) -> str:
-    """Hide an address, a number or a folder of a person in the text that a message quotes."""
+def without_private(text: str, before: str = "") -> str:
+    """Hide an address, a number or a folder of a person in the text that a message quotes. `before` is the text that stands in front of it."""
     text = URL_RE.sub(lambda url: "[address]" if holds_login(url[0]) else url[0], text)
     text = SHOWN_PATH_RE.sub("[path]", EMAIL_RE.sub("[address]", text))
+
+    def number(m: re.Match) -> str:  # The line ends stay, so that a later message names the correct line.
+        found = NUMBER_END_RE.search(m[0])
+        label = m[0][:found.start()] if found else ""
+        if found and found[0][0].isalnum():  # Letters that touch the digits belong to the number: N0123456 and X-123456.
+            label = TOUCHING_RE.sub("", label)
+        if ")" not in m[0][len(label):] and m[0][len(label):].startswith("("):
+            label += "("
+        # The label stands in other signs until the end, so that no later pattern reads it again. A short word goes with its number.
+        label = "".join(chr(ord(sign) + LABEL_SHIFT) for sign in label.replace("\n", " ")) if SHOWN_LABEL_RE.search(label) else ""
+        return label + "[number]" + "\n" * m[0].count("\n")
+
+    def cut(m: re.Match) -> str:  # The patterns stop at 15 digits or before, which can be in the middle of a second number. ESCAPED marks that place.
+        count = sum(map(str.isdigit, m[0]))
+        return number(m) + ESCAPED * (count > 14 or count > 11 and bool(MORE_DIGITS_RE.match(m.string, m.end())))
+
     if LONG_NUMBER_RE.search(text) or SIX_DIGITS_RE.search(text) or "codice" in text.lower():
-        text = MORE_IDENTITY_RE.sub("[number]", IDENTITY_RE.sub(lambda m: m[0] if DATE_END_RE.search(m[0]) else "[number]", text))
-        for pattern in (PHONE_RE, PHONE_AFTER_WORDS_RE, MORE_PHONES_RE):
-            text = pattern.sub("[number]", text)
+        text = MORE_IDENTITY_RE.sub(number, IDENTITY_RE.sub(lambda m: m[0] if DATE_END_RE.search(m[0]) else cut(m), text))
+        for pattern in (None, PHONE_RE, PHONE_AFTER_WORDS_RE, MORE_PHONES_RE):
+            text = pattern.sub(cut, text) if pattern else text
+            if ESCAPED in text:  # Before the next pattern, which could take the sign into its label.
+                text = re.sub(ESCAPED + r"(?:[\s().\-\u2013\u2011/]{0,3}[0-9]){0,14}", lambda m: "\n" * m[0].count("\n"), text)
+        if AMERICAN_QUICK_RE.search(text):
+            text = AMERICAN_PHONE_RE.sub(lambda m: m[0] if after_record_word((before + m.string[max(0, m.start() - 80):m.start()])[-80:]) else number(m), text)
+        if "[number]" in text:
+            text = NUMBER_LIST_RE.sub(lambda m: NEXT_NUMBER_RE.sub(number, m[0]), text)
+            text = HIDDEN_LABEL_RE.sub(lambda m: "".join(chr(ord(sign) - LABEL_SHIFT) for sign in m[0]), text)
     return text
 
 
@@ -2202,6 +3007,20 @@ def private_file(path: Path, html_path: Path) -> bool:
         a == "sources" and b in IMPORT_FOLDERS for a, b in zip(parts, parts[1:]))
 
 
+def full_report(path: Path, html_path: Path) -> bool:
+    """Recognize the report that a family copy such as report-family.html came from, and its PDF, Markdown, text or word processor version, in the folder of the copy."""
+    if path.suffix.lower() not in {".html", ".htm", ".pdf", ".md", ".docx", ".doc", ".odt", ".rtf", ".txt"} or not html_path.stem.lower().endswith("-family"):
+        return False
+    name, stem = (unicodedata.normalize("NFC", p.stem).casefold() for p in (path, html_path))
+    stems = {"final-report"} if path.suffix.lower() == ".md" else set()  # The name of the Markdown report in a case folder.
+    while stem.endswith("-family"):  # A copy of a copy has two originals.
+        stem = stem[:-len("-family")]
+        stems.add(stem)
+    with contextlib.suppress(OSError, ValueError):
+        return name in stems and os.path.realpath(path.parent) == os.path.realpath(html_path.parent)
+    return False
+
+
 def percent_name(folder: Path, address: str) -> str:
     """Suggest the address of an existing file whose name holds # or ?."""
     if not re.search("[#?]", address):
@@ -2256,13 +3075,14 @@ def close_comments(source: str) -> tuple[str, str]:
 
 def inspect_html(
     source: str, html_path: Path, out_path: Path | None = None, notes: list[str] | None = None,
-    places: list[str] | None = None, travel: list[str] | None = None,
+    places: list[str] | None = None, travel: list[str] | None = None, for_family: bool = False,
 ) -> tuple[list[str], list[str]]:
     """Return the problems and the missing files.
 
     Add review notes to the list `notes`, and each missing file with its line to `places`.
     With `places`, the problems with evidence grades name their lines too.
     Add the local files that the report needs to `travel`.
+    With `for_family`, note the recent birth years without a death too.
     """
     notes = [] if notes is None else notes
     with_lines = places is not None
@@ -2327,6 +3147,11 @@ def inspect_html(
     if births := sorted({*parser.recent_births, *lines_in_text(parser, birth_places)} - {*parser.recent_years}):
         notes.append(f"review the full birth date{'s' if len(births) > 1 else ''} {on_lines(births)}: the birth lies in the last {LONG_LIFE} years and no death stands beside it, "
                      "so the person may be living. Before you share the report, remove the date or ask the person. If the person is dead, add the death")
+    if for_family:
+        ages = {*(line for label, line in parser.labels if age_places(label)), *lines_in_text(parser, age_places)}
+        if years := sorted({*(line for label, line in parser.labels if birth_year_places(label)), *birth_year_lines(parser)} - {*parser.recent_years} | ages):
+            notes.append(f"review the birth year{'s' if len(years) > 1 else ''}{' or age' if ages else ''} {on_lines(years)}: no death stands beside it, so the person may be living. "
+                         f"Before you send the copy, remove the year{' or the age' if ages else ''} or ask the person. If the person is dead, add the death")
     if damaged := damaged_lines(parser):
         notes.append(f"review the letters {on_lines(damaged)}: they look damaged, as when a program reads \u00f3 as \u00c3\u00b3 or puts \ufffd for a letter. "
                      "Compare them with the source and write them again")
@@ -2394,15 +3219,25 @@ def inspect_html(
                 problems.append(f"image {src} on line {line} {problem}")
                 shown_bad.add(os.path.normpath(img_path))
     private: dict[str, list[int]] = {}
+    full: dict[str, list[int]] = {}
     folders: dict[str, list[int]] = {}
     scans: dict[str, tuple[Path, list[int]]] = {}
     linked: dict[str, tuple[Path, list[int]]] = {}
+    for src, line in parser.style_files:
+        with contextlib.suppress(ValueError, OSError):
+            target = urlsplit(src)
+            path = local_path(html_path, target)
+            if target.path and target.scheme.lower() in {"", "file"} and target.netloc in {"", "localhost"} and path.is_file() and not private_file(path, html_path):
+                needs(unquote(target.path), line)
+                photos.setdefault(os.path.normpath(unquote(target.path)), (path, []))[1].append(line)
+                linked.setdefault(unquote(target.path), (path, []))[1].append(line)
     for href, line in parser.file_links:
         target = urlsplit(href)
         path = local_path(html_path, target)
-        in_case = private_file(path, html_path)
+        is_full = full_report(path, html_path)
+        in_case = is_full or private_file(path, html_path)
         if in_case:
-            private.setdefault(unquote(target.path), []).append(line)
+            (full if is_full else private).setdefault(unquote(target.path), []).append(line)
         if target.path.startswith(("/", "\\")):
             notes.append(one_computer(f"link {href}", line))
         # The report may link to its own PDF before the first export.
@@ -2460,15 +3295,20 @@ def inspect_html(
         notes.append(f"review the link to {name} {on_lines(lines)}: "
                      "this case file can hold living people whom the report leaves out. You can keep the link in your own copy. "
                      "Before you share the report, remove the link and do not send the file")
+    if full:
+        many = len(full) > 1
+        notes.append(f"review the link{'s' if many else ''} to {', '.join(f'{without_private(name)} {on_lines(lines)}' for name, lines in full.items())}: "
+                     f"{'these files look' if many else 'this file looks'} like the full report behind this family copy, with the private details. "
+                     f"Remove the link{'s' if many else ''} and do not send the file{'s' if many else ''}")
     travel[:] = dict.fromkeys(os.path.normpath(name) for name in travel)
     return problems, missing
 
 
 def check_html(
     html_path: Path, out_path: Path | None = None, notes: list[str] | None = None, places: list[str] | None = None,
-    travel: list[str] | None = None,
+    travel: list[str] | None = None, for_family: bool = False,
 ) -> tuple[list[str], list[str]]:
-    return inspect_html(html_path.read_text(encoding="utf-8"), html_path, out_path, notes, places, travel)
+    return inspect_html(html_path.read_text(encoding="utf-8"), html_path, out_path, notes, places, travel, for_family)
 
 
 def wrong_encoding(html_path: Path) -> str:
@@ -2567,10 +3407,16 @@ class LocalLinks(html.parser.HTMLParser):
         self.starts = [0, *(m.end() for m in re.finditer("\n", source))]
         self.found: list[tuple[int, int, str]] = []
         self.count = 0
+        self.pictures: set[tuple[int, int]] = set()  # The links around the same picture.
+        self.open: list | None = None  # The place and file of an open link, whether it holds its picture, and whether it holds more.
         self.feed(source)
         self.close()
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "a":
+            self.end_link()
+        elif tag == "img" and self.open:
+            self.open[2 if shown_file(dict(attrs).get("src") or "") == self.open[1] else 3] = True
         href = re.sub(r"[\x00-\x20\x7f]", "", dict(attrs).get("href") or "")
         if tag not in {"a", "area"} or "href" not in dict(attrs) or re.match(r"https?:|mailto:|#.", href, re.IGNORECASE):
             return
@@ -2579,6 +3425,31 @@ class LocalLinks(html.parser.HTMLParser):
         rest = "".join(f" {k}" if v is None else f' {k}="{html.escape(v)}"' for k, v in attrs if k != "href")
         self.found.append((start, start + len(self.get_starttag_text() or ""), f"<{tag}{rest}>"))
         self.count += href not in {"", "#"}
+        if tag == "a" and (name := shown_file(dict(attrs)["href"] or "")):
+            self.open = [(line, column), name, False, False]
+
+    def handle_data(self, data: str) -> None:
+        if self.open and data.strip():
+            self.open[3] = True
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "a":
+            self.end_link()
+
+    def end_link(self) -> None:
+        if self.open and self.open[2]:
+            self.pictures.add(self.open[0])
+            self.count -= not self.open[3]  # The reader has the whole picture, so nothing is lost.
+        self.open = None
+
+
+def shown_file(address: str) -> str:
+    """Give the file that a local address names."""
+    try:
+        target = urlsplit(address.strip())
+    except ValueError:
+        return ""
+    return os.path.normpath(unquote(target.path)) if target.path and target.scheme.lower() in {"", "file"} else ""
 
 
 def drop_local_links(source: str) -> tuple[str, int]:
@@ -2588,6 +3459,276 @@ def drop_local_links(source: str) -> tuple[str, int]:
         parts += source[at:start], tag
         at = end
     return "".join(parts) + source[at:], links.count
+
+
+def private_link(address: str) -> bool:
+    """Tell whether a link holds a login, a phone number, an email address or a home folder."""
+    plain = unquote(unquote(address)) if "%" in address else address
+    return bool(CONTACT_LINK_RE.search(plain)) or holds_login(address) or "@" in plain and bool(EMAIL_RE.search(plain)) or bool(HOME_PATH_RE.search(plain))
+
+
+def left_beside(text: str) -> list[int]:
+    """Give the places of long numbers and rests of paths beside a hidden detail, on its line or within 200 letters in its paragraph. They can belong to it."""
+    if not (marks := [m.start() for m in HIDDEN_MARK_RE.finditer(text)]):
+        return []
+    plain = SOME_DATE_RE.sub(lambda m: "x" * len(m[0]), URL_RE.sub(lambda m: "x" * len(m[0]), text))
+    found = [m.start() for m in PATH_REST_RE.finditer(plain)] if "[path]" in plain else []
+    found += [m.end() for m in CUT_DETAIL_RE.finditer(text)] + [m.end() for m in CUT_NUMBER_RE.finditer(plain)]
+    for number in re.finditer(r"\d(?:[\s().\-\u2010\u2011\u2013/\x01\x02]{0,5}\d){5,}", plain):
+        at = bisect.bisect_left(marks, number.start())
+        between = (text[min(mark, number.start()):max(mark, number.start())] for mark in marks[max(0, at - 1):at + 1])
+        near = any("\n" not in part or len(part) < 200 and END_MARK not in part for part in between)
+        if near and not after_record_word(plain[max(0, number.start() - 80):number.start()]):
+            found.append(number.start())
+    return found
+
+
+class FamilyCopy(html.parser.HTMLParser):
+    """Write the report again without contact details, identity numbers, home folders, logins and comments. The lines keep their numbers."""
+
+    def __init__(self, source: str, copy: Path | None = None) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self.copy = copy
+        self.hidden = self.comments = 0
+        self.hidden_lines: set[int] = set()
+        self.link, self.before = "a", ""
+        self.embedded: set[int] = set()  # The pictures inside the copy. The same picture counts once.
+        self.addresses: dict[str, str] = {}
+        self.kept_out: dict[str, list[int]] = {}  # Pictures that may show a private detail, and the lines where they stand.
+        self.unclean: dict[str, list[int]] = {}  # Pictures with metadata that this script cannot remove.
+        self.pictures = LocalLinks(source).pictures if copy and "<img" in source.lower() else set()
+        self.styles = "".join(re.findall(r"<style\b.*?</style", source, re.IGNORECASE | re.DOTALL))
+        self.left: set[int] = set()
+        self.shown: list[str] = []
+        self.starts: list[tuple[int, int]] = []
+        self.size = 0
+        self.feed(source)
+        self.close()
+        text = "".join(self.shown)
+        for place in left_beside(text) + [m.end() for m in PATH_AFTER_COLON_RE.finditer(text)]:
+            start, line = self.starts[bisect.bisect_right(self.starts, (place, len(source))) - 1]
+            self.left.add(line + text.count("\n", start, place))
+
+    def show(self, text: str) -> None:
+        self.starts.append((self.size, self.getpos()[0]))
+        self.shown.append(text)
+        self.size += len(text)
+
+    @staticmethod
+    def sign(tag: str) -> str:
+        return BREAK_MARK if tag == "br" else TAG_MARK if tag not in BLOCK_TAGS else "|" if tag in ("td", "th") else "|" + END_MARK
+
+    def mask(self, text: str, before: str = "") -> str:
+        if "://" in text:  # A web address stays whole or goes whole.
+            clean, at = "", 0
+            for url in URL_RE.finditer(text):
+                clean += without_private(text[at:url.start()], before + text[:at][-80:]) + ("[address]" if private_link(url[0]) else url[0])
+                at = url.end()
+            clean += without_private(text[at:], before + text[:at][-80:])
+        else:
+            clean = without_private(text, before)
+        if clean != text:
+            marks = [len(HIDDEN_MARK_RE.findall(value)) for value in (text, clean)]
+            self.hidden += marks[1] - marks[0]
+            if marks[1] > marks[0]:  # Both texts have the same line ends.
+                for number, (old, new) in enumerate(zip(text.split("\n"), clean.split("\n")), self.getpos()[0]):
+                    if old != new and len(HIDDEN_MARK_RE.findall(new)) > len(HIDDEN_MARK_RE.findall(old)):
+                        self.hidden_lines.add(number)
+        return clean
+
+    def opens_full_report(self, address: str) -> bool:
+        """Tell whether a link opens the report that this copy hides details of."""
+        try:
+            target = urlsplit(address.strip())
+        except ValueError:
+            return False
+        return bool(self.copy and target.path) and target.scheme.lower() in {"", "file"} and target.netloc in {"", "localhost"} \
+            and full_report(local_path(self.copy, target), self.copy)
+
+    def embed(self, address: str, line: int = 0) -> str:
+        """Give the picture itself as an address, without its metadata. An unknown kind of picture keeps its address."""
+        name = shown_file(address)
+        if not self.copy or not name:
+            return address
+        if name not in self.addresses:
+            self.addresses[name] = self.photo(name, local_path(self.copy, urlsplit(address.strip())))
+        for lines in (self.kept_out.get(name), self.unclean.get(name)):
+            if lines is not None:
+                lines.append(line or self.getpos()[0])
+        return self.addresses[name] or address
+
+    def photo(self, name: str, path: Path) -> str:
+        """Read a picture and give it as an address, or nothing for a picture that stays a file."""
+        try:
+            with path.open("rb") as photo:
+                start = photo.read(64)
+                if detect_kind(start) not in CLEANERS:
+                    return ""
+                if any(interview_file(real, self.copy) or private_file(real, self.copy) for real in (path, path.resolve())):  # A link can lead to an interview.
+                    self.kept_out[name] = []
+                    return ""
+                address = self.cleaned(start + photo.read())
+        except (OSError, ValueError):
+            return ""
+        if not address:
+            self.unclean[name] = []
+        return address
+
+    def cleaned(self, data: bytes) -> str:
+        """Give a photo without its metadata as an address, or nothing if this script cannot clean it."""
+        kind, data = clean_raster(data)
+        if not data:
+            return ""
+        self.embedded.add(hash(data))
+        return f"data:image/{kind};base64,{base64.b64encode(data).decode()}"
+
+    def clean_inside(self, text: str, line: int, whole: bool = False) -> str:
+        """Clean the pictures that the report holds already."""
+        def clean(address: str, at: int) -> str:
+            made = self.cleaned(embedded_photo(address).getvalue())
+            if not made:
+                self.unclean.setdefault("data:", []).append(line + text.count("\n", 0, at))
+            return made or address
+
+        if "data:image" not in text[:20 if whole else None].lower():
+            return text
+        return clean(text, 0) if whole else DATA_PICTURE_RE.sub(lambda m: clean(m[0], m.start()), text)
+
+    def style(self, css: str) -> str:
+        """Drop the comments of a style, and take its pictures into the copy. Its other text can only get a note."""
+        clean = CSS_COMMENT_RE.sub(lambda m: "\n" * m[0].count("\n"), css) if "/*" in css else css
+        self.comments += len(CSS_COMMENT_RE.findall(css)) if clean != css else 0
+        self.check(clean)
+        if not self.copy or "url(" not in clean.lower():
+            return clean
+        line, seen = self.getpos()[0], 0
+
+        def put(found: re.Match[str]) -> str:
+            nonlocal line, seen
+            line, seen = line + clean.count("\n", seen, found.start()), found.start()
+            address = found[1] or found[2] or found[3]
+            made = self.embed(address, line)
+            return found[0] if made == address else f"url({made})"
+
+        return CSS_FILE_RE.sub(put, clean)
+
+    def check(self, value: str) -> None:
+        hidden, lines, self.hidden_lines = self.hidden, self.hidden_lines, set()
+        if not value.startswith("data:") and (self.mask(value, "file ") != value):
+            self.hidden = hidden  # It stays, so it does not count.
+            self.left.add(self.getpos()[0])
+        self.hidden_lines = lines
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        kept, name, line, given = [], tag, self.getpos()[0], attrs
+        if self.copy and "data:image" in (self.get_starttag_text() or "").lower():
+            attrs = [(key, self.clean_inside(value, line, key == "src") if value else value) for key, value in attrs]
+        attrs = [(key, self.embed(value) if value and (key == "background" or key == "src" and tag == "img") else value) for key, value in attrs]
+        if tag == "a" and self.getpos() in self.pictures and self.embed(dict(attrs)["href"] or "").startswith("data:"):
+            attrs, name = [(key, value) for key, value in attrs if key != "href"], "span"
+        for key, value in attrs:
+            if key.endswith("href") and value and (private_link(value) or self.opens_full_report(value)):
+                self.hidden += 1
+                self.hidden_lines.add(line)
+                name = "span" if tag == "a" else tag  # A link without an address is plain text.
+            elif key.startswith("data-") and key not in self.styles:
+                if value is not None and without_private(value) != value:
+                    self.hidden += 1
+                    self.hidden_lines.add(line)
+            elif not value:
+                kept.append((key, value))
+            elif key == "style":
+                kept.append((key, self.style(value)))
+            elif key.endswith("href") or key in {"src", "class", "id", "background"}:
+                plain = unquote(value) if not value.startswith("data:") else ""
+                if EMAIL_RE.search(plain) or find_phones(re.sub("[_-]", " ", URL_RE.sub(" ", plain))) or HOME_PATH_RE.search(plain):
+                    self.left.add(line)
+                kept.append((key, value))
+            else:
+                kept.append((key, self.mask(value)))
+                clean = kept[-1][1]
+                if clean != value and left_beside(clean) or not value.startswith("data:") and (find_phones(URL_RE.sub(" ", clean)) or WRITTEN_AT_RE.search(clean)):
+                    self.left.add(line)
+        if tag == "a":
+            self.link = name
+        if tag in BLOCK_TAGS:  # As in contact_lines(): two cells are no one word.
+            self.before += "|"
+        self.show(self.sign(tag))
+        old = self.get_starttag_text() or ""
+        rest = "".join(f" {k}" if v is None else f' {k}="{html.escape(v)}"' for k, v in kept)
+        self.parts.append(old if kept == given else f"<{name}{rest}{chr(10) * (old.count(chr(10)) - rest.count(chr(10)))}>")
+
+    handle_startendtag = handle_starttag
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in BLOCK_TAGS:
+            self.before += "|"
+        self.show(self.sign(tag))
+        self.parts.append(f"</{self.link if tag == 'a' else tag}>")
+
+    def handle_data(self, data: str) -> None:
+        if self.cdata_elem == "style":
+            self.parts.append(self.style(self.clean_inside(data, self.getpos()[0]) if self.copy else data))
+            return
+        clean = self.mask(data, self.before)
+        self.parts.append(html.escape(clean, quote=False))
+        self.show(clean)
+        self.before = (self.before + data)[-80:]
+
+    def handle_decl(self, decl: str) -> None:
+        self.parts.append(f"<!{decl}>")
+
+    def handle_comment(self, data: str) -> None:
+        self.comments += 1
+        self.parts.append("\n" * data.count("\n"))
+
+
+def family_copy(html_path: Path) -> int:
+    """Write the masked copy beside the report, and count what is left to review."""
+    copy = html_path.with_name(f"{html_path.stem}-family.html")
+    made = FamilyCopy(html_path.read_text(encoding="utf-8"), copy)
+    try:
+        with copy.open("x", encoding="utf-8") as out:
+            out.write("".join(made.parts))
+    except FileExistsError:
+        print(f"Error: the family copy exists already: {copy}. Rename or delete it first.", file=sys.stderr)
+        return 2
+    except OSError as exc:
+        print(f"Error: cannot write the family copy {copy}: {exc.strerror}. Copy the report to a folder that you can change.", file=sys.stderr)
+        return 2
+    notes: list[str] = []
+    travel: list[str] = []
+    problems, missing = check_html(copy, None, notes, None, travel, for_family=True)
+    if made.left:
+        notes.append(f"review the copy {on_lines(sorted(made.left))}: a long number, an address or a part of a path is left beside a hidden detail or inside a tag. "
+                     "Remove it by hand if it is private. Leave the number of a record")
+    if made.kept_out:
+        many = len(made.kept_out) > 1
+        notes.append(f"review the picture{'s' if many else ''} {on_lines(sorted({*sum(made.kept_out.values(), [])}))}: {'they' if many else 'it'} may show a living person or a private detail, "
+                     f"so the copy does not hold {'them' if many else 'it'}. Change the picture{'s' if many else ''} or remove {'them' if many else 'it'} from the report, and make the copy again")
+    if made.unclean:
+        lines = sorted({*sum(made.unclean.values(), [])})
+        notes.append(f"review the picture{'s' if len(lines) > 1 else ''} {on_lines(lines)}: this script cannot remove {'their' if len(lines) > 1 else 'its'} metadata, which can hold a name or a place, "
+                     "because the file is damaged or of another kind. Save the picture again as JPEG or PNG, and make the copy again")
+    for note in problems + missing + notes:
+        print(f"Note: {note}.", file=sys.stderr)
+    left = len(problems + missing + notes)
+    lines = sorted(made.hidden_lines)  # All of them, because a limit could leave out the record number that the user looks for.
+    where = f"The details were on line{'s' * (len(lines) > 1)} {', '.join(map(str, lines))}. " if made.hidden and lines else ""
+    print(f"Family copy: {copy}\nHidden: {made.hidden} private detail{'s' * (made.hidden != 1)} and {made.comments} comment{'s' * (made.comments != 1)}. {where}"
+          f"The report itself is unchanged; keep it private.\nStill to review: {left} note{'s' * (left != 1)}. This check cannot find all private details. "
+          "Before you send the copy, read all of it for phone numbers, home addresses, names and dates of living people, links, file names and pictures.")
+    if made.embedded:
+        print(f"Inside the copy: {len(made.embedded)} picture{'s' * (len(made.embedded) != 1)}, without {'their' if len(made.embedded) != 1 else 'its'} metadata.")
+    # A note asks for the consent to publish an interview, or for a look at a picture, so the list does not name it.
+    if travel := [name for name in travel if name not in made.kept_out and not interview_file(copy.parent / name, copy)]:
+        print("Send these files with the copy, in the same folders:")
+        for name in travel:
+            print(f"  {name}")
+    if size := total_size(copy, travel):
+        print(size)
+    return 0
 
 
 def complete_size(pdf_path: Path) -> int:
@@ -2658,17 +3799,17 @@ def staging_folder(parent: Path):
             print(f"Note: the temporary folder {staging.name} could not be removed. Delete it by hand.", file=sys.stderr)
 
 
-def print_pdf(chrome: str, html_path: Path, out_path: Path) -> int:
+def print_pdf(chrome: str, html_path: Path, out_path: Path, report: bool = True) -> int:
     html_path, out_path = html_path.resolve(), out_path.resolve()
     if html_path == out_path or (out_path.exists() and html_path.samefile(out_path)):
         print("Error: input HTML and output PDF must be different files.", file=sys.stderr)
         return 2
     source = html_path.read_text(encoding="utf-8")
-    problems, missing = inspect_html(source, html_path, out_path)
+    problems, missing = inspect_html(source, html_path, out_path) if report else ([], [])
     if problems or missing:
         print("Error: HTML failed validation: " + "; ".join(problems + missing), file=sys.stderr)
         return 1
-    linked, local = drop_local_links(source)
+    linked, local = drop_local_links(source) if report else (source, 0)
     printable = (
         '<!doctype html>\n<meta charset="utf-8">\n'
         f'<meta http-equiv="Content-Security-Policy" content="{html.escape(PRINT_CSP, quote=True)}">\n'
@@ -2737,12 +3878,17 @@ def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure") and sys.stdout.errors == "strict":
         sys.stdout.reconfigure(errors="backslashreplace")
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--html", required=True, type=Path, help="Input static HTML report")
+    ap.add_argument("--html", required=True, type=Path, help="Input static HTML report, or a page of family_tree.py or ancestor_fan.py")
     ap.add_argument("--out", type=Path, help="Output file, ending in .pdf (default: alongside HTML)")
     ap.add_argument("--check-only", action="store_true", help="Validate HTML and images without printing PDF")
     ap.add_argument("--chrome", help="Path to Chrome/Chromium/Edge (or set CHROME_PATH)")
     ap.add_argument("--png-dir", type=Path, help="Optional directory to render PDF pages to PNG via pypdfium2")
+    ap.add_argument("--family-copy", action="store_true", help="Write a copy without contact details and identity numbers beside the report, such as report-family.html, and count what is left to review")
     args = ap.parse_args(argv)
+    if args.family_copy and args.out:
+        ap.error("--family-copy writes an HTML file beside the report. Leave out --out, read the copy, then make a PDF of it")
+    if args.family_copy and args.check_only:
+        ap.error("--check-only writes no file, but --family-copy does. Use one of them. --family-copy checks the report too")
 
     html_path = args.html.expanduser().resolve()
     if not html_path.is_file():
@@ -2751,14 +3897,16 @@ def main(argv: list[str] | None = None) -> int:
     if problem := wrong_encoding(html_path):
         print(f"Error: {problem}.", file=sys.stderr)
         return 2
-    if helper := tree_helper(html_path):
-        print(f"Error: {helper} made this page, and build_pdf.py is for reports only. For a PDF of a family tree picture, use the Chrome command in references/family-tree-pictures.md.", file=sys.stderr)
+    helper = tree_helper(html_path)
+    if helper and (args.check_only or args.family_copy):
+        option = "--check-only" if args.check_only else "--family-copy"
+        print(f"Error: {helper} made this page, and {option} is for reports only. Leave out {option} to make a PDF of the picture. See references/family-tree-pictures.md.", file=sys.stderr)
         return 2
 
     notes: list[str] = []
     places: list[str] = []
     travel: list[str] = []
-    problems, missing = check_html(html_path, args.out.expanduser().resolve() if args.out else None, notes, places, travel)
+    problems, missing = ([], []) if helper else check_html(html_path, args.out.expanduser().resolve() if args.out else None, notes, places, travel)
     if args.check_only and (old := old_pdf(html_path, args.out.expanduser().resolve() if args.out else html_path.with_suffix(".pdf"))):
         notes.append(old)
     if missing:
@@ -2767,6 +3915,8 @@ def main(argv: list[str] | None = None) -> int:
         print("Error: HTML validation failed:", file=sys.stderr)
         for p in problems:
             print(f"  - {p}", file=sys.stderr)
+    if args.family_copy and not problems and not missing:
+        return family_copy(html_path)
     for note in notes:
         print(f"Note: {note}.", file=sys.stderr)
     if problems or missing:
@@ -2799,7 +3949,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    rc = print_pdf(chrome, html_path, out_path)
+    rc = print_pdf(chrome, html_path, out_path, not helper)
     if rc:
         print("Error: headless browser failed to render PDF.", file=sys.stderr)
         return rc
