@@ -43,6 +43,11 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 | **Matricula** — https://data.matricula-online.eu/ | Church-register images from participating archives | Free/manual. Check the listed countries and dioceses. Its terms ban scripts and AI agents: ask the user to open it. |
 | **FamilySearch Slovakia** — familysearch.org | Slovak church books (images) | Free/manual |
 
+**Closed civil records** (checked 2027-01-01). Close family can often get a copy earlier.
+
+- **Czechia:** open 100 years after the entry for births, 75 for marriages and 30 for deaths ([act 301/2000, § 25b](https://www.dauc.cz/predpisy/1498/301-2000-sb)).
+- **Hungary:** open 110 years after the book was closed for births, 86 for marriages and 30 for deaths ([act I of 2010, § 93/A](https://net.jogtar.hu/jogszabaly?docid=a1000001.tv)).
+
 ## Find the right Czech village
 
 Many villages share a name. Before you open a register, get a district, parish, estate or second place name from another record. Czech registers are split between regional archives, so the district decides which portal to use. List the villages you ruled out.

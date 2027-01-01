@@ -114,7 +114,7 @@ class TestShortForms(Pages):
             out = self.terms(term)[0]
             self.assertIn("matched (>=1 terms): 1\n", out)
             self.assertEqual(out.splitlines()[-2], f"{self.pages / 'p0.txt'}\tpossible short form: {form} 'Ant.o Cerq.ra e M.a Per.a'")
-            self.assertIn(f"{term} [edits=0]", out.splitlines()[-3])
+            self.assertEqual(out.splitlines()[-3], f"{self.pages / 'p1.txt'}\t'Antonio Cerqueira e Maria Pereira'")
         found = self.report("Antonio")
         self.assertEqual((found["pages_matched"], found["pages_with_possible_short_forms"]), (1, 1))
         self.assertEqual(found["possible_short_forms"], [{"source_file": str(self.pages / "p0.txt"), "term": "Antonio", "short_form": "Ant.o", "line": "Ant.o Cerq.ra e M.a Per.a"}])
@@ -388,7 +388,7 @@ class TestRepeatedExactLine(Pages):
                 self.write(f"s_{n:02}.txt", f"{n}\n{name}\nrolnik")
             out = self.terms(name)[0]  # A table with one cell per line holds the same name on many pages.
             self.assertNotIn("The same line", out)
-            self.assertIn(f"{name} [edits=0] '{name}'", out)
+            self.assertIn(f".txt\t'{name}'", out)
 
 
 if __name__ == "__main__":

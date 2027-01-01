@@ -10,7 +10,7 @@ For a quick lookup, follow [SKILL.md](../SKILL.md). Skip the written plan.
 
 Distinguish what the user mentions from what you can inspect. For an absent certificate, cite the user's account. Answer from the available material. Ask for the certificate only if it could change the answer.
 
-For a full investigation, record the plan in `vault/Research/` or `PROCESS.md` before the first search. Update it as you find evidence.
+For a full investigation, record the plan under `Verification Queue` in [`research-state.md`](vault-templates.md#session-sheet) before the first search. If the case already has a `PROCESS.md`, use that. Update it as you find evidence.
 
 1. **Objective:** one sentence naming the person, the fact sought, the place, and the period (*"Who were the parents of X, married 1874 in parish Y?"*).
 2. **Questions:** 3–7 narrow questions, each answerable by a record. Keep identity questions (*"is this the same Ivan?"*) apart from kinship questions (*"who was his father?"*).
@@ -68,7 +68,7 @@ Work down the list; cheaper steps come first.
 
 Do not repeat a search that already returned nothing with the same parameters, and do not fill the gap with a guessed parent.
 
-Before one more sweep on a stalled line, write its limit in hours, images or volumes. Write the result that ends it early, and what you do when the limit passes without one: send the archive request, move to another line or park the question.
+Before one more sweep on a stalled line, write its limit in hours, images or volumes. Write the result that ends it early, and what you do when the limit passes without one: draft the archive request, move to another line or park the question.
 
 ### Children counted in a census
 

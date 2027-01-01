@@ -53,13 +53,22 @@ python3 scripts/ancestor_fan.py family.ged --person @I1@ -o ancestors.html --pap
 
 The person stands in the center, and each ring is one generation back. A wide sector has more known ancestors behind it. Siblings and second marriages do not appear. The poster holds up to ten generations of ancestors. If names do not fit, choose larger paper or fewer `--generations`.
 
-**An image to send:** a messenger shows a PNG at once. Draw the poster with `--paper A2 -o fan.svg` and run the browser with full paths. The program is `google-chrome` or `chromium` on Linux, `chrome.exe` or `msedge.exe` on Windows, and `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"` on a Mac:
+**An image to send:** a messenger shows a PNG at once. On a Mac, draw the poster with `-o fan.html`. Then:
+
+```sh
+python3 scripts/build_pdf.py --html fan.html
+sips -s format png -Z 2546 fan.pdf --out fan.png
+```
+
+On Linux or Windows, draw it with `--paper A2 -o fan.svg` and run the browser with full paths. The program is `google-chrome` or `chromium` on Linux, and `chrome.exe` or `msedge.exe` on Windows:
 
 ```sh
 google-chrome --headless=new --disable-gpu --hide-scrollbars --user-data-dir=/full/path/chrome-temp --window-size=1587,2245 --force-device-scale-factor=1.134 --screenshot=/full/path/fan.png file:///full/path/fan.svg
 ```
 
-The image has 1800 × 2546 pixels. The window fits A2 only: with larger paper the image loses people at the edge. Look at the image before you send it.
+This image has 1800 × 2546 pixels. The window fits A2 only: with larger paper the image loses people at the edge.
+
+Look at the image before you send it.
 
 ## Put a picture in a report
 
@@ -86,4 +95,4 @@ The link opens the full picture, which a reader needs on a phone. More generatio
 - Read a title that you choose yourself: it must not name a living person. A note warns if it holds the name of a hidden person, also without its accents, but it misses other name forms.
 - A picture shows links, not proof. Give the grades and sources in the report, and name each disputed link in your answer.
 - Open the page and look at it before you hand it over.
-- In a report, a scan that must stay readable at full page height needs `class="docfig full"`. The family copy (`--family-copy`) holds JPEG, PNG and WebP pictures itself. Send an SVG, such as `fan.svg`, with it.
+- In a report, a scan that must stay readable at full page height needs `class="docfig full"`. The family copy (`--family-copy`) holds JPEG, PNG and WebP pictures itself. Send an SVG, such as `fan.svg`, with it. After a correction, make the copy again: it replaces the earlier one if nobody changed that. `--check-only` on the report says if the copy is older, and on the copy it gives the privacy notes.

@@ -39,7 +39,7 @@ evidence_level: probable   # proven | probable | possible | unresolved | disprov
 
 Use `living_status: unknown` when no record shows the death. Check it before you share a note. See [privacy](evidence-and-identity-protocol.md#9-privacy-living-people-and-sensitive-findings).
 
-An index and its register image are one source. Use Proven after a second independent record agrees. Name the calendar beside a converted or Julian date. In `event-register.csv`, `date_sorted` takes the Gregorian date, here 1879-03-27.
+An index and its register image are one source. A second independent record is needed for Proven, not enough for it: see [what Proven requires](../SKILL.md#apply-the-genealogical-proof-standard). Name the calendar beside a converted or Julian date. In `event-register.csv`, `date_sorted` takes the Gregorian date, here 1879-03-27.
 
 ## Parents
 - Father: [[Father Name]]
@@ -288,7 +288,7 @@ Optional, beside the session sheet. Keep it at the project root:
 ## Key Findings
 | Finding | Status | Source | Date Found |
 |---------|---------------|--------|------------|
-| X is son of Y | Proven | Birth act #N + Y's will, two independent records | 2026-03-22 |
+| X is son of Y | Proven | Birth act #N + Y's will, two independent records; no open conflict; written conclusion in [[Parents of X]] | 2026-03-22 |
 | A married B | Possible | Index only, no scan | 2026-03-22 |
 
 ## Unresolved Questions
@@ -399,26 +399,7 @@ Collected: YYYY-MM-DD. Sources: [user albums / archive / family pages].
 
 ### `case-intake.yaml` (Scope, Privacy & Authorization)
 
-```yaml
-case_id: ""
-created_at: ""
-research_question: ""
-subject_label: ""
-requested_output_language: "auto"
-scope:
-  target_relationship: ""
-  time_range: ""
-  geographic_scope: []
-  prohibited_sources: []
-  paid_sources_allowed: false
-  third_party_upload_allowed: false
-  contact_with_people_or_archives_allowed: false
-privacy:
-  redact_living_people_in_shared_report: true
-  exclude_current_contacts_and_addresses: true
-  sensitive_topics: []
-known_constraints: []
-```
+`evidence_audit.py --init --case-dir CASE_DIR` writes this file. Fill in only what the user has already said. Ask nothing for it.
 
 ### CSV Register Headers (Audited by `scripts/evidence_audit.py`)
 
@@ -488,6 +469,6 @@ Use the optional registers for a case with many scans, moves or events. Older ca
 - **Events** (`E-0001`): keep `date_as_written`. Put `YYYY`, `YYYY-MM` or `YYYY-MM-DD` in `date_sorted`, in the Gregorian calendar. Note the original `calendar`. Leave `date_sorted` blank for a range or an undated event. The audit warns if it repeats the day of a Julian date. It also compares the birth events of a biological parent and child, and flags a parent under 14, a marriage under 14, a life of more than 105 years and a date after today. Use the same grades as claims.
 - **Places** (`L-0001`): use one row for each period jurisdiction. Give decimal coordinates with a `precision` of building, settlement, parish, district or region, and cite the source. A modern map point cannot locate a vanished farm.
 
-The audit does not check region, event or place IDs in `final-report.md`. Cite artifact and claim IDs there. Put the artifact ID directly after a quotation, so the audit can compare the words with that record.
+The audit does not check region, event or place IDs in `final-report.md`. Cite artifact and claim IDs there. Notes name the lines with contact details, private links or the birth date of a living person: review them before you share the report. Put the artifact ID directly after a quotation, so the audit can compare the words with that record.
 
 The audit compares each grade in `final-report.md` with its register. Use `[C-0001: Possible]`, or `[C-0001, C-0002: Possible]` for one shared grade. Separate two grades with a semicolon: `[C-0001: Proven; C-0002: Possible]`. It also reads `C-0001 (Possible)`, `Possible (C-0001)`, `(Possible, C-0001)`, a list line such as `- C-0001: Possible`, a grade at the end of a heading, a `**Status:**` line under a heading, and a grade column or an “Event and status” column in a table. It checks that each `S-` ID is in `search-log.csv`. It reads a range such as `[C-0001–C-0003: Possible]`, and compares the date in a sentence, the `Dates` column of a people table and the dates in the claims table with the events. In `report.html` it compares the grades beside register IDs and the rows of tables. It also compares a heading such as `R-0001: P-0001 parent-of P-0002` with its register row.

@@ -45,7 +45,7 @@ Check `diff.skipped` for parse errors or duplicate IDs in either file. Correct t
 
 Use the file's declared version. [GEDCOM 5.5.1](https://gedcom.io/specifications/ged551.pdf#page=24) requires IDs on individual and family records. [GEDCOM 7](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html) permits an unreferenced record without an ID. Review the line hint before you compare links. A bare `SOUR @VOID@` gives no citation. Inspect any accompanying `PAGE` description for source details.
 
-Before you share a tree, set `--privacy-years 110`. The default is 100, and the [privacy rule](evidence-and-identity-protocol.md#9-privacy-living-people-and-sensitive-findings) covers births up to 110 years ago. Read `privacy_not_assessed` too: these people have no usable birth date and no confirmed death. Check competing birth dates, both ends of a range and any open `AFT` or `FROM` dates. Preserve qualifiers such as `ABT`. Review christening (`CHR`) and baptism (`BAPM`) dates as separate events.
+The privacy review covers births of the last 110 years, as the [privacy rule](evidence-and-identity-protocol.md#9-privacy-living-people-and-sensitive-findings) asks. Before you share a tree, read `privacy_not_assessed` too: these people have no usable birth date and no confirmed death. Check competing birth dates, both ends of a range and any open `AFT` or `FROM` dates. Preserve qualifiers such as `ABT`. Review christening (`CHR`) and baptism (`BAPM`) dates as separate events.
 
 Keep a birth at the privacy cutoff under review through its last possible day. Check recent births with `DEAT N`, conflicting `DEAT Y` and `DEAT N`, or bare death or burial tags. Use `deceased` in the person register only with evidence. Check the record before you share details about anyone who might be alive.
 
@@ -191,7 +191,7 @@ When applying:
 - **keep the link type:** mark an adoptive or foster tie on the child's family link, with `2 PEDI adopted` or `2 PEDI foster` under `1 FAMC` (in 7.0, `2 PEDI ADOPTED` or `2 PEDI FOSTER`), so an importer does not read it as a birth tie. `PEDI` has no value for a step tie. In 5.5.1, leave `PEDI` out and write `2 NOTE Stepchild of the husband`. In 7.0, write `2 PEDI OTHER` with `3 PHRASE Stepchild of the husband`;
 - **keep witnesses, godparents, and sureties as data** (`ASSO` with `RELA` in 5.5.1, `ASSO` with `ROLE` in 7.0) when the target program preserves them, with the same names in `NOTE` as a fallback; these associates feed later identity work;
 - **keep date qualifiers honest:** `ABT` for a date the record gives loosely, `EST` for your own estimate, `CAL` for a date computed from another value such as an age, `BEF`/`AFT`/`BET … AND …` for bounds; never write a computed year as an exact date;
-- **a tree in a live system** (FamilySearch, Gramps Web, or another program reached through a connected tool) follows the same gates: back up or export first, find before create, read back after each write. For a site that you change in the browser, such as Ancestry, follow [this guide](online-tree-updates.md);
+- **a tree in a live system** (FamilySearch, Gramps Web, or another program reached through a connected tool) follows the same gates: back up or export first, show the rows and wait for a yes, find before create, read back after each write. For a site that you change in the browser, such as Ancestry, follow [this guide](online-tree-updates.md);
 - **join the tree to the case registers:** give each person the ID from `person-register.csv` in a `REFN` line, as below. `gedcom_check.py FILE.ged --case-dir CASE_DIR` then compares parent links with `relationship-register.csv`. Without `REFN` it skips the check and says so;
 - add or reuse a `SOUR` record with repository and bibliographic details;
 - attach a source citation to the exact event/name/relationship;
@@ -231,7 +231,7 @@ For steps 2 to 9, run one command:
 
 ```bash
 {
-python3 scripts/gedcom_check.py NEW.ged --baseline ORIGINAL.ged --case-dir CASE_DIR --privacy-years 110 --json
+python3 scripts/gedcom_check.py NEW.ged --baseline ORIGINAL.ged --case-dir CASE_DIR --json
 } > check.json
 ```
 
@@ -241,9 +241,9 @@ The JSON of a large tree is long and can name living people. Keep the file besid
 python3 -c "import json; d = json.load(open('check.json', encoding='utf-8')); print(d['summary'], d['diff'])"
 ```
 
-Then open the top-level lists below one by one. Leave out `--case-dir CASE_DIR` if the case has no registers. The 110 years include people whom the default of 100 leaves out.
+Then open the top-level lists below one by one. Leave out `--case-dir CASE_DIR` if the case has no registers.
 
-A person without a birth date or a death counts as historic if an own event is older than these years. `historic_by_own_event` lists them with the event. Check that the event belongs to that person before you share the file. `living_people_in_notes` lists note lines that may say where a relative lives today. It reads English only: read notes in another language by eye.
+A person without a birth date or a death counts as historic if an own event is older than 110 years. `historic_by_own_event` lists them with the event. Check that the event belongs to that person before you share the file. `living_people_in_notes` lists note lines that may say where a relative lives today. It reads English only: read notes in another language by eye.
 
 Check these lists under `diff` before you deliver the file:
 

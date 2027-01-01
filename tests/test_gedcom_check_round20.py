@@ -204,8 +204,9 @@ class TestGedcomCheckRound20(unittest.TestCase):
     def test_christening_gives_no_false_age(self):
         """Q1875"""
         for father in ("1 CHR\n2 DATE 4 MAY 1810\n", "1 BIRT\n2 DATE 1805\n1 CHR\n2 DATE 1831\n", "1 BIRT\n2 DATE ABT 1805\n1 CHR\n2 DATE 1831\n", "1 CHR\n2 DATE ABT 1831\n",
-                       "1 CHR\n2 DATE 1850\n", "1 CHR\n", "1 CHRA\n2 DATE 1831\n"):
+                       "1 CHR\n", "1 CHRA\n2 DATE 1831\n"):
             self.assertEqual(self.ages(father), [], father)
+        self.assertEqual([item for item in self.ages("1 CHR\n2 DATE 1850\n") if "stands before the christening" not in item], [])
         self.assertEqual(self.ages("1 CHR\n2 DATE 1831\n", wedding="1860", link="2 PEDI adopted\n"), [])
         self.assertEqual(len(self.ages("1 BIRT\n2 DATE 1831\n1 CHR\n2 DATE 1831\n")), 2)
         self.assertNotIn("christened", " ".join(self.ages("1 BIRT\n2 DATE 1831\n1 CHR\n2 DATE 1831\n")))
@@ -325,7 +326,7 @@ class TestGedcomCheckRound20(unittest.TestCase):
             self.assertIn("Not assessed for privacy", text)
             lists, _, review = text.partition("Not assessed for privacy")
             self.assertNotRegex(lists, "Nora|Hanna|Nurse|Zoe|Pilot")
-            self.assertIn("Nora Quill", review.split("\n\n")[0])
+            self.assertIn("Nora Quill", self.run_check(tree(recent, "1 OCCU Nurse\n2 PLAC Leeds\n")).partition("Not assessed for privacy")[2].split("\n\n")[0])
         text = self.run_check(tree(old, "1 OCCU Nurse\n"), baseline=tree(old, ""))
         self.assertIn("@I3@ Nora Quill: OCCU Nurse", text)
         text = self.run_check(tree(recent, "1 OCCU Nurse\n", body="1 CENS\n2 DATE 1841\n"))
@@ -338,8 +339,8 @@ class TestGedcomCheckRound20(unittest.TestCase):
 
         def check(*years: int) -> tuple[str, str]:
             text = self.run_check(tree(*years, "Nora /Lind/", "1 OCCU Nurse\n1 EVEN\n2 PLAC Leeds\n"), baseline=tree(*years, "Hanna /Quill/", "1 EVEN\n2 PLAC Kutno\n"))
-            lists, _, review = text.partition("Not assessed for privacy")
-            return lists, review.split("\n\n")[0]
+            lists, _, review = self.run_check(tree(*years, "Nora /Lind/", "1 OCCU Nurse\n1 EVEN\n2 PLAC Leeds\n")).partition("Not assessed for privacy")
+            return text + lists, review.split("\n\n")[0]
 
         lists, review = check(1950, 2010)
         self.assertNotRegex(lists, "Nora|Hanna|Nurse|Leeds|Kutno")

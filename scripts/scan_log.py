@@ -12,7 +12,8 @@ A contact sheet or a double page logged as 001-012 or 008-009 counts as 12 or 2 
 --resume with --find-image shows the last entry of one image. --resume with --list-notes prints all notes, one per line. Equal
 notes on consecutive images share a line, and a note says when a later entry for its image has another one.
 If --next names an end, such as 'end of book', a save names the images still open and, before the stop point, the agreed step.
---resume and --list-units then say that the book ended.
+--resume and --list-units then say that the book ended. --next 'search finished' ends a search that found its answer, and the save does not ask for the agreed step.
+An image logged as triaged with --year was opened only for its date. --resume lists it under 'dated_only' and not as open, unless it lies in --range.
 A save without --next goes on to the next number, or the next double page, if the last entry named this image and no image
 between them lacks an entry, if the only other entry is the image beside this one, or if it is the first.
 Else it asks for --next.
@@ -33,7 +34,8 @@ from bisect import bisect_left
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from datetime import datetime, timezone
-from itertools import islice
+from functools import lru_cache
+from itertools import filterfalse, islice, takewhile
 from pathlib import Path
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
@@ -53,7 +55,7 @@ GROUP = re.compile(r"([0-9]{1,18})\s?[-–—]\s?([0-9]{1,18})")
 LARGEST_GROUP = 50
 # A leaf with its side, such as 14v or f. 14 recto. A leaf without a side can mean both pages, so it does not count.
 SIDE = re.compile(r"(?:[^\W\d_]{1,6}\.?\s?)?([0-9]{1,9})\s?(?:(r|recto)|v|verso|об|зв)\.?", re.I)
-LEAF_WORDS = {"f", "fol", "folio", "л", "лист", "арк", "аркуш", "k", "karta", "bl", "blatt"}
+LEAF_WORDS = {"f", "fl", "fls", "fol", "fols", "folio", "folios", "fólio", "fólios", "folha", "folhas", "л", "лист", "арк", "аркуш", "k", "karta", "bl", "blatt"}
 # Steps that need the approval of the user.
 APPROVAL = re.compile(r"(?:please\s)?(?:send|submit|mail|e-?mail|post|pay|buy|order|purchase|upload|publish|share|contact(?!\s+sheets?(?!\w))|message|"
                       r"write\sto|call|(?:tele)?phone|apply\s(?:for|to)|"
@@ -79,9 +81,146 @@ PLAIN_START = re.compile(
     r"[0-9]+|films?|images?|pages?|frames?|books?|volumes?|records?|index|" + TREE_SITE + r"|"
     r"(?:po)?szukaj|znajdź|sprawdź|(?:prze)?czytaj|otwórz|zobacz|porównaj|искать|найти|проверить|(?:про)?читать|открыть|(?:по)?смотреть|сравнить|"
     r"(?:по)?шукати|знайти|перевірити|(?:про)?читати|відкрити|переглянути|порівняти|such(?:e|en)?|finden?|prüfen?|lies|lesen|öffnen?|vergleichen?)(?!\w)", re.I)
+# More starts that only read. Behind them each later part must start with a reading word too: 'Go to Ancestry and set her father' asks.
+# 'Prepare the rows for Ancestry' stays on this computer, 'Prepare the rows on Ancestry' does not. A trial or an account can cost money.
+READING_START = (
+    r"(?:please\s)?(?:locate|transcribe|translate|see|examine|inspect|consult|list|show\s(?:me|the\suser|(?:it|them)\sto\sthe\suser(?!\w)|(?:the|all|my)\s(?![^,;]{0,200}\sto\s(?!the\suser(?!\w))))|"
+    r"(?:prepare|plan)(?![^,;]{0,200}\s(?:on|in|at|to|with)\s" + TREE_SITE + r")|"
+    r"(?:use|try|switch\sto|go\sto|return\sto|usar|utilizar|utiliser|usare)(?![^,;]{0,80}\s(?:trials?|subscriptions?|memberships?|accounts?|credits?|payments?|checkout|messag\w{1,4}|inbox|conta|cuenta|compte|assinatura|suscripción|abonnement|abbonamento|créditos?|crédits?|crediti)(?!\w))|"
+    r"procur(?:ar|a|e)|pesquis(?:ar|a|e)|busc(?:ar|a)|busque|ver|veja|ler|leia|abr(?:ir|e|a)|verific(?:ar|a)|verifique|consult(?:ar|a|e)|compar(?:ar|a|e)|conferir|encontr(?:ar|e)|localiz(?:ar|a)|localize|"
+    r"continu(?:ar|a|e)|olhar|folhear|examin(?:ar|e)|percorrer|transcrev(?:er|e|a)|traduzir|anotar|anote|baixar|descarregar|mostrar|listar|ir\s(?:a|ao|à|para)|"
+    r"leer|lee|lea|mir(?:ar|a)|revis(?:ar|a)|comprobar|comprueba|encuentra|seguir|hojear|transcrib(?:ir|e|a)|traducir|descargar|"
+    r"(?:re)?cherch(?:er|e|ez)|(?:re)?lire|lis|lisez|voir|vois|voyez|ouvr(?:ir|e|ez)|vérifi(?:er|e|ez)|consult(?:er|ez)|compar(?:er|ez)|trouv(?:er|e|ez)|regard(?:er|e|ez)|parcour(?:ir|s|ez)|continu(?:er|ez)|examin(?:er|ez)|"
+    r"transcri(?:re|s|vez)|traduire|not(?:er|ez)|localis(?:er|e|ez)|feuilleter|"
+    r"cerc(?:are|a)|(?:ri)?legg(?:ere|i)|vedere|vedi|guardare|apr(?:ire|i)|controll(?:are|a)|verificare|consultare|confront(?:are|a)|trov(?:are|a)|sfogli(?:are|a)|continuare|esamin(?:are|a)|trascriv(?:ere|i)|tradurre|annot(?:are|a)|scaric(?:are|a)|"
+    r"(?:po)?szukać|odszukaj|znaleźć|sprawdzić|(?:prze)?czytać|otworzyć|zobaczyć|porównać|przejrzyj|przejrzeć|obejrzyj|obejrzeć|"
+    r"(?:по)?ищи|поискать|найди|проверь|(?:про)?читай|открой|(?:по|про)смотри|просмотреть|сравни|(?:по)?шукай|знайди|перевір|(?:про)?читай|відкрий|переглянь|подивитися|подивись|порівняй|"
+    r"durchsuchen?|ansehen|schau|sieh)(?!\w)")
 INVITE = re.compile(r"(?:please\s)?invite\s", re.I)
-# A later part of a step that changes what a site holds, as in 'Open image 9 in Ancestry and attach it'. A local place in that part keeps it quiet.
-THEN_CHANGE = re.compile(r"(?:[,;.]|(?<!\w)(?:and|then|to))\s(?:then\s)?(?P<part>(?:add|attach|upload|merge|correct|fix|edit|update|change|delete|remove|create|enter|link|post|publish|share|sync|invite|accept|put)(?!\w)[^,;]{0,300})", re.I)
+# One rule finds a change behind a start that only reads, as in 'Open image 9 in Ancestry and attach it': the words below.
+# The words of other languages than English count in each place of the step, because few of them have a second meaning.
+# An entry with (..) also stands for each ending between the bars.
+CHANGE_WORDS = """
+pt anex(ar|e|a|á|em) adicion(ar|e|a|á) acrescent(ar|e|a|á) carreg(ar|ue|a|á) atualiz(ar|e|a|á) actualiz(ar|e|a|á) corri(gir|ja|ge|gi) alter(ar|e|á) mud(ar|e|á) modifi(car|que|cá) apag(ar|ue|a|á) elimin(ar|e|a|á) remov(er|ê|a|e) exclu(ir|a|í)
+   cri(ar|e|a|á) edit(ar|e|a|á) public(ar|á) junt(ar|e|á) associ(ar|e|á) vincul(ar|e|a|á) ligar fundir mescl(ar|e|a|á) substitu(ir|a|í) inser(ir|i) insira insere coloc(ar|ue|a|á) ponha sincroniz(ar|e|a|á) import(ar|á) submet(er|a|ê) preench(er|a|ê)
+es adjunt(ar|e|a) añad(ir|e|a) agreg(ar|ue|a) sub(ir|e|a) carg(ar|ue) correg(ir) corri(ge|ja) cambi(ar|e|a) modific(ar) borr(ar|e|a) quit(ar|a) cre(ar|a) enlazar fusion(ar|e|a) combin(ar|a) unir reemplaz(ar|a) sustitu(ir|ye) introduc(ir|e) poner pon ponga rellen(ar|a)
+fr ajout(er|e|ez) join(dre|gnez) attach(er|ez) rattach(er|e|ez) télévers(er|e|ez) charg(er|ez) publi(er|e|ez) corrig(er|e|ez) modifi(er|e|ez) mett(re|ez) mets chang(er|ez) supprim(er|e|ez) effac(er|e|ez) cré(er|e|ez) édit(er|ez) fusionn(er|e|ez) li(er|ez) reli(er|ez) associ(er|ez)
+   insér(er|ez) remplac(er|ez) saisi(r|s|ssez) soumettre retir(er|ez) enlev(er|ez) dépos(er|ez) synchronis(er|ez)
+it aggiung(ere|i) alleg(are|a) caricare pubblicare corregg(ere|i) modificare aggiorn(are|a) cambi(are|a) elimin(are|a) cancell(are|a) rimuov(ere|i) cre(are|a) un(ire|isci) collegare associare sincronizz(are|a) sostitu(ire|isci) inser(ire|isci) importare mettere metti
+de hochladen hochzuladen anhängen anzuhängen hänge hinzu hinzufügen hinzuzufügen füge ergänz(en|e) eintragen einzutragen trage korrigier(en|e) änder(n|e) bearbeite(n|) aktualisier(en|e) lösch(en|e) entfern(en|e) verknüpf(en|e) verbinde(n|) zusammenführen zusammenzuführen führe
+   anlegen anzulegen lege erstell(en|e) ersetz(en|e) umbenennen veröffentlich(en|e) importier(en|e) synchronisier(en|e) übertrag(en|e) einfügen einzufügen
+pl doda(j|ć|wać|jcie) dołącz(|yć|ać) załącz(|yć) podepnij podpiąć przypnij wgra(j|ć) wrzu(ć|cić) załadu(j|ować) popraw(|ić|iać) zmie(ń|nić|niać) edyt(uj|ować) zaktualiz(uj|ować) aktualiz(uj|ować) usu(ń|nąć|wać) skasu(j|ować) utw(órz|orzyć) stw(órz|orzyć) załóż założyć połącz(|yć)
+   scal(|ić) opublik(uj|ować) wpisz wpisać wprowad(ź|zić) zastąp(|ić) umie(ść|ścić) zsynchroniz(uj|ować) zaimport(uj|ować) uzupełni(j|ć)
+ru добав(ить|ь|ьте|лять) прикреп(ить|и|ите|лять) прилож(ить|и|ите) загруз(ить|и|ите) исправ(ить|ь|ьте|лять) измен(ить|и|ите|ять) поменя(ть|й) обнов(ить|и|ите|лять) удал(ить|и|ите|ять) созда(ть|й|йте|вать) объедин(ить|и|ите|ять) слить опублик(овать|уй|уйте) связать связывать привяз(ать|ывать) внести внеси вносить вписать ввести
+   замен(ить|и|ите) размест(ить|и|ите) выложи(ть|) редактировать отредактировать отредактируй залить дополн(ить|и)
+uk дода(ти|й|йте|вати) прикріп(ити|и|іть|лювати) долуч(ити|и|іть) заванта(жити|ж|жте) виправ(ити||те|ляти) змін(ити|іть|ювати) онов(ити|и|іть|лювати) видал(ити|и|іть|яти) створ(ити|и|іть|ювати) єдна(ти|й|йте) опублік(увати|уй|уйте) язати внести внеси вносити вписати ввести замін(ити|іть) розміст(ити|и|іть) викласти редагувати відредагувати доповн(ити|и)
+"""
+# These reach a person or a shop. A note on this computer does not make them local, but a message to the user is no question.
+SEND_WORDS = """
+pt envi(ar|e|á) mandar partilh(ar|e|á) compartilh(ar|e|á) pag(ar|ue|á) comprar encomend(ar|e|á) assinar subscrever convid(ar|e|a|á) contact(ar|e|á) contat(ar|e|á) telefon(ar|e|á) pedir aceitar
+es mand(e) compart(ir|e|a) compr(ar|e) encarg(ar|ue|a) ped(ir) invit(ar) contact(ar|a) suscribir llamar solicit(ar|a) acept(ar|a)
+fr envo(yer|ie|yez) partag(er|ez) pay(er|ez) paie achet(er|ez) achète command(ez) invit(er|ez) contact(er|ez) abonner inscrire appel(er|ez) accept(er|ez)
+it invi(are) sped(ire|isci) mand(are) condivid(ere|i) pag(are) comprare acquist(are|a) ordinare invit(are) contatt(are|a) iscrivere telefon(are|a) accettare
+de send(en|e) schick(en|e) absenden verschicken zusenden mailen teilen bestell(en|e) kauf(en|e) bezahl(en|e) abonnier(en|e) einladen einzuladen kontaktier(en|e) anrufen beantrag(en|e) anfordern schreib(en|e) annehmen
+pl wy(ślij|słać) prześ(lij|łać) udostępni(j|ć) zapła(ć|cić) opła(ć|cić) kup(|ić) zam(ów|ówić|awiać) napi(sz|sać) zapro(ś|sić) zadzwo(ń|nić) wykup(|ić) odn(ów|owić) skontaktuj zaakcept(uj|ować) popro(ś|sić)
+ru отправ(ить|ь|ьте|лять) послать пошли выслать вышли поделиться поделись оплат(ить|и|ите) заплат(ить|и|ите) куп(ить|и|ите) заказ(ать|ывать) закажи(|те) напи(сать|ши|шите) приглас(ить|и|ите) связаться позвон(ить|и) попрос(ить|и) запросить принять
+uk надісла(ти) надішли надсилати відправ(ити||те|ляти) поділитися поділись оплат(ити|и|іть) заплат(ити|и|іть) куп(ити|и|іть) замов(ити||те|ляти) напи(сати|ши|шіть) запрос(ити|и|іть) зателефонувати подзвонити попрос(ити|и) прийняти
+"""
+# These count only behind a word or sign that joins two parts of a step, because they are nouns or other words too.
+JOINED_CHANGES = set("add attach upload merge correct fix edit update change delete remove create enter link post publish share sync invite accept put insert import replace cancel renew submit subscribe reply comment donate forward rename modify amend detach unlink overwrite erase".split())
+JOINED_SENDS = set("send mail email message pay buy order purchase contact call phone telephone write apply request ask ring visit remind text tell".split())
+JOINED_ABROAD = set("publica publique pubblica carica collega junta enlace partage attache muda altera importa poster importer".split())
+JOINED_ASKS = set("envia envía invia manda paga pide pida invita compra commande commander ordina posten".split())
+ACTIONS = JOINED_CHANGES | set("send mail email message pay buy order purchase".split())
+# 'uploading', 'erasing', 'submitting'
+ADDING = {stem + "ing" for word in ACTIONS | {"place", "contact", "write", "phone", "apply", "request"} for stem in (word[:-1] if word.endswith("e") else word, word + word[-1])}
+# These always leave this computer, so 'upload the scan in my folder' names a local source. The next ones do so with a folder or a disk.
+LEAVING = {word for word in JOINED_CHANGES | ADDING if word.startswith(("upload", "post", "publish", "shar", "submit", "sync", "invit", "repl", "comment", "donat", "subscri", "renew", "cancel", "accept", "forward"))} - {"replace", "replacing"}
+PLACING = set("add attach link merge enter insert import adding attaching linking merging entering inserting importing".split())
+LOADING = {"lade", "lad", "ladet", "laden", "lädt"}  # 'lade es hoch' and 'lade Eva ein', but not 'lade es herunter'
+CONDITIONS = {"if", "when", "once", "after", "unless", "until"}
+# Words that change a site only with the next word. 'escrever ao primo' reaches a person, 'escrever a data' does not.
+PAIRS = {"log": "in into", "sign": "in up", "escrever": "ao à aos às", "escreve": "ao à aos às", "escribir": "a al", "escribe": "a al", "écrire": "à au aux", "écris": "à au aux", "écrivez": "à au aux", "scrivere": "a al alla ai agli", "scrivi": "a al alla ai agli",
+         "perguntar": "ao à aos às", "preguntar": "a al", "demander": "à au aux", "chiedere": "a al alla ai agli", "iniciar": "sessão sesión", "fazer": "login upload", "hacer": "login upload", "télécharger": "sur vers dans", "fare": "login upload"}
+KEEPING = set("save copy write guardar guarda salvar gravar grava copiar enregistrer enregistrez sauvegarder télécharger téléchargez copier salvare salva copiare speichern speichere kopieren zapisz zapisać skopiuj сохранить сохрани скопировать зберегти збережи скопіювати".split())
+SAVING = KEEPING | set("make apply fazer faz hacer haz aplicar faire appliquer fare applicare machen vornehmen zrób сделать внести зробити".split())
+CHANGES = (r"(?:changes?|edits?|corrections?|updates?|alteraç(?:ão|ões)|alterac(?:ao|oes)|mudanças?|correcç?(?:ão|ões)|correç(?:ão|ões)|cambios?|correcci(?:ón|ones)|modifica(?:tions?|ciones|ción)|modifiche|correzioni|änderung(?:en)?|korrekturen|zmian[ayęe]|poprawk[iaę]|изменени[яей]|правк[иу]|зміни|правки)")
+JOINS = set(", ; . : & + ( – — → / - and then to or plus e y et und sowie i oraz и й і та а ou depois luego después despues puis ensuite poi dopo dann danach anschließend potem następnie потом затем потім далі "
+            "para pour per żeby aby чтобы щоб".split()) | {"\n"}
+NEW_SIGNS = set(": & + ( – — → / -".split())
+# Behind a start of READING_START a later part can begin with one of these words, a name, a number, a kind of record or a reading word.
+QUIET_WORDS = set("a an the my our your his her its this that these those all each every both other second first next another one two for from in on at of with by but if it when while which what who how why where as than again there not no only so is are "
+                  "folio folios leaf leaves act acts their born names name dates date places parents children witnesses godparents ages zoom scroll stop wait count extract "
+                  "o os as um uma na nos nas do da dos das de em com por que se mas não sem outro outra segundo segunda primeiro primeira cada todos todas seu sua imagem imagens página páginas folha folhas nomes datas locais pais filhos padrinhos testemunhas mãe pai assento assentos filme nascido nascida nascidos nascidas registar "
+                  "el los la las un una del al en con si pero sin otro otra su sus imagen imágenes páginas hoja nombres fechas lugares padres hijos padrinos testigos madre padre acta actas asiento nacido nacida nacidos "
+                  "le les l d une des du dans sur avec qui mais sans autre son sa ses image images page pages noms lieux enfants parrains témoins mère père acte actes né née nés "
+                  "il lo gli della dei delle di che ma altro altra suo sua immagine pagina nomi luoghi genitori figli padrini testimoni madre padre atto atti nato nata nati "
+                  "w z od dla nie czy в на с из для не ли з der die das den dem des ein eine im bei mit von für nicht".split())
+FILLERS = set("also finally now please just later next you we can should must will maybe perhaps re quickly carefully directly immediately rien nada nulla niente etwas nichts nic ничего нічого zu".split())
+NEGATIONS = set("não nao no sem sin non senza ne pas sans ohne nicht nichts nie bez не без not without rien".split())
+NOTHING = set("nothing nada rien niente nulla nichts nic ничего нічого".split())
+STEP_WORD = re.compile(r"[^\W\d_]+|[,;.:](?=\s)|[&+(–—→\n]|(?<=\s)[-/](?=\s)")
+# A place on this computer in one of the other languages. A profile, a tree or a site in the same part cancels it.
+HOME_NAME = (r"(?:log|notas?|notes?|note|notizen|ficheiros?|ficheros?|fichiers?|file|pasta|carpeta|dossier|cartella|ordner|caderno|cuaderno|cahier|quaderno|diário|diario|journal|protokoll|relatório|informe|rapport|rapporto|bericht|gedcom|"
+             r"registr?o d[ae] (?:pesquisa|busca|búsqueda)|tabelas?|tablas?|tableau|tabell[ae]|listas?|listes?|datei|[\w-]{1,60}\.(?:md|csv|jsonl?|txt|html|ged|xlsx))")
+HOME_SLAVIC = r"(?:logu?|notat\w{1,4}|plik\w?|folder\w{0,2}|dziennik\w?|rapor\w{2,3}|tabel\w|list[ęy]|лог\w?|журнал\w?|замет\w{2,3}|файл\w?|папк\w|отч[её]т\w?|таблиц\w|списо?к\w?|нотат\w{2,3}|звіт\w?|[\w-]{1,60}\.(?:md|csv|jsonl?|txt|html|ged|xlsx))"
+HOME_ABROAD = (r"(?<!\w)(?:(?:aos?|às?|a\sl[ao]s?|n[oa]s?|em|numa?|para|al|en|dans|aux?|sur|nell[aeo]|nel|nei|negli|sull?[ae]?|all[aeo]|ai|agli|ins?|im|zur?|zum)\s(?:\w{1,14}\s){0,2}" + HOME_NAME +
+                         r"|(?:do|w|we|na|в|во|к|до|у|на)\s(?:\w{1,14}\s){0,2}" + HOME_SLAVIC + r"|(?:созда|створ|utw|stw)\w{1,5}\s" + HOME_SLAVIC +
+                         # 'criar uma lista', 'eine Liste erstellen', 'atualizar as notas'
+                         r"|(?:cri|cre|cré)\w{1,3}\s(?:uma|una|une)\s" + HOME_NAME + r"|eine\s(?:liste|tabelle|notiz)\serstellen|erstelle\seine\s(?:liste|tabelle|notiz)"
+                         r"|(?:ac?tualizar|corrigir|corregir|editar|corriger|aggiornare|correggere|aktualisier\w{1,2}|korrigier\w{1,2})\s(?:\w{1,14}\s){0,2}" + HOME_NAME +
+                         r"|(?:zaktualizuj|popraw|обновить|исправить|оновити|виправити)\s(?:\w{1,14}\s)?" + HOME_SLAVIC + r")(?!\w)")
+REMOTE = (r"(?<!\w)(?:perfi(?:l|s|les)|profil\w{0,3}|[áa]rvores?|[áa]rbol(?:es)?|arbres?|alber[oi]|\w{0,6}baum|drzew\w{1,2}|дерев\w{1,2}|древ\w{1,2}|проф[иі]л\w{1,3})(?!\w)|" + ON_TREE_SITE.pattern)
+INTO_TREE = (r"(?<!\w)(?:to|in|into|on|onto|ao?|à|no|na|al|en|sur|dans|au|nel|nell|sul|ins?|im|am|ans|an|do|w|в|на|до|у|к)\s(?:[\w’']{1,20}\s){0,3}(?:(?:profile|tree)(?!\w)|(?=\S)" + REMOTE.split("|" + ON_TREE_SITE.pattern)[0] + ")")
+FROM_SITE = (r"(?:загруз|заванта)\w{1,5}\s[^,;]{0,80}?(?<!\w)(?:с|со|из|з|із|зі)\s")
+# A plain result for the user stays in this conversation. Any other object asks.
+OBJECT = (r"(?:it|them|(?:(?:the|an?|my|our|your|this|these|all)\s)?(?:[\w-]{1,20}\s)?(?:reports?|finds?|findings?|results?|lists?|summar(?:y|ies)|tables?|drafts?|pages?|questions?|links?|readings?|text|notes?|answers?|rows?))")
+TO_USER = (r"(?:please\s)?(?:(?:send|e?mail|message|show|report|give|tell)\s(?:" + OBJECT + r"\sto\sthe\suser|the\suser(?:\s(?:with\s)?" + OBJECT + r")?)|(?:share|discuss)\s" + OBJECT + r"\swith\sthe\suser)\.?")
+# A file in such a place is as a rule the source of an upload and not its goal.
+SOURCE = r"\s(?:in|on)\s(?:(?:the|an?|my|our|your|this)\s)?(?:[a-z]{1,10}[\s-]){0,2}"
+STORE = r"(?:folders?|files?|dis[ck]|vault|drafts?|case|drive|computer|desktop)(?!\w)"
+STORE_ABROAD = r"(?<!\w)(?:pasta|carpeta|dossier|cartella|ordner|folder\w{0,2}|папк\w|ficheiros?|ficheros?|fichiers?|files?|datei|plik\w?|файл\w?)(?!\w)"
+UPLOADS = r"carreg|sub(?:ir|e|a)|carg|télévers|charg|caric|hoch|lad|wgra|wrzu|publi|pubbl|veröff|opubli|anex|adjunt|attach|joi|alleg|anhäng|anzuh|dołącz|załącz|прикреп|прикріп"
+# 'to the log and to the tree', 'to the log and Ancestry'
+ALSO_TREE = r"(?:\s(?:and|plus|or)|\s?[&+,])\s(?:(?:also|then)\s)?(?:(?:to|in|into|on|onto)\s)?(?:(?:(?:the|an?|my|our|your|his|her|their)\s)(?:[\w’']{1,20}\s){0,2})?(?:(?:profile|tree)(?!\w)(?!\s(?:file|chart|report|notes?)(?!\w))|" + TREE_SITE + ")"
+USER_ABROAD = (r"\w{1,20}\s(?:(?:\w{1,12}\s)?(?:ayuda|ajuda|aide|aiuto|resultados?|résultats?|risultat[oi]|ergebnis\w{0,3}|wyniki?|результаты?|list[aeę]|список|relatório|informe|rapporto?)\s)?"
+               r"(?:(?:ao|al|à l['’]|all['’]|dem|den)\s?(?:utilizador|usuário|usuario|utilisateur|utente|nutzer|benutzer)|użytkownikowi|пользователю|користувач(?:у|еві))\.?")
+WRITE_FILE = (r"(?:please\s)?write\s[^,;]{1,200}?\s(?:in|to|into)\s(?:the\s)?[\w./-]{1,80}\.(?:md|csv|jsonl?|txt|html|ged|xlsx)(?![\w-])")
+
+
+LISTING = (r"make\s(?:(?:a|an|the)\s)?(?:\w{1,20}\s)?(?:lists?|notes?|tables?|cop(?:y|ies))(?!\w)|(?:fazer|hacer|faire|fare)\s(?:um|uma|una|une)\s(?:lista|liste|nota|note|tabela|tabla|tabella|cópia|copia|copie)(?!\w)"
+                     r"|(?:dizer|contar|mostrar|decir|dire|montrer)\s(?:ao|al|à\sl['’]|all['’])\s?(?:utilizador|usuário|usuario|utilisateur|utente)(?!\w)|[\w./-]{1,80}\.(?:md|csv|jsonl?|txt|html|ged|xlsx)(?!\w)")
+
+
+@lru_cache(maxsize=None)
+def compiled(pattern: str) -> re.Pattern[str]:
+    """Compile a pattern of the approval rule on its first use, because most saves need none."""
+    return re.compile(pattern, re.I)
+
+
+def word_forms(text: str) -> set[str]:
+    """Spell out a list such as 'anex(ar|e)'. Add the forms with a pronoun (aggiungerla, adjuntarlo) and, except in German, without accents."""
+    forms: set[str] = set()
+    for line in text.replace("\n   ", " ").strip().splitlines():
+        language, *entries = line.split()
+        for entry in entries:
+            stem, _, ends = entry.rstrip(")").partition("(")
+            words = [stem + end for end in ends.split("|")]
+            if language == "es":
+                words += [word + tail for word in words if word.endswith("r") for tail in ("la", "lo", "las", "los", "le", "les", "me", "se")]
+            elif language == "it":
+                words += [word[:-1] + tail for word in words if word.endswith("re") for tail in ("la", "lo", "le", "li", "gli", "si", "ci", "ne")]
+            if language != "de":
+                words += ["".join(c for c in unicodedata.normalize("NFD", word) if not unicodedata.combining(c)) for word in words if not word.isascii() and word[-1] not in "áêí"]
+            forms.update(words)
+    return forms
+
+
+@lru_cache(maxsize=None)
+def step_forms() -> tuple[set[str], set[str], set[str]]:
+    """Return the forms that change a site, the forms that reach a person, and each word of the rule."""
+    change, send = word_forms(CHANGE_WORDS), word_forms(SEND_WORDS)
+    return change, send, change | send | JOINED_CHANGES | JOINED_SENDS | JOINED_ABROAD | JOINED_ASKS | ADDING | PAIRS.keys() | SAVING | LOADING | {"set"}
 AT_HOME = re.compile(r"(?<!\w)(?:to|in|into|on|onto|update|edit|create|change|correct|fix)\s(?:(?:the|an?|my|our|your|this)\s)?(?:(?:scan|search|research|case|person|source|evidence|task|open|new|local|private|family|obsidian)[\s-]){0,2}(?:"
                      + LOCAL_PLACE + r"|case|register|folders|table|list|summary|timeline|notebook|scan-log)(?!\w)", re.I)
 # The same words can start a step that stays on this computer, such as 'Write to the log' or 'Call number: note it'.
@@ -99,14 +238,15 @@ OUTSIDE = re.compile(
     r"cousins?|aunts?|uncles?|(?:grand)?(?:mother|father|parents?|son|daughter)|brothers?|sisters?|relatives?|nephews?|nieces?|urz[ęa]d\w{0,4}|parafi\w{1,3}|usc|standesamt|pfarramt|архив\w{0,3}|архів\w{0,3}|загс\w{0,2}|рацс\w{0,2})(?!\w)", re.I)
 CLAUSE_END = re.compile(r"[:;,(]|\s(?:that|what|about|how|why)\s", re.I)
 # "Order the scans by number" sorts files. Any other order may cost money.
-SORTING = re.compile(r"(?:please\s)?order\s(?:(?:the|all|these|my|your)\s)?(?:(?:local|saved|downloaded)\s)?(?:scans|images|pages|files|frames|photos|notes|rows|entries)"
-                     r"\sby\s(?:(?:image|page|frame|file|folio|act)\s)?(?:number|name|date|year|folio|size)\.?", re.I)
+SORTING = re.compile(r"(?:please\s)?order\s(?:(?:(?:the|all|these|my|your)\s)?(?:(?:local|saved|downloaded)\s)?(?:scans|images|pages|files|frames|photos|notes|rows|entries|results|hits)\s)?"
+                     r"by\s(?:(?:image|page|frame|file|folio|act)\s)?(?:number|name|surname|forename|date|year|place|parish|folio|size)\.?", re.I)
 # A blind second reading stands beside the first one and does not correct it. Its note starts with these words.
 SECOND_READING = re.compile(r"\W{0,3}(?:second reading|drugie (?:czytanie|odczytanie)|zweite lesung|второе (?:чтение|прочтение)|друге (?:читання|прочитання))(?!\w)", re.I)
 # A --next that says the pages are over, such as 'end of book'.
 ENDING = re.compile(
     r"(?:stop\W{1,2})?(?:"
-    r"(?:(?:the|this)\s)?(?:(?:book|volume|register|film|roll|reel|series|section|search|scans|images|pages)\s)?(?:(?:is|are)\s)?(?:ends?|ended|finished|complete)(?:\shere)?"
+    r"(?P<search>(?:(?:the|this)\s)?search\s(?:(?:is|has)\s)?(?:ends?|ended|finished|complete)(?:\shere)?|(?:the\s)?end of (?:the |this )?search)"
+    r"|(?:(?:the|this)\s)?(?:(?:book|volume|register|film|roll|reel|series|section|scans|images|pages)\s)?(?:(?:is|are)\s)?(?:ends?|ended|finished|complete)(?:\shere)?"
     r"|(?:the\s)?end of (?:the |this )?(?P<kind>(?:birth|baptism|christening|marriage|death|burial|confirmation)s|banns)"
     r"|(?:the\s)?end of (?:the |this )?(?:book|volume|vol|register|film|roll|reel|series|section)(?:\.?\s(?:[0-9]{1,4}|[ivxlc]{1,7}))?"
     r"|(?:the\s)?(?:last|no more|no further) (?:page|image|frame|scan)s?(?:\s(?:of|in) (?:the |this )?(?:book|volume|register|film|roll|reel|series|section))?"
@@ -120,6 +260,8 @@ ENDING = re.compile(
     r"|(?P<kind_fr>(?:fin|fine|fim) (?:des|de los|de las|dei|delle|dos|das) (?:naissances|baptêmes|mariages|décès|sépultures|nacimientos|bautismos|matrimonios|defunciones|"
     r"nascite|battesimi|matrimoni|morti|nascimentos|bap?tismos|casamentos|óbitos))"
     r"|(?:fin|fine|fim|final)(?:\s(?:du|de la|del|della|do|da) (?:livre|volume|registre|film|rouleau|série|section|libro|tomo|registro|rollo|serie|sección|sezione|livro|filme|rolo|secção|seção))?"
+    r"|(?:(?:a|la|l['’])\s?)?(?:[uú]ltim[ao] (?:p[aá]gina|imagem|imagen|immagine|folha|hoja)|derni[eè]re (?:page|image|vue))"
+    r"(?:\s(?:du|de la|del|della|do|da) (?:livre|volume|registre|film|rouleau|série|section|libro|tomo|registro|rollo|serie|sección|sezione|livro|filme|rolo|secção|seção))?"
     r")\s?(?:\.|[,(](?P<rest>.*))?", re.I | re.S)
 # Words behind the end that name a further step, as in 'end of book, then book 4'.
 GOING_ON = re.compile(
@@ -135,17 +277,22 @@ RECORD_KIND = re.compile(
 # Behind the kind, a label may hold years only. 'births and marriages' and 'births, divorces' leave open where the book ends.
 AFTER_KIND = re.compile(r"\w*[\W0-9_]*")
 JOINED_KIND = re.compile(r"(?:[&+]|(?<!\w)(?:and|und|et|i|e|y|и|й|та))\s*$", re.I)
-# A step that only reads on, such as 'Go on with image 9'. It needs no word about approval.
-READING_ON = re.compile(r"(?:please\s)?(?:read|open|check|(?:continue|go on)\s(?:at|with|from))\s(?:the\s)?(?:next\s)?(?:image|page|frame|scan|folio|leaf)s?"
-                        r"(?:\s[0-9]{1,9}[rv]?(?:\s?(?:-|–|to|and)\s?[0-9]{1,9}[rv]?)?)?\.?"
-                        r"|(?:please\s)?(?:read|open|check)\s(?:the\s)?(?:(?:births|baptisms|marriages|banns|deaths|burials)(?:,\s|\sand\s)?)+(?:\s(?:of\s|from\s)?[0-9]{4}(?:\s?(?:-|–|to|and)\s?[0-9]{4})?)?\.?", re.I)
+# A step that only reads on, such as 'Go on with image 9' or 'Read the marriages 1801-1820 in Mill'. It needs no word about approval.
+NUMBERS = r"[0-9]{1,9}[rv]?(?:\s?(?:-|–|to|and|a|e)\s?[0-9]{1,9}[rv]?)?"
+PLACE_NAME = r"(?-i:[A-ZÀ-ÖØ-ÞŁŚŻŹĆČŠŽ])[\w’'.]{1,30}"
+READING_ON = (r"(?:(?:please\s)?(?:read|open|check|(?:continue|go on)\s(?:at|with|from))\s(?:the\s)?(?:next\s)?(?:image|page|frame|scan|folio|leaf)s?|(?:ler|abrir|ver|continuar\s(?:na|com a))\s(?:as?\s)?(?:imagem|imagens|páginas?|folhas?))"
+                        r"(?:\s" + NUMBERS + r")?\.?"
+                        r"|(?:(?:please\s)?(?:read|open|check|(?:continue|go on)\s(?:at|with|from))\s(?:the\s)?(?:(?:births|baptisms|marriages|banns|deaths|burials)(?:,\s|\sand\s)?)+"
+                        r"|(?:ler|abrir|ver|continuar\scom)\s(?:os\s)?(?:nascimentos|bap?tismos|casamentos|óbitos)(?:\se\s(?:nascimentos|bap?tismos|casamentos|óbitos))?)"
+                        r"(?:\s(?:(?:of|from|de)\s)?[0-9]{4}(?:\s?(?:-|–|to|and|a)\s?[0-9]{4})?|\s(?:in|of|at|de|do|da|em|no|na)\s" + PLACE_NAME + r"(?:[\s-](?:(?:de|do|da|of|upon|on)\s)?" + PLACE_NAME + r"){0,3}){0,2}"
+                        r"(?:,?\s(?:images|pages|imagens|páginas)\s" + NUMBERS + r")?\.?")
 # The question at the end of a unit label, such as ', search Lee'.
-QUESTION = re.compile(r"[\s,;:(–—-](?:search|suche|szukam|szukanie|поиск|пошук|recherche|ricerca|busca)(?!\w)")
+QUESTION = re.compile(r"[\s,;:(–—-](?:search|suche|szukam|szukanie|поиск|пошук|recherche|ricerca|busca|pesquisa|procura|b[úu]squeda)(?!\w)")
 # Words and signs that name another volume, series or parish behind an equal start.
 OTHER_BOOK = re.compile(
     r"[0-9]|(?<!\w)(?:\w|[ivxlc]{2,}|bis|ter|dupl\w*|дубл\w*|cop(?:y|ies)|kopia|kopie|копия|копія|suppl\w*|part|parts|część|teil|часть|частина|index|indeks|skorowidz|register|"
     r"section|births?|baptisms?|christenings?|marriages?|banns|deaths?|burials?|confirmations?|urodzenia|chrzty|śluby|małżeństwa|zgony|pogrzeby|geburten|taufen|"
-    r"heiraten|trauungen|ehen|tote|sterbe\w*|рожд\w*|крещ\w*|брак\w*|смерт\w*|народж\w*|шлюб\w*|naissances|baptêmes|mariages|décès|"
+    r"heiraten|trauungen|ehen|tote|sterbe\w*|рожд\w*|крещ\w*|брак\w*|смерт\w*|народж\w*|шлюб\w*|naissances|baptêmes|mariages|décès|nascimentos|bap?tismos|casamentos|[óo]bitos|nacimientos|bautismos|matrimonios|defunciones|nascite|battesimi|matrimoni|morti|"
     r"parish|church|village|town|district|parafia|pfarrei|kirche|приход|парафія|церковь|церква)(?!\w)")
 STATUSES = ("read", "partial", "unreadable", "blocked", "triaged", "skipped")
 
@@ -436,9 +583,11 @@ def year_label_note(labels: list[str]) -> str:
 
 
 def page_key(label: str) -> list[str]:
-    """Give one key to 14v, 14 V and f. 14v."""
+    """Give one key to 14v, 14 V, f. 14v and fólio 14 verso."""
     parts = re.findall(r"\d+|[^\W\d_]+|[^\w\s.]|_", composed(label).casefold())
-    return parts[1:] if len(parts) > 1 and parts[0] in LEAF_WORDS and parts[1].isdigit() else parts
+    if len(parts) > 1 and parts[0] in LEAF_WORDS and parts[1].isdigit():
+        del parts[0]
+    return [*parts[:-1], parts[-1][0]] if len(parts) == 2 and parts[0].isdigit() and parts[1] in ("recto", "verso") else parts
 
 
 def page_place(label: str) -> int | None:
@@ -486,21 +635,133 @@ def same_image(first: str, second: str) -> bool:
     return numbers[0] == numbers[1]
 
 
+def only_to_user(text: str) -> bool:
+    """Tell whether the text gives the user a plain result and does nothing else."""
+    return bool(compiled(TO_USER).fullmatch(text))
+
+
+def changes_later(step: str, strict: bool) -> bool:
+    """Tell whether a step that starts with reading goes on to change a site, to reach a person or to pay. A strict check also asks about a later part with an unknown start."""
+    change_forms, send_forms, step_words = step_forms()
+    if not strict and step_words.isdisjoint(re.findall(r"[^\W\d_]+", step.casefold())):
+        return False
+    places = list(STEP_WORD.finditer(step))
+    words = [place[0].casefold() for place in places]
+    trying = bool(re.match(r"(?:please\s)?(?:use|try|go|switch|return|usar|utilizar|utiliser|usare)\s", step, re.I))  # Such a start says little, so each word of change asks.
+    listing = bool(re.match(r"(?:please\s)?(?:show|list)\s", step, re.I))  # 'List the facts to add' adds nothing.
+
+    def asks(change: tuple[str, int, int], following: int, other: int) -> bool:
+        kind, begin, at = change
+        stop = following if following > at else other
+        while stop - 1 > at and words[stop - 1] in JOINS:
+            stop -= 1
+        stop = next((place for place in range(at + 1, min(stop, at + 60)) if words[place] in (",", ";")), min(stop, at + 60))
+        start, end = places[at].start(), places[stop].start() if stop < len(words) else len(step)
+        part = step[start:min(end, start + 300)].rstrip()
+        clause = step[max(places[begin].start(), start - 300):start].casefold() + part.casefold()
+        if kind == "send":
+            quiet = compiled(USER_ABROAD).fullmatch(part) or words[at] == "log" and AT_HOME.search(part)
+        elif kind == "change":
+            quiet = compiled(HOME_ABROAD).search(clause) and not compiled(REMOTE).search(clause) and not (
+                compiled(UPLOADS).match(words[at]) and compiled(STORE_ABROAD).search(clause)) or compiled(FROM_SITE).match(part.casefold())
+        elif kind == "keep" or words[at] == "write" and compiled(INTO_TREE).search(part):
+            quiet = AT_HOME.search(part) or compiled(HOME_ABROAD).search(clause) or not (
+                compiled(INTO_TREE).search(clause) or re.search(r"\s(?:it|them|these|those|all|everything|changes)\s(?:online|there)(?!\w)", part, re.I) or strict and re.search(r"\sto\s(?!GEDCOM|Obsidian|Downloads|Documents|Desktop)[^\W\d_a-zа-я]", part))
+        elif kind == "add":
+            goal = compiled(SOURCE + (r"\w{1,20}" if words[at] in LEAVING else STORE)).sub(" ", part) if words[at] in LEAVING or words[at] in PLACING else part
+            quiet = AT_HOME.search(goal) and not (words[at] in LEAVING and ON_TREE_SITE.search(part)) or only_to_user(part) or compiled(WRITE_FILE).match(part)
+        else:
+            person = OUTSIDE.search(part) or part[len(words[at]):].lstrip()[:1].isupper()
+            quiet = only_to_user(part) or SORTING.match(part) or not person and LOCAL_STEP.match(part) or not (
+                APPROVAL.match(part) or person and (ASKING.match(part) or REQUEST.match(part)))
+        return not quiet or kind in ("add", "keep") and bool(compiled(ALSO_TREE).match(step, home.end()) if (home := AT_HOME.search(step, start, start + 300)) else False)
+
+    def starts_quietly(at: int, word: str) -> bool:
+        joint, start = words[at - 1], places[at].start()
+        # A sentence starts with a capital, also if its first word is a verb. 'St. Mary' starts none.
+        sentence = joint in (".", ";", "\n") and not (joint == "." and re.search(r"(?<![^\W_])(?:[A-ZÀ-Ž]\w{0,2}|no|nr|vol|fol|pp?|f|ca?)$", step[max(0, start - 8):places[at - 1].start()]))
+        return bool(
+            word in JOINS or word in FILLERS or word in QUIET_WORDS or word in NEGATIONS or not sentence and step[start].isupper() and not places[at][0][1:].isupper()
+            or word in step_words and word != "set" and (word not in SAVING or word in KEEPING)  # The rest of the rule judges it.
+            or joint == "i" and word.endswith("i")  # 'i matrimoni' in Italian
+            or joint == "to" and words[max(0, at - 2)] in ("user", "which", "what", "how")
+            or RECORD_KIND.match(word) or PLAIN_START.match(step, start) or compiled(READING_START).match(step, start) or compiled(LISTING).match(step, start))
+
+    acts = 0
+    found = None  # The last change: its kind, the first word of its part of the step, and its own word.
+    for at, word in enumerate(words):
+        if strict and at and (words[at - 1] in JOINS or words[at - 1] in FILLERS) and not starts_quietly(at, word):
+            return True
+        if word not in step_words:
+            continue
+        acts += 1
+        if acts > 100:  # No plain reading step has so many, and each one takes time.
+            return True
+        before = at - 1
+        while before > max(0, at - 4) and words[before] in FILLERS:
+            before -= 1
+        last, then = words[before] if at else "", words[at + 1] if at + 1 < len(words) else ""
+        if last in NEGATIONS or at and words[at - 1] in NEGATIONS or then in NOTHING:
+            continue
+        if trying and (word in ACTIONS and last != "the" or word in ADDING):
+            return True
+        begin = at
+        while begin and at - begin < 40 and words[begin - 1] not in JOINS:
+            begin -= 1
+        joined = last in JOINS and not (last in NEW_SIGNS and last != ":" and then == "of") and not (listing and last == "to")
+        opening = next((near for near in words[begin:at] if near not in FILLERS), "") if begin else ""
+        if opening in CONDITIONS and last not in QUIET_WORDS:  # 'and if found attach it'
+            joined = True
+        near = [*words[max(begin, at - 4):at], *takewhile(lambda near: near not in JOINS, words[at + 1:at + 5])]
+        if word in ("schreiben", "teilen") and places[at][0][0].isupper():  # 'Das Schreiben' is a letter.
+            continue
+        name = places[at][0][0].isupper() and places[at][0][1:].islower() and not joined and last != "zum" and at > 0  # 'Find births in Senden'
+        ahead = words[at + 1:at + 41] if word in LOADING else []
+        ahead = ahead[:next((place for place, near in enumerate(ahead) if near in (",", ";", ".")), len(ahead))]
+        if name and (word in send_forms or word in change_forms):
+            continue
+        if any(near == "ein" and (place + 1 == len(ahead) or ahead[place + 1] in JOINS) for place, near in enumerate(ahead)) or word in send_forms or word in JOINED_ASKS and joined or word in PAIRS and then in PAIRS[word].split() and (joined or word not in ("log", "sign")):
+            kind = "send"
+        elif "hoch" in ahead or word == "laden" and last == "hoch" or word in change_forms or word in JOINED_ABROAD and joined:
+            kind = "change"
+        elif word in JOINED_CHANGES and joined or word == "set" and joined and "as" in near or word in ADDING and last not in ("the", "a", "an", "of") or (
+                word in SAVING and "list" not in near and any(map(compiled(CHANGES).fullmatch, near))):
+            kind = "add"
+        elif word in JOINED_SENDS and joined and not (last == "to" and words[before - 1] == "user"):  # 'Ask the user to send it'
+            kind = "ask"
+        elif word in KEEPING:
+            kind = "keep"
+        else:
+            continue
+        if found and asks(found, begin, at):
+            return True
+        found = kind, begin, at
+    return bool(found) and asks(found, len(words), len(words))
+
+
 def needs_approval(step: str) -> bool:
-    outside = OUTSIDE.search(CLAUSE_END.split(step, maxsplit=1)[0])
+    step = composed(step)
+    if only_to_user(step) and not OUTSIDE.search(step) and not ON_TREE_SITE.search(step):
+        return False
     if TREE_CHANGE.match(step):
         return True
     if (invited := INVITE.match(step)) and step[invited.end():][:1].isupper():
         return True
-    if ON_TREE_SITE.search(step) and (
-            not PLAIN_START.match(step) and not LOCAL_STEP.match(step) or any(not AT_HOME.search(change["part"]) for change in THEN_CHANGE.finditer(step))):
-        return True
-    return bool((APPROVAL.match(step) or outside and (REQUEST.match(step) or ASKING.match(step))) and not SORTING.fullmatch(step) and (outside or not LOCAL_STEP.match(step)))
+    if ON_TREE_SITE.search(step):
+        written = compiled(WRITE_FILE).match(step)
+        plain = PLAIN_START.match(step) or LOCAL_STEP.match(step)
+        if not (plain or compiled(READING_START).match(step) or written and not ON_TREE_SITE.search(step, written.end())) or changes_later(step, not plain):
+            return True
+    acts = APPROVAL.match(step)
+    if not (acts or REQUEST.match(step) or ASKING.match(step)):
+        return False
+    outside = OUTSIDE.search(CLAUSE_END.split(step, maxsplit=1)[0])
+    return bool((acts or outside) and not SORTING.fullmatch(step) and (outside or not LOCAL_STEP.match(step)))
 
 
 def approval_advice(step: str) -> str:
     """Return the word about approval for a step that is neither a clear request to others nor plain local reading."""
-    if needs_approval(step) or is_image_label(step) or READING_ON.fullmatch(step) or LOCAL_STEP.fullmatch(step):
+    if needs_approval(step) or is_image_label(step) or compiled(READING_ON).fullmatch(composed(step)) or LOCAL_STEP.fullmatch(step) or only_to_user(composed(step)):
         return ""
     return "Get the user's approval before you send, pay or upload."
 
@@ -511,11 +772,11 @@ def book_label(unit: str) -> str:
 
 
 def names_end(step: str, unit: str = "") -> bool:
-    """Tell whether a step says that the pages are over. The end of one kind of record counts only if the unit label names that kind alone."""
+    """Tell whether a step says that the pages, or the search, are over. The end of one kind of record counts only if the unit label names that kind alone."""
     end = ENDING.fullmatch(composed(step.strip()))
     if not end or GOING_ON.search(end["rest"] or ""):
         return False
-    if not any(value for name, value in end.groupdict().items() if name != "rest"):
+    if not any(value for name, value in end.groupdict().items() if name not in ("rest", "search")):
         return True
     label = book_label(unit)
     kinds = list(islice(RECORD_KIND.finditer(label), 2))
@@ -528,21 +789,29 @@ def step_done(row: dict) -> bool:
     return "then" in row and "stop_after" not in row and str(row["then"]).casefold() == "done"
 
 
-def book_ended(rows: list[dict]) -> bool:
-    """Tell whether the newest entry says that the pages are over. An entry that only marks a step as done can name any next step."""
+def ending(rows: list[dict]) -> str:
+    """Return the next step of the newest entry if it says that the pages are over. An entry that only marks a step as done can name any next step."""
     for row in reversed(rows):
         if names_end(row["next"], row["unit"]):
-            return True
+            return row["next"]
         if not step_done(row) or due_frame(row) is not None:
-            return False
-    return False
+            return ""
+    return ""
+
+
+def search_ended(step: str) -> bool:
+    """Tell a search that is over, as in 'search finished', from a book without more pages."""
+    return bool((end := ENDING.fullmatch(composed(step.strip()))) and end["search"])
 
 
 def end_text(point: dict) -> str:
-    """Say that the book ended or that the stop point is reached, and name the step to take."""
-    text = f"{'The book ended' if point.get('ended') else 'Stop point reached'} after {point['logged']} image{'s' if point['logged'] > 1 else ''}"
+    """Say that the book or the search ended or that the stop point is reached, and name the step to take."""
+    searched = point.get("search_ended")
+    text = f"{'The search ended' if searched else 'The book ended' if point.get('ended') else 'Stop point reached'} after {point['logged']} image{'s' if point['logged'] > 1 else ''}"
     if point.get("done"):
-        return f"{text}, and the agreed step is done."
+        return f"{text}{'.' if searched else ', and the agreed step is done.'}"
+    if searched:
+        return f"{text}. If it found no answer, see the agreed step under 'stop_point' in --resume. Else close it with --then done."
     step = str(point["then"])
     if needs_approval(step):
         return f"{text}. Ask the user to approve this step now: {step}"
@@ -587,11 +856,29 @@ def following_image(rows: list[dict], image: str) -> str | None:
     return label
 
 
+def dated_only(rows: list[dict]) -> dict[str, str]:
+    """Return the images that were opened only to read their date, for --find-year. Any other status keeps an image open."""
+    dated: dict[str, str] = {}
+    for row in rows:
+        if row["status"] == "triaged":
+            if type(row.get("year")) is int and len(frames(row["image"])) == 1:
+                dated[composed(row["image"])] = row["image"]
+            elif "year" in row or not step_done(row):  # A mark on a finished step repeats the entry without its year.
+                for image in frames(row["image"]):
+                    dated.pop(composed(image), None)
+    others = {row["image"] for row in rows if row["status"] != "triaged"} if dated else set()
+    for label in [*(dated.keys() & others), *filterfalse(str.isdigit, others)]:
+        for image in frames(label):
+            dated.pop(composed(image), None)
+    return dated
+
+
 def lowest_open(rows: list[dict], image: str) -> str:
     """Name the first numbered image, other than this one, that is not fully read or that the log passed over."""
-    own = {frame_number(frame) for frame in frames(image)}
+    own, dated = {frame_number(frame) for frame in frames(image)}, dated_only(rows)
     latest = {frame_number(frame): (frame, row["status"]) for row in rows for frame in frames(row["image"])}
-    left = [frame for number, (frame, status) in latest.items() if number is not None and status != "read"] + [first for first, _ in skipped_ranges(rows)]
+    left = [frame for number, (frame, status) in latest.items() if number is not None and status != "read" and composed(frame) not in dated] + [
+        first for first, _ in skipped_ranges(rows)]
     return min((frame for frame in left if frame_number(frame) not in own), key=int, default="")
 
 
@@ -606,16 +893,18 @@ def stop_point(rows: list[dict]) -> tuple[dict, dict] | None:
     if limit is None:
         return None
     images = {composed(image): row["status"] == "read" for row in rows for image in frames(row["image"])}
-    read = sum(images.values())
+    read, dated, end = sum(images.values()), len(dated_only(rows)), ending(rows)
     return ({"after": limit["stop_after"], "logged": len(images), "reached": len(images) >= limit["stop_after"],
              "then": limit.get("then"), **({"done": True} if done else {}),
-             **({"ended": True} if len(images) < limit["stop_after"] and book_ended(rows) else {})}, {"read": read, "pending": len(images) - read})
+             **({"ended": True} if len(images) < limit["stop_after"] and end else {}), **({"search_ended": True} if search_ended(end) else {})},
+            {"read": read, "pending": len(images) - read - dated, **({"dated_only": dated} if dated else {})})
 
 
 def open_images(rows: list[dict]) -> str:
     """Name up to five images that are not fully read, each with its last status."""
+    dated = dated_only(rows)
     latest = {composed(image): (image, row["status"]) for row in rows for image in frames(row["image"])}
-    left = [f"{image} ({status})" for image, status in latest.values() if status != "read"]
+    left = [f"{image} ({status})" for key, (image, status) in latest.items() if status != "read" and key not in dated]
     return ", ".join(left[:5]) + (", ..." if len(left) > 5 else "")
 
 
@@ -927,7 +1216,9 @@ def next_text(text: str) -> str:
 
 def next_of_unit(row: dict, point: dict | None, agreed: str) -> str:
     """Name the last image and the next step of a unit without the words of the user."""
-    if point and (point["reached"] or point.get("ended")) and (step_done(row) or not point.get("done")):
+    if search_ended(ending([row])):
+        step = "none, the search ended"
+    elif point and (point["reached"] or point.get("ended")) and (step_done(row) or not point.get("done")):
         step = "step of the stop point is done, see --resume" if point.get("done") else (
             ("stop point reached" if point["reached"] else f"the book ended after {point['logged']} image{'s' if point['logged'] > 1 else ''}")
             + (", its step needs approval" if needs_approval(agreed) else "") + ", see --resume")
@@ -944,11 +1235,13 @@ def list_units(path: Path) -> dict:
     done: dict[str, bool] = {}
     last: dict[str, dict] = {}  # In the order of the last entries.
     rows: dict[str, list[dict]] = {}
-    broken = set()
+    broken, dated = set(), set()
     newest = None
     for row in observations(path):
         unit = labels.setdefault(composed(row["unit"]), row["unit"])
         latest.setdefault(unit, {}).update(dict.fromkeys(map(composed, frames(row["image"])), row["status"] == "read"))
+        if row["status"] == "triaged" and row.get("year"):
+            dated.add(unit)
         if unit != newest:
             last.pop(unit, None)
             newest = unit
@@ -966,21 +1259,25 @@ def list_units(path: Path) -> dict:
     units = []
     for unit, images in sorted(latest.items()):
         read = sum(images.values())
-        units.append({"unit": unit, "read": read, "pending": len(images) - read, "last_entry": local_time(last[unit]["timestamp"])})
+        only = len(dated_only(rows[unit])) if unit in dated else 0
+        units.append({"unit": unit, "read": read, "pending": len(images) - read - only, **({"dated_only": only} if only else {}),
+                      "last_entry": local_time(last[unit]["timestamp"])})
         if unit in broken and (skipped := sum(int(end) - int(start) + 1 for start, end in skipped_ranges(rows[unit]))):
             units[-1]["skipped"] = skipped
         if limit := limits.get(unit):
             reached = len(images) >= limit["stop_after"]
-            ended = not reached and book_ended(rows[unit])
+            end = ending(rows[unit])
+            ended, searched = not reached and bool(end), search_ended(end)
             units[-1]["stop_point"] = {"after": limit["stop_after"], "logged": len(images), "reached": reached,
                                        **({"then": "see --resume"} if reached or ended else {}),
-                                       **({"done": True} if done[unit] else {}), **({"ended": True} if ended else {})}
+                                       **({"done": True} if done[unit] else {}), **({"ended": True} if ended else {}), **({"search_ended": True} if searched else {})}
     if len(units) > 1:
         points = {unit["unit"]: unit.get("stop_point") for unit in units}
         recent = sorted(reversed(list(last)), key=lambda name: instant(last[name]), reverse=True)
         # A newer image after the finished step means that the work goes on.
-        recent.sort(key=lambda name: done.get(name, False) and step_done(last[name]))
-        finished = [done.get(name, False) and step_done(last[name]) for name in (recent[0], recent[-1])] == [False, True]
+        over = {name: done.get(name, False) and step_done(last[name]) or search_ended(ending([last[name]])) for name in recent}
+        recent.sort(key=over.get)
+        finished = [over[name] for name in (recent[0], recent[-1])] == [False, True]
         print(f"Newest entries first{', finished units last' if finished else ''}:", file=sys.stderr)
         for unit in recent[:5]:
             print(next_of_unit({**last[unit], "unit": unit}, points[unit], str(limits.get(unit, {}).get("then"))), file=sys.stderr)
@@ -1058,7 +1355,7 @@ def resume(path: Path, unit: str, bounds: tuple[int, int, int] | None = None, *,
     extra = {}
     if limit := stop_point(rows):
         extra["stop_point"], extra["stop_point_images"] = limit
-        if limit[0].get("ended") or limit[0]["reached"] and limit[0]["then"] and not limit[0].get("done"):
+        if limit[0].get("ended") or limit[0].get("search_ended") or limit[0]["reached"] and limit[0]["then"] and not limit[0].get("done"):
             print(end_text(limit[0]), file=sys.stderr)
         elif not limit[0]["reached"]:
             extra["stop_point_left"] = limit[0]["after"] - limit[0]["logged"]
@@ -1082,11 +1379,13 @@ def resume(path: Path, unit: str, bounds: tuple[int, int, int] | None = None, *,
             "pending_by_status": {status: count[status] for status in STATUSES if count[status]},
             **extra,
         }
+    # An image of the planned range still waits for its reading, also if its date is known.
+    dated = {image: label for image, label in dated_only(rows).items() if image in pending and (not bounds or image in outside)}
     # Show a group under its own label while all its images are open.
     left = Counter(groups[image] for image in pending if image in groups)
     shown = {groups[image] if image in groups and left[groups[image]] == len(frames(groups[image])) else image: status
-             for image, status in pending.items()}
-    result = {"last": rows[-1], "pending": shown, **extra}
+             for image, status in pending.items() if image not in dated}
+    result = {"last": rows[-1], "pending": shown, **({"dated_only": list(dated.values())} if dated else {}), **extra}
     if bounds:
         result["unlogged"] = unlogged_ranges(bounds, seen)
     else:
@@ -1318,7 +1617,7 @@ def main(argv: list[str] | None = None) -> int:
                 run = rows
                 if finished and step_done(rows[-1]) and due_frame(rows[-1]) is None and not names_end(rows[-1]["next"], args.unit):
                     run = [*rows[:-1], {**rows[-1], "next": args.image}]  # Its next step in words belongs to the finished step.
-                entry["next"] = None if limit and limit[0]["reached"] and not finished else following_image(run, args.image)
+                entry["next"] = following_image(run, args.image)
                 if not entry["next"]:
                     left = lowest_open([*rows, {**entry, "next": "?"}], args.image)
                     parser.error(f"This save lacks --next: the next frame or action{f'. The lowest image still open is {left}' if left else ''}")
@@ -1354,11 +1653,16 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     print(f"{left} image{'s' if left > 1 else ''} left before the stop point. Next: {next_text(entry['next'])}")
                 step = limit[0]["then"]
-                if step and not limit[0].get("done") and names_end(entry["next"], args.unit):
+                if limit[0].get("search_ended"):
+                    if not limit[0].get("done"):
+                        notes.append(end_text(limit[0]))
+                elif step and not limit[0].get("done") and names_end(entry["next"], args.unit):
                     count = limit[0]["logged"]
                     ended = f"The book ended before the stop point, after {count} image{'s' if count > 1 else ''}. "
                     notes.append(f"{ended}If the search ends here, ask the user to approve the agreed step: {step}" if needs_approval(str(step)) else
                                  f"{ended}If the search ends here, take the agreed step: {step}\n{approval_advice(str(step))}".rstrip("\n"))
+            elif limit and limit[0].get("search_ended"):
+                notes.append(end_text(limit[0]))
             elif limit:
                 (point, counts), step = limit, "Do this now"
                 logged = point["logged"]
@@ -1366,8 +1670,11 @@ def main(argv: list[str] | None = None) -> int:
                 if needs_approval(str(point["then"])):
                     step = "Ask the user to approve this step now"
                 text = f"Stop point reached: {logged} images logged, limit {point['after']}."
-                if counts["pending"]:
-                    text += (f" Of these, {counts['read']} are read and {counts['pending']} pending"
+                looked = f"{dated} {'was' if dated == 1 else 'were'} opened only for {'its' if dated == 1 else 'their'} date" if (dated := counts.get("dated_only")) else ""
+                if looked and not counts["pending"]:
+                    text += f" Of these, {counts['read']} are read and {looked}."
+                elif counts["pending"]:
+                    text += (f" Of these, {counts['read']} are read{f', {looked}' if looked else ''} and {counts['pending']} pending"
                              f"{': ' if counts['pending'] <= 5 else '. The first are '}{open_images([*rows, entry])}".rstrip(".") + ("..." if counts['pending'] > 5 else "."))
                 if args.stop_after:
                     text += (f" The limit counts all images of this unit logged so far. For {args.stop_after} more, "
@@ -1381,7 +1688,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"Next image filled in: {entry['next']}")
             if names_end(entry["next"], args.unit):
                 # A stop message has named the open images.
-                unread = "" if limit and limit[0]["reached"] else open_images([*rows, entry])
+                unread = "" if limit and limit[0]["reached"] and not limit[0].get("search_ended") else open_images([*rows, entry])
                 gaps = [first if first == last else f"{first} to {last}" for first, last in skipped_ranges([*rows, entry])]
                 if left_open := [*([f"not fully read: {unread}"] if unread else []),
                                  *([f"no entry: {', '.join(gaps[:5])}{', ...' if len(gaps) > 5 else ''}"] if gaps else [])]:

@@ -2,6 +2,37 @@
 
 This history covers changes to the skill since March 2026. You can read it offline. The links open the original reviews and commits on GitHub.
 
+## 2027-01-01, third update: one question instead of many
+
+The [twenty-second review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-22.md) made these 90 changes. The list of ideas now holds 2,152, and 1,616 of them are done.
+
+### Fewer questions
+
+- During a long read, the agent collects each change for your online tree in a list and reads on. At the agreed end it shows the list and asks once. Your yes covers the rows that you saw, page images too; the agent then does them, if the site and the archive allow it.
+- At the agreed end the agent goes on with the next step by itself, if that step is only reading or writing a draft.
+- The scan log no longer asks before a step that only reads, in Portuguese, Spanish, French and Italian too.
+- The agent reads a family file that you gave it at once, and goes on with a long report after it shows the sample page.
+
+### Privacy
+
+- The tree check lists births of the last 110 years by itself. Before, the oldest people who may be alive needed an extra setting.
+- The audit keeps the birth date of a living person out of its own messages, and tells you about contact details, private links and such birth dates in the report.
+- The copy for relatives finds more: ages such as “Anna is 84”, where a named person lives now, children with a recent year in brackets, and Portuguese phone and identity card numbers.
+- Nobody who may be alive goes into a public tree, also not as a planned row.
+
+### Search and checks
+
+- A full name that breaks over two lines is found. A search for Anna also finds Ana, and the search for the people of your register no longer puts men under a woman's name.
+- If the words of a name stand in the other order on a page, the search names that page.
+- The tree check questions a baptism long after the death of a parent, and two baptisms of one mother a few months apart. The comparison of two trees names a changed text, a longer name and a source with a new title.
+- All checks say less: no empty lists, one note for one matter.
+
+### Guides
+
+- Portuguese parish books end on 31 March 1911, and a table shows which registry office served each parish of Porto, Gaia and Lisbon. The agent drafts the letter to the archive in Portuguese.
+- The years in which records open in New Zealand, Victoria, Queensland, Czechia and Hungary, and the records of Ontario.
+- MyHeritage no longer takes DNA files from other companies.
+
 ## 2027-01-01, second update: pictures for relatives, South America and quieter checks
 
 The [twenty-first review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-21.md) made these 89 changes. The list of ideas now holds 2,052, and 1,526 of them are done.

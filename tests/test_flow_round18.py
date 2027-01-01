@@ -385,7 +385,8 @@ class TestGuides(unittest.TestCase):
         """Q1653, Q1654, Q1655, Q1658, Q1663"""
         text = section(CONTINUITY, "### Set a stop point and find a year")
         scans = next(line for line in (ROOT / "SKILL.md").read_text(encoding="utf-8").splitlines() if line.startswith("- **Scans:**"))
-        self.assert_has(scans, "a login or CAPTCHA", "a cost", "an upload or message", "a relationship change", "a real fork", "a failed save")
+        self.assert_has(scans, "a login or CAPTCHA", "a cost", "a real fork", "a failed save",
+                        "Put a wanted upload, message or relationship change into `online-changes.md` as `planned`", "ask once at the stop point")
         self.assert_has(text, "without a question", "(../SKILL.md)", "If the user named an end", "choose the limit from the odds", "End early if",
                         '--then "Draft the archive request', "ask the user to send it", "--then done")
         self.assert_has(section(CONTINUITY, "### Resuming cleanly after a break"), "End it without a question", "in the same turn", "can end the turn")

@@ -6,15 +6,15 @@ Names, links, second copies and image reuse work alike in most of Portugal. The 
 
 ## Get back to before 1911
 
-Church books before 1911 are mostly online, later state books mostly not (researchers' experience). Target: a baptism before 1911.
+Church books before 1911 are mostly online, later state books mostly not (researchers' experience).
 
-1. **Ask at home:** the oldest person's full names, village and rough years; ID cards, `cédula`, `caderneta`, passports, grave photos, emigration papers.
+1. **Ask at home:** the oldest person's full names, village and years; ID cards, `cédula`, `caderneta`, passports, grave photos, emigration papers.
 2. **Look online:** Digitarq has some state books, e.g. [Vagos births 1911-1915](https://digitarq.arquivos.pt/documentDetails/5c0caefd00ec4e0eab9c2dc984e8552e).
-3. **Order one record:** in Vagos, 1915, births name parents and grandparents; marriages and deaths, parents and birthplace. Order the oldest person's death record or marriage. Ask for the [`cópia integral`](https://berna.embaixadaportugal.mne.gov.pt/images/13._certidoes_on_line.pdf), with margin notes, not the short `narrativa`. [Anyone can ask](http://ct.advogados-carlajobling.pt/CRCivil.pdf) (article 214, with exceptions), at a registry office or [Civil Online](https://www.civilonline.mj.pt/). The user orders and pays.
+3. **Order one record:** in Vagos, 1915, births name parents and grandparents; marriages and deaths, parents and birthplace. Order the oldest person's death record or marriage. Ask for the [`cópia integral`](https://berna.embaixadaportugal.mne.gov.pt/images/13._certidoes_on_line.pdf), with margin notes, not the short `narrativa`. [Anyone can ask](http://ct.advogados-carlajobling.pt/CRCivil.pdf) (article 214, with exceptions), at a registry office ([Porto, Gaia, Lisbon: by parish and date](https://tombo.pt/conteudo/mapa-de-freguesias-conservatorias-do-registo-civil-de-lisboa-porto-e-vila-nova-de-gaia)) or [Civil Online](https://www.civilonline.mj.pt/). The user orders and pays.
 
    For a dead relative, also ask the parish or diocesan archive. The church kept its own [baptism and marriage books after 1911](https://tombo.pt/conteudo/livros-paroquiais-e-registo-civil) ([canon 535](https://www.vatican.va/archive/cod-iuris-canonici/eng/documents/cic_lib2-cann460-572_en.html), seen 2027-01-01).
 
-4. **Cross over:** find the baptism. Its margin can name a later marriage or death.
+4. **Cross over:** find the baptism. Its margin can name a marriage or death.
 5. **Emigrants:** marriage, death and naturalization records abroad, then [passports](#name-indexes).
 
 If this fails, say "nothing more online" and name one record to order. People born under 110 years ago may be living. Not checked: fees, years in Civil Online.
@@ -23,7 +23,7 @@ If this fails, say "nothing more online" and name one record to order. People bo
 
 1. Write down district, `concelho`, `freguesia` and patron saint. Two parishes can share a name, such as São Pedro and São Mamede de Este.
 2. Open the parish on [Tombo.pt](https://tombo.pt/). Choose the book by event and years. Open its image link.
-3. Search the name indexes below for leads. Check their coverage before you count a miss.
+3. Search the name indexes below. Check their coverage before you count a miss.
 4. No book? Try the second copy, the diocesan archive, then a request.
 
 ## From Tombo.pt to one image
@@ -50,7 +50,7 @@ Search the old single parish with its patron saint, not the union of parishes fr
 |---|---|---|
 | Viana do Castelo | Digitarq, code ADVCT | Many books before 1860 exist but have no images |
 | Braga | Own site: [pesquisa.adb.uminho.pt](https://pesquisa.adb.uminho.pt/), not Digitarq | Tombo.pt counts all books online |
-| Braga: Guimarães parishes | Municipal archive AMAP: https://archeevo.amap.pt | Site gave no answer on 2026-12-29 |
+| Braga: Guimarães parishes | Municipal archive AMAP: https://archeevo.amap.pt | No answer on 2026-12-29 |
 | Porto | Digitarq, ADPRT | Few |
 | Vila Real | Digitarq, ADVRL; some books at the [diocesan archive](https://arquivo.diocese-vilareal.pt) | 61% of books online. Most gaps are second copies and years after 1860 |
 | Bragança | Digitarq, ADBGC and the diocesan ADBM | Mostly before 1860 |
@@ -71,20 +71,20 @@ Follow the archive link on Tombo.pt. FamilySearch opens [some collections](https
 
 ## Old Digitarq links
 
-An old link with an archive's own subdomain (`digitarq.advct`, `.adbgc` or `.adavr` before `.arquivos.pt`) lands on the home page with no error. The book is not lost. Search its reference code in the new portal. A `digitarq.arquivos.pt/documentDetails/...` link still works.
+An old link with an archive's own subdomain (`digitarq.advct`, `.adbgc` or `.adavr` before `.arquivos.pt`) lands on the home page with no error. It is not lost: search its reference code in the new portal. A `digitarq.arquivos.pt/documentDetails/...` link still works.
 
 No code, only the old number? Try `https://digitarq.arquivos.pt/legacyDocument/ADVCT/1100084`: archive code, then the old `id`. Worked for ADVCT, ADVRL and ADPRT. Not tested: ADBGC, ADAVR and ADVIS.
 
-These addresses are undocumented and can change. Fetch one record at a time, and pause.
+These undocumented addresses can change. Fetch one record at a time, with pauses.
 
 ## Missing book or second copy
 
 - From about 1860, priests made parish books in two copies, one for the diocese and one for the parish. If a book is missing or unreadable, search for the second: same parish, same years, word `duplicados`. It may not survive.
 - For older books, expect no second copy.
-- Two copies of one entry are one source. Cite the one you read, and note any difference.
+- Two copies of one entry are one source. Cite the one you read, and any difference.
 - One book can hold baptisms, marriages and deaths. In Afife, codes `001/00001`, `002/00001` and `003/00001` share the shelf mark 3.18.2.22. If an event seems missing, compare shelf marks.
-- Still nothing? Ask the user to write to the archive with the reference code, or use "Pedir" in Digitarq (free account).
-- State registration covers all people from 1911. By [a law of 2007](https://tombo.pt/conteudo/livros-paroquiais-e-registo-civil), a book goes to an archive when its entries are computerized and more than 100 years (births), 50 (marriages) or 30 (deaths) have passed since the last entry in the book. Ask the registry office where the book is now.
+- Still nothing? Draft [the request](archive-requests-interviews-photos.md#1-archive-and-institutional-requests) in Portuguese, with the reference code, for the user to send by mail or with "Pedir" in Digitarq (free account).
+- State registration covers all people from 1 April 1911. Parish books [end on 31 March 1911](https://tombo.pt/noticia/registos-paroquiais), so look there for January to March. By [a law of 2007](https://tombo.pt/conteudo/livros-paroquiais-e-registo-civil), a book goes to an archive when its entries are computerized and more than 100 years (births), 50 (marriages) or 30 (deaths) have passed since the last entry in the book. Ask the registry office where the book is now.
 
 ## Name indexes
 
@@ -139,7 +139,7 @@ Family words ([dictionary](https://dicionario.priberam.org/natural)):
 ## Names and spelling
 
 - Many older baptisms give only the given name of the child. If a surname is there, keep it. Search by given name, parents and hamlet.
-- Brothers and sisters can carry different surnames, and a daughter can take the mother's. A surname alone neither joins nor splits a family (study of one parish).
+- Siblings can carry different surnames, and a daughter can take the mother's. A surname alone neither joins nor splits a family (study of one parish).
 - `Exposto` marks a foundling and can stay as a surname. Search the foundling records.
 - Search each name with and without accents, in Digitarq and at Braga: `António` and `Antonio`. Try old forms: `Manoel`, `Joze`, `baptismo`.
 - `Roiz` can stand for Rodrigues, `Glz` for Gonçalves and `Miz` for Martins. [Compare the same hand](unindexed-scans-and-paleography.md).
@@ -147,15 +147,14 @@ Family words ([dictionary](https://dicionario.priberam.org/natural)):
 
 ## Reuse of images
 
-A private copy for research needs no extra step. Before an image goes to an online tree, social site or public report, check the rule of the archive that holds the book. The user's approval does not replace it.
+A private copy for research needs no extra step. Before an image goes to an online tree, social site or public report, check its archive's rule. The user's approval does not replace it.
 
 | Rule | Archive | What to do |
 |---|---|---|
-| Allowed with credit | Digitarq state archives: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | Name the archive, reference code, licence with link, and any changes. A changed version keeps the licence |
-| Ask first | Guimarães, Lamego, and any archive whose rule you do not know | Write to the archive |
-| Link only | Braga: [no publication without written permission](http://www.adb.uminho.pt/disclaimer_pt-PT.htm) | Cite and link. Upload only with written permission |
+| Allowed with credit | Digitarq state archives: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) ([archive network](https://dglab.gov.pt/area-arquivos/), checked 2026-12-29) | Name the archive, reference code, licence with link, and any changes. A changed version keeps the licence |
+| Ask first | Guimarães, Lamego, and any archive whose rule you do not know | Draft the question for the user to send |
+| Link only | Braga: [no publication without written permission](http://www.adb.uminho.pt/disclaimer_pt-PT.htm) (checked 2026-12-29) | Cite and link. Upload only with written permission in the case folder |
 
-- Check the licence of each book in the viewer and write it down: the file does not hold it.
-- Whether Ancestry's upload terms fit the share-alike rule is not checked. Tell the user.
+- Note each book's licence from the viewer: the file does not hold it.
 - A family photo that the user owns follows the [consent rule](archive-requests-interviews-photos.md) instead.
-- The user decides and uploads.
+- Online tree: follow [the upload steps](online-tree-updates.md#upload-a-register-image).

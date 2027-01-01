@@ -64,9 +64,10 @@ class TestGuides(unittest.TestCase):
     def test_catalog_names_a_free_way_that_redacts_first(self):
         """Q1220"""
         line = line_with(guide("gedcom-tools-catalog.md"), "**Before you share")
-        self.assertIn("gedcom_check.py --privacy-years 110", line)
+        self.assertIn("`gedcom_check.py` lists", line)
+        self.assertIn("SHARING_YEARS = 110", (ROOT / "scripts/gedcom_check.py").read_text(encoding="utf-8"))
         # The branch comes last. A branch of an unredacted file still holds living people.
-        self.assertLess(line.index("--privacy-years 110"), line.index("cut the branch"))
+        self.assertLess(line.index("`gedcom_check.py` lists"), line.index("cut the branch"))
 
     def test_readme_names_the_install_steps(self):
         """Q1294"""

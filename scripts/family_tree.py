@@ -3572,7 +3572,7 @@ def main(argv=None):
     parser.add_argument('-o', '--output', type=Path, required=True, help='output page, ending in .html')
     parser.add_argument('--focus', '--person', metavar='@ID@', help='open the page at this person')
     parser.add_argument('--generations', type=int, metavar='N', help='with --focus, keep N generations up and down, with partners and siblings')
-    parser.add_argument('--title', help='title of the tree (default: the most frequent surname that is not hidden)')
+    parser.add_argument('--title', help='title of the tree (default: the surname, or the part of a double surname, that most people share who are not hidden)')
     parser.add_argument('--show-living', action='store_true',
                         help='show people who may be living, and say so on the page. Records with RESN confidential or privacy stay hidden')
     parser.add_argument('--paper', choices=PAPERS, type=str.upper, help='print size (default: a sheet that fits the tree)')
@@ -3617,6 +3617,76 @@ def paper_note(report, paper):
     return f"the sheet of {report['size']} is larger than A0, so most printers cannot print it. On a screen it works. For paper, {part}."
 
 
+# These words join the parts of a surname, and many families share them.
+JOINERS = set('de da do dos das del della delle di du des la las los le lo van von vom der den ten ter zu zur af av y e i и і та'.split())
+
+
+def shared_surname(people, unions):
+    """Return the surname, or the part of a double surname, that most visible people share. In a tie, the part in more generations counts, then the most frequent whole surname."""
+    whole = Counter(p.surname for p in people if p.surname)
+    if not whole:
+        return ''
+    usual = whole.most_common(1)[0][0]
+    spelled, parts, single = defaultdict(Counter), {}, set()
+    for surname, count in whole.items():
+        words = [w for word in re.split(r'[\s/-]+', surname) if (w := word.strip('.,;:()[]"')) and w[0].isalpha()]
+        # Lo, Van and Ten are also whole surnames.
+        words = [w for w in words if w.casefold() not in JOINERS] or words
+        parts[surname] = list(dict.fromkeys(plain(w).translate(BARE) for w in words))
+        if len(words)==1:
+            single.add(surname)
+        for w in words:
+            spelled[plain(w).translate(BARE)][w] += count
+    if all(len(words)<2 for words in parts.values()):
+        return usual
+    counts = Counter()
+    for surname, count in whole.items():
+        counts.update(dict.fromkeys(parts[surname], count))
+    most = max(counts.values())
+    best = [w for w, count in counts.items() if count==most]
+    if len(best)>1:
+        ranks = generation_ranks(people, unions)
+        found = {w: set() for w in best}
+        for p, rank in zip(people, ranks):
+            for w in found.keys() & parts.get(p.surname, ()):
+                found[w].add(rank)
+        # Generations of two groups without a link cannot be compared. The larger group counts.
+        spread = {w: max(Counter(group for group, _ in found[w]).values()) for w in best}
+        widest = max(spread.values())
+        best = [w for w in best if spread[w]==widest]
+    if len(best)>1:
+        return usual
+    # Somebody with the surname von Berg keeps the word before Berg.
+    alone = Counter({surname: count for surname, count in whole.items() if surname in single and parts[surname]==best})
+    return (alone or spelled[best[0]]).most_common(1)[0][0]
+
+
+def generation_ranks(people, unions):
+    """Return for each person a group of relatives and a generation in it. Partners share a generation."""
+    homes = defaultdict(list)
+    for u in unions:
+        for members, other, step in ((u.parents, u.children, 1), (u.children, u.parents, -1)):
+            for i in members:
+                homes[i].append((members, 0))
+                homes[i].append((other, step))
+    ranks = [None]*len(people)
+    for first in range(len(people)):
+        if ranks[first] is None:
+            ranks[first] = first, 0
+            waiting, seen = deque([first]), set()
+            while waiting:
+                i = waiting.popleft()
+                for members, step in homes[i]:
+                    if id(members) in seen:
+                        continue
+                    seen.add(id(members))
+                    for other in members:
+                        if ranks[other] is None:
+                            ranks[other] = first, ranks[i][1]+step
+                            waiting.append(other)
+    return ranks
+
+
 def draw(source, target, args):
     """Write the page and return the summary line."""
     report, omitted_links, disproven, loops, undated, lines = {}, [], [], [], [], []
@@ -3634,8 +3704,8 @@ def draw(source, target, args):
     if len(people)<original:
         missing = link_count-sum(len(u.parents)+len(u.children) for u in unions)
         omitted_links.append(f'{original-len(people)} people and {missing} links outside the selected generations')
-    counts = Counter(p.surname for p in people if p.surname)
-    title = args.title or (T['template'].format(name=counts.most_common(1)[0][0]) if counts else T['title'])
+    surname = '' if args.title else shared_surname(people, unions)
+    title = args.title or (T['template'].format(name=surname) if surname else T['title'])
     result = document(people, unions, title, focus, args.paper, report, args.show_living)
     write_page(target, result)
     report['dates'] = any(p.dates for p in people)

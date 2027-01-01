@@ -106,8 +106,9 @@ class TestPortugal(unittest.TestCase):
         self.need(rows[0], "Digitarq", "CC BY-SA 4.0", "reference code", "changes")
         self.need(rows[1], "Guimarães", "Lamego", "Ask first")
         self.need(rows[2], "Braga", "link", "written permission")
-        self.need(part, "viewer", "online tree", "social", "private", "family photo", "consent", "Ancestry", "not checked",
-                  "does not hold", "user decides")
+        self.need(part, "viewer", "online tree", "social", "private", "family photo", "consent", "does not hold",
+                  "(online-tree-updates.md#upload-a-register-image)", "user's approval does not replace it")
+        self.need(guide("online-tree-updates.md"), "We did not check whether the upload terms of Ancestry fit", "Tell the user")
 
     def test_passport_database(self):
         """Q1677"""
@@ -253,7 +254,7 @@ class TestOtherGuides(unittest.TestCase):
         term = re.search(r'--term "([^"]+)"', line)
         self.assertIsNotNone(term)
         self.need(line, "index", "`Filius Ioannis et Mariæ`", "quotation", "`Joannis` to Joannes")
-        self.assertIn("edits=0", self.search("Filius Ioannis et Mariæ", "--term", term.group(1)))
+        self.assertIn("page.txt\t'Filius Ioannis et Mariæ'", self.search("Filius Ioannis et Mariæ", "--term", term.group(1)))  # No edits.
 
 
 if __name__ == "__main__":

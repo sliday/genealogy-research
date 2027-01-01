@@ -241,7 +241,8 @@ class TestRecentBirthYears(Copies):
     def test_one_cause_gives_one_note(self) -> None:
         """Q1889: the older notes name a full date and the years of a family card."""
         err = self.copy(f"<p>Eva was born on 3 May {OLDER}.</p>", f'<a class="person-card" href="#a" id="a"><bdi class="person-name">Ola</bdi><span class="person-years">b. {YOUNG}</span></a>')[2]
-        self.assertEqual(len(re.findall("^Note: ", err, re.M)), 2, err)
+        self.assertEqual(len(re.findall("^Note: ", err, re.M)), 1, err)
+        self.assertIn(" on lines 2, 3: ", err)
         self.assertEqual(self.noted(f"<p>Eva was born on 3 May {OLDER}. Her brother Olaf (b. {YOUNG})</p>"), "2")
 
     def test_the_full_report_gives_no_such_note(self) -> None:

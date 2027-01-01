@@ -409,12 +409,12 @@ class TestPrivacy(Case):
         def person(**fields):
             self.people(dict(dict(person_id="P-1", living_status="living", preferred_label="Jan Nowak"), **fields))
 
-        for fields, pattern in ((dict(birth_estimate="1850", death_estimate="1912"), "living_status.*death_estimate.*1912"), (dict(death_estimate="12 May 1912"), "death_estimate"),
-                                (dict(death_estimate="zm. ok. 1912"), "death_estimate"), (dict(birth_estimate="1850"), "living_status.*birth_estimate.*1850"),
+        for fields, pattern in ((dict(birth_estimate="1850", death_estimate="1912"), "living_status.*death_estimate.* gives a year"), (dict(death_estimate="12 May 1912"), "death_estimate"),
+                                (dict(death_estimate="zm. ok. 1912"), "death_estimate"), (dict(birth_estimate="1850"), "living_status.*birth_estimate.* over 110 years ago"),
                                 (dict(birth_estimate="ok. 1850-1855"), "birth_estimate"), (dict(birth_estimate="5 мая 1850"), "birth_estimate")):
             with self.subTest(fields=fields):
                 person(**fields)
-                self.assertNotIn("Nowak", self.one(f"^P-1: .*{pattern}"))
+                self.assertNotRegex(self.one(f"^P-1: .*{pattern}"), "Nowak|1850|1912")
         for fields in (dict(death_estimate=""), dict(death_estimate="?"), dict(death_estimate="after 2020"), dict(death_estimate="po 2020"), dict(death_estimate="после 2020"),
                        dict(death_estimate="після 2020"), dict(death_estimate="nach 2020"), dict(death_estimate="alive in 2020"), dict(death_estimate="nie żyje? brak danych"),
                        dict(birth_estimate=str(year - 105)), dict(birth_estimate="after 1850"), dict(birth_estimate="1900-20"), dict(birth_estimate="1850-1950"),

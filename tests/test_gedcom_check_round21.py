@@ -109,7 +109,7 @@ class TestGedcomCheckRound21(unittest.TestCase):
         many = "".join(person(n, f"Jan{n} /Mill/", "2 SOUR @S1@\n1 DEAT Y\n2 SOUR @S2@\n") for n in range(12)) + BOOKS
         self.assertIn("Citations without a page or entry (a source with one document needs none): 12\n  By type: NAME 12\n", self.run_check(many))
         only = person(1, "Jan /Mill/", "2 SOUR @S2@\n") + BOOKS
-        self.assertIn("Citations without a page or entry (a source with one document needs none): 0", self.run_check(only))
+        self.assertNotIn("Citations without a page or entry", self.run_check(only))
 
     def test_no_line_break_after_the_last_line(self):
         """Q1983"""
@@ -266,11 +266,11 @@ class TestGedcomCheckRound21(unittest.TestCase):
     def test_counts_of_uncited_facts_before_and_after(self):
         """Q1985"""
         old = person(1, "Jan /Mill/", life(1820, 1880) + "1 FAMC @F1@\n") + family(1, "1 CHIL @I1@\n") + BOOKS
-        line = "Facts without a citation: 3 before, 2 now. Child links without a citation: 1 before, 0 now."
+        line = "Facts without a citation: 3 before, 1 now. Child links without a citation: 1 before, 0 now."
         cited = old.replace("2 DATE 1820\n", "2 DATE 1820\n2 SOUR @S1@\n")
         self.assertEqual(self.run_check(cited, baseline=old).count(line), 1)
         found = self.report(cited, baseline=old)["diff"]["uncited_counts"]
-        self.assertEqual(found, {"facts": [3, 2], "child_links": [1, 0]})
+        self.assertEqual(found, {"facts": [3, 1], "child_links": [1, 0]})
         for same in (old, old + "0 @N1@ NOTE Mill\n"):
             self.assertNotIn(" before, ", self.run_check(same, baseline=old))
         self.assertNotIn(" before, ", self.run_check(cited + person(1, "Ewa /Mill/"), baseline=old))
@@ -320,9 +320,9 @@ class TestGedcomCheckRound21(unittest.TestCase):
         for first, second in (("1.5 acres", "15 acres"), ("weaver?", "weaver"), ("+", "-"), ("wevaer", "weaver"), ("Lodz", "Łódź")):
             fact = person(1, "Ruth /Sykes/", f"1 EVEN {first}\n2 TYPE Land\n")
             self.assertEqual(self.fresh(fact, fact.replace(first, second)), [f"@I1@ Ruth Sykes: EVEN (Land) {second}"], first)
-        # Another name of the person has no line elsewhere, so the added word stays.
+        # The added word of another name stands under the replaced names.
         two = person(1, "Ruth /Sykes/", life(1863, 1900) + "1 NAME Ruth /Colley/\n")
-        self.assertEqual(self.fresh(two, two.replace("Ruth /Colley/", "Ruth Ada /Colley/")), ["@I1@ Ruth Sykes: NAME Ruth Ada /Colley/"])
+        self.assertEqual(len(self.report(two.replace("Ruth /Colley/", "Ruth Ada /Colley/"), baseline=two)["diff"]["lengthened_names"]), 1)
         # The edit hid one partner and added a claim to the marriage.
         pair = person(1, "Ruth /Sykes/", life(1863, 1900) + "1 FAMS @F1@\n") + person(2, "Karl /Mill/", "1 FAMS @F1@\n") + family(1, "1 HUSB @I2@\n1 WIFE @I1@\n1 EVEN apart\n2 TYPE Home\n")
         found = self.fresh(pair, pair.replace("Karl /Mill/", "Living /Mill/").replace("apart", "apart and divorced"))

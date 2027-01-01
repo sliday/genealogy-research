@@ -309,8 +309,9 @@ class TestNamePrefix(People):
         self.write("p.txt", text + "\n")
         code, out, err = self.run_main(self.pages, "--term", term)
         self.assertEqual(code, 0, err)
-        line = next((line for line in out.splitlines() if "\t1/1\t" in line), "")
-        return line.partition(f"{term} ")[2].partition(f" {text!r}")[0]
+        line = next((line for line in out.splitlines() if "p.txt\t" in line), "")
+        marks = line.partition("\t")[2].partition(f"{text!r}")[0].strip()
+        return marks if not line or "[edits=" in marks else f"[edits=0] {marks}".strip()  # The line of a single term shows edits only above 0.
 
     def test_a_prefix_written_apart(self):
         """Q1173. Mc Donald needed two edits, and Le Blanc had the mark of a hit across words."""

@@ -76,13 +76,13 @@ class TestGedcomCheckRound11(unittest.TestCase):
     def test_the_privacy_window_is_named(self):
         """Q1024"""
         body = "0 @I1@ INDI\n1 NAME Ada /Roe/\n1 BIRT\n2 DATE 1920"
-        found = self.review(body)
+        found = self.review(body, args=("--privacy-years", "100"))
         self.assertEqual((found["privacy_years"], found["privacy_cutoff"], found["possibly_living"]), (100, "1926-06-15", []))
         self.assertIn("110", found["privacy_note"])
         listed = self.section("Possibly living")
         for part in ("100 years", "1926-06-15"):
             self.assertIn(part, listed)
-        self.assertIn("--privacy-years 110", self.text)
+        self.assertIn("shorter than the 110 years", self.text)
         wide = self.review(body, args=("--privacy-years", "110"))
         self.assertEqual((wide["privacy_years"], wide["privacy_cutoff"], len(wide["possibly_living"])), (110, "1916-06-15", 1))
         self.assertIn("110 years", self.section("Possibly living"))

@@ -16,7 +16,7 @@ leads whose status is no longer `lead-only` under "already_reviewed". --person a
 language_locale in the search log. A person who was merged into another one stops the import. A search that is marked complete
 stops if it holds no items but states results, or if it read fewer pages than there are. A name instead of an ID in --person stops
 the import too, and the message names the ID. A FamilySearch record whose link holds another ID gives a note. Points to review
-stand under "notes" and on the error output. A known FamilySearch lead that arrives with new "locations" gets them in its
+stand under "notes" and on the error output. The printed JSON leaves out other empty lists, and "artifact_ids" if all of its IDs are new. A known FamilySearch lead that arrives with new "locations" gets them in its
 archival_reference. If the row is no longer lead-only, or someone edited that cell by hand, the row stays as it is and a note
 names the location. The output lists both cases under "new_locations". "possible_repeats" names each new lead that has the
 record ID of an earlier one with other content. Compare both snapshots before you count them as two records. It gives up to 20
@@ -1439,8 +1439,10 @@ def id_ranges(ids: list[str]) -> list[str]:
 
 
 def short_json(out: dict) -> str:
-    """Write the result as JSON with one line for each topic."""
-    out = {**out, **{name: id_ranges(out[name]) for name in ("artifact_ids", "new_artifact_ids")}}
+    """Write the result as JSON with one line for each topic. Leave out empty lists, except for the notes, and counts of files that were not created."""
+    out = {name: value for name, value in out.items() if (name == "notes" or value not in ([], {}, "", None)) and not (name.endswith("_created") and not value)
+           and not (name == "updated_search_log" and not value) and not (name == "artifact_ids" and value == out["new_artifact_ids"])}
+    out.update({name: id_ranges(out[name]) for name in ("artifact_ids", "new_artifact_ids") if name in out})
     lines: dict[str, list[str]] = {}
     for name, value in out.items():
         topic = "search" if name in ("added_search_log", "updated_search_log", "search_id", "same_input_as", "result_status") else "created" if name.endswith("_created") else name

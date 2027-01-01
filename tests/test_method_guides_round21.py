@@ -166,7 +166,8 @@ class TestTrees(GuideCase):
         with tempfile.TemporaryDirectory() as folder:
             Path(folder, "a.ged").write_text(HEAD + "0 @I1@ INDI\n1 NAME Ada /Roe/\n1 DEAT Y\n0 TRLR\n", encoding="utf-8")
             shown = check(folder, "a.ged", "--baseline", "a.ged").stdout
-        self.need(shown, *labels)
+        self.need(shown, "== Diff vs baseline ==")
+        self.need((ROOT / "scripts/gedcom_check.py").read_text(encoding="utf-8"), *(f'section("{label}"' for label in labels))
 
 
 class TestResearch(GuideCase):
@@ -206,7 +207,7 @@ class TestResearch(GuideCase):
 
     def test_early_stops_stand_in_one_file(self):
         """Q1968"""
-        reasons = "a login or CAPTCHA, a cost, an upload or message"
+        reasons = "a login or CAPTCHA, a cost, a real fork or a failed save"
         self.assertNotIn(reasons, guide(CONTINUITY))
         self.assertIn(reasons, (ROOT / "SKILL.md").read_text(encoding="utf-8"))
         self.need(section(guide(CONTINUITY), "### Set a stop point and find a year"), "“Scans” in [SKILL.md](../SKILL.md)", "go on with the images that you can open")

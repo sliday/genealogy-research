@@ -139,6 +139,8 @@ class TestGedcomCheckRound13(unittest.TestCase):
         self.assertEqual(found["privacy_not_assessed_people"], ["@I3@ Eva Lind (line 12): no usable birth date and no confirmed death. Review privacy."])
         self.assertEqual(found["diff"]["new_privacy_review_people"], found["possibly_living_people"][2:])
         self.assertEqual(found["diff"]["new_privacy_review"], ["@I4@"])
+        self.assertIn(f"  - {found['possibly_living_people'][2]}\n", self.text)
+        self.review(body.format(""))
         for item in found["possibly_living_people"] + found["privacy_not_assessed_people"]:
             self.assertIn(f"  - {item}\n", self.text)
 
@@ -203,18 +205,16 @@ class TestGedcomCheckRound13(unittest.TestCase):
     def test_empty_lists_share_one_line(self):
         """Q1112"""
         found = self.review("0 @I1@ INDI\n1 NAME Ada /Roe/\n1 BIRT\n2 DATE 1960", args=("--privacy-years", "110"))
-        self.assertEqual(self.text.count("Nothing found: "), 1)
-        line = self.text.split("\nNothing found: ")[1].split("\n")[0]
-        for title in ("Parse problems: 0", "Format warnings: 0", "Possible duplicate people: 0"):
-            self.assertIn(title, line)
+        self.assertEqual(self.text.count(" lists are empty."), 1)
+        for title in ("Parse problems", "Format warnings", "Possible duplicate people"):
+            self.assertNotIn(title, self.text)
         headings = [part.split("\n")[0] for part in self.text.split("\n\n")[1:]]
         self.assertEqual(sum(h.startswith(("Individuals", "Assertions", "Possibly living")) for h in headings), 3)
         self.assertEqual(len(headings), 5, headings)
-        self.assertNotIn("Individuals with no family link", line)
         self.assertEqual(found["parse_problems"], [])
         self.review("0 @I1@ INDI\n1 SEX F", old="0 @I1@ INDI\n1 SEX M")
-        self.assertEqual(self.text.count("Nothing found: "), 2)
-        self.assertIn("New dangling references: 0", self.text.split("== Diff vs baseline ==")[1])
+        self.assertEqual(self.text.count(" lists are empty."), 2)
+        self.assertNotIn("New dangling references", self.text.split("== Diff vs baseline ==")[1])
 
     def test_name_parts_that_give_another_name(self):
         """Q1222"""

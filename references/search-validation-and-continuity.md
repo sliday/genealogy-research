@@ -138,7 +138,7 @@ A long page search needs a limit that survives a break. If the user named an end
 
 Read from image to image without a question until the stop point, and stop earlier only for the reasons under “Scans” in [SKILL.md](../SKILL.md). If one site blocks you, go on with the images that you can open.
 
-Decide before the read which result ends it early, for example: “End early if a baptism names both parents.” At any other possible hit, save it, check the full entry, report it in one line and read on. A tree edit that follows from a hit still waits for approval.
+Decide before the read which result ends it early, for example: “End early if a baptism names both parents.” At any other possible hit, save it, check the full entry, report it in one line and read on. Put an upload, message or relationship change that you want because of it into [`online-changes.md`](online-tree-updates.md#get-approval-for-each-batch) as `planned`. It needs a yes before you make it, but it does not stop the read.
 
 Set the limit with the first image. It counts images, so 40 to 99 is 60:
 
@@ -148,7 +148,7 @@ python3 scripts/scan_log.py --case-dir "$CASE" --unit "Parish C, baptisms, no in
   --stop-after 60 --then "Draft the archive request for the 1820 marriage book and ask the user to send it."
 ```
 
-Until then, each save prints how many images are left (`stop_point_left` in `--resume`). If the book ends first, write `--next "end of book"`: the save then names the agreed step and the images still open. From the 60th image on, each save and `--resume` name that step (`stop_point`). The limit counts every image logged in this unit, also blocked ones. `stop_point_images` tells how many you read. Give the user your recommendation there: the step you saved, the pages read and the odds that remain. When the step is done, run `--unit U --then done`, so a later session does not take it twice. A contact sheet or double page logged as `001-012` or `008-009` counts as 12 or 2 images, up to 50. Raise the limit only if a finding gives a reason or the user asks for it. Do not argue with that wish. Write the new total: `--stop-after 100` for 40 more.
+Until then, each save prints how many images are left (`stop_point_left` in `--resume`). If the book ends first, write `--next "end of book"`: the save then names the agreed step and the images still open. If a record answered the question, write `--next "search finished"` with `--then done`: the save then skips the agreed step, and `--list-units` lists the unit as finished. From the 60th image on, each save and `--resume` name that step (`stop_point`). The limit counts every image logged in this unit, also blocked ones. `stop_point_images` tells how many you read. Give the user your recommendation there: the pages read, the finds, the odds that remain and the step you saved. Show all `planned` rows with one question. Take the saved step in the same turn if it is reading or drafting. End the turn only for a yes, a login or money: if planned rows wait, or if the step itself needs one, such as an upload. The next book gets its own limit. When the step is done, run `--unit U --then done`, so a later session does not take it twice. A contact sheet or double page logged as `001-012` or `008-009` counts as 12 or 2 images, up to 50. Raise the limit only if a finding gives a reason or the user asks for it. Do not argue with that wish. Write the new total: `--stop-after 100` for 40 more.
 
 Without `--range`, `--resume` lists images that you jumped over in `skipped`. If the log has a second copy, such as `scan-log 2.jsonl`, the helper names it. Compare the two before you go on. Add `--year` as a plain number when you read a date on an image. The helper questions a year 30 or more years after the dated image before it. If you misread it, log the image again with `--year unknown`. Then ask where another year starts:
 
@@ -183,7 +183,7 @@ For a checkpoint after several finds, use four short parts: **new**, **confirmed
 
 > Corrected: Jan was born in 1874, not 1876. The baptism (act 9) replaces the year on the grave. Open: marriages 1901–1905, because the site was down.
 
-During a read, a checkpoint is a statement. At a find, and about every 20 images, send one line with the range read, finds, gaps and images left. End it without a question and open the next image in the same turn. The report at the stop point gives your recommendation and can end the turn.
+During a read, a checkpoint is a statement. At a find, and about every 20 images, send one line with the range read, finds, gaps and images left. End it without a question and open the next image in the same turn. The report at the [stop point](#set-a-stop-point-and-find-a-year) gives your recommendation. It can end the turn only for a yes, a login or money.
 
 > Images 40 to 60 done. No match on the pages I could read. Image 52 is torn and stays open. 39 images left. I read on at 61.
 
@@ -195,7 +195,7 @@ For a correction, keep both readings in the tracker. Recalculate dependent dates
 
 > I corrected the completed age from 30 to 35 (1880 list, row 6). The birth estimate moves from 1849–1850 to 1844–1845. Our earlier search missed both years.
 
-- **Read current files, not stale summaries:** Always reconcile the live tracker (`PROCESS.md` / `research-state.md`), Vault/CSV registers, recent corrections, and the user's latest decisions before repeating any search or question.
+- **Read current files, not stale summaries:** Always reconcile the live tracker (`research-state.md`, or an older `PROCESS.md`), Vault/CSV registers, recent corrections, and the user's latest decisions before repeating any search or question.
 - **Record real timestamps and actual coverage:** Use system time (with timezone/UTC offset) for log updates; never fabricate timestamps or overwrite an earlier date without preserving history. Clearly distinguish four coverage tiers for every archival unit:
   1. *cataloged / located*
   2. *downloaded / accessible*

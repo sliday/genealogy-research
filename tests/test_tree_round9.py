@@ -378,7 +378,7 @@ class TestTreeRound9(unittest.TestCase):
                 self.assertEqual(report["tree_only_facts"], [f"line 5: @I1@ BIRT cites only another family tree (@S2@)."])
                 self.assertEqual(report["uncited_assertions"], [])
                 self.assertEqual(self.review(cited(title, "\n2 SOUR @S1@"))["tree_only_facts"], [])
-        self.assertIn("Facts cited only to another family tree: 0", self.text)
+        self.assertNotIn("Facts cited only to another family tree", self.text)
         found = self.review(cited("Ancestry", tail="\n1 PUBL Original data: Family Tree files submitted by Ancestry members."))
         self.assertEqual(len(found["tree_only_facts"]), 1)
         self.assertEqual(len(self.review("0 @I1@ INDI\n1 BIRT\n2 SOUR Ancestry Family Trees\n1 DEAT\n2 SOUR WikiTree")["tree_only_facts"]), 2)

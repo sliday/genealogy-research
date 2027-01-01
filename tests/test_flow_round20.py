@@ -70,7 +70,7 @@ class TestGuides(unittest.TestCase):
         """Q1863"""
         text = flat(section(ONLINE, "## Get approval for each batch"))
         self.need(text, "`planned`, `approved DATE`, `refused`, `saved` and `read back`", "do not propose it again", "without a second question", "back to `planned`", "A yes covers these rows only",
-                  "A new row, a merge, a deletion or an upload needs its own yes")
+                  "Each fact, image upload, merge, deletion and message has its own row", "A change that the user did not see in a row needs a new yes")
         self.assertRegex(text, r"\| approved \d+ \w+ \d{4} \|")
         self.assertIn("| planned |", text)
 

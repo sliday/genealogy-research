@@ -504,7 +504,7 @@ class TestImports(Import):
         self.assertLess(len(out.splitlines()), 15)
         self.assertLess(max(map(len, out.splitlines())), 200)
         result = json.loads(out)
-        self.assertEqual((result["added_artifacts"], result["artifact_ids"], result["new_artifact_ids"]), (150, ["A-0002 to A-0151"], ["A-0002 to A-0151"]))
+        self.assertEqual((result["added_artifacts"], result.get("artifact_ids"), result["new_artifact_ids"]), (150, None, ["A-0002 to A-0151"]))  # All IDs are new, so they stand once.
         self.assertEqual(self.last_log()["artifact_ids"].split(";"), [f"A-{n:04d}" for n in range(2, 152)])
         # One corrected lead in the middle.
         found[69] = self.lead(70, summary="corrected")
@@ -519,7 +519,7 @@ class TestImports(Import):
         self.assertEqual(json.loads(self.command("Again")[1])["artifact_ids"], [f"A-{n:04d}" for n in range(1, 11)])
         out = leads.register(self.case, self.export, "Find Ada")
         code, text, _ = self.command()
-        self.assertEqual((code, json.loads(text)), (0, out))
+        self.assertEqual((code, json.loads(text)), (0, {name: value for name, value in out.items() if value or name in ("notes", "added_artifacts", "added_search_log")}))
         self.assertEqual(leads.id_ranges(["A-0001", "x", "A-0002", "A-0004", "A-0005", *[f"A-{n}" for n in range(9995, 10004)], "A-10003", "A-1"]),
                          ["A-0001", "x", "A-0002", "A-0004", "A-0005", "A-9995 to A-10003", "A-10003", "A-1"])
 

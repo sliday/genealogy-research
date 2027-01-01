@@ -87,7 +87,7 @@ class TestTreeRound7(unittest.TestCase):
         shifted = "0 @S@ SOUR\n1 TITL Book\n" + (bad + julian + "\n0 @I4@ INDI").replace(" @#DJULIAN@ 1846", " 1846") + "\n1 SEX F"
         result = self.compare(bad + julian + "\n0 @I4@ INDI", shifted.replace("x" * 260, "x" * 270))
         self.assertEqual((result["new_format_warnings"], result["new_chronology_warnings"]), ([], []))
-        self.assertIn("New format warnings: 0", self.text)
+        self.assertNotIn("New format warnings", self.text)
         clean = "0 @I1@ INDI\n1 BIRT\n2 DATE 1850\n1 DEAT\n2 DATE 1890"
         result = self.compare(clean, clean.replace("1890", "1840") + "\n1 RESI\n2 DATE 1.2.1838")
         self.assertEqual(result["new_chronology_warnings"], ["@I1@: death before birth (DEAT line 8, BIRT line 6)"])

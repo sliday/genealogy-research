@@ -207,7 +207,7 @@ class TestFamilyCopy(Folder):
         code, out, err = self.copy(body)
         self.assertEqual((code, err), (0, ""))
         self.assertIn("Hidden: 0 private details", out)
-        self.assertEqual((self.root / "report-family.html").read_text(encoding="utf-8").strip(), body)
+        self.assertEqual(re.sub(r'<meta name="family-copy"[^>]*>', "", (self.root / "report-family.html").read_text(encoding="utf-8")).strip(), body)
 
     def family(self, *lines: str, head: str = "") -> tuple[list[str], str]:
         """Give the lines of the copy, and the notes."""

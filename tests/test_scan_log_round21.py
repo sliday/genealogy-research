@@ -199,10 +199,9 @@ class TestFinishedStep(Log):
         """Q1955"""
         self.save(1, 2, "--stop-after", 2, "--then", "Draft the letter.")
         self.assertIn("Do this now: Draft the letter.", self.save(2, 3)[1])
-        code, _, err = self.run_log("--unit", "Vale, births 1880", "--image", 3, "--status", "read", "--note", "none")
-        self.assertEqual(code, 2)
-        self.assertIn("This save lacks --next", err)
-        self.assertIn("Do this now: Draft the letter.", self.save(3, 4)[1])
+        code, _, err = self.run_log("--unit", "Vale, births 1880", "--image", 3, "--status", "read", "--note", "none")  # Q2058: a save past the stop point is kept.
+        self.assertEqual(code, 0)
+        self.assertIn("Do this now: Draft the letter.", err)
 
     def test_new_limit_after_the_finished_step(self):
         """Q1955"""

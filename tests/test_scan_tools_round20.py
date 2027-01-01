@@ -256,8 +256,8 @@ class TestNextImage(Log):
         self.put("54", "--next", "end of book", unit="Ended")
         self.put("1", "--next", "2", "--stop-after", 2, "--then", "Report", unit="Limit")
         before = self.log.read_bytes()
-        for image, unit, extra in (("1", "Book A", ()), ("54", "Ended", ()), ("2", "Limit", ()), ("14v", "X", ()), ("cover", "X", ()), ("001-012", "X", ()),
-                                   ("20240512143022", "X", ()), ("7", "X", ("--stop-after", 1, "--then", "Report"))):
+        for image, unit, extra in (("1", "Book A", ()), ("54", "Ended", ()), ("9", "Limit", ()), ("14v", "X", ()), ("cover", "X", ()), ("001-012", "X", ()),
+                                   ("20240512143022", "X", ())):
             code, out, err = self.put(image, *extra, unit=unit)
             self.assertEqual((code, out), (2, ""), image)
             self.assertIn("This save lacks --next: the next frame or action", err)
@@ -266,6 +266,10 @@ class TestNextImage(Log):
         self.assertEqual(code, 2)
         self.assertIn("lacks --note", err)
         self.assertEqual(self.log.read_bytes(), before)
+        for image, unit, extra, following in (("2", "Limit", (), 3), ("7", "X", ("--stop-after", 1, "--then", "Report"), 8)):  # Q2058: the image that reaches the stop point is kept.
+            code, out, err = self.put(image, *extra, unit=unit)
+            self.assertEqual((code, out), (0, f"Next image filled in: {following}\n"))
+            self.assertIn("Report", err)
 
     def test_line_of_the_stop_point_names_the_image_once(self):
         """Q1952"""

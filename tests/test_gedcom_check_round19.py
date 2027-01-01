@@ -469,8 +469,8 @@ class TestGedcomCheckRound19(unittest.TestCase):
         old = self.person(OLD)
         new = old + "1 FAMC @F9@\n"
         text = self.run_check(new, baseline=old)
-        order = ["File: ", "\nDangling references: 1", "\n== Diff vs baseline ==", "\nChanged records: 1", "\n== Whole tree ==",
-                 "\nAssertions without SOUR citation", "\nResult: "]
+        order = ["File: ", "\nDangling references: 1", "\n== Diff vs baseline ==", "\nNew dangling references: 1", "\n== Whole tree ==",
+                 "Assertions without SOUR citation", "\nResult: "]
         places = [text.find(word) for word in order]
         self.assertNotIn(-1, places)
         self.assertEqual(places, sorted(places))
@@ -609,7 +609,8 @@ class TestGedcomCheckRound19(unittest.TestCase):
                 shown = f"@I100@ {name.replace('/', '')}"
                 self.assertIn(f"  - {shown}: BIRT DATE 1840 (baseline line 8) is now 1872", self.part(text, "Replaced birth, baptism, marriage, death and burial dates"))
                 for title in ("Facts or citations removed", "New chronology warnings", "Chronology warnings"):
-                    self.assertTrue(self.part(text, title).endswith(f"\n  Names: {shown}"), title)
+                    shown_in = self.run_check(tree("1872", name, "")) if title == "Chronology warnings" else text
+                    self.assertTrue(self.part(shown_in, title).endswith(f"\n  Names: {shown}"), title)
         # The JSON keeps the bare ID, and an edited name makes no old warning new.
         found = self.report(tree("1872", "Roza /Mill/"), baseline=tree("1872"))
         self.assertTrue(found["chronology_warnings"][0].startswith("@I100@: "))
@@ -717,7 +718,7 @@ class TestGedcomCheckRound19(unittest.TestCase):
                     self.assertTrue(all(found["diff"][key] for key in ("new_format_warnings", "new_chronology_warnings", "new_age_review", "new_parent_age_review")))
                     text = self.run_check(trees[0], baseline=trees[1]).split("== Diff vs baseline ==")[1].split("== Whole tree ==")
                     self.assert_hidden(text[0], secrets)
-                    self.assertEqual("DEAT 1823" in text[1], not after)
+                    self.assertEqual("DEAT 1823" in self.run_check(trees[0]), not after)
         # The mark of one event hides that event only.
         trees = self.person(new) + rest, self.person(old.replace("2 DATE 3 MAY", "2 RESN privacy\n2 DATE 3 MAY")) + rest
         self.assert_hidden(self.report(trees[0], baseline=trees[1])["diff"], ("MAY", "JUN", "1811", "1831", "Milltown", "Oldville"))
