@@ -16,11 +16,13 @@ leads whose status is no longer `lead-only` under "already_reviewed". --person a
 language_locale in the search log. A person who was merged into another one stops the import. A search that is marked complete
 stops if it holds no items but states results, or if it read fewer pages than there are. A name instead of an ID in --person stops
 the import too, and the message names the ID. A FamilySearch record whose link holds another ID gives a note. Points to review
-stand under "notes" and on the error output. A known FamilySearch lead that arrives with new "locations" gets them in its
+stand under "notes" and on the error output. The printed JSON leaves out other empty lists, and "artifact_ids" if all of its IDs are new. A known FamilySearch lead that arrives with new "locations" gets them in its
 archival_reference. If the row is no longer lead-only, or someone edited that cell by hand, the row stays as it is and a note
 names the location. The output lists both cases under "new_locations". "possible_repeats" names each new lead that has the
 record ID of an earlier one with other content. Compare both snapshots before you count them as two records. It gives up to 20
-earlier leads, and "more_repeats" says that there are others. Two links name two records if the ID is a plain number. "same_input_as"
+earlier leads, and "more_repeats" says that there are others. It also names an earlier lead of any search tool, or a row added by
+hand, whose link opens the same page: http or https, www, a last slash and advertising marks such as utm_source do not count.
+Other numbers, titles, names, dates or call numbers on one page stay separate records. Two links name two records if the ID is a plain number. "same_input_as"
 names the earlier searches of the same input file, which another research goal can log twice. A repeated import with one more
 --person adds that person to the search. More than ten artifact IDs are printed as ranges, such as "A-0001 to A-0150". The
 search log holds each ID.
@@ -93,6 +95,18 @@ FILM_NUMBER = re.compile(r"[1-9][0-9]{4}")
 NUMBER_LABEL = re.compile(r"\s{0,3}(?:[^\W\d_]{1,8}[\s_.#-]{0,3})?([0-9]{1,30})\s{0,3}")
 # These keys of a FamilySearch link name a campaign or the language. In the link of a record, cc= names only the collection that the reader came from.
 IDLE_KEY = re.compile(r"(?:utm_\w{1,30}|gclid|fbclid|msclkid|cid|icid|lang|language|locale)=", re.I)
+# Advertising marks in a link of any site. Other keys, such as cid=, can choose the record there.
+TRACKING_KEY = re.compile(r"(?:utm_\w{1,30}|gclid|fbclid|msclkid)=", re.I)
+SNAPSHOT_PLACE = re.compile(r"(?:^|;)\s{0,3}snapshot=sources/(manual|familysearch|gwar)/([0-9a-f]{16})\.json")
+# These addresses open one record. A page of another address can list many.
+RECORD_LINK = re.compile(r"familysearch\.org/(?:[^?#]{0,20}/)?ark:/61903/1:1:([a-z0-9-]{4,20})(?![a-z0-9-])", re.I)
+# Most links need no cleaning. This quick test spares them the slow way.
+PLAIN_LINK = re.compile(r"https?://(?:www\.)?([a-z0-9-][a-z0-9.-]*/[\w.~/-]*)(?:\?([\w.=&-]+))?")
+GWAR_LINK = re.compile(rf"gwar\.mil\.ru/heroes/(?:{'|'.join(GWAR_CARD_PAGES)})[0-9]{{1,20}}")
+# "act 12" and "births-1879-act-12" end in the number of the record on its page.
+LAST_NUMBER = re.compile(r"(?<![0-9])([0-9]{1,30})\W{0,3}\Z")
+# "12/1879" is act 12 of a year. In "act-1612" the number is no year, as a word stands before it.
+YEAR_AFTER_NUMBER = re.compile(r"(?<![0-9])([0-9]{1,30})[\s/._-]{1,3}((?:1[5-9]|20)[0-9]{2})\W{0,3}\Z")
 SAVED_ID = re.compile(rb'"source_record_id": {0,3}("(?:[^"\\]|\\.){1,2000}")')
 CURLY_QUOTES = "“”„‟«»"
 # What can follow a text in JSON: marks, numbers, plain words and further texts in curly quotes.
@@ -147,7 +161,7 @@ If the site gives a number of results, write it in "coverage" as "total_results"
 or none, add "results_read" with the same number.
 If pages are left, list them in "coverage" as "unresolved_pages" or "blocked_pages", such as "unresolved_pages": [7, 8].
 "captured_at" is the date of the search. The search log shows it as the date of the check. A file with items stops if
-the date is no full date or lies in the future.
+the date is no full date or lies in the future. A file without items gives a note, and the log then shows the day of the import.
 If the site stopped you, add "blocked" with the reason beside "query".
 "index_state" can say how far the site has indexed the records, such as "unresolved". The search log keeps it in "filters".
 """
@@ -580,6 +594,114 @@ def repeat_keys(source: str, ident: str, record: object) -> tuple[list[tuple[str
         if not number:
             return [group, *keys], [group, *wanted]
     return [group, (*group, link), *keys], [*([(*group, link), (*group, "")] if link else [group]), *wanted]
+
+
+def page_link(address: object) -> str:
+    """Return a web address in one spelling, or an empty string if it is none or opens only the home page of a site."""
+    text = str(address or "").strip()
+    if (plain := PLAIN_LINK.fullmatch(text)) and not (plain[2] and TRACKING_KEY.search(plain[2])):
+        link, query = plain[1].rstrip("/"), "&".join(sorted(filter(None, (plain[2] or "").split("&"))))
+        return f"{link}?{query}" if query else link if "/" in link else ""
+    text = f"https://www.familysearch.org/{text}" if text[:11].casefold() == "ark:/61903/" else f"https://{text}" if text[:4].casefold() == "www." else text
+    try:
+        parts = urllib.parse.urlsplit(text)
+        host, port = re.sub(r"\Awww\.", "", parts.hostname or ""), parts.port
+    except ValueError:
+        return ""
+    if parts.scheme not in ("http", "https") or not host:
+        return ""
+    query = "&".join(sorted(part for part in re.split("&(?:amp;)?", parts.query) if part and not TRACKING_KEY.match(part)))
+    fragment = parts.fragment.partition(":~:")[0]  # A chat adds ":~:text=" to mark words on the page.
+    path = parts.path.rstrip("/")
+    if not (path or query or fragment):
+        return ""
+    link = host + (f":{port}" if port not in (None, 80, 443) else "") + path + (f"?{query}" if query else "") + (f"#{fragment}" if fragment else "")
+    record = RECORD_LINK.match(urllib.parse.unquote(link))
+    return f"familysearch.org/ark:/61903/1:1:{record[1].casefold()}" if record else link
+
+
+class Pages:
+    """The rows of the artifact register by the web page that they open."""
+
+    DETAILS = ("names_as_written", "record_date", "archival_reference")
+
+    def __init__(self, case: Path):
+        self.case, self.waiting, self.shared = case, {}, {}
+
+    def keep(self, row: dict[str, str], ident: str | None = None) -> str:
+        """Note a row under its link. Only a new row with the same link gives it more work."""
+        if link := page_link(row.get("source_url_or_path")):
+            self.waiting.setdefault(link, []).append((row, ident))
+        return link
+
+    def add(self, row: dict[str, str], ident: str | None = None) -> dict:
+        """Add a new row and return the rows of its page and title."""
+        if not (link := self.keep(row, ident)):
+            return {}
+        rows, beside = self.waiting[link], {}
+        if len(rows) > 1 or link in self.shared:
+            one = bool(RECORD_LINK.match(link) or GWAR_LINK.fullmatch(link))
+            for known in self.waiting.pop(link):
+                beside = self.place(self.shared.setdefault(link, {}), one, *known)
+        return beside
+
+    def place(self, titles: dict[str, dict], one: bool, row: dict[str, str], ident: str | None) -> dict:
+        """Put the row beside the rows with its title, if the page can list several records.
+
+        Rows with the same source and the same filled details stand in one group, so that a page with thousands of acts stays fast."""
+        title = "" if one else " ".join(row.get("source_title", "").split()).casefold()
+        beside = titles.setdefault(title, {"groups": {}, "count": 0})
+        place = SNAPSHOT_PLACE.search(row.get("access_notes", ""))
+        details = [tuple(sorted(re.findall(r"\w+", value.casefold()))) if title and (value := row.get(field)) else () for field in self.DETAILS]
+        entry = {"id": row["artifact_id"], "ident": ident, "source": place[1] if place else "", "key": place[2] if place else "", "place": beside["count"],
+                 "details": details, "filled": tuple(n for n, value in enumerate(details) if value)}
+        beside["groups"].setdefault((entry["source"], entry["filled"]), {"rows": [], "by": {}})["rows"].append(entry)
+        beside.update(last=entry, count=beside["count"] + 1)
+        return beside
+
+    def number(self, entry: dict) -> tuple[str, str]:
+        """Return the number that the collector gave this record on its page, and the year after it. Both can be empty."""
+        if "number" not in entry:
+            if entry["ident"] is None:
+                entry["ident"], path = "", self.case / "sources" / entry["source"] / f"{entry['key']}.json"
+                if entry["source"] and not path.is_symlink() and path.is_file():
+                    with path.open("rb") as handle:
+                        match = SAVED_ID.search(handle.read(4096))
+                    try:
+                        entry["ident"] = str(json.loads(match[1])) if match else ""
+                    except ValueError:  # Another check names a damaged snapshot.
+                        pass
+            found = LAST_NUMBER.search(entry["ident"])
+            year = YEAR_AFTER_NUMBER.search(entry["ident"]) if found else None
+            entry["number"] = ((year or found)[1].lstrip("0") or "0", year[2] if year else "") if found else ("", "")
+        return entry["number"]
+
+    def repeats(self, beside: dict) -> list[str]:
+        """Give up to 21 earlier rows that open the page of the last row and can be the same record. A detail that one row leaves empty tells nothing."""
+        if not beside:
+            return []
+        new, found = beside["last"], []
+        for (source, filled), group in beside["groups"].items():
+            if source == new["source"] != "manual":  # The record IDs of one site tell its records apart.
+                continue
+            both = tuple(n for n in filled if n in new["filled"])
+            state = group["by"].setdefault(both, [0, {}])
+            for old in group["rows"][state[0]:]:
+                state[1].setdefault(tuple(old["details"][n] for n in both), {"rows": [], "read": 0, "numbers": {}})["rows"].append(old)
+            state[0] = len(group["rows"])
+            if not (same := state[1].get(tuple(new["details"][n] for n in both))):
+                continue
+            # With equal names, date and call number, the number in an ID tells nothing more.
+            if source == "manual" == new["source"] and len(both) < len(self.DETAILS) and self.number(new)[0]:
+                for old in same["rows"][same["read"]:]:
+                    same["numbers"].setdefault(self.number(old)[0], []).append(old)
+                same["read"] = len(same["rows"])
+                number, year = self.number(new)
+                found += same["numbers"].get("", ())[:22]
+                found += [old for old in same["numbers"].get(number, ()) if not (year and self.number(old)[1] not in ("", year))][:22]
+            else:
+                found += same["rows"][:22]
+        return [old["id"] for old in sorted(found, key=lambda old: old["place"]) if old is not new][:21]
 
 
 def saved_records(folder: Path, known: dict[str, str], wanted: set[str]) -> dict[str, list[tuple[str, object]]]:
@@ -1130,6 +1252,11 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
             for place, (aid, record) in enumerate(found):
                 for repeat_key in repeat_keys(source, ident, record)[0]:
                     twins.setdefault((ident, repeat_key), []).append((place, aid))
+        pages, positions = Pages(case), {}
+        if len(prior) < len(keyed_items):
+            positions = {artifact["artifact_id"]: place for place, artifact in enumerate(artifacts)}
+            for artifact in artifacts:
+                pages.keep(artifact)
         added = 0
 
         for key, item in keyed_items.items():
@@ -1188,8 +1315,11 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
             artifact_ids.append(aid)
             new_ids.append(aid)
             repeat_as, wanted = repeat_keys(source, item["id"], item["snapshot"])
-            if same := sorted({twin for repeat_key in wanted for twin in twins.get((item["id"], repeat_key), ())[:21]}):
-                repeats.append({"artifact_id": aid, "repeats": [other for _, other in same[:20]], **({"more_repeats": True} if len(same) > 20 else {})})
+            positions[aid] = len(artifacts)
+            beside = pages.add(row, str(item["id"]))
+            same = {twin for repeat_key in wanted for _, twin in twins.get((item["id"], repeat_key), ())[:21]}
+            if same := sorted(same.union(pages.repeats(beside)), key=positions.__getitem__):
+                repeats.append({"artifact_id": aid, "repeats": same[:20], **({"more_repeats": True} if len(same) > 20 else {})})
             for repeat_key in repeat_as:
                 twins.setdefault((item["id"], repeat_key), []).append((len(artifacts), aid))
             added += 1
@@ -1255,13 +1385,18 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
                 }, ensure_ascii=False, sort_keys=True),
                 "result_status": result_status,
                 "artifact_ids": ";".join(artifact_ids),
-                "blocker": json.dumps(blocked, ensure_ascii=False) if blocked else "",
+                "blocker": blocked if isinstance(blocked, str) else json.dumps(blocked, ensure_ascii=False) if blocked else "",
                 "next_step": " ".join(filter(None, (
                     REVIEWED_STEP if artifact_ids and len(reviewed) == len(artifact_ids) else
                     "Verify originals, disambiguate candidates, and assign independence_group." if artifact_ids else "",
                     NO_COVERAGE_STEP if no_coverage and result_status == "partial" and (items or has_query) else NEXT_STEPS.get(result_status)))),
             })
             logs.append(lrow)
+        written_at = str(data.get("captured_at") or "").strip()
+        # A person can correct the day in the log. Then the day of the import stands in "filters" only.
+        if not items and written_at and not check_date(data["captured_at"]) and (new_log or known_log["timestamp"] in known_log["filters"]):
+            notes.append(f"'captured_at' in the search file is no full date or lies in the future, so {search_id} in {log_path.name} shows the day of the import. "
+                         "Write the date of the search, such as 2026-05-04, in the timestamp of that row")
 
         if added or any(entry["saved"] for entry in placed):
             save_register(artifact_path, artifact_fields, artifacts)
@@ -1304,8 +1439,10 @@ def id_ranges(ids: list[str]) -> list[str]:
 
 
 def short_json(out: dict) -> str:
-    """Write the result as JSON with one line for each topic."""
-    out = {**out, **{name: id_ranges(out[name]) for name in ("artifact_ids", "new_artifact_ids")}}
+    """Write the result as JSON with one line for each topic. Leave out empty lists, except for the notes, and counts of files that were not created."""
+    out = {name: value for name, value in out.items() if (name == "notes" or value not in ([], {}, "", None)) and not (name.endswith("_created") and not value)
+           and not (name == "updated_search_log" and not value) and not (name == "artifact_ids" and value == out["new_artifact_ids"])}
+    out.update({name: id_ranges(out[name]) for name in ("artifact_ids", "new_artifact_ids") if name in out})
     lines: dict[str, list[str]] = {}
     for name, value in out.items():
         topic = "search" if name in ("added_search_log", "updated_search_log", "search_id", "same_input_as", "result_status") else "created" if name.endswith("_created") else name

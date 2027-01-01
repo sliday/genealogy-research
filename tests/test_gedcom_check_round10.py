@@ -55,8 +55,8 @@ class TestGedcomCheckRound10(unittest.TestCase):
                 with self.subTest(value=value):
                     found = self.review(f"0 @I1@ INDI\n1 NAME Private\n1 BIRT\n2 DATE {value}")["possibly_living"]
                     self.assertEqual(found, ["line 7: @I1@ BIRT date may fall within the privacy window. Review privacy."])
-            for value in ("1850-60", "1850/51", "1899/00", "1924/25", "1924-05", "1924-05-30", "1924-12-30", "1924/12/30", "1850-1860", "1924",
-                          "30-05-1924", "1890-05", "BET 1850 AND 1860", "1850-60 r.", "1850-60 гг.", "um 1850-60", "1920-1"):
+            for value in ("1850-60", "1850/51", "1899/00", "1914/15", "1914-05", "1914-05-30", "1914-12-30", "1914/12/30", "1850-1860", "1914",
+                          "30-05-1914", "1890-05", "BET 1850 AND 1860", "1850-60 r.", "1850-60 гг.", "um 1850-60", "1910-1"):
                 with self.subTest(value=value):
                     self.assertEqual(self.review(f"0 @I1@ INDI\n1 BIRT\n2 DATE {value}")["possibly_living"], [])
             both = self.review("0 @I1@ INDI\n1 BIRT\n2 DATE 1850-60\n1 CHR\n2 DATE 1924-30\n0 @I2@ INDI\n1 BIRT\n2 DATE 1924/35")

@@ -80,11 +80,11 @@ class TestTreeReview(unittest.TestCase):
 
         with patch.object(gedcom_check, "date", Clock):
             for value in ("1926", "JUN 1926", "15 JUN 1926", "16 JUN 1926", "BET 1900 AND 1926"):
-                notice = self.review(f"0 @I@ INDI\n1 NAME Private\n1 BIRT\n2 DATE {value}")["possibly_living"]
+                notice = self.review(f"0 @I@ INDI\n1 NAME Private\n1 BIRT\n2 DATE {value}", "--privacy-years", "100")["possibly_living"]
                 self.assertIn("line 7: @I@ BIRT", notice[0])
                 self.assertNotIn("Private", notice[0])
             for value in ("1925", "MAY 1926", "14 JUN 1926"):
-                self.assertEqual(self.review(f"0 @I@ INDI\n1 BIRT\n2 DATE {value}")["possibly_living"], [])
+                self.assertEqual(self.review(f"0 @I@ INDI\n1 BIRT\n2 DATE {value}", "--privacy-years", "100")["possibly_living"], [])
 
     def test_conflicting_death_markers_keep_recent_birth_under_review(self):
         body = f"0 @I@ INDI\n1 NAME Private\n1 BIRT\n2 DATE {date.today().year - 5}"

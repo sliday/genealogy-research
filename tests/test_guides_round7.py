@@ -66,7 +66,7 @@ class TestGuides(unittest.TestCase):
         """Q621, Q622, Q671, Q687"""
         tree = guide("references/gedcom-enrichment-workflow.md")
         self.assertRegex(tree, r"1 REFN P-0001")
-        for word in ("--case-dir", "--baseline", "--privacy-years 110", "removed_facts", "id_reused",
+        for word in ("--case-dir", "--baseline", "last 110 years", "removed_facts", "id_reused",
                      "new_privacy_review", "privacy_not_assessed"):
             self.assertIn(word, tree)
         source = Path(gedcom_check.__file__).read_text(encoding="utf-8")
@@ -76,7 +76,8 @@ class TestGuides(unittest.TestCase):
         for word in ("--recursive", "unsearched_folders", "skipped_files"):
             self.assertIn(word, scans)
             self.assertIn(word, source)
-        self.assertIn("--privacy-years 110", guide("references/evidence-and-identity-protocol.md"))
+        self.assertEqual(gedcom_check.SHARING_YEARS, 110)
+        self.assertIn("last 110 years", guide("references/evidence-and-identity-protocol.md"))
 
     def test_refn_example_joins_the_register(self):
         """Q621"""

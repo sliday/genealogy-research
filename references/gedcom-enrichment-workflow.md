@@ -31,8 +31,8 @@ Normative references:
    - relationships;
    - existing sources, repositories, notes, media, and external IDs;
    - living or possibly living people.
-5. List the sources the tree already cites. Use `python3 scripts/gedcom_check.py FILE.ged --list-sources @I12@` for one person with their families, or leave out the ID for the whole tree. It also takes a register ID such as `P-0001`, if the person holds it in a `REFN` line. Open the promising ones before you search for new records. The output can name living people, so keep it private.
-   To plan the next search, run `--list-gaps @I1@`. It lists each ancestor whose father or mother is missing, nearest generation first. To name how two people are related, run `--kinship @I1@ @I9@` (both also take a register ID such as `P-0001`) and copy the path and its uncited links into the answer. Do not count generations by eye.
+5. List the sources the tree already cites. Use `python3 scripts/gedcom_check.py FILE.ged --list-sources @I12@` for one person with their families. Without the ID it covers the whole tree and shows only the first five facts for each page of a source. It also takes a register ID such as `P-0001`, if the person holds it in a `REFN` line. Open the promising ones before you search for new records. The output can name living people, so keep it private.
+   To plan the next search, run `--list-gaps @I1@`. It lists each ancestor whose father or mother is missing, nearest generation first, and says on whose side each one stands. If it says that the gap lies above an uncited parent link, prove that link before you search further up. To name how two people are related, run `--kinship @I1@ @I9@` (both also take a register ID such as `P-0001`) and copy the path and its uncited links into the answer. Do not count generations by eye.
 6. Run a baseline validator appropriate to the declared GEDCOM version. Preserve pre-existing errors separately from new errors.
 
 If `gedcom_check.py` says that it cannot decode the character set, or that the letters are a guess, export the tree again as UTF-8 before you copy a name.
@@ -45,7 +45,7 @@ Check `diff.skipped` for parse errors or duplicate IDs in either file. Correct t
 
 Use the file's declared version. [GEDCOM 5.5.1](https://gedcom.io/specifications/ged551.pdf#page=24) requires IDs on individual and family records. [GEDCOM 7](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html) permits an unreferenced record without an ID. Review the line hint before you compare links. A bare `SOUR @VOID@` gives no citation. Inspect any accompanying `PAGE` description for source details.
 
-Before you share a tree, set `--privacy-years 110`. The default is 100, and the [privacy rule](evidence-and-identity-protocol.md#9-privacy-living-people-and-sensitive-findings) covers births up to 110 years ago. Read `privacy_not_assessed` too: these people have no usable birth date and no confirmed death. Check competing birth dates, both ends of a range and any open `AFT` or `FROM` dates. Preserve qualifiers such as `ABT`. Review christening (`CHR`) and baptism (`BAPM`) dates as separate events.
+The privacy review covers births of the last 110 years, as the [privacy rule](evidence-and-identity-protocol.md#9-privacy-living-people-and-sensitive-findings) asks. Before you share a tree, read `privacy_not_assessed` too: these people have no usable birth date and no confirmed death. Check competing birth dates, both ends of a range and any open `AFT` or `FROM` dates. Preserve qualifiers such as `ABT`. Review christening (`CHR`) and baptism (`BAPM`) dates as separate events.
 
 Keep a birth at the privacy cutoff under review through its last possible day. Check recent births with `DEAT N`, conflicting `DEAT Y` and `DEAT N`, or bare death or burial tags. Use `deceased` in the person register only with evidence. Check the record before you share details about anyone who might be alive.
 
@@ -191,7 +191,7 @@ When applying:
 - **keep the link type:** mark an adoptive or foster tie on the child's family link, with `2 PEDI adopted` or `2 PEDI foster` under `1 FAMC` (in 7.0, `2 PEDI ADOPTED` or `2 PEDI FOSTER`), so an importer does not read it as a birth tie. `PEDI` has no value for a step tie. In 5.5.1, leave `PEDI` out and write `2 NOTE Stepchild of the husband`. In 7.0, write `2 PEDI OTHER` with `3 PHRASE Stepchild of the husband`;
 - **keep witnesses, godparents, and sureties as data** (`ASSO` with `RELA` in 5.5.1, `ASSO` with `ROLE` in 7.0) when the target program preserves them, with the same names in `NOTE` as a fallback; these associates feed later identity work;
 - **keep date qualifiers honest:** `ABT` for a date the record gives loosely, `EST` for your own estimate, `CAL` for a date computed from another value such as an age, `BEF`/`AFT`/`BET … AND …` for bounds; never write a computed year as an exact date;
-- **a tree in a live system** (FamilySearch, Gramps Web, or another program reached through a connected tool) follows the same gates: back up or export first, find before create, read back after each write. For a site that you change in the browser, such as Ancestry, follow [this guide](online-tree-updates.md);
+- **a tree in a live system** (FamilySearch, Gramps Web, or another program reached through a connected tool) follows the same gates: back up or export first, show the rows and wait for a yes, find before create, read back after each write. For a site that you change in the browser, such as Ancestry, follow [this guide](online-tree-updates.md);
 - **join the tree to the case registers:** give each person the ID from `person-register.csv` in a `REFN` line, as below. `gedcom_check.py FILE.ged --case-dir CASE_DIR` then compares parent links with `relationship-register.csv`. Without `REFN` it skips the check and says so;
 - add or reuse a `SOUR` record with repository and bibliographic details;
 - attach a source citation to the exact event/name/relationship;
@@ -230,25 +230,40 @@ After mutation:
 For steps 2 to 9, run one command:
 
 ```bash
-python3 scripts/gedcom_check.py NEW.ged --baseline ORIGINAL.ged --case-dir CASE_DIR --privacy-years 110 --json
+{
+python3 scripts/gedcom_check.py NEW.ged --baseline ORIGINAL.ged --case-dir CASE_DIR --json
+} > check.json
 ```
 
-Leave out `--case-dir CASE_DIR` if the case has no registers. The 110 years include people whom the default of 100 leaves out.
+The JSON of a large tree is long and can name living people. Keep the file beside the tree, and read only `summary` and `diff` first. `diff` can name living people too (`new_privacy_review_people`):
 
-Read these lists under `diff` before you deliver the file:
+```bash
+python3 -c "import json; d = json.load(open('check.json', encoding='utf-8')); print(d['summary'], d['diff'])"
+```
+
+Then open the top-level lists below one by one. Leave out `--case-dir CASE_DIR` if the case has no registers.
+
+A person without a birth date or a death counts as historic if an own event is older than 110 years. `historic_by_own_event` lists them with the event. Check that the event belongs to that person before you share the file. `living_people_in_notes` lists note lines that may say where a relative lives today. It reads English only: read notes in another language by eye.
+
+Check these lists under `diff` before you deliver the file:
 
 - `removed_facts`: an event, note, picture, family link, adoption mark, associate, register ID, privacy mark, date qualifier, citation, page reference or custom tag that the edit lost, or a text that the edit cut short. Restore it or explain the removal.
 - `changed_dates`: a date of a birth, marriage, death, residence, occupation, emigration or similar event that another date replaced. Check the source and keep a conflicting date in a note.
 - `changed_places`: a place of such an event that another place replaced. Check the source and keep a conflicting place in a note.
+- `extended_places`: a place to which the edit added a town, region or country. Check that the source or a map supports the addition.
+- `new_family_links`: a parent, partner or child that the edit joined to a person, also with a citation. Check each one against its record.
 - `changed_facts`: an occupation, title, religion or similar fact that another value replaced. Check the source, and keep both if both are true.
 - `changed_names`: a record that now holds another name. Check that the ID still names the same person.
+- `added_facts`: facts new on a record that the baseline holds. Check that each one is in your change log.
+- `added_notes`, `newly_cited` and `further_cited`: new notes, pictures and associates, facts that gained a first citation, and cited facts that got another one (“has a further citation”). Check each against your change log.
+- `left_privacy_review`: people who no longer stand in the list of possibly living people. Check the death or date that removed them before you share the file.
 - `changed_marks`: a sex, register ID, privacy mark or associate that another value replaced. Check that the change was on purpose.
 - `changed_citations`: a page or quality mark that another value replaced in a citation. Check it against the source.
 - `lost_sources`: citations that went with a removed person or family and that no other record holds. Move them to the person who stays.
 - `lost_facts_of_removed_records`: facts that went with a removed or merged person or family and that no matching record holds. Move them or explain the loss.
 - `header_changes`: a new GEDCOM version or character set. Check names with special letters.
 - `id_reused`: an ID that may now name another person. Check it before you trust any other change to that record.
-- `new_uncited`: names, events or family links without a citation that the original did not list. Add the source or remove the assertion.
+- `new_uncited`: names, events or family links without a citation that the original did not list. Add the source or remove the assertion. An old uncited fact with changed text stands here too. The text report names it once, here or under “Replaced occupations, titles and other facts”, and leaves it out of “New uncited assertions” if only capitals or spaces changed. `uncited_counts` gives the number of uncited facts before and after.
 - `new_privacy_review`: people whom the edit exposes. Review them before you share the file. `new_privacy_review_people` gives their names and the reason.
 - `redacted_names_in_text`: notes, citations and source titles that still name a person whom you hid or removed. Remove the name there too.
 - `new_format_warnings`, `new_chronology_warnings`, `new_conflicting_dates`, `new_parent_age_review` and `new_age_review`: problems that the edit added. Correct them or explain them.

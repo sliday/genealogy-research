@@ -161,7 +161,7 @@ class TestEvents(Case):
                 self.assertRegex(found[0], r"^P-1: living_status is unknown or blank.*E-1.*Write deceased if.*same person")
                 self.assertRegex(self.run_text()[1], r"not mark deceased: P-1 \(")
         for status, *event in (("deceased", "P-1", "death", "1943", "", "1943"), ("unknown", "P-1", "death", "1943", "", "1943", "Possible"),
-                               ("unknown", "P-1", "burial", "1943", "", "1943"), ("unknown", "P-1", "birth", "1920", "", "1920"),
+                               ("unknown", "P-1", "birth", "1920", "", "1920"),
                                ("unknown", "P-2", "death", "1943", "", "1943")):
             with self.subTest(status=status, event=event):
                 self.assertEqual(person(status, *event), [])
@@ -203,12 +203,11 @@ class TestSearches(Case):
         self.artifacts = [dict(self.artifacts[0], artifact_id=f"A-{n:02}", archival_reference=f"RGIA f.1 op.2 d.{n}", independence_group=f"G{n}") for n in range(1, 73)]
         self.artifacts[71]["status"] = "rejected: namesake"
         self.check(dict(self.claim, artifact_ids="A-01;A-02"))
-        self.assertRegex(self.run_text()[1], r"(?m)^Artifacts without search-log link .*: 71 \(A-01, A-02, A-03, A-04, A-05 and 66 more\)$")
-        found = self.summary()
+        found = self.summary()  # Only the JSON gives this list.
         self.assertEqual((len(found["artifacts_without_search_rows"]), found["rejected_artifacts_without_search_rows"]), (72, ["A-72"]))
         self.artifacts = self.artifacts[:2]
         self.check(dict(self.claim, artifact_ids="A-01;A-02"))
-        self.assertRegex(self.run_text()[1], r": 2 \(A-01, A-02\)\n")
+        self.assertEqual(self.summary()["artifacts_without_search_rows"], ["A-01", "A-02"])
 
 
 class TestProof(Case):

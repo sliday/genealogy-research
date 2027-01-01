@@ -41,7 +41,7 @@ class TestGuides(unittest.TestCase):
         """Q707: the documented command must show a person of about 106 whose death the edit removed."""
         text = guide("references/gedcom-enrichment-workflow.md")
         command = next(line for line in text.splitlines() if "NEW.ged --baseline ORIGINAL.ged" in line)
-        self.assertIn("--privacy-years 110", command)
+        self.assertNotIn("--privacy-years", command)
         self.assertRegex(text, r"[Ll]eave out `--case-dir")
         self.assertIn("- `new_uncited`:", text)
         folder = self.folder()

@@ -55,14 +55,16 @@ class TestRanking(unittest.TestCase):
         with BACKLOG.open(encoding="utf-8", newline="") as src:
             rows = list(csv.DictReader(src))
         ids = {row["id"] for row in rows}
-        self.assertEqual({f"Q{i:03}" for i in range(1, 1753)}, ids)
-        for number in ("3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18"):
+        self.assertEqual({f"Q{i:03}" for i in range(1, 2153)}, ids)
+        for number in ("3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22"):
             review = BACKLOG.with_name(f"qol-round-{number}.md").read_text(encoding="utf-8")
             changes = review.split("## Changes and checks", 1)[1].split("\n## ", 1)[0]
             self.assertCountEqual(
                 re.findall(r"\bQ\d{3,4}\b", changes),
                 [row["id"] for row in rows if row["completed_round"] == number],
             )
+            if int(number) > 11:
+                self.assertTrue(any(row[f"round_{number}_rank"] for row in rows if row["completed_round"] == number), number)
 
     def test_sort_before_rounding_and_preserve_decisions(self):
         idea = dict(id="Q001", reach="10", impact="1", confidence_pct="80",

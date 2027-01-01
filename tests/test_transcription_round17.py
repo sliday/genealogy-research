@@ -195,7 +195,7 @@ class TestRepeatedLine(Search):
         self.assertEqual([m["terms"]["Szczepański"]["line"] == SIGNATURE for m in found], [False] * 6 + [True] * 30)
         self.assertEqual([m["page"] for m in found[6:9]], ["p1", "p2", "p3"])
         self.assertEqual(self.text.count(SIGNATURE), 1)
-        self.assertEqual(self.text.count("\t1/1\t"), 36)
+        self.assertEqual(len(re.findall(r"\.txt\t", self.text)), 36)
         report = json.loads(self.run_tool(htr_search, self.root, "--term", "Szczepański", "--json")[1])
         self.assertEqual(report["repeated_lines"], [{"term": "Szczepański", "line": SIGNATURE, "edits": 1, "pages": 30}])
         self.assertEqual((report["pages_matched"], report["matches_shown"]), (36, 36))

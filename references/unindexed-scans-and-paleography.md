@@ -74,7 +74,7 @@ Count an event once if both books record it, and keep both locators. If you cann
 
 For one field, trace the entry past any page break to the next entry number. Read only the requested field and necessary context. Cite the heading separately if it defines the event on a different page. Keep a correction with its own margin locator.
 
-Before you exclude someone, reread the name and date separately on the original. Compare each doubtful digit or letter with the same hand. Name the visible stroke that distinguishes the readings. If the stroke is missing, leave the reading open even if two readers favor it over a third.
+Before you exclude someone, reread the name and date separately on the original. Compare each doubtful digit or letter with clear ones by the same hand, first on the same page. Stop where the hand changes: a margin note can be later. Name the visible stroke that distinguishes the readings. If the stroke is missing, leave the reading open even if two readers favor it over a third.
 
 Describe the limit at the field. For a clipped edge, use “outside the crop”. For an empty cell, use “blank” only if you can see the full cell. Reserve `[illegible]` for writing you can see but cannot read. Leave missing text open.
 
@@ -90,26 +90,41 @@ Apply this whenever a handwritten reading affects a genealogical conclusion:
 3. **Inspect full-resolution crops:** Large archival scans are often downscaled in viewers or model vision inputs. Crop the target line + column header + surrounding handwriting from the original file (recording source ID and pixel coordinates). Never use AI generative upscaling/inpainting—synthesized strokes are not documentary evidence.
 4. **Paleographic comparison:**
    - Check end-of-line word wraps even when no hyphen is written.
-   - Compare disputed letters or Roman numerals (e.g., `IX` vs. `X`, cursive `т`/`п`/`н`, `ш`/`щ`, old Latin `s`/`f`) against clear occurrences written by the **same hand** on the same page (noting that later margin notes may be in a different hand).
+   - Letters that are easy to confuse: `IX` and `X`, cursive `т`, `п` and `н`, `ш` and `щ`, old Latin `s` and `f`.
+   - **Old German hand (Kurrent):** `e` looks like a narrow `n`. `u` has the form of `n` with a bow above it, while a straight line above `n` doubles the letter. Long `ſ` looks like `f` or `h`, but `f` has a stroke across the stem and `h` has clearer loops. Compare with an [alphabet table](https://script.byu.edu/german-handwriting/alphabet/gothic-handwriting/animated-lowercase) and with a dated page of the same period. [Names often stand in Latin letters](https://script.byu.edu/deutsche-handschrift/werkzeuge/grundlegende-Richtlinien), and so does a Latin entry. Look for these first, but some clerks wrote names in Kurrent too.
+   - **Days, years and ages in words:** some number words share most of their letters, so check them twice. Examples are Portuguese `sessenta` (60) and `setenta` (70), Polish `dwunastego` (12th) and `dwudziestego` (20th), and German `dreizehn` (13) and `dreißig` (30). Read the same word in the entries before and after. If their order does not settle it, mark the date open. Do not correct a date to fit the order, because late entries break it.
    - For a doubtful capital, read the households next to it. Their surnames show how this clerk writes each letter.
    - If a priest signs in two scripts, use the clear signature to read the doubtful one.
+   - **Two namesakes who both signed:** put the signatures side by side at the same scale. Name the strokes that they share and the strokes that differ. Treat the result as support, not proof: a clerk can sign for a person, a copy of the book can hold copied signatures, and a signature can change with age. A cross or mark gives no comparison.
+   - Log the first and last image of each hand, with a `scan_log.py` note such as `new hand from image 31, signs Fr. Bento`. The letter comparison works only inside one hand. At a change, run the [known-names test](#fuzzy-search-in-local-htrocr-outputs-scriptshtr_searchpy) (`--known`) again. A new hand alone gives no new date or place.
    - Guard against **expectation bias**: knowing a family's surname can trick you into "seeing" it in ambiguous ink. Read the strokes independently and explicitly flag where prior knowledge influenced an uncertain reading.
 5. **High-risk short kinship words:** Misreading one abbreviated word flips an entire tree edge—double-check cursive kinship markers in full household context (e.g., `снъ` [son], `з синами` [with sons] vs. `зять` [son-in-law], `братъ`, `вдова`, `fiul/fiica lui`, `wdowa po`, `filius/filia`, `uxor`).
 6. **Faded pages:** Keep the original untouched. Test gentle contrast adjustment or individual color channels on a working copy and compare back against the raw scan; aggressive sharpening or binarization can erase thin strokes or create phantom letters.
 7. **Disputed words.** For a word that could change the conclusion, consider a blind check by a fresh reader. Provide the scan, exact locator and field to read. Withhold the index, earlier transcription and expected answer. Ask the reader to confirm the volume, image and entry against the source before comparison.
    - If the reader saw an index or prior guess, record that exposure and describe the review as nonblind. State any limits, such as a missing header or lack of a second reader.
-   - Keep both readings if they differ. Count all readings of one scan under one `independence_group`. Neither repeated guesses nor a matching file hash can validate the text.
+   - Keep both readings if they differ. Count all readings of one scan and its crops as one source, under one `independence_group`, also when two readers disagree. Neither repeated guesses nor a matching file hash can validate the text.
+
+### Corrections of one hand
+
+When the user or another reader corrects you, write it down. Keep one table for each hand:
+
+| Hand | Read | Right | Letter form | Image |
+|---|---|---|---|---|
+| Fr. Bento, images 31 to 88 | Lana | Lara | `r` like a short `n` | 34 |
+
+1. Read the table before the next page of the same hand.
+2. If a correction changes how you read a letter, read the earlier pages with that letter again. Change your reading only where the strokes fit.
 
 ### Mark and crop evidence
 
 Use this when a report or a second reader needs to see the exact line.
 
-1. Add a row to [`artifact-region.csv`](vault-templates.md#csv-register-headers-audited-by-scriptsevidence_auditpy). Set the box around the whole entry with its heading, date, parents and witnesses.
+1. Add a row to [`artifact-region.csv`](vault-templates.md#csv-register-headers-audited-by-scriptsevidence_auditpy). Set the box around the whole entry with its heading, date, parents and witnesses. An entry on one page needs one region. For an entry that runs over two pages, add one region for each page, with the same entry in `locator`, and show both crops in order. If you show only the first, call it incomplete: witnesses or a correction can stand on the next page.
 2. Run `python3 scripts/evidence_crop.py --case-dir DIR`. It saves the crop, a page view with the box outlined, and a JSON note with the source, locator and SHA-256.
 3. Open both images. Confirm the row, the entry limits and any correction in the margin. Widen the box if the crop cuts a name.
 4. Show the crop beside its artifact ID, locator and a link to the full scan. Record the reading and reader in the register.
 
-A crop, its page and every reading of it share one `independence_group`. Check neighboring entries for living people before you share a crop or page view. Use `--replace` after you change a box.
+Check neighboring entries for living people before you share a crop or page view. Use `--replace` after you change a box.
 
 ### Exact transcription and optional reading copy
 
@@ -119,9 +134,11 @@ Carry doubtful letters, digits and names through the translation. Preserve the c
 >
 > Translation: “born [April] 18?4”. The third digit remains uncertain.
 
-If two readers disagree, lead with the single shared original. Pair each reading with the reader and locator before you choose between them. Compare the same line and hand. Keep both readings in one source group.
+If two readers disagree, lead with the single shared original. Keep both readings, each with its reader and locator, before you choose between them.
 
 > Vale act 7, line 3. Jo read “1852” on frame 18. Kit read “1857” on the rescan, frame 24. The year remains Unresolved.
+
+**Shortened words.** A raised ending, a dot, a colon or a line over the word marks missing letters ([Portuguese](https://script.byu.edu/portuguese-handwriting/tools/abbreviations) and [German](https://script.byu.edu/german-handwriting/tools/symbols-and-abbreviations) examples). Some words have no mark. Look for the same word written out in the same hand. In a reading copy, put the added letters in square brackets, such as `Ant[oni]o` for `Ant.o`. If two names fit, leave the word short.
 
 For a diplomatic transcription, keep the line breaks, spelling, punctuation and abbreviations. Use line numbers or table cells to locate changes. Mark deletions, insertions and changes of hand where visible. Give a crossed-out name and the name written above it each its own bracket, such as `[crossed out: Anna] [above: Hanna]`. Do not join them into one name, and do not treat the crossed-out one as an alias. Keep stamps and later notes distinct from the original text. Explain editorial brackets if the source also uses brackets.
 
@@ -144,10 +161,11 @@ When scanning hundreds of uniform pages (e.g., the parents' column in a metric b
 python3 scripts/scan_montage.py scans_dir/ --out strips/ --box 0.05,0.10,0.95,0.28 --half auto --contrast 1.3
 ```
 
-- Use Pillow and a separate output directory. Resolve duplicate frame numbers before sampling. The label preserves leading zeroes and identifies the half after rotation. In `auto` mode, expect `right` on a landscape spread and `full` on a portrait page. For the left pages, run the command again with `--half left --prefix left-`. A strip label identifies a frame, not a folio.
+- Use Pillow and a separate output directory. Resolve duplicate frame numbers before sampling. The label preserves leading zeroes and identifies the half after rotation. In `auto` mode, expect `right` on a landscape spread and `full` on a portrait page. For both pages of each spread in one run, use `--half both`. A strip label identifies a frame, not a folio.
 - With `--half`, the box is measured on the chosen half and not on the whole spread. For the outer half of the right page, use `--half right --box 0.5,0,1,1`. On the whole spread, the same strip is `0.75,0,1,1`.
 - Test `--box` on 2–3 sample frames first to ensure wrapped surnames are not clipped. Give each trial its own name, such as `--first 1 --last 3 --prefix trial1-`, because the script never replaces a sheet.
 - Add `--step 2` to sample every second frame.
+- Read the note after each run. It can say how much the sheet shrinks the writing and which `--width` keeps more of it. It also names frames that look like thumbnails: download these in full size before you read names.
 - **Contact strips are for triage only, never final reading:** Open every candidate frame at full resolution to verify the complete entry and surrounding context.
 - Record frames obscured by inserts/damage, duplicate shots, and any skipped frames in your coverage notes.
 - For a local series with known first and last numbers, run `python3 scripts/scan_montage.py scans_dir/ --audit-only --first 1 --last 240`. It lists missing, duplicate, unnumbered and empty files and login pages saved as images (`web_pages`). `unreadable_files` names error messages, blank downloads and files of another type under an image name. It exits with 1 if it finds any. `unsupported_files` counts other formats, such as HEIC or PDF: export those scans before you call a frame missing. Check `outside_range` too: numbered images there mean that the planned range may be wrong. It does not check that each image opens. A gap in filenames can come from the numbering scheme. Check the viewer before you report a missing page.
@@ -181,8 +199,9 @@ python3 scripts/htr_search.py recognized_pages/ --term "Kulesza|Кулеша|К�
 - Supply each script explicitly, for example `--term "Ivanov|Иванов"`. Fuzzy matching tolerates small spelling errors. It cannot supply a transliteration. `pages_in_script_without_term` counts the pages in a script that none of your terms covers. Add a spelling for that script, or check those pages by eye. `pages_in_other_script` names pages in Hebrew, Greek or another script that the search cannot read, and `garbled_files` names pages with wrong letters. Read the first by eye and export the second again. An asterisk is no wildcard. Treat empty folders as gaps.
 - Supply one `Page` per XML file. For PAGE XML, expect line text from `Unicode`, then `PlainText` if needed. If both are empty, check the first available reading per `Word`. Treat missing words as gaps.
 - Pure Python stdlib; handles hyphenated line breaks, Cyrillic/Latin homoglyphs, pre-reform Cyrillic (`ѣ`→`е`, `і`/`ї`→`и`, `ѳ`→`ф`, `ъ`/`ь` removal), Latin diacritics, and adjectival surname endings.
-- **Search for all people of a case at once:** `python3 scripts/htr_search.py recognized_pages/ --people person-register.csv`. It groups the pages by person and lists a surname alone apart, as a weaker lead. It leaves out people who may be living. To search for one of them, add `--term` with the full name. Each hit is a lead to read on the image. If the page may shorten a surname, put the given name with the short form in `normalized_name_variants`: `João Roiz` for `João Lopes Rodrigues`. `Roiz` alone fails, because the search needs a given name and a surname. Keep the name as written on the page. `Roiz` is not always Rodrigues, so compare the same hand. For a direct search, use `--term "Rodrigues|Roiz"`.
-- **Multiple co-occurring terms** (surname + given name + village) rescue pages where a rare surname was garbled by HTR.
+- **Search for all people of a case at once:** `python3 scripts/htr_search.py recognized_pages/ --people person-register.csv`. It groups the pages by person and lists a surname alone apart, as a weaker lead. There it puts a shortened first name first, such as `Ant.o Prata` for Antonio Prata, and marks it `possible short form of the first name` (`possible_short_form` in JSON). It leaves out people who may be living. To search for one of them, add `--term` with the full name. Each hit is a lead to read on the image. If the page may shorten a surname, put the given name with the short form in `normalized_name_variants`: `João Roiz` for `João Lopes Rodrigues`. `Roiz` alone fails, because the search needs a given name and a surname. Keep the name as written on the page. `Roiz` is not always Rodrigues, so compare the same hand. For a direct search, use `--term "Rodrigues|Roiz"`.
+- **Multiple co-occurring terms** (surname + given name + village) rescue pages where a rare surname was garbled by HTR. The first line of the output counts the pages that hold all terms (`pages_with_all_terms` in JSON): read these first. `lines_apart` warns that the terms stand so far apart that they may belong to two entries. `pages_with_name_between` lists pages with another name between the words of a term, and a line `possible short form` shows a shortened name such as `Ant.o`, which counts as no match. If nothing matches, `nearest_spellings` gives words outside the limit: look at the image before you accept one. `[written apart]` marks a name that the page writes as two words, such as `Mc Donald` for `McDonald` or `La Cour` for `Lacour`: compare it with the image.
+- **To share a result:** `--json --no-text` leaves out page lines, names and search terms. File names stay, and they can name a person: rename such files or do not share the result.
 - **Test the search before you trust a miss.** Read 10 or more names on the images, from several pages and hands. Save them in a private CSV with the columns `file` and `term`. In `file`, write the page file, its path or the file name of the scan. Then run the same settings:
 
   ```bash
@@ -191,6 +210,11 @@ python3 scripts/htr_search.py recognized_pages/ --term "Kulesza|Кулеша|К�
 
   The result gives names found, missed and unchecked. A missed name shows the `closest_line` on its page and the edits it needs, so you can see if a wider `--max-edits` would find it. It counts exact and loose finds apart (`exact_count`, `loose_count`). Check `matched_text`, since a loose match can hit another word. If the search finds 6 of 10 known names, say so beside any miss and read the likely pages by eye. A small sample describes those pages and hands alone.
 - **Triage only:** Matched words on one page may belong to different acts; verify every hit on the scan image. Zero HTR hits never proves absence—record the HTR tool/version, pages without text, and visually check narrow high-probability windows.
+- **Record a text search of a whole book** as one row in [`search-log.csv`](vault-templates.md#csv-register-headers-audited-by-scriptsevidence_auditpy), without names of living people. Only images that someone opened go into `scan_log.py`. A lookup on one page needs no row. An example in the order of the headers:
+
+  ```csv
+  S-0012,2026-11-26T14:05:00+00:00,P-0003,Baptism of Jan Roe,Roe|Row + Jan,Polish,"Parish C, baptisms 1820, images 1-400","htr_search.py, --max-edits 1. Text on 388 of 400 images. Known names: 8 of 10 found",partial,,12 images without text,"Read by eye: images 44-55 and each hit"
+  ```
 
 ## 5. Record-Type-Specific Reading Tactics
 

@@ -116,7 +116,7 @@ class TestSheets(Folder):
         """Q787"""
         self.save("f1.png", size=(600, 900))
         self.assertEqual(self.build("--half", "auto")[2], "Frames: 1; sheets: 1\n")
-        self.save("f1.png", size=(900, 600))
+        self.save("f1.png", size=(1800, 1200))
         for half in ("left", "right", "none"):
             self.assertEqual(self.build("--half", half, "--prefix", half)[2], "Frames: 1; sheets: 1\n")
 
@@ -151,7 +151,7 @@ class TestSheets(Folder):
                 folder = self.root / f"s{n}"
                 folder.mkdir()
                 for number in numbers:
-                    Image.new("L", (60, 40)).save(folder / f"f{number}.png")
+                    Image.new("L", (1200, 800)).save(folder / f"f{number}.png")
                 err = self.run_tool(scan_montage, folder, "--out", folder / "o", "--box", "0,0,1,1", "--step", 2)[2]
                 self.assertEqual((err.count("\n"), "Sampling" in err), (1, False))
 

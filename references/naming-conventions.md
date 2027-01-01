@@ -23,7 +23,7 @@ Reviewed: 2026-12-01.
 2. **Scribes wrote what they heard** — accent, dialect, and scribe's native language all affect spelling
 3. **Always search variant spellings** — use wildcards when databases support them (e.g., `Kul*` to catch Kulesza, Kulesh, Kuleszanka)
 4. **Women's surnames change** — maiden name, married name, and widow's form may all differ
-5. **Indexes inherit scribe errors** — if the original says "Żobinca" instead of "z Sobisów," the index will too
+5. **Indexes keep reading errors** — if someone misread "z Sobisów" as "Żobinca," the index has the error. Search for both
 
 ---
 
@@ -221,7 +221,7 @@ Latin was used in Catholic records across Europe. Common patterns:
 | Catharina | Katarzyna | Екатерина | Catherine | Katharina |
 | Marianna | Marianna | Марианна | Mary Ann | Marianne |
 
-After `filius` or `filia`, the parent's name stands in the genitive: `filius Joannis et Catharinae` is the son of Joannes and Catharina. Change `Joannis` to Joannes, `Adalberti` to Adalbertus, `Francisci` to Franciscus and `Stanislai` to Stanislaus before you search an index. For the text of a page, search the written form too: `python3 scripts/htr_search.py page.txt --term "Joannes|Ioannis"` finds `Filius Ioannis et Mariæ`, but `Joannes` alone does not. Use the `I` form only where the hand writes it. Keep the original spelling in the quotation.
+After `filius` or `filia`, the parent's name stands in the genitive: `filius Joannis et Catharinae` is the son of Joannes and Catharina. Change `Joannis` to Joannes, `Adalberti` to Adalbertus, `Francisci` to Franciscus and `Stanislai` to Stanislaus before you search an index. For the text of a page, `python3 scripts/htr_search.py page.txt --term "Joannes"` also finds `Filius Ioannis et Mariæ`. Keep the original spelling in the quotation.
 
 ---
 
@@ -250,10 +250,8 @@ When Polish/Lithuanian territories came under Russian rule (post-1795 partitions
 ## Common Traps
 
 1. **Same person, multiple surnames**: A woman's maiden name, married name, and "z [maiden]" form may all appear as if they are different people
-2. **Scribe errors perpetuated**: If a scribe misread "z Sobisów" as "Żobinca," the index preserves the error — search for both
-3. **Patronymic ≠ surname**: In Russian records, "Юлианович" is a patronymic (father's name Julian), not a surname
-4. **A godmother's surname:** without a word such as *devitsa* (maiden) or “daughter of”, it is most often her married name. Do not use it as her birth family. In Latin books of Polish lands, *de* before a surname marks the birth family: *Adam et Regina de Kalinskie Karlowskich* means Adam Karłowski and Regina, born Kalińska. In older entries both parents can stand under the husband's surname.
-5. **"z" confusion**: Polish "z" means "from/née" — "Marianna z Dembskich" means "Marianna née Dembska," not "Marianna from Dembski"
-6. **Mother's maiden name in birth records**: Usually recorded as "z [surname in genitive]" — crucial for connecting families
-7. **Spelling stabilizes over time**: Earlier records have wilder variation. The same family's surname may only stabilize in the 1880s–1900s
-8. **Different scripts**: Same record might exist in Latin script AND Cyrillic script (church + civil copies) — search both
+2. **Patronymic ≠ surname**: In Russian records, "Юлианович" is a patronymic (father's name Julian), not a surname
+3. **A godmother's surname:** without a word such as *devitsa* (maiden) or “daughter of”, it is most often her married name. Do not use it as her birth family. In Latin books of Polish lands, *de* before a surname marks the birth family: *Adam et Regina de Kalinskie Karlowskich* means Adam Karłowski and Regina, born Kalińska. In older entries both parents can stand under the husband's surname.
+4. **Polish "z" + surname in the genitive**: the maiden name. "Marianna z Dembskich" means "Marianna née Dembska," not "Marianna from Dembski". Birth records usually name the mother this way, which connects families
+5. **Spelling stabilizes over time**: Earlier records have wilder variation. The same family's surname may only stabilize in the 1880s–1900s
+6. **Different scripts**: Same record might exist in Latin script AND Cyrillic script (church + civil copies) — search both

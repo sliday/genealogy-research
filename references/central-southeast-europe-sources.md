@@ -2,7 +2,7 @@
 
 Reviewed: 2026-12-01. Recheck links, coverage and access before use.
 
-An index covers only part of the books. On a miss, check its coverage for the parish, event and year. Then browse the register. Record what you checked: service, parish, event, years and spellings. Use each service by hand unless [source access](source-access-catalog.md) lists an API or export. For search steps and services without a border, see [worldwide sources](worldwide-sources.md).
+An index covers only part of the books. On a miss, check its coverage for the parish, event and year. Then browse the register. [No book online?](worldwide-sources.md#no-book-online) Record what you checked: service, parish, event, years and spellings. Use each service by hand unless [source access](source-access-catalog.md) lists an API or export. For search steps and services without a border, see [worldwide sources](worldwide-sources.md).
 
 **Tell the user:** an index entry and the register it comes from are one source, not two.
 
@@ -42,6 +42,11 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 | **Hrant Dink Foundation archive / Houshamadyan** — https://archive.hrantdink.org/?l=en ; https://www.houshamadyan.org/ | Armenian community, place, school, family, testimony, photograph and memory collections from former Ottoman localities | Institutional/community sources; preserve collection provenance and distinguish testimony from civil/parish evidence. |
 | **Matricula** — https://data.matricula-online.eu/ | Church-register images from participating archives | Free/manual. Check the listed countries and dioceses. Its terms ban scripts and AI agents: ask the user to open it. |
 | **FamilySearch Slovakia** — familysearch.org | Slovak church books (images) | Free/manual |
+
+**Closed civil records** (checked 2027-01-01). Close family can often get a copy earlier.
+
+- **Czechia:** open 100 years after the entry for births, 75 for marriages and 30 for deaths ([act 301/2000, § 25b](https://www.dauc.cz/predpisy/1498/301-2000-sb)).
+- **Hungary:** open 110 years after the book was closed for births, 86 for marriages and 30 for deaths ([act I of 2010, § 93/A](https://net.jogtar.hu/jogszabaly?docid=a1000001.tv)).
 
 ## Find the right Czech village
 
