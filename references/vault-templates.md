@@ -213,9 +213,52 @@ people:
 [Status and reasoning, or "open" with the next step]
 ```
 
+## Session Sheet
+
+### `research-state.md` (Compact Session Continuity Sheet)
+
+Save this sheet at the first stop of a case that lasts more than one session. A case with one line needs only `Question`, `Answers and Decisions`, `Waiting For` and `Resume Point`. Write the last finding with its grade in `Resume Point`. Such a case needs no CSV register. A lookup in light mode creates no file.
+
+```markdown
+# Research State: [Family / Case]
+
+## Question
+[the family's question, in their words]
+
+## Verification Queue
+<!-- one line per step: question/edge -> source -> exact check -> dependency -->
+- [ ]
+
+## Known losses and gaps
+<!-- Place / office / denomination | record type and copy | dates | survival | online / index | pages read | source and locator / date checked | next route -->
+-
+
+## Blocked Routes
+<!-- source, blocker (login / CAPTCHA / paywall / offline), date, user action needed -->
+-
+
+## Excluded Candidates
+<!-- person_id or label, discriminating reason, supporting artifact IDs -->
+-
+
+## Open Questions for User
+-
+
+## Answers and Decisions
+<!-- date | question | answer or decision, also “does not know” and “no”. Answers can name living people: keep this file private -->
+-
+
+## Waiting For
+<!-- who | what (reply, photo, answer) | sent on | reference number | reply date, if the archive gave one | last asked. Remove a line when it arrives -->
+-
+
+## Resume Point
+<!-- Date and time zone | image log and unit | actual coverage | gaps | exact next step -->
+```
+
 ## PROCESS.md Template
 
-Maintain this file at the project root:
+Optional, beside the session sheet. Keep it at the project root:
 
 ```markdown
 # Research Process: [Family Name]
@@ -312,37 +355,9 @@ Maintain this file at the project root:
 
 For complex, multi-branch, or auditable investigations, maintain lightweight CSV registers alongside (or instead of) Obsidian notes, and validate them with `python3 scripts/evidence_audit.py --case-dir CASE_DIR`. Keep private case files outside the skill repository.
 
-### `research-state.md` (Compact Session Continuity Sheet)
-
-```markdown
-# Research State: [Family / Case]
-
-## Verification Queue
-<!-- one line per step: question/edge -> source -> exact check -> dependency -->
-- [ ]
-
-## Known losses and gaps
-<!-- Place / office / denomination | record type and copy | dates | survival | online / index | pages read | source and locator / date checked | next route -->
--
-
-## Blocked Routes
-<!-- source, blocker (login / CAPTCHA / paywall / offline), date, user action needed -->
--
-
-## Excluded Candidates
-<!-- person_id or label, discriminating reason, supporting artifact IDs -->
--
-
-## Open Questions for User
--
-
-## Resume Point
-<!-- Date and time zone | image log and unit | actual coverage | gaps | exact next step -->
-```
-
 ### `archive-visit.md` (Printable List for an Archive Visit)
 
-Make it when the user plans a visit or asks for work to do offline. Skip it for a lookup, or if all pages are online. Use one table per archive, one row per check, the most useful row first. Export it to PDF or HTML in landscape and leave the last column wide.
+Make it when the user plans a visit or asks for work to do offline. Skip it for a lookup, or if all pages are online. Use one table per archive, one row per check. Put the most useful file first and keep all checks of one file together, so the user orders it once. If the archive limits the files a day, add a row “End of day 1” after the last file of that day. Export it to PDF or HTML in landscape and leave the last column wide.
 
 ```markdown
 # [Archive], [address]: visit on [date]
@@ -352,7 +367,11 @@ Opening days, order rules, photos: [answer, source, date checked]
 |---|-------|----------------------------------------|-------------|--------------|------------------|---------------------------------------------|
 | ☐ | Mill | f. 12, inv. 3, file 45 | Marriages 1860–1862 | from f. 14; act unknown | Jan Roe: who were his parents? | |
 
-Tick a row when you have read it. A tick without text means no match.
+Tick a row only if you read its whole range. A tick without text means no match in that range.
+If you stop early, leave the box empty and write “read to folio ...”.
+If you did not get the file, leave the box empty and write why: lost, on loan, in repair, closed, or not ordered.
+If the archive allows photos, take three for each find: the cover or label with the call number,
+the whole page with its folio, and the entry close up. Write their numbers in the last column.
 ```
 
 - A viewer image number does not find a page in a paper book. Give the folio, act or date. If you know only the image, say so.

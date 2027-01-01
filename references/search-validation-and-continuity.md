@@ -108,7 +108,7 @@ python3 scripts/scan_log.py --case-dir "$CASE" --unit "Archive B, vol. 4, births
 python3 scripts/scan_log.py --case-dir "$CASE" --unit "Archive B, vol. 4, births 1872" --resume
 ```
 
-To find an earlier unit, list exact labels with counts of read and pending images. With several units, the helper also names the next image of the newest ones, newest first. If the user says “go on”, start with the first. It keeps next steps in words out of this list, because they can name people: read them with `--resume`. To check a numeric plan without notes, use its exact label and range.
+To find an earlier unit, list exact labels with counts of read and pending images. With several units, the helper also names the next image of the newest ones, newest first. Units with a finished step come last. If the user says “go on”, compare the date of the `Resume Point` in `research-state.md` with the `last_entry` of the first open unit in that list. Start from the newer of the two. The helper keeps next steps in words out of this list, because they can name people: read them with `--resume`. To check a numeric plan without notes, use its exact label and range.
 
 ```sh
 python3 scripts/scan_log.py --case-dir "$CASE" --list-units
@@ -118,11 +118,11 @@ python3 scripts/scan_log.py --case-dir "$CASE" --unit "Archive B, vol. 4, births
 
 In this example, the plan contains five images. With 031 partial and no other entries, expect zero read, one pending and four unlogged. Start at `first_unlogged` (030) for new work or `first_incomplete` (031) for review. A null value means none in that range. Count the last status per exact image ID. Keep labels private too.
 
-Use the same unit label for the same source, volume and search question. Preserve the exact image ID, including any leading zeros. Put the folio, act, observation and any saved file reference in the note. Use a short description of the blocker for inaccessible images.
+Use the same unit label for the same source, volume and search question. For a new question on the same book, keep the label and start the added part with “search”, such as “..., search Lee”. The helper then names an earlier read of that book. Check its notes for leads first: its pages do not count as read for the new question. Preserve the exact image ID, including any leading zeros. Put the folio, act, observation and any saved file reference in the note. Use a short description of the blocker for inaccessible images.
 
 - Use `read` for full inspection of the relevant entry or page. State the finding or “no match on this page” in the note.
 - Use `partial`, `unreadable`, `blocked`, `triaged` or `skipped` for incomplete work. One smudged entry or an unread margin makes the page `partial`. A page that shows only a loading sign is `blocked`. Log thumbnail or OCR checks as `triaged`. None establishes absence.
-- Set `--next` to the next frame or action, including a return to a skipped image. Stop the run if a save fails.
+- Leave `--next` out if the next image follows in order: the save prints it. Else set it to the next frame or action, including a return to a skipped image. Stop the run if a save fails.
 
 The helper appends one timestamped line to `scan-log.jsonl` without CSV setup. Use `--resume` after a break. Read `last.next`. If you had checked an earlier page again, start at `next_unlogged` or take `next_step` instead. Check `pending` for earlier gaps. A later `read` clears the image from `pending` and keeps the earlier note.
 
@@ -130,7 +130,7 @@ For a consecutive numeric plan, add `--range 030 034` to the resume command. Mat
 
 At handoff, compare the planned places, periods and series with the actual review. Name each omission and the reason. A complete log proves neither page legibility nor full coverage of the historical series.
 
-Review the notes since the last handoff (`--resume --list-notes --since 2026-05-02`) for findings that still need citations in the tracker. If the last line ends mid-entry, preserve the original log. Recover complete lines in a separate private folder. Check the last image again before you resume.
+Review the notes since the last handoff (`--resume --list-notes --since 2026-05-02`) for findings that still need citations in the tracker. `--list-units --list-notes --since DATE` gives the new notes of all books. Equal notes on consecutive images share a line. If a line points to a later entry for its image, read both: the later one can correct the first or add to it. If the last line ends mid-entry, preserve the original log. Recover complete lines in a separate private folder. Check the last image again before you resume.
 
 ### Set a stop point and find a year
 
@@ -148,7 +148,7 @@ python3 scripts/scan_log.py --case-dir "$CASE" --unit "Parish C, baptisms, no in
   --stop-after 60 --then "Draft the archive request for the 1820 marriage book and ask the user to send it."
 ```
 
-Until then, each save prints how many images are left (`stop_point_left` in `--resume`). From the 60th image on, each save and `--resume` name that step (`stop_point`). The limit counts every image logged in this unit, also blocked ones. `stop_point_images` tells how many you read. Give the user your recommendation there: the step you saved, the pages read and the odds that remain. When the step is done, save the last image again with the same status and `--then done`, so a later session does not take it twice. A contact sheet or double page logged as `001-012` or `008-009` counts as 12 or 2 images, up to 50. Raise the limit only if a finding gives a reason, and write the new total: `--stop-after 100` for 40 more.
+Until then, each save prints how many images are left (`stop_point_left` in `--resume`). If the book ends first, write `--next "end of book"`: the save then names the agreed step and the images still open. From the 60th image on, each save and `--resume` name that step (`stop_point`). The limit counts every image logged in this unit, also blocked ones. `stop_point_images` tells how many you read. Give the user your recommendation there: the step you saved, the pages read and the odds that remain. When the step is done, save the last image again with the same status and `--then done`, so a later session does not take it twice. A contact sheet or double page logged as `001-012` or `008-009` counts as 12 or 2 images, up to 50. Raise the limit only if a finding gives a reason, and write the new total: `--stop-after 100` for 40 more.
 
 Without `--range`, `--resume` lists images that you jumped over in `skipped`. If the log has a second copy, such as `scan-log 2.jsonl`, the helper names it. Compare the two before you go on. Add `--year` as a plain number when you read a date on an image. The helper questions a year 30 or more years after the dated image before it. If you misread it, log the image again with `--year unknown`. Then ask where another year starts:
 
@@ -163,6 +163,16 @@ One reading by eye can miss an entry. Before you call a range empty, read a few 
 
 ### Resuming cleanly after a break
 
+When the user returns after a break, open with at most three sentences: the question, the last finding with its grade, and the next step. Call a Possible finding possible and not sure. If nothing is found yet, say that no record names the person yet and which pages were read. Use names and places, not register IDs. Then start that step without asking, unless it needs an approval or a login. If the user says “go on” in the same session, skip the recap.
+
+If the user brings a question, a paper or a reply, deal with that first. Then name the next step in one sentence, without the recap and without a question about `Waiting For`.
+
+On a return or a “go on” after a break, look into the case folder. If `online-changes.md` has rows marked `approved` or `saved`, name them and [read those profiles](online-tree-updates.md#change-one-person-at-a-time) before you change a tree again. Name `planned` rows in one sentence; they need a yes, not a login. Otherwise do not mention the file.
+
+> We are looking for the parents of Jan Roe of Mill. His mother was Ewa Roe (Probable, from his baptism in 1872). I now read on in the Mill marriages at image 41.
+
+Before you ask anything, read `Answers and Decisions` in `research-state.md`. Do not repeat a question that has an answer there, also “does not know” or “no”. If `Waiting For` has a line that nobody has asked about yet, add one question after the three sentences: whether it has arrived. Write the date under `last asked` and go on without waiting for the answer. Ask again only after the reply date that the archive gave, or else after about a month. If nothing is due or the list is empty, ask nothing.
+
 Check the edition before you reuse a frame number. Match a folio, entry number and nearby text against the last observation. In a new scan, record both frame numbers for a confirmed match. Leave unmatched pages unchecked. Resume from the last confirmed entry and inspect any inserts.
 
 Start the update with the decision that changed. Use the actual earlier grade. If none exists, state the current grade without inventing a change.
@@ -175,7 +185,7 @@ For a checkpoint after several finds, use four short parts: **new**, **confirmed
 
 During a read, a checkpoint is a statement. At a find, and about every 20 images, send one line with the range read, finds, gaps and images left. End it without a question and open the next image in the same turn. The report at the stop point gives your recommendation and can end the turn.
 
-> Images 40 to 60 read, no match. Image 52 is torn. 39 images left. I read on at 61.
+> Images 40 to 60 done. No match on the pages I could read. Image 52 is torn and stays open. 39 images left. I read on at 61.
 
 For an unchanged decision, name the detail that changed and the remaining gap. Count two views of one entry once.
 
@@ -196,7 +206,9 @@ For a correction, keep both readings in the tracker. Recalculate dependent dates
 
 ### Bring back the results of an archive visit
 
-Enter each filled row of the [visit list](vault-templates.md#archive-visitmd-printable-list-for-an-archive-visit) in the tracker: who read it, date, call number, folio, the words as copied and the photo file. A tick without text means “read by the user, no match”. A row without a tick or text stays unread. Attribute the reading to the user until you have read a photo of the page yourself.
+Ask for one photo of each filled sheet and for the photos of the records. Read the rows back in a short table and ask only about words that you cannot read. If the user has already typed the results, ask for no photo of the list. Still ask for a photo of each record with a find.
+
+Enter each filled row of the [visit list](vault-templates.md#archive-visitmd-printable-list-for-an-archive-visit) in the tracker: who read it, date, call number, folio, the words as copied and the photo file. A tick without text means “read by the user, no match” in the whole range of the row. Log “read to folio 40” as `partial` and keep the rest unread. If the user did not get the file, log the row as `blocked`, with the reason from the list. A row without a tick or text stays unread. Keep the original file name of each photo in the tracker, and save a copy in `sources/` under its call number and folio. Attribute the reading to the user until you have read a photo of the page yourself.
 
 > Row 2: read by the user on 4 May, f. 12v, act 9, “Jan, son of Ewa”, photo IMG_0412. Row 3: empty, so 1862 stays unread.
 

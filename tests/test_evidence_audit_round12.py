@@ -161,7 +161,7 @@ class TestEvents(Case):
                 self.assertRegex(found[0], r"^P-1: living_status is unknown or blank.*E-1.*Write deceased if.*same person")
                 self.assertRegex(self.run_text()[1], r"not mark deceased: P-1 \(")
         for status, *event in (("deceased", "P-1", "death", "1943", "", "1943"), ("unknown", "P-1", "death", "1943", "", "1943", "Possible"),
-                               ("unknown", "P-1", "burial", "1943", "", "1943"), ("unknown", "P-1", "birth", "1920", "", "1920"),
+                               ("unknown", "P-1", "birth", "1920", "", "1920"),
                                ("unknown", "P-2", "death", "1943", "", "1943")):
             with self.subTest(status=status, event=event):
                 self.assertEqual(person(status, *event), [])

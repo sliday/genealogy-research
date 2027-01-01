@@ -345,7 +345,7 @@ class TestGedcomCompareRound17(unittest.TestCase):
         people = "".join(f"0 @I{n}@ INDI\n1 NAME Jan{n} /Mill/\n1 BIRT\n2 DATE 1800\n1 DEAT\n2 DATE 1870\n" for n in range(30))
         report = self.check(people + "0 @I99@ INDI\n1 OCCU Smith\n")
         self.assertEqual(report["citation_gaps_by_type"], {"uncited_assertions": {"BIRT": 30, "DEAT": 30, "NAME": 30, "OCCU": 1}, "tree_only_facts": {}, "citations_without_page": {}})
-        self.assertIn("Assertions without SOUR citation: 91\n  By type: BIRT 30, DEAT 30, NAME 30, OCCU 1\n  - line 6: ", self.text)
+        self.assertIn("Assertions without SOUR citation: 91\n  By type: BIRT 30, DEAT 30, NAME 30, OCCU 1\n  - line 7: ", self.text)
         cited = "".join(f"0 @I{n}@ INDI\n1 NAME Jan{n} /Mill/\n2 SOUR @S1@\n1 SOUR @S1@\n" for n in range(8))
         report = self.check(cited + BOOK)
         self.assertEqual(report["citation_gaps_by_type"]["citations_without_page"], {"NAME": 8, "whole record": 8})

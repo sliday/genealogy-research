@@ -172,7 +172,7 @@ class TestSaveNotes(Log):
         rows = [json.loads(line) for line in (self.root / "scan-log.jsonl").read_text(encoding="utf-8").splitlines()]
         code, out, _ = self.run_tool(scan_log, "--case-dir", self.root, "--list-units")
         unit, = json.loads(out)["units"]
-        self.assertEqual((code, unit["unit"], unit["last_entry"]), (0, "Mill", rows[-1]["timestamp"]))
+        self.assertEqual((code, unit["unit"], scan_log.moment(unit["last_entry"])), (0, "Mill", scan_log.moment(rows[-1]["timestamp"])))
 
     def test_names_skipped_images(self):
         """Q1057"""

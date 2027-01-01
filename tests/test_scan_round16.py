@@ -281,7 +281,7 @@ class TestLog(Log):
                     scan_log.main(["--case-dir", str(self.root), *args])
             self.assertEqual(stop.exception.code, 2)
             return err.getvalue()
-        given = ("--unit", "Vol G", "--image", "013", "--status", "read", "--note", "no match")
+        given = ("--unit", "Vol G", "--image", "cover", "--status", "read", "--note", "no match")
         err = run(*given)
         self.assertEqual(len(err.splitlines()), 1)
         self.assertIn("This save lacks --next", err)

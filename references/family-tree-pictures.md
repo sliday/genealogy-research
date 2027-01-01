@@ -34,7 +34,7 @@ A person known only from parish books shows the baptism and burial years, such a
 
 - **Language:** `--lang` takes `en`, `ru`, `uk`, `pl`, `lv`, `de`, `es` or `fr`. It changes the labels, not the names.
 - **A large tree:** the helper draws up to 5,000 people. A sheet with hundreds of people is wide and low. For a print, take one part with `--person @I12@ --generations 3`. `--focus` means the same as `--person`, in both helpers.
-- **Print:** press “Print poster” and save as PDF. `--paper A1` sets the size. A note says if the names are too small to read on that paper, or if the sheet is larger than A0. Pass the advice on.
+- **Print:** press “Print poster” and save as PDF. `--paper` takes `A4` to `A0`. A note says if the names are too small to read on that paper, or if the sheet is larger than A0. Pass the advice on.
 - **A file to send:** many phones open a PDF more easily than a web page. Make it yourself instead of asking the user to print. Use the full path of the page:
 
   ```sh
@@ -52,6 +52,22 @@ python3 scripts/ancestor_fan.py family.ged --person @I1@ -o ancestors.html --pap
 ```
 
 The person stands in the center, and each ring is one generation back. A wide sector has more known ancestors behind it. Siblings and second marriages do not appear. The poster holds up to ten generations of ancestors. If names do not fit, choose larger paper or fewer `--generations`.
+
+## Put a picture in a report
+
+The report template has a place for a picture. Draw the round poster as SVG, in the folder of the report:
+
+```sh
+python3 scripts/ancestor_fan.py family.ged --person @I1@ --paper A4 --generations 4 -o fan.svg
+```
+
+```html
+<figure class="docfig"><a href="fan.svg"><img src="fan.svg" alt="Ancestors of Ada Roe, four generations"></a></figure>
+```
+
+The link opens the full picture, which a reader needs on a phone. More generations are too small to read in a report: send that poster as its own file.
+
+`family_tree.py` writes a web page, so make a PNG of it first (see “A file to send”). Keep the grades and sources in the evidence table, because the picture shows none. Then run `python3 scripts/build_pdf.py --html report.html --check-only`.
 
 ## Before the user shares it
 

@@ -290,14 +290,14 @@ class TestFamilyTreeRound17(Folder):
     # Input
 
     def test_a_loop_names_the_people_and_the_families(self):
-        message = self.draw(indi("A", "Aldis /Kalns/"), indi("B", "Berta /Kalna/"), indi("C", "Celma /Kalna/"), indi("D", "Dana /Kalna/"),
+        message = self.draw(*(indi(ref, name, "1 DEAT", "2 DATE 1900") for ref, name in (("A", "Aldis /Kalns/"), ("B", "Berta /Kalna/"), ("C", "Celma /Kalna/"), ("D", "Dana /Kalna/"))),
                             fam("F1", *members("A", "", "B")), fam("F2", *members("", "B", "A", "C")), fam("F3", *members("", "C", "D")), code=2)
         self.assertIn("@A@ is their own ancestor", message)
         self.assertIn("@A@ is a parent of @B@ in @F1@, @B@ is a parent of @A@ in @F2@", message)
         for value in ("@C@", "@D@", "@F3@", "Aldis", "Berta"):
             self.assertNotIn(value, message)
-        self.assertIn("@A@ is a parent of @A@ in @F1@", self.draw(indi("A", "Aldis /Kalns/"), fam("F1", *members("A", "", "A")), code=2))
-        ring = [indi(f"I{n}", "Ivars /Kalns/") for n in range(300)] + [fam(f"F{n}", *members(f"I{n}", "", f"I{(n + 1) % 300}")) for n in range(300)]
+        self.assertIn("@A@ is a parent of @A@ in @F1@", self.draw(indi("A", "Aldis /Kalns/", "1 DEAT", "2 DATE 1900"), fam("F1", *members("A", "", "A")), code=2))
+        ring = [indi(f"I{n}", "Ivars /Kalns/", "1 DEAT", "2 DATE 1900") for n in range(300)] + [fam(f"F{n}", *members(f"I{n}", "", f"I{(n + 1) % 300}")) for n in range(300)]
         message = self.draw(*ring, code=2)
         self.assertLess(len(message), 700)
         self.assertRegex(message, r"and \d+ more links")
@@ -347,7 +347,7 @@ class TestFamilyTreeRound17(Folder):
             with self.subTest(lines=lines):
                 self.assert_hidden(self.draw(self.zelma(*lines)))
         self.draw(indi("S", "Zel", "2 CONC ma /Slep", "2 CONC enā/", *born()), flags=("--title", "Zelma Slepenā"))
-        self.assertIn("the title names @S@, a person whom the picture hides", self.err)
+        self.assertIn("the title names the person at line 3, whom the picture hides", self.err)
 
     def test_wrong_paths_get_one_clear_sentence(self):
         source = self.root / "in.ged"
@@ -422,7 +422,7 @@ class TestFamilyTreeRound17(Folder):
                 people = [indi(x, f"{x} /Kalns/", *born(1851)) for x in "ABC"]
                 message = self.draw(*people, fam("F", *(f"1 {tag} @{x}@" for tag, x in zip(tags, "ABC"))), code=2)
                 self.assertIn("@F@", message)
-        self.assertIn("@A@", self.draw(*parents, indi("A", "Cits /Kalns/"), code=2))
+        self.assertIn("@A@", self.draw(*parents, indi("A", "Cits /Kalns/", *born(1851)), code=2))
         self.assertIn("no people", self.draw(code=2))
         self.assertIn("gedcom_check.py", self.draw(*parents, "text from a broken note", code=2))
         self.draw(*parents, fam("F", *members("A", "NONE", "B")))

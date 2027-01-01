@@ -226,14 +226,17 @@ class TestTreeRound6(unittest.TestCase):
         self.assertEqual(self.chronology(self.family("1892")),
                          ["@C@: born after the death of mother @P@ (BIRT line 13, @P@ DEAT line 9)"])
         self.assertEqual(self.chronology(self.family("1892", role="HUSB")), [])
-        for change in ({"child": "1890"}, {"child": "1880"}, {"child": "ABT 1850"}, {"child": "BEF 1870"},
-                       {"child": "1879/80"}, {"child": "@#DJULIAN@ 1850"}, {"child": "1850", "parent": "AFT 1880"},
+        for change in ({"child": "1890"}, {"child": "1880"}, {"child": "ABT 1850"},
+                       {"child": "1879/80"}, {"child": "@#DJULIAN@ 1850"},
                        {"child": "1850", "link": "\n2 STAT challenged"}, {"child": "1850", "link": "\n2 STAT disproven"},
                        {"child": "1850", "link": "\n2 PEDI adopted"}, {"child": "1892", "link": "\n2 PEDI foster"},
                        {"child": "1850", "link": "\n1 ADOP\n2 FAMC @F@"}, {"child": "1850", "chil": "\n2 _MREL Step"},
                        {"child": "1850", "link": "\n2 _MREL step"}):
             with self.subTest(change=change):
                 self.assertEqual(self.chronology(self.family(**change)), [])
+        for change in ({"child": "BEF 1870"}, {"child": "1850", "parent": "AFT 1880"}):
+            with self.subTest(change=change):
+                self.assertEqual(self.chronology(self.family(**change)), ["@C@: born before parent @P@ (BIRT line 13, @P@ BIRT line 7)"])
         self.assertEqual(len(self.chronology(self.family("1850", link="\n2 PEDI birth", chil="\n2 _MREL Natural"))), 1)
 
     # Structure
