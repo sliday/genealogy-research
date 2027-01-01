@@ -6172,8 +6172,11 @@ def _same_events(old: Node, new: Node, tag: str) -> tuple[list[tuple[Node, Node]
         return tuple(map(_place_parts, event.values("PLAC")))
 
     def text(event: Node) -> tuple[str, str]:
-        return tuple(" ".join(unicodedata.normalize("NFC", v).casefold().split()) for v in (flatten_conc(event), _source_text(event, "TYPE")))
+        if id(event) not in texts:
+            texts[id(event)] = tuple(" ".join(unicodedata.normalize("NFC", v).casefold().split()) for v in (flatten_conc(event), _source_text(event, "TYPE")))
+        return texts[id(event)]
 
+    texts = {}
     left, right, pairs = old.find(tag), new.find(tag), []
     # The surest match comes first, so a new event cannot take the partner of an old one.
     for key in (Node.fingerprint, lambda e: (dates(e), places(e), text(e)), lambda e: any(text(e)) and (dates(e), text(e)), lambda e: dates(e) and (dates(e), places(e)), dates,

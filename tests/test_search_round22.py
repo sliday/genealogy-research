@@ -376,6 +376,66 @@ class TestReview(Pages):
             with self.subTest(term=term):
                 self.assertIsNotNone(self.hits(term, text))
 
+    def test_living_name_behind_a_first_name(self):
+        for dead, living, text, shown in (("Ana Lis", "Bento Lis", "Ana. Bento Lis", "Ana. [name withheld]"), ("Ana Lis", "Bento Lis", "Ana; Bento Lis", "Ana; [name withheld]"),
+                                          ("Ana Lis", "Bento Lis", "Ana Bento Lis", "Ana [name withheld]"), ("Ana da Luz Silva", "Bento Silva", "Ana da Luz. Bento Silva", "Ana da Luz. [name withheld]"), ("Karl Weber", "Carl Weber", "Karl Carl Weber", "Karl [name withheld]")):
+            with self.subTest(text=text):
+                self.register(dead, (living, "living"))
+                self.write(p=text)
+                self.assertIn(shown, self.people())
+                self.assertNotIn(living, self.people() + self.people("--json"))
+        self.assertEqual(self.full("Ana Lis", "Ana. Bento Lis"), [])
+
+    def test_names_in_small_letters_and_capital_e(self):
+        for name, text in (("Ana da Luz da Silva", "ana da luz da silva"), ("João Bento E Silva", "João Bento"), ("João Bento E Silva", "João Bento E Silva")):
+            with self.subTest(name=name, text=text):
+                self.assertEqual(self.full(name, text), [text])
+        self.assertIn("[whole name]", self.people())
+
+    def test_surname_above_another_first_name(self):
+        self.assertEqual(self.full("Ana Lima Lopes", "Ana\nLima Lopes, Eva"), [])
+        self.assertIn("'Lima Lopes, Eva'", self.people())
+        self.assertEqual(self.full("Ana Lima Lopes", "Ana\nLima Lopes, lavradora"), ["Ana | Lima Lopes, lavradora"])
+
+    def test_case_forms_stay_near(self):
+        for term, text in (("Jan Lis", "Janem Lisem"), ("Jan Kowalski", "Janowi Kowalskiemu"), ("Jan Novák", "Janem Novákem"), ("Иван Мельник", "Иваном Мельником"),
+                           ("Joannes Novak", "Joannem Novakum")):
+            with self.subTest(term=term):
+                self.write(p=text)
+                self.assertIn(repr(text), self.terms(term))
+                report = self.report(term)
+                self.assertTrue(report["matches"] or report["nearest_spellings"][0]["line"] == text)
+                self.assertNotIn("pages_with_name_between", report)
+
+    def test_small_letters_and_the_threshold(self):
+        self.write(p="francisco lopes")
+        self.assertEqual(self.report("Francisca", "Lopes", args=("--min-terms", "2"))["matches"], [])
+        self.assertIn("Nearest to 'Francisca': 'francisco lopes' on ", self.terms("Francisca", "Lopes", args=("--min-terms", "2")))
+
+    def test_every_near_page_is_named(self):
+        """A page that comes near a name stands in the output, also if another page holds the name."""
+        for name, text in (("Luzia Joana da Costa", "filho de Luzia Joana da"), ("Josefa Gomes", "filho de Josefo Gtmes"), ("José Gomes", "filho de Josefa Gtmes"),
+                           ("Ana Neves Costa", "Ana Neves"), ("Luís Bento", "filha de Luísa Bento"), ("António da Domingos Souza", "António da Domigos Costa")):
+            with self.subTest(name=name):
+                self.register(name)
+                self.write(p=text, q=name)
+                report = json.loads(self.people("--json"))
+                self.assertEqual([match["page"] for match in report["people"][0]["matches"]], ["q"])
+                self.assertIn(text, [match["line"] for kept in ("nearest_spellings", "surname_only") for entry in report.get(kept, ()) for match in entry["matches"]])
+                self.assertIn(repr(text), self.people())
+                self.assertNotIn(name.split()[0], self.people("--json", "--no-text"))
+        self.write(a="Anna Zimmermann", **{f"p{n}": f"Karl Zimmermann {n}" for n in range(5)})
+        report = self.report("Anna Zimmermann")
+        self.assertEqual(len(report["matches"]), 1)
+        self.assertEqual(len({near["source_file"] for near in report["nearest_spellings"]}), 5)
+        self.assertIn("; and 2 more pages.", self.terms("Anna Zimmermann"))
+
+    def test_near_lines_hide_living_people(self):
+        self.register("Ana Neves Costa", ("Rui Prata", "living"))
+        self.write(p="Ana Neves, mãe de Rui Prata")
+        self.assertIn("'Ana Neves, mãe de [name withheld]'", self.people())
+        self.assertNotIn("Rui Prata", self.people("--json"))
+
 
 class TestLongInput(Pages):
     def test_long_input(self):
