@@ -438,11 +438,12 @@ class TestApproval(unittest.TestCase):
         """Q1855"""
         for step in ("Update Ancestry with the baptism", "update my Ancestry tree", "Correct the name on WikiTree", "Add the baptism of Eva Roe to Ancestry", "Merge the two profiles on FamilySearch",
                      "Attach the scan to the online tree", "Remove the wrong father from Geni", "Delete the double profile from Ancestry", "Add a note on Ancestry", "Attach the file to my Ancestry tree",
-                     "Correct the note on Ancestry", "Put the report on the online tree"):
+                     "Correct the note on Ancestry", "Put the report on the online tree", "Attach the scan on the local disk to Ancestry", "Add the baptism in my notes to the online tree",
+                     "Update the birth place of Eva Roe on FamilySearch"):
             self.assertTrue(scan_log.needs_approval(step), step)
         for step in ("Search Ancestry for Eva Roe", "Update the log with the hit on Ancestry", "Add the Ancestry link to the notes", "Read the FamilySearch film", "Update the GEDCOM from Ancestry",
                      "Compare the tree with Ancestry", "Save the image from FamilySearch", "Add the find to the log on Ancestry", "Save the hits in my notes on Ancestry", "Save the hits on my notes on Ancestry", "Add the hit to the scan log on Ancestry",
-                     "Put the find in this research log on Ancestry", "Correct the year in image 14"):
+                     "Put the find in this research log on Ancestry", "Update the log with the link to Ancestry", "Correct the year in image 14"):
             self.assertFalse(scan_log.needs_approval(step), step)
 
     def test_questions_to_people_ask(self):

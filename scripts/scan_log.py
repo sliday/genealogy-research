@@ -60,10 +60,14 @@ REQUEST = re.compile(r"(?:please\s)?request\s(?!(?:lists?|logs?|letters?|forms?|
 ASKING = re.compile(r"(?:please\s)?(?:ask|ring|visit|invite|remind|text|tell)(?!\w)(?!\s(?:the\s)?user(?!\w))", re.I)
 # A change in a tree on a website, such as 'Update Ancestry with the baptism' or 'Correct the name on WikiTree'.
 TREE_SITE = (r"(?:(?:the|my|our|your|their)\s)?(?:ancestry|family\s?search|my\s?heritage|wiki\s?tree|geni|geneanet|find\s?a\s?grave|find\s?my\s?past|online\s(?:family\s)?tree|(?:public|shared)\stree)(?!\w)")
+LOCAL_PLACE = r"(?:log|notes?|files?|folder|tracker|report|csv|disk|draft|vault|gedcom)"
 TREE_CHANGE = re.compile(
     r"(?:please\s)?(?:(?:update|edit|change|correct|fix)\s" + TREE_SITE +
-    r"|(?:update|edit|change|correct|fix|add|attach|enter|merge|save|link|(?P<out>delete|remove)|put)\s(?:(?!(?:log|notes?|files?|folder|tracker|report|csv|disk|draft|vault|gedcom)\swith\s|(?:to|in|into|on)\s(?:(?:the|an?|my|our|your|this)\s)?(?:(?:scan|search|research|case|person|source|evidence|task|open|new|local|private|family|obsidian)[\s-]){0,2}(?:log|notes?|files?|folder|tracker|report|csv|disk|draft|vault|gedcom)(?!\w))\w{1,40}\W{1,3}){1,12}"
-    r"(?:to|in|into|on|onto|(?(out)from|to))\s" + TREE_SITE + r")", re.I)
+    # 'to Ancestry' is always the goal. 'on Ancestry' behind 'to the scan log' only says where the find came from.
+    r"|(?:update|edit|change|correct|fix|add|attach|enter|merge|save|link|(?P<out>delete|remove)|put)\s(?:"
+    r"(?:(?!" + LOCAL_PLACE + r"\swith\s)\w{1,40}\W{1,3}){1,16}(?:onto|(?(out)from|to))\s" + TREE_SITE +
+    r"|(?:(?!" + LOCAL_PLACE + r"\swith\s|(?:to|in|into|on)\s(?:(?:the|an?|my|our|your|this)\s)?(?:(?:scan|search|research|case|person|source|evidence|task|open|new|local|private|family|obsidian)[\s-]){0,2}" + LOCAL_PLACE +
+    r"(?!\w))\w{1,40}\W{1,3}){1,16}(?:in|into|on)\s" + TREE_SITE + r"))", re.I)
 # The same words can start a step that stays on this computer, such as 'Write to the log' or 'Call number: note it'.
 LOCAL_STEP = re.compile(
     r"(?:please\s)?(?:write\sto\s(?:(?:the|an?|my|your|our|this)\s)?(?:(?:scan|search|research|case|person|claim|source|artifact|evidence|task|open|new|local|private|final|family|gedcom|obsidian)[\s-]){0,2}"
