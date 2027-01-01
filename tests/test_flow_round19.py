@@ -296,9 +296,9 @@ class TestGuides(unittest.TestCase):
     def test_online_tree(self):
         """Q1788, Q1789"""
         after = flat(section(ONLINE, "## After the last change"))
-        for part in ("`removed`", "`removed_facts`", "`lost_sources`", "`changed_dates`", "`lost_facts_of_removed_records`", "`changed_names`", "`changed_places`",
-                     "`new_reciprocity_issues`", "old value", "new value", "gedcom-enrichment-workflow.md#phase-8-validate-and-reconcile",
-                     "gedcom_check.py AFTER.ged --baseline BEFORE.ged --json"):
+        for part in ("removed records", "removed facts and citations", "sources and facts lost with removed records", "replaced dates and places", "replaced names",
+                     "“New reciprocity issues”", "old value", "new value", "gedcom-enrichment-workflow.md#phase-8-validate-and-reconcile",
+                     "gedcom_check.py AFTER.ged --baseline BEFORE.ged ```", "`--json`"):
             self.assertIn(part, after)
         batch, change = flat(section(ONLINE, "## Get approval for each batch")), flat(section(ONLINE, "## Change one person at a time"))
         for part in ("`online-changes.md`", "case folder", "after each row", "Reading alone needs no"):

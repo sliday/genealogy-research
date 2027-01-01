@@ -21,11 +21,11 @@ Show the user the planned rows and wait for a yes. A yes covers these rows only.
 
 | Time | Profile link | Field | Old value | New value | Source | State |
 |---|---|---|---|---|---|---|
-| 14:05 | (link to Rosa Mill) | Birth date | 1871 | 3 Apr 1872 | Mill parish, baptisms 1872, act 42 | read back |
+| 29 Dec 2026, 14:05 | (link to Rosa Mill) | Birth date | 1871 | 3 Apr 1872 | Mill parish, baptisms 1872, act 42 | read back |
 | | (link to Rosa Mill) | Mother | none | Ada Roe | same act | approved 29 Dec 2026 |
 | | (link to Rosa Mill) | Death place | none | Vale | Vale burials 1930, act 7 | planned |
 
-Copy the old value and the link before you change anything. An empty field gets “none”. The states are `planned`, `approved DATE`, `refused`, `saved` and `read back`. Set `approved DATE` after the yes. In a later session, do approved rows without a second question and show the `planned` rows for a yes. If the new value changes, set the row back to `planned`. Mark a row that the user refuses `refused`, and do not propose it again without new evidence. Keep the table in `online-changes.md` in the case folder, and write the new state there after each row. Reading alone needs no table and no file.
+Copy the old value and the link before you change anything. An empty field gets “none”. Fill in `Time` with the date when you save the change, and leave it empty in a planned row. The states are `planned`, `approved DATE`, `refused`, `saved` and `read back`. Set `approved DATE` after the yes. In a later session, do approved rows without a second question and show the `planned` rows for a yes. If the new value changes, set the row back to `planned`. Mark a row that the user refuses `refused`, and do not propose it again without new evidence. Keep the table in `online-changes.md` in the case folder, and write the new state there after each row. Reading alone needs no table and no file.
 
 ## Change one person at a time
 
@@ -61,20 +61,13 @@ An image alone is no source. Enter the citation too, as in [Image on an online t
 Export the tree again and compare it with the backup:
 
 ```sh
-python3 scripts/gedcom_check.py AFTER.ged --baseline BEFORE.ged --json
+python3 scripts/gedcom_check.py AFTER.ged --baseline BEFORE.ged
 ```
 
-Look under `diff` for changes that are not in your table. Tell the user each one in a plain sentence with the name, the old value and the new value, such as “Rosa Mill's birthplace changed from Mill to Vale”. Do not show the list names:
+Read the part “Diff vs baseline”. Tell the user each change that is not in your table, in a plain sentence with the name, the old value and the new value, such as “Rosa Mill's birthplace changed from Mill to Vale”.
 
-- People: `removed` and `changed_names`.
-- Facts, sources and dates: `removed_facts`, `lost_sources` and `changed_dates`.
-- New facts, and facts or citations with another value: `added_facts`, `changed_facts` and `changed_citations`.
-- Sex, register IDs and privacy marks: `changed_marks`. People who left the list of possibly living people: `left_privacy_review`. Check that each of them may be shown.
-- Places, and facts that went with a removed person: `changed_places` and `lost_facts_of_removed_records`.
-- New parents, partners and children, and links that no longer match on both sides: `new_family_links` and `new_reciprocity_issues`.
+Start with “Added records” and “New people for privacy review”. Then look at removed records, replaced names, added, replaced or removed facts and citations, and replaced dates and places. Look at sources and facts lost with removed records too, at new family links, and at “New reciprocity issues”, which are links that no longer match on both sides. For “People no longer under privacy review”, check that each of them may be shown. Check “Replaced sex, register IDs, privacy marks and associates” too, above all a changed privacy mark. If a list ends with “... more”, add `--json` for the full list. [Phase 8](gedcom-enrichment-workflow.md#phase-8-validate-and-reconcile) of the GEDCOM workflow explains the lists.
 
-[Phase 8](gedcom-enrichment-workflow.md#phase-8-validate-and-reconcile) of the GEDCOM workflow explains the other lists.
-
-If `comparison_limits` says that the program renumbered the tree, the lists by ID are not reliable. Then compare the changed people by name. The comparison does not cover pictures, stories and comments: open these profiles and check them against your list from the start. If the user cannot export, read back each row of the table.
+If “Limits of this comparison” (`comparison_limits` in JSON) says that the program renumbered the tree, the lists by ID are not reliable. Then compare the changed people by name. The comparison does not cover pictures, stories and comments: open these profiles and check them against your list from the start. If the user cannot export, read back each row of the table.
 
 Give the user the table, both exports and the rows that you did not finish.

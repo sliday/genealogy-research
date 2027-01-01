@@ -4,6 +4,8 @@ Reviewed: 2026-12-01. Recheck links, coverage and access before use.
 
 An index covers only part of the books. On a miss, check its coverage for the parish, event and year. Then browse the register. [No book online?](worldwide-sources.md#no-book-online) Record what you checked: service, parish, event, years and spellings. Use each service by hand unless [source access](source-access-catalog.md) lists an API or export. For search steps and services without a border, see [worldwide sources](worldwide-sources.md).
 
+For the old German hand, see [Kurrent](unindexed-scans-and-paleography.md#3-visual-verification-protocol-anti-hallucination-for-handwriting).
+
 **Tell the user:** an index entry and the register it comes from are one source, not two.
 
 ## Services

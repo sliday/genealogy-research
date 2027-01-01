@@ -357,10 +357,10 @@ class TestEndOfBook(Log):
         found = json.loads(out)
         self.assertEqual(found["stop_point"], {"after": 40, "logged": 2, "reached": False, "then": "Draft the request", "ended": True})
         self.assertNotIn("stop_point_left", found)
-        self.assertEqual(err, "The book ended after 2 images. Do this now: Draft the request\n")
+        self.assertEqual(err, "The book ended after 2 images. Do this now: Draft the request\nGet the user's approval before you send, pay or upload.\n")
         self.save(1, 2, unit="Book B")
         units, err = self.units()
-        self.assertEqual((units[0]["stop_point"]["ended"], units[0]["stop_point"]["then"]), (True, "Draft the request"))
+        self.assertEqual((units[0]["stop_point"]["ended"], units[0]["stop_point"]["then"]), (True, "see --resume"))
         self.assertIn("'Book A', image 2. Next: the book ended after 2 images, see --resume", err)
 
     def test_only_the_whole_step_names_an_end(self):

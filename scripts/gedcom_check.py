@@ -63,9 +63,9 @@ Reports:
   - records marked confidential or private, also with _PRIV or the flags of Family Historian, and paths in media links, notes, pages and custom tags that can show a user or disk name
   - child links whose family and birth both lack a citation, and people who share a name, also in another order, without accents or in old Russian letters, and a full birth date, or a full christening date if no birth has a date
   - children of one couple who share a name and a birth year (a list for review)
-  - with --baseline OLD.ged: record changes, new family links with the names, places with added parts, added facts, notes, pictures and associates, notes with more text, facts that gained a citation, people who left the privacy review, removed facts, notes, family links, adoption marks, associates, register IDs,
+  - with --baseline OLD.ged: record changes, new family links with the names, places with added parts, added facts, notes, pictures and associates, notes with more text, facts that gained a first or further citation, the numbers of uncited facts and child links before and after, people who left the privacy review, removed facts, notes, family links, adoption marks, associates, register IDs,
     privacy marks, date qualifiers, citations, pages, custom tags, media links and source details, texts cut short,
-    replaced dates, places, names, occupations, titles, notes, sexes, register IDs, associates, pages, quality marks and transcripts, roles of associates, call numbers and offices lost from a source, texts, file names and name parts that still name a redacted person, program IDs and time stamps that an export dropped, sources, facts, notes, media and register IDs lost with a removed person or family, a changed version or character set, renumbered IDs, two identical files, new format and chronology warnings, reused IDs, new people for privacy review and records left out
+    replaced dates, places, names, deleted parts of names, occupations, titles, notes, sexes, register IDs, associates, pages, quality marks and transcripts, roles of associates, call numbers and offices lost from a source, texts, file names and name parts that still name a redacted person, program IDs and time stamps that an export dropped, sources, facts, notes, media and register IDs lost with a removed person or family, a changed version or character set, renumbered IDs, two identical files, new format and chronology warnings, reused IDs, new people for privacy review and records left out
     of the comparison, or reasons to skip an unreliable comparison
 
 Order, age and conflict warnings end with the dates that they compare. In JSON, dates_in_warnings gives the date under each line number.
@@ -301,6 +301,10 @@ MISSING_WORDS = {word for name in UNKNOWN_NAMES for word in name.split(".")} | {
     "okänd", "okänt", "okända", "ukjent", "ukendt", "onbekend", "onbekende", "ismeretlen", "necunoscut", "necunoscută", "neznámé", "neznámý", "neznámá", "neznámo", "neznáme",
     "nežinoma", "nežinomas", "nezināms", "nezināma", "teadmata", "tundmatu", "tuntematon", "άγνωστο", "άγνωστοσ", "άγνωστη", "αγνωστο", "անհայտ", "უცნობი", "უცნობია", "לא", "غير", "مجهول",
     "不明", "不詳", "不详", "未知", "bilinmiyor", "bilinmeyen", "nepoznato", "nepoznat", "nepoznata", "непознато", "непознат", "невядома"}
+# Some of those words are also surnames, and N is also an initial.
+NO_NAME_WORDS = (MISSING_WORDS | UNKNOWN_NAMES) - {"n", "na", "nie", "no", "non", "none", "not", "sin", "brak", "ohne"}
+# These words join two surnames in one NAME.
+NAME_JOINERS = set("née né nee geb geboren geborene geborener born formerly alias aka vel recte genannt dit dite z domu de domo ur urodzona roz rozená урождённая урожденная урожд рожд".split())
 MISSING_FILLERS = {
     "a", "date", "place", "location", "year", "of", "death", "burial", "cause", "age", "known", "recorded", "given", "stated", "available", "found", "data",
     "info", "information", "details", "record", "miejsce", "rok", "danych", "wiadomo", "zgonu", "śmierci", "datum", "ort", "bekannt", "angabe", "angaben", "daten",
@@ -434,6 +438,8 @@ NOT_BEFORE_RE = re.compile(r"(?<![^\W_])(?:not|never|nie|nicht|keine?|не|pas|n
 OTHER_PARENT_RE = re.compile(r"(?:step|adoptive|foster|legal)-?(?:parent|father|mother)-of|(?:legal-)?guardian-of")
 FACT_PARTS = ("TYPE", "ADDR", "AGNC", "NICK", "ROMN", "FONE", "TRAN")
 LEADING_IDS_RE = re.compile(r"@[^@]+@(?: and @[^@]+@)?(?=: )")
+# The text shows so many items of a list.
+LIST_LIMIT = 40
 OPENING_IDS_RE = re.compile(r"(?:line \d+: )?(@[^@]+@(?: \(line \d+\))?(?: and @[^@]+@(?: \(line \d+\))?)*)")
 LINE_NUMBER_RE = re.compile(r"\blines? \d+(?: and \d+)?")
 # These counts change with an edit that adds no problem.
@@ -3164,7 +3170,7 @@ def list_sources(roots: list[Node], selected: list[str], privacy_years: int = 10
     return list(groups.values())
 
 
-def print_sources(sources: list[dict]) -> None:
+def print_sources(sources: list[dict], limit: int | None = None) -> None:
     books: dict[tuple[str | None, str | None], list[dict]] = defaultdict(list)
     for item in sources:
         books[item["source_id"], item["title"]].append(item)
@@ -3193,8 +3199,10 @@ def print_sources(sources: list[dict]) -> None:
                     print(f"{indent}link: {link}")
             for record in item["record_numbers"]:
                 print(f"{indent}Ancestry record number: {record}")
-            for label in item["cited_by"]:
+            for label in item["cited_by"][:limit]:
                 print(f"{indent}cited by: {label}")
+            if limit is not None and len(item["cited_by"]) > limit:
+                print(f"{indent}... {len(item['cited_by']) - limit} more. Give an ID to see them.")
 
 
 # The words of a path for each kind of link that is no birth link.
@@ -4076,6 +4084,9 @@ def _set_marks(by_xref: dict[str, Node], dropped: dict[str, set[str]]) -> None:
             node.children.insert(0, Node(node.level + 1, None, "RESN", "confidential", node.line_no))
 
 
+NO_LAST_BREAK = "file is missing a trailing newline after 0 TRLR"
+
+
 def analyze(path: Path, privacy_years: int, dropped: dict[str, set[str]] | None = None) -> dict:
     """Check one file. Dropped names the records and events that a baseline marks as private and this file does not."""
     if privacy_years <= 0:
@@ -4295,7 +4306,7 @@ def analyze(path: Path, privacy_years: int, dropped: dict[str, set[str]] | None 
             if r.tag == "TRLR" and r.children:
                 format_warnings.append(f"line {r.line_no}: TRLR must not have child records")
     if text and not text.endswith(("\n", "\r")):
-        format_warnings.append("file is missing a trailing newline after 0 TRLR")
+        format_warnings.append(NO_LAST_BREAK)
     for split_line in conc_utf8_splits:
         format_warnings.append(
             f"line {split_line}: CONC splits a multibyte UTF-8 character across lines"
@@ -4545,6 +4556,7 @@ def analyze(path: Path, privacy_years: int, dropped: dict[str, set[str]] | None 
     uncited_tags = {}
     uncited_keys = []  # The same items without the name, so a renamed person keeps the old ones.
     tree_only = []
+    tree_citation_lines = {}  # The citations of these facts, each with the tag of its fact.
     tree_sources = {r.xref for r in roots if r.tag == "SOUR" and r.xref and _is_tree_source(r)}
     for r in roots:
         if r.tag not in {"INDI", "FAM"}:
@@ -4593,6 +4605,7 @@ def analyze(path: Path, privacy_years: int, dropped: dict[str, set[str]] | None 
                     named = ", ".join(dict.fromkeys(v if v in tree_sources else "in plain text" for v in trees))
                     tree_only.append(f"line {n.line_no}: {_record_label(r)} {n.tag} cites only another family tree ({named}).")
                     gaps["tree_only_facts"][n.tag] += 1
+                    tree_citation_lines.update((source.line_no, n.tag) for source in sources if source.value.strip() in trees)
             if len(uncited) > listed:
                 uncited_lines.append(n.line_no)
                 uncited_tags[n.line_no] = n.tag
@@ -4676,14 +4689,21 @@ def analyze(path: Path, privacy_years: int, dropped: dict[str, set[str]] | None 
         "_names_in": _names_in(by_xref, hides_name),
         "_uncited_keys": uncited_keys,
         "_uncited_tags": uncited_tags,
+        "_tree_citation_lines": tree_citation_lines,
+        "_maybe_living": maybe,
         "_invalid_lines": invalid_lines,
         "_unread_charset": None if raw.isascii() else _unread_charset(roots, encoding),
     }
 
 
-# "merged from P-0002" names the person who stays.
-LEFT_TREE_RE = re.compile(r"(?:rejected|excluded)\s*(?:$|[:;,.(])|merged\s*(?:$|[:;,.(→]|->|(?:in)?to\b)(?!.{0,80}\b(?:from|with)\b)"
-                          r"|duplicate of\s{1,3}[^\W\d_]{1,10}[_-]?\d{1,9}(?![\w-]|\s{0,3}\?)", re.I)
+_DASHES = "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe58\ufe63\uff0d"
+# The words of REJECTED_RE and MERGED_RE in evidence_audit.py, which loads too slowly for each check of a tree. A test compares the two.
+# A "different person" can stay in the tree, as a cousin does, and "merged from P-0002" names the person who stays.
+LEFT_TREE_RE = re.compile(
+    rf"(?:(?:rejected|excluded)(?:\s{{1,3}}namesake\b)?|wykluczon[yae]|odrzucon[yae]|исключ[её]н[ао]?|отклон[её]н[ао]?|виключен(?:ий|[ао])|відхилен(?:ий|[ао])"
+    rf"|ausgeschlossen|abgelehnt|exclu(?:i|í|i\u0301)d[oa]|(?:rejeitad|descartad|rechazad)[oa]|exclue?|(?:rejet|[eé]cart)(?:é|e\u0301)e?)\s*(?:$|[:;,.({_DASHES}]|-\s)"
+    r"|merged\s*(?:$|[:;,.(→]|->|(?:in)?to\b)(?!.{0,80}\b(?:from|with)\b)|merge\s{1,3}(?:in)?to\b(?!.{0,80}(?:\?|\b(?:from|with)\b))"
+    r"|(?:merged with|duplicate of|same (?:person )?as)\s{1,3}(?P<twin>[^\W\d_]{1,10}[_-]?\d{1,9})(?![\w-]|\s{0,3}\?)", re.I | re.S)
 JULIAN_CALENDAR_RE = re.compile(
     r"julia|juliá|julien|giulian|юлиан|юліан|юл\.|old style|\bo\. ?s\b|star\w{1,3} styl|\bst\. ?st\b|\bст\. ?ст\b|стар\w{0,3} стил|alte[nmr] stil"
     r"|iulian|stil(?:ul)? vechi|ιουλιαν|παλαιό\w? ημερολ|παλιό ημερολ|јулијан|julijan|julijaus|jūlija kalend|juliaani|juuliuse|stari stil|starý štýl"
@@ -4986,13 +5006,24 @@ def check_case_registers(roots: list[Node], case_dir: Path, privacy_years: int =
     partner_rows = defaultdict(list)
     meant_ids = set(meant.values())
 
+    def left_tree(pid: str) -> bool:
+        """Tell whether the register says that a person left the tree. Of two rows that name each other, one person stays."""
+        def match(x: str) -> re.Match | None:
+            return LEFT_TREE_RE.match(" ".join((people.get(x, {}).get("candidate_status") or "").split()))
+
+        found = match(pid)
+        if not found or not (twin := found["twin"]) or twin in in_tree:
+            return bool(found)
+        back = match(twin)
+        return not (back and back["twin"] == pid)
+
     def note_absent(row: dict[str, str], edge: tuple[str, str]) -> None:
         """Keep an established row whose one person is in the tree and whose other person is registered and not in it."""
         away = edge[0] if edge[1] in in_tree else edge[1]
         if row["status"].casefold() not in ESTABLISHED_REL_STATUSES or (edge[0] in in_tree) == (edge[1] in in_tree) or away in refns or away in meant_ids or away not in people:
             return
         status = " ".join((people[away].get("candidate_status") or "").split())
-        if not LEFT_TREE_RE.match(status) and not re.match(r"(?:\w+ )?candidate\b", status, re.I):
+        if not left_tree(away) and not re.match(r"(?:\w+ )?candidate\b", status, re.I):
             absent[away].append((row, edge))
 
     for row in rel_rows:
@@ -5130,7 +5161,7 @@ def check_case_registers(roots: list[Node], case_dir: Path, privacy_years: int =
                             f"{f' and {len(rows) - 10} more' if len(rows) > 10 else ''}. Add the person, or note why the tree leaves the person out.")
     for xref, pid in person_of.items():
         candidate = " ".join((people[pid].get("candidate_status") or "").split())
-        if LEFT_TREE_RE.match(candidate):
+        if left_tree(pid):
             shown = candidate if len(candidate) <= 60 and len(re.findall(r"\d", candidate)) < 9 and not _holds_private_text(candidate) and not names(candidate) else re.match(r"\w+", candidate)[0]
             warnings.append(f"{xref} ({pid}): candidate_status in person-register.csv is {shown!r}, but the person is still in the tree. "
                             "Merge or remove the person in the tree, or correct the status.")
@@ -5172,19 +5203,26 @@ def _new_items(old: list[str], new: list[str], shown: list[str] | None = None) -
     return sorted(found)
 
 
+def _open_format_warnings(report: dict) -> list[str]:
+    """Leave out the missing line break after a whole last record. Programs read such a file, and nothing is lost."""
+    roots = report["_roots"]
+    whole = roots and roots[-1].tag == "TRLR" and not roots[-1].children
+    return [item for item in report["format_warnings"] if not whole or item != NO_LAST_BREAK]
+
+
 def _new_format_warnings(old: dict, new: dict) -> list[str]:
     """Match warnings within one record, so a repair in one record cannot hide a new problem in another."""
     def placed(report: dict) -> list[str]:
         roots = report["_roots"]
         starts = [r.line_no for r in roots]
         items = []
-        for item in report["format_warnings"]:
+        for item in _open_format_warnings(report):
             line = re.match(r"line (\d+)", item)
             at = bisect_right(starts, int(line[1])) - 1 if line else -1
             items.append(f"{roots[at].xref or roots[at].tag if at >= 0 else ''}\t{_full(item)}")
         return items
 
-    return _new_items(placed(old), placed(new), new["format_warnings"])
+    return _new_items(placed(old), placed(new), _open_format_warnings(new))
 
 
 def _lost(before: list[Node], after: list[Node]) -> list[str]:
@@ -6022,20 +6060,81 @@ def _same_fact(old: Node, new: Node) -> bool:
     return bool(all(limits) and limits[0][0] <= limits[1][0] and limits[1][1] <= limits[0][1])
 
 
-def _count_new_uncited(lines: list[int], old: dict[str, Node], new: dict[str, Node], edited: list[str]) -> int:
-    """Count the uncited facts and child links that the old file did not hold. A new date, or a lost citation, makes no new fact."""
-    wanted, held = set(lines), set()
+def _old_uncited(lines: list[int], old: dict[str, Node], new: dict[str, Node], edited: list[str]) -> dict[int, tuple[Node | None, Node, str]]:
+    """Return the uncited facts and child links that the old file held too: the line of each, with the old and the new node and the record. A new date, or a lost citation, makes no new fact.
+
+    A child link that the old file held only on the side of the family has no old node.
+    """
+    wanted, held = set(lines), {}
     for x in edited:
         before, after = old[x], new[x]
         for tag in dict.fromkeys(n.tag for n in after.children if n.line_no in wanted):
             if tag == "FAMC":
-                families = set(before.values("FAMC"))
-                held.update(n.line_no for n in after.find(tag) if n.value.strip() in families or (family := old.get(n.value.strip())) and x in family.values("CHIL"))
+                links = {link.value.strip(): link for link in before.find(tag)}
+                held.update((n.line_no, (links.get(n.value.strip()), n, x)) for n in after.find(tag)
+                            if n.value.strip() in links or (family := old.get(n.value.strip())) and x in family.values("CHIL"))
             else:
                 one, two = before.find(tag), after.find(tag)
-                held.update(twin.line_no for event, twin in ([(one[0], two[0])] if len(one) == len(two) == 1 else _same_events(before, after, tag)[0] if one else ())
+                held.update((twin.line_no, (event, twin, x)) for event, twin in ([(one[0], two[0])] if len(one) == len(two) == 1 else _same_events(before, after, tag)[0] if one else ())
                             if tag not in {"EVEN", "FACT"} or _source_text(event, "TYPE").casefold().split() == _source_text(twin, "TYPE").casefold().split())
-    return sum(line not in held for line in lines)
+    return held
+
+
+def _one_case(text: str) -> str:
+    return " ".join(unicodedata.normalize("NFC", text).casefold().split())
+
+
+def _same_value(first: Node, second: Node) -> bool:
+    """Tell whether the values of two events differ only in case and spaces. DEAT Y with a date says no more than DEAT with a date."""
+    one, two = (_one_case(flatten_conc(n)) for n in (first, second))
+    dated = bool(second.find("DATE") or second.find("PLAC"))
+    return one == two or dated and (one == "y" and not two or two == "y" and not one and bool(first.find("DATE") or first.find("PLAC")))
+
+
+def _changed_uncited_values(old: Node, new: Node, bare: set[int], told: set[int]) -> list[str]:
+    """Name each uncited fact with another value that no other list gives. Bare holds the lines of the uncited facts, and told the lines in other lists. The values stay out, because they can be private."""
+    found = []
+    for tag in dict.fromkeys(n.tag for n in new.children if n.line_no in bare and n.line_no not in told and n.tag != "NAME"):
+        found += [(twin.line_no, f"{_record_label(old)}: {tag} has another value (baseline line {event.line_no}, current line {twin.line_no}). Check the source, and keep both if both are true.")
+                  for event, twin in _same_events(old, new, tag)[0] if twin.line_no in bare and twin.line_no not in told and flatten_conc(twin).strip() and not _same_value(event, twin)]
+    return [item for _, item in sorted(found)]
+
+
+def _edited_uncited(held: dict[int, tuple[Node | None, Node, str]], lines: list[int], old: dict, before: dict[str, Node], after: dict[str, Node], named: set[int], added: set[int], shown: set[str]) -> tuple[list[int], set[int]]:
+    """Return the lines of the old uncited facts whose edit needs no line here, and the lines whose text changed without a line in another list.
+
+    Named holds the baseline lines that other lists print, added the current lines, and shown the records in the printed list of changed records.
+    A fact that lost its citation stays new, unless the edit hid the person. So does a fact that gained or lost a claim which no other list prints.
+    """
+    bare = set(old["uncited_assertion_lines"])
+
+    def same_value(first: Node, second: Node, x: str) -> bool:
+        if first.line_no in named:
+            return True
+        if first.tag == "NAME":
+            had, has = (_known_words(n) for n in (first, second))
+            # The list of changed records gives the first name of a person.
+            return _holds_name(has, had) and (_holds_name(had, [w for w in has if w not in HIDDEN_NAMES]) or x in shown and second is after[x].find("NAME")[0])
+        return _same_value(first, second)
+
+    def same(first: Node, second: Node, x: str) -> bool:
+        if not same_value(first, second, x) or _one_case(_source_text(first, "TYPE")) != _one_case(_source_text(second, "TYPE")):
+            return False
+        for part, form in (("DATE", _plain_date), ("PLAC", _place_parts)):
+            had, has = ([(n.line_no, form(flatten_conc(n))) for n in event.find(part) if not _is_missing(flatten_conc(n))] for event in (first, second))
+            if {text for _, text in had} != {text for _, text in has} and not (had and all(line in named for line, _ in had) or not had and len(has) == 1 and has[0][0] in added):
+                return False
+        return True
+
+    hidden: dict[str, bool] = {}
+
+    def hid(x: str) -> bool:
+        if x not in hidden:
+            hidden[x] = any(person.xref in before and _hides_old_name(before[person.xref], person) for person in _people_of(after[x], after))
+        return hidden[x]
+
+    edited = {line for line in lines if line in held and held[line][0] is not None and not same(*held[line])}
+    return [line for line in lines if line in held and line not in edited and (hid(held[line][2]) or held[line][0] is not None and held[line][0].line_no in bare)], edited
 
 
 def _newly_cited(old: dict, new: dict, edited: list[tuple[Node, Node]]) -> list[str]:
@@ -6048,6 +6147,35 @@ def _newly_cited(old: dict, new: dict, edited: list[tuple[Node, Node]]) -> list[
             pairs, _ = _same_events(before, after, tag)
             found += [(twin.line_no, f"{_record_label(after)}: {tag} now has a citation (current line {twin.line_no})") for event, twin in pairs
                       if event.line_no in bare and twin.line_no not in still_bare and twin.find("SOUR") and _same_fact(event, twin)]
+    return [item for _, item in sorted(found)]
+
+
+def _further_cited(old: dict, new: dict, before_ids: dict[str, Node], after_ids: dict[str, Node], edited: list[tuple[Node, Node]]) -> list[str]:
+    """Name each fact that had a usable citation and now cites one more source. Another page, an edited text or a citation from elsewhere in the record is no further source."""
+    def usable(nodes: Iterable[Node], report: dict, ids: dict[str, Node], others: dict[str, Node]) -> list[tuple[str, int]]:
+        found = []
+        for n in nodes:
+            if n.tag == "SOUR" and _has_source(n, ids, _is_gedcom7(report["gedcom_version"]), set()):
+                value = " ".join(flatten_conc(n).split())
+                # A program can give a source another ID.
+                title = _source_text(ids[value], "TITL") if value in ids and value not in others else ""
+                found.append((title.casefold() or value.casefold(), n.line_no))
+        return found
+
+    bare = set(old["uncited_assertion_lines"])
+    sides = (old, before_ids, after_ids), (new, after_ids, before_ids)
+    found = []
+    for records in edited:
+        tags = {n.tag for n in records[0].children if n.tag in CITEABLE_TAGS and n.line_no not in bare and n.find("SOUR")}
+        counts = None
+        for tag in dict.fromkeys(n.tag for n in records[1].children if n.tag in tags):
+            for event, twin in _same_events(*records, tag)[0]:
+                had, kept = (dict(reversed(usable(top.find("SOUR"), *side))) for top, side in zip((event, twin), sides))
+                if len(kept) <= len(had) or had.keys().isdisjoint(kept) or not _same_fact(event, twin):
+                    continue
+                counts = counts or [Counter(key for key, _ in usable(record.walk(), *side)) for record, side in zip(records, sides)]
+                if fresh := [line for key, line in kept.items() if key not in had and counts[1][key] > counts[0][key]]:
+                    found.append((min(fresh), f"{_record_label(records[1])}: {tag} has a further citation (current line {min(fresh)})"))
     return [item for _, item in sorted(found)]
 
 
@@ -6074,6 +6202,7 @@ def _left_review(old: dict, new: dict, before: dict[str, Node], after: dict[str,
     return found
 
 
+BASELINE_LINE_RE = re.compile(r"baseline line (\d+)")
 CHILD_WORDS = {"birth": "a child", "adoptive": "an adopted child", "foster": "a foster child", "step": "a stepchild", "guardian": "a ward"}
 
 
@@ -6379,19 +6508,92 @@ def _names_differ(old: Node, new: Node) -> bool:
     return bool(before and after) and not any(a <= b or b <= a for a in before for b in after)
 
 
+def _name_lines(names: list[Node]) -> list[list[str]]:
+    """Return the words of each name that is not blank."""
+    texts = [unicodedata.normalize("NFC", flatten_conc(n)).casefold() for n in names if n.value.strip()]
+    return [[w for word in text.replace("/", " ").split() if (w := word.strip(".,;:()[]\"'?"))] for text in texts]
+
+
+def _known_words(name: Node) -> list[str]:
+    """Return the words of a name without the marks for a missing part, such as _____, desconocido or N. N."""
+    words = [w for words in _name_lines([name]) for w in words if w not in NO_NAME_WORDS and any(c.isalpha() for c in w)]
+    return [w for w in words if w != "n"] if words.count("n") > 1 else words
+
+
+def _holds_name(whole: Iterable[str], part: Iterable[str]) -> bool:
+    """Tell whether a name holds each word of another one. Accents, and ae for ä, do not count."""
+    forms = set().union(*map(_spellings, whole))
+    return all(not forms.isdisjoint(_spellings(word)) for word in part)
+
+
+def _hides_old_name(old: Node, new: Node) -> bool:
+    """Tell whether an edit put a word such as Living in the place of a name."""
+    now, was = ({word for name in _name_lines(record.find("NAME")) for word in name} & HIDDEN_NAMES for record in (new, old))
+    return not now <= was
+
+
+def _cut_names(old: Node, new: Node, hides: Callable[..., bool]) -> list[tuple[int, str, bool]]:
+    """Name, with its baseline line and whether the NAME is empty now, each name that lost a word, if no other name line of the new record holds the word. A hidden name, or a word in a new line such as NICK, is no loss."""
+    known: dict[tuple, list[str]] = {}
+
+    def missing(whole: list[str], part: list[str]) -> list[str]:
+        """Return the words of a name that another one lacks. James /James/ needs the word twice."""
+        key = (tuple(whole), tuple(part))
+        if key not in known:
+            places: dict[str, list[int]] = {}
+            for i in reversed(range(len(part))):
+                for form in _spellings(part[i]):
+                    places.setdefault(form, []).append(i)
+            used, known[key] = set(), []
+            for word in whole:
+                lines = [places[form] for form in _spellings(word) if form in places]
+                for line in lines:
+                    while line and line[-1] in used:
+                        line.pop()
+                at = min((line[-1] for line in lines if line), default=None)
+                if at is None:
+                    known[key].append(word)
+                else:
+                    used.add(at)
+        return known[key]
+
+    def beside(record: Node) -> Counter[str]:
+        """Count the lines under the names, and the other name lines, that hold a word."""
+        nodes = [n for top in record.children if top.tag == "NAME" or top.tag in OTHER_NAME_TAGS for n in top.walk() if n.tag != "NAME" and n.tag in NAME_PARTS | OTHER_NAME_TAGS]
+        return Counter(form for n in nodes for form in {form for word in _WORD_RE.findall(flatten_conc(n)) for form in _spellings(word)})
+
+    if [n.value for n in old.find("NAME")] == [n.value for n in new.find("NAME")] and not any(n.children for n in new.find("NAME")) or _hides_old_name(old, new):
+        return []
+    before, after = ([(n, _known_words(n)) for n in record.find("NAME")] for record in (old, new))
+    olds, news = ({tuple(sorted(words)): words for _, words in side} for side in (before, after))
+    whole = {key for key, words in olds.items() if key in news or any(not missing(words, other) for other in news.values())}
+    left = [item for item in before if item[1] and tuple(sorted(item[1])) not in whole]
+    if not left:
+        return []
+    had, kept = beside(old), beside(new)
+    # A name that stands in both files takes no part of another one.
+    free = [item for item in after if tuple(sorted(item[1])) not in olds]
+    held = Counter(form for _, words in after for word in words for form in _spellings(word))
+    found = []
+    for node, words in left:
+        part = max((item for item in free if not missing(item[1], words)), key=lambda item: len(item[1]), default=None)
+        if part is None:
+            continue
+        free.remove(part)
+        own = Counter(form for word in part[1] for form in _spellings(word))
+        lost = missing(words, part[1])
+        gone = [word for word in lost if not any(held[form] > own[form] or kept[form] > had[form] for form in _spellings(word))]
+        if not gone or len(gone) < len(lost) and NAME_JOINERS.issuperset(gone):
+            continue
+        shown = ["(name hidden for privacy)" if hides(old) else " ".join(flatten_conc(n).replace("/", "").split()) or "a blank name" for n in (node, part[0])]
+        found.append((node.line_no, f"{_record_label(old)}: {shown[0]} (baseline line {node.line_no}) is now {shown[1]} (current line {part[0].line_no}). A part of the name went. Check that this part was wrong.", not flatten_conc(part[0]).strip()))
+    return found
+
+
 def _changed_name(old: Node, new: Node, hides: Callable[..., bool]) -> str | None:
     """Name the old and the new name if one replaced the other. A name that was unknown before, or that a redaction hides, is no fault."""
-    def words(record: Node) -> list[set[str]]:
-        texts = [unicodedata.normalize("NFC", flatten_conc(n)).casefold() for n in record.find("NAME") if n.value.strip()]
-        return [{w for word in text.replace("/", " ").split() if (w := word.strip(".,;:()[]\"'?"))} for text in texts]
-
-    def within(first: set[str], second: set[str]) -> bool:
-        """Tell whether a name holds each word of another one. Accents, and ae for ä, do not count."""
-        forms = set().union(*map(_spellings, second))
-        return all(not forms.isdisjoint(_spellings(word)) for word in first)
-
-    before, after = [name - UNKNOWN_NAMES - {"n"} for name in words(old)], [name - HIDDEN_NAMES for name in words(new)]
-    if not before or not after or any(a <= b or b <= a or within(a, b) or within(b, a) for a in before for b in after):
+    before, after = [name - UNKNOWN_NAMES - {"n"} for name in map(set, _name_lines(old.find("NAME")))], [name - HIDDEN_NAMES for name in map(set, _name_lines(new.find("NAME")))]
+    if not before or not after or any(a <= b or b <= a or _holds_name(b, a) or _holds_name(a, b) for a in before for b in after):
         return None
     names = [next(n for n in record.find("NAME") if n.value.strip()) for record in (old, new)]
     shown = ["(name hidden for privacy)" if hides(old) else " ".join(flatten_conc(n).replace("/", "").split()) for n in names]
@@ -6526,10 +6728,10 @@ def diff(old: dict, new: dict) -> dict:
     restamped = [x for x in changed if o[x].fingerprint(stamp=False) == n[x].fingerprint(stamp=False)]
     changed = sorted(set(changed) - set(restamped))
     kept_people = [x for x in changed if o[x].tag == n[x].tag == "INDI"]
-    # An added person without dates is no edit to an earlier privacy answer.
+    # An added person without dates is no edit to an earlier privacy answer, unless a parent or partner may be living.
     reused = [x for x in kept_people if _names_differ(o[x], n[x]) and _births_differ(o[x], n[x])]
     exposed = (new["_living"] - old["_living"]) | (
-        new["_unassessed"] & set(kept_people)) - old["_unassessed"] - old["_living"]
+        new["_unassessed"] & set(kept_people)) - old["_unassessed"] - old["_living"] | new["_maybe_living"] & set(added)
     lost_sources = _lost_sources([o[x] for x in removed if o[x].tag in {"INDI", "FAM"}], o, new)
     fresh = _new_items(old["_uncited_keys"], told["_uncited_keys"], list(zip(told["uncited_assertions"], told["uncited_assertion_lines"])))
     marked = {r.xref: r for r in told["_roots"] if r.xref}
@@ -6556,27 +6758,69 @@ def diff(old: dict, new: dict) -> dict:
         return f"{x} {record.tag} {name}".strip()
 
     extended: list[str] = []
+    edited = [x for x in changed if o[x].tag == n[x].tag and o[x].tag in {"INDI", "FAM"}]
+
+    replaced_names = {x: item for x in kept_people if not _births_differ(o[x], n[x]) and (item := _changed_name(o[x], n[x], hides_name))}
+    removed_lines = [int(m[1]) if (m := re.search(r"baseline line (\d+)", fact)) else None for fact in removed_facts]
+    shortened, text_lines, lost_texts = [], list(removed_lines), defaultdict(list)
+    for i, fact in enumerate(removed_facts):
+        if removed_lines[i] is None and fact.partition(APART)[0].endswith(": NAME text"):
+            lost_texts[fact.partition(": ")[0]].append(i)
+    removed_at = set(removed_lines)
+    for x in kept_people:
+        for line, item, emptied in _cut_names(o[x], n[x], hides_name) if x not in replaced_names and x not in reused else ():
+            # The list of removed facts counts an emptied NAME. It gives no line if the person has more than one name.
+            if emptied and (waiting := lost_texts[_record_label(o[x])]):
+                text_lines[waiting.pop(0)] = line
+            elif line not in removed_at:
+                shortened.append(item)
+    changed_dates, changed_places = ([item for x in edited for item in _changed_values(o[x], n[x], part, hides_name, extended)] for part in ("DATE", "PLAC"))
+    changed_facts = [item for x in kept_people for item in _replaced_facts(o[x], n[x])]
+
+    def baseline_lines(items: list[str]) -> set[int]:
+        return {int(number) for item in items for number in BASELINE_LINE_RE.findall(item)}
+
+    def printed(items: list[str]) -> list[str]:
+        """Return the items that the text shows. Each list stops after LIST_LIMIT items, and the dates and places of other events have their own list."""
+        return [item for other in (False, True) for item in [item for item in items if bool(OTHER_CHANGE_RE.search(item)) == other][:LIST_LIMIT]]
+
+    dated = baseline_lines(printed(changed_dates))
+    also_replaced = [line for line, fact in zip(removed_lines, removed_facts) if line in dated and " DATE lost " in fact]
+    removed_shown = [line for line, fact in zip(removed_lines, removed_facts) if line not in dated or " DATE lost " not in fact][:LIST_LIMIT]
+    added_facts = [item for x in edited for item in _added_facts(o[x], n[x])]
     uncited_lines = [line for _, line in fresh] + [int(item[5:item.index(":")]) for item in fresh_links]
+    held = _old_uncited(uncited_lines, o, n, [x for x in n if x in o and o[x].tag == n[x].tag]) if uncited_lines else {}
+    quiet, claims = _edited_uncited(held, uncited_lines, old, o, n, {
+        *dated, *baseline_lines([*printed(changed_places), *extended[:LIST_LIMIT], *[*replaced_names.values(), *shortened][:LIST_LIMIT], *changed_facts[:LIST_LIMIT]]), *removed_shown,
+        *(name.line_no for x in reused[:LIST_LIMIT] for name in o[x].find("NAME"))}, {int(m[1]) for item in added_facts[:LIST_LIMIT] if (m := re.search(r"current line (\d+)", item))}, set(changed[:LIST_LIMIT]))
+    told_lines = {*uncited_lines, *(int(m[1]) for item in changed_facts if (m := re.search(r"current line (\d+)", item)))}
+    bare = set(new["uncited_assertion_lines"])
+    changed_uncited = [item for x in edited for item in _changed_uncited_values(o[x], n[x], bare, told_lines)]
+    counts = {name: [len(report[key]) for report in (old, new)] for name, key in (("facts", "uncited_assertions"), ("child_links", "uncited_child_links"))}
     return {
         "added": [described(x, n) for x in added],
         "removed": [described(x, o) for x in removed],
         "changed": [described(x, n) for x in changed],
         "restamped": [described(x, n) for x in restamped],
         "header_changes": _header_changes(old, new),
-        "changed_dates": [item for x in changed if o[x].tag == n[x].tag and o[x].tag in {"INDI", "FAM"} for item in _changed_values(o[x], n[x], "DATE", hides_name)],
-        "changed_places": [item for x in changed if o[x].tag == n[x].tag and o[x].tag in {"INDI", "FAM"} for item in _changed_values(o[x], n[x], "PLAC", hides_name, extended)],
+        "changed_dates": changed_dates,
+        "changed_places": changed_places,
         "extended_places": extended,
-        "added_facts": [item for x in changed if o[x].tag == n[x].tag and o[x].tag in {"INDI", "FAM"} for item in _added_facts(o[x], n[x])],
+        "added_facts": added_facts,
         "added_notes": [item for x in changed if o[x].tag == n[x].tag and o[x].tag in {"INDI", "FAM"} for item in _added_notes(o[x], n[x])],
         "newly_cited": _newly_cited(old, new, [(o[x], n[x]) for x in changed if o[x].tag == n[x].tag and o[x].tag in {"INDI", "FAM"}]),
+        "further_cited": _further_cited(old, new, o, n, [(o[x], n[x]) for x in edited]),
         "new_family_links": _new_family_links(o, n, [*added, *changed], hides_name, closed),
-        "changed_facts": [item for x in kept_people for item in _replaced_facts(o[x], n[x])],
+        "changed_facts": changed_facts,
+        "changed_uncited_values": changed_uncited,
         "changed_marks": [item for x in kept_people for item in _changed_marks(o[x], n[x])],
         "lost_sources": lost_sources,
         "lost_facts_of_removed_records": _lost_with_records([o[x] for x in removed if o[x].tag in {"INDI", "FAM"}], o, n, lost_sources),
         "new_uncited": [item for item, _ in fresh] + fresh_links,
         "new_uncited_lines": uncited_lines,
-        "_new_uncited_count": _count_new_uncited(uncited_lines, o, n, [x for x in n if x in o and o[x].tag == n[x].tag]) if uncited_lines else 0,
+        "new_uncited_edited_lines": quiet,
+        "_new_uncited_count": sum(line not in held or line in claims for line in uncited_lines),
+        "uncited_counts": counts if any(first != last for first, last in counts.values()) else {},
         "new_dangling": _new_items(old["dangling_references"], told["dangling_references"]),
         "new_duplicate_xrefs": _new_items(old["duplicate_xrefs"], new["duplicate_xrefs"]),
         "new_pointer_type_mismatches": _new_items(old["pointer_type_mismatches"], told["pointer_type_mismatches"]),
@@ -6585,10 +6829,13 @@ def diff(old: dict, new: dict) -> dict:
             f"{x}: possible different person. Baseline: {_shown_name(o[x], hides_name(o[x]))}. Current: {_shown_name(n[x], hides_name(n[x]))}. Check who the ID names."
             for x in reused
         ],
-        "changed_names": [item for x in kept_people if not _births_differ(o[x], n[x]) and (item := _changed_name(o[x], n[x], hides_name))],
+        "changed_names": list(replaced_names.values()),
+        "shortened_names": shortened,
         "changed_citations": [item for x in changed if o[x].tag == n[x].tag and o[x].tag in {"INDI", "FAM", "SOUR"} for item in _changed_citations(o[x], n[x])],
         "removed_facts": [fact.partition(APART)[0] for fact in removed_facts],
-        "removed_facts_lines": [int(m[1]) if (m := re.search(r"baseline line (\d+)", fact)) else None for fact in removed_facts],
+        "removed_facts_lines": removed_lines,
+        "_removed_text_lines": text_lines,
+        "removed_facts_also_replaced": also_replaced,
         "dropped_program_tags": dropped,
         "new_privacy_review": sorted(exposed),
         "new_privacy_review_people": [told["_reviews"].get(x, new["_reviews"][x]) for x in sorted(exposed)],
@@ -6608,9 +6855,9 @@ def diff(old: dict, new: dict) -> dict:
 def _comparison_result(d: dict) -> str:
     """Count the losses, the replacements and what is new in a comparison for the last line of the report."""
     stamps = len(d["dropped_program_tags"])
-    counts = ((len(d["removed"]), "removed record", "removed records"), (len(d["removed_facts"]) - stamps, "removed fact", "removed facts"),
+    counts = ((len(d["removed"]), "removed record", "removed records"), (len(d["removed_facts"]) - len(d["removed_facts_also_replaced"]) - stamps, "removed fact", "removed facts"),
               (stamps, "kind of program tags dropped", "kinds of program tags dropped"),
-              (sum(len(d[key]) for key in ("changed_dates", "changed_places", "changed_names", "changed_facts", "changed_marks", "changed_citations")), "replaced value", "replaced values"),
+              (sum(len(d[key]) for key in ("changed_dates", "changed_places", "changed_names", "shortened_names", "changed_facts", "changed_uncited_values", "changed_marks", "changed_citations")), "replaced value", "replaced values"),
               (len(d["lost_sources"]), "lost source of a removed record", "lost sources of removed records"),
               (len(d["lost_facts_of_removed_records"]), "removed record with facts that no kept record holds", "removed records with facts that no kept record holds"),
               (len(d["redacted_names_in_text"]), "line with the name of a hidden person", "lines with the name of a hidden person"))
@@ -6619,7 +6866,7 @@ def _comparison_result(d: dict) -> str:
            (sum(len(d[key]) for key in ("new_format_warnings", "new_chronology_warnings", "new_parent_age_review", "new_age_review", "new_conflicting_dates")), "new warning", "new warnings"),
            (len(d["new_privacy_review"]), "new person for privacy review", "new people for privacy review"),
            (len(d["left_privacy_review"]), "person no longer under privacy review", "people no longer under privacy review"))
-    grown = ((len(d["added_facts"]), "added fact", "added facts"), (len(d["added_notes"]), "added note, picture or associate", "added notes, pictures or associates"), (len(d["newly_cited"]), "fact that gained a citation", "facts that gained a citation"), (d["_new_uncited_count"], "new fact without a citation", "new facts without a citation"),
+    grown = ((len(d["added_facts"]), "added fact", "added facts"), (len(d["added_notes"]), "added note, picture or associate", "added notes, pictures or associates"), (len(d["newly_cited"]) + len(d["further_cited"]), "fact that gained a citation", "facts that gained a citation"), (d["_new_uncited_count"], "new fact without a citation", "new facts without a citation"),
              (len(d["new_family_links"]), "new family link", "new family links"))
     named, more = (", ".join(f"{count} {one if count == 1 else many}" for count, one, many in parts if count) for parts in (counts + new, grown))
     more = f" Since the baseline: {more}." if more else ""
@@ -6655,6 +6902,22 @@ def _by_kind(items: list[str]) -> list[str]:
     return shown
 
 
+UNCITED_LINK_RE = re.compile(r"(line \d+): (@[^@]+@|INDI line \d+) FAMC (@[^@]+@) has no citation")
+
+
+def _short_child_link(item: str, name: Callable[[str], str]) -> str:
+    """Give the line, the child and the family only, because the title of the list says the rest."""
+    found = UNCITED_LINK_RE.match(item)
+    return f"{found[1]}: {name(f'{found[2]}: FAMC').partition(': ')[0]}, child in {found[3]}" if found else item
+
+
+def _short_couple_events(item: str) -> str:
+    """Leave out what each line of this list repeats: the first line number, the kinds of detail and the advice."""
+    line, _, text = item.partition(": ")
+    text = re.sub(r" with a date, place(?: or note|, note, citation or media file)(?=,? and )", "", text.partition(". Review the events")[0])
+    return f"{line}: {text.replace(f' ({line})', '', 1)}"
+
+
 def print_report(rep: dict, d: dict | None) -> None:
     print(f"File: {rep['file']}")
     print(f"SHA-256: {rep['sha256']}")
@@ -6666,7 +6929,7 @@ def print_report(rep: dict, d: dict | None) -> None:
 
     empty: list[str] = []
 
-    def section(title, items, limit=40, keep=False, kinds=None, name=None, names=()):
+    def section(title, items, limit=LIST_LIMIT, keep=False, kinds=None, name=None, names=()):
         """Print a list. The privacy lists have no limit, because a person left out would stay in the shared copy."""
         if not items and not keep:
             empty.append(title)
@@ -6729,12 +6992,17 @@ def print_report(rep: dict, d: dict | None) -> None:
         section("Places with added parts", named(d["extended_places"], d["_name"]))
         section("Added facts of records that the baseline holds", named(d["added_facts"], d["_name"]))
         section("Added notes, pictures and associates", named(d["added_notes"], d["_name"]))
-        section("Replaced names", d["changed_names"])
-        section("Replaced occupations, titles and other facts", named(d["changed_facts"], d["_name"]))
+        section("Replaced names", d["changed_names"] + d["shortened_names"])
+        section("Replaced occupations, titles and other facts", named(d["changed_facts"] + d["changed_uncited_values"], d["_name"]))
         section("Replaced sex, register IDs, privacy marks and associates", named(d["changed_marks"], d["_name"]))
         section("Replaced pages and quality marks, and transcripts", named(d["changed_citations"], d["_name"]))
-        section("Facts that gained a citation", named(d["newly_cited"], d["_name"]))
-        section("New uncited assertions", uncited(d["new_uncited_lines"], d["new_uncited"]))
+        section("Facts that gained a citation", named(d["newly_cited"] + d["further_cited"], d["_name"]))
+        edited = set(d["new_uncited_edited_lines"])
+        fresh = [(line, item) for line, item in zip(d["new_uncited_lines"], d["new_uncited"]) if line not in edited]
+        section("New uncited assertions", uncited([line for line, _ in fresh], [item for _, item in fresh]))
+        if d["uncited_counts"]:
+            facts, links = d["uncited_counts"]["facts"], d["uncited_counts"]["child_links"]
+            print(f"\nFacts without a citation: {facts[0]} before, {facts[1]} now. Child links without a citation: {links[0]} before, {links[1]} now.")
         section("New family links", d["new_family_links"])
         section("New dangling references", d["new_dangling"])
         section("New duplicate XREFs", d["new_duplicate_xrefs"])
@@ -6746,8 +7014,10 @@ def print_report(rep: dict, d: dict | None) -> None:
         section("New parent ages to review", dated(d["new_parent_age_review"], d), name=d["_name"])
         section("New ages to review", dated(d["new_age_review"], d), name=d["_name"])
         section("New birth or death dates that disagree", dated(d["new_conflicting_dates"], d), name=d["_name"])
+        replaced = set(d["removed_facts_also_replaced"])
         section("Facts or citations removed", [fact if number is None or "baseline line " in fact else f"{fact} (baseline line {number})"
-                                               for number, fact in zip(d["removed_facts_lines"], d["removed_facts"])], name=d["_name"])
+                                               for number, fact in zip(d["_removed_text_lines"], d["removed_facts"])
+                                               if number not in replaced or " DATE lost " not in fact], name=d["_name"])
         section("Sources lost with removed records", d["lost_sources"])
         section("Facts, notes and media lost with removed records (move what you need to the record that you keep)", d["lost_facts_of_removed_records"])
         section("New people for privacy review", d["new_privacy_review_people"], None)
@@ -6783,22 +7053,29 @@ def print_report(rep: dict, d: dict | None) -> None:
     section("Family groups that no link joins to the largest one", rep["separate_family_groups"], 10)
     section("Assertions without SOUR citation", uncited(rep["uncited_assertion_lines"], rep["uncited_assertions"]), kinds=rep["citation_gaps_by_type"]["uncited_assertions"])
     section("Facts cited only to another family tree", rep["tree_only_facts"], 10, kinds=rep["citation_gaps_by_type"]["tree_only_facts"])
-    section("Citations without a page or entry (a source with one document needs none)", rep["citations_without_page"], 10,
-            kinds=rep["citation_gaps_by_type"]["citations_without_page"])
+    # A page of another person's tree is no repair, and the list above names these facts.
+    of_trees = {line: tag for item in rep["citations_without_page"] if (line := int(item[5:item.index(":")])) in rep["_tree_citation_lines"] for tag in [rep["_tree_citation_lines"][line]]}
+    kinds = Counter(rep["citation_gaps_by_type"]["citations_without_page"])
+    kinds.subtract(of_trees.values())
+    section("Citations without a page or entry (a source with one document needs none)",
+            [item for item in rep["citations_without_page"] if int(item[5:item.index(":")]) not in of_trees], 10, kinds=dict((+kinds).most_common()))
     section(f"Possibly living (recent birth, christening or baptism: within {rep['privacy_years']} years, on or after {rep['privacy_cutoff']})",
             rep["possibly_living_people"], None, keep=bool(rep["privacy_note"]))
     if rep["privacy_note"]:
         print(f"  {rep['privacy_note']}")
     section("Not assessed for privacy (no usable birth date, no confirmed death)", rep["privacy_not_assessed_people"], None)
     section("Not counted for privacy (no birth date and no death, but an own event before the privacy window)", rep["historic_by_own_event"], 10)
-    section("Family events of people who may be living", rep["living_couple_events"], None)
+    section("Family events of people who may be living", [_short_couple_events(item) for item in rep["living_couple_events"]], None)
+    if rep["living_couple_events"]:
+        print("  Review the events and notes before you share the tree.")
     section("Contact details, identity numbers, DNA and medical facts", rep["contact_details"], None)
     section("Notes that give a birth within the privacy window", rep["births_in_notes"], None)
     section("Notes that may speak of a living person", rep["living_people_in_notes"], None)
     section("Hidden people whose record still holds details", rep["hidden_records_with_details"], None)
     section("Records marked confidential or private", rep["restricted_records"], None)
     section("Files with a full path on one computer", rep["full_file_paths"], 10)
-    section("Child links with no citation on the link, the family or the birth", rep["uncited_child_links"], names=rep["_names_in"](rep["uncited_child_links"][:40]))
+    links = rep["uncited_child_links"]
+    section("Child links with no citation on the link, the family or the birth", [*(_short_child_link(it, rep["_name"]) for it in links[:40]), *links[40:]], names=rep["_names_in"](links[:40]))
     section("Families with fewer children linked than recorded", rep["children_to_find"], names=rep["_names_in"](rep["children_to_find"][:40]))
     section("Families with more children linked than recorded", rep["more_children_than_recorded"], names=rep["_names_in"](rep["more_children_than_recorded"][:40]))
     section("Possible duplicate people", rep["possible_duplicates"], names=rep["_names_in"](rep["possible_duplicates"][:40], True))
@@ -6826,7 +7103,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="positive review window for births, christenings and baptisms (default 100 years, 110 before you share a tree)")
     ap.add_argument("--list-sources", nargs="*", metavar="ID",
                     help="list the sources the tree already cites, for all records or for the given people and their families. "
-                         "An ID can be a record ID or the register ID of a person in REFN, such as P-0001. A name lists the IDs of the people who have it")
+                         "An ID can be a record ID or the register ID of a person in REFN, such as P-0001. A name lists the IDs of the people who have it. "
+                         "Without an ID, the text shows the first five facts for each page")
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     args = ap.parse_args(argv)
     if args.privacy_years <= 0:
@@ -6871,7 +7149,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.json:
             print(json.dumps({"sources": sources, "parse_problems": problems}, indent=2, ensure_ascii=not unicode_out))
         else:
-            print_sources(sources)
+            print_sources(sources, None if args.list_sources else 5)
         if (encoding.startswith("latin-1") or "declared in" in encoding) and (issue := _charset_warning(roots, encoding, raw)):
             print(f"Warning: {issue}", file=sys.stderr)
         elif "invalid" in encoding:
@@ -6890,6 +7168,7 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, UnicodeError) as exc:
         print(f"Cannot read GEDCOM {role}: {exc}", file=sys.stderr)
         return 2
+    rep["format_warnings"] = _open_format_warnings(rep)
     d = diff(old, rep) if old else None
     if old and old["sha256"] == rep["sha256"]:
         rep["identical_files"] = (f"Both files are identical (same bytes): {old['file']} and {rep['file']}. "

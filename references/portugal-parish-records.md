@@ -6,15 +6,18 @@ Names, links, second copies and image reuse work alike in most of Portugal. The 
 
 ## Get back to before 1911
 
-Church books before 1911 are mostly online. In the experience of researchers, later state books mostly are not. Your target: one person baptized before 1911.
+Church books before 1911 are mostly online, later state books mostly not (researchers' experience). Target: a baptism before 1911.
 
-1. **Ask at home:** full names, village and rough years of the oldest person known; ID cards, `cédula`, `caderneta`, passports, grave photos, emigration papers.
-2. **Look online:** Digitarq has some state books, such as [Vagos births 1911-1915](https://digitarq.arquivos.pt/documentDetails/5c0caefd00ec4e0eab9c2dc984e8552e).
-3. **Order one record:** in Vagos in 1915, births name parents and grandparents. Marriages and deaths name parents and birthplace. So order the death record of the oldest person, or the marriage. Ask for the [`cópia integral`](https://berna.embaixadaportugal.mne.gov.pt/images/13._certidoes_on_line.pdf), with margin notes, not the short `narrativa`. [Anyone can ask](http://ct.advogados-carlajobling.pt/CRCivil.pdf) (article 214, with exceptions), at a registry office or [Civil Online](https://www.civilonline.mj.pt/). The user orders and pays.
+1. **Ask at home:** the oldest person's full names, village and rough years; ID cards, `cédula`, `caderneta`, passports, grave photos, emigration papers.
+2. **Look online:** Digitarq has some state books, e.g. [Vagos births 1911-1915](https://digitarq.arquivos.pt/documentDetails/5c0caefd00ec4e0eab9c2dc984e8552e).
+3. **Order one record:** in Vagos, 1915, births name parents and grandparents; marriages and deaths, parents and birthplace. Order the oldest person's death record or marriage. Ask for the [`cópia integral`](https://berna.embaixadaportugal.mne.gov.pt/images/13._certidoes_on_line.pdf), with margin notes, not the short `narrativa`. [Anyone can ask](http://ct.advogados-carlajobling.pt/CRCivil.pdf) (article 214, with exceptions), at a registry office or [Civil Online](https://www.civilonline.mj.pt/). The user orders and pays.
+
+   For a dead relative, also ask the parish or diocesan archive. The church kept its own [baptism and marriage books after 1911](https://tombo.pt/conteudo/livros-paroquiais-e-registo-civil) ([canon 535](https://www.vatican.va/archive/cod-iuris-canonici/eng/documents/cic_lib2-cann460-572_en.html), seen 2027-01-01).
+
 4. **Cross over:** find the baptism. Its margin can name a later marriage or death.
-5. **Emigrants:** try marriage, death and naturalization records abroad, then [passports](#name-indexes).
+5. **Emigrants:** marriage, death and naturalization records abroad, then [passports](#name-indexes).
 
-If this fails, say that you found nothing more online. Name one record to order. People born in the last 110 years may be living. Not checked: fees, and which years Civil Online covers.
+If this fails, say "nothing more online" and name one record to order. People born under 110 years ago may be living. Not checked: fees, years in Civil Online.
 
 ## Order of work
 
@@ -41,7 +44,7 @@ Search the old single parish with its patron saint, not the union of parishes fr
 
 ## Archive per district
 
-[Digitarq](https://digitarq.arquivos.pt/) is one national portal for the state archives, including Torre do Tombo. Viewing is free, with no login. Its search finds the book, not the person in a baptism.
+[Digitarq](https://digitarq.arquivos.pt/) is one national portal since 2025 for the national and district state archives (Arquivos Nacionais/TT), including Torre do Tombo. Free, no login. Its search finds the book, not the person.
 
 | District | Where the books are | Gaps to expect |
 |---|---|---|
@@ -68,11 +71,11 @@ Follow the archive link on Tombo.pt. FamilySearch opens [some collections](https
 
 ## Old Digitarq links
 
-An old link with an archive's own subdomain, such as `digitarq.advct`, `.adbgc` or `.adavr` before `.arquivos.pt`, lands on the home page with no error. The book is not lost. Search its reference code in the new portal. A `digitarq.arquivos.pt/documentDetails/...` link still works and needs no repair.
+An old link with an archive's own subdomain (`digitarq.advct`, `.adbgc` or `.adavr` before `.arquivos.pt`) lands on the home page with no error. The book is not lost. Search its reference code in the new portal. A `digitarq.arquivos.pt/documentDetails/...` link still works.
 
-No code, only the old number? Try `https://digitarq.arquivos.pt/legacyDocument/ADVCT/1100084`: archive code, then the old `id`. This opened the right book for ADVCT, ADVRL and ADPRT. We did not test ADBGC, ADAVR and ADVIS.
+No code, only the old number? Try `https://digitarq.arquivos.pt/legacyDocument/ADVCT/1100084`: archive code, then the old `id`. Worked for ADVCT, ADVRL and ADPRT. Not tested: ADBGC, ADAVR and ADVIS.
 
-The `legacyDocument` address and the internal data addresses of Digitarq are undocumented and can change. Fetch one record at a time, with a pause.
+These addresses are undocumented and can change. Fetch one record at a time, and pause.
 
 ## Missing book or second copy
 
@@ -87,10 +90,10 @@ The `legacyDocument` address and the internal data addresses of Digitarq are und
 
 | Index | Coverage | How to search |
 |---|---|---|
-| [Repositório Genealógico](https://porgener.csarmento.uminho.pt/c1602) (seen 2026-12-29) | Most entries are in Guimarães, Fafe, Caminha, Viana do Castelo and Torre de Moncorvo. Porto, Vila Real, Aveiro and Viseu are nearly empty | Without a symbol the name must match in full. `%` stands for any letters, `_` for one: `Maria%Silva` |
-| [NÓS Portugueses](https://nosportugueses.pt/pt/paroquiais) | Shows indexed counts per parish. Porto and Aveiro have more here | Name search gave nothing without login |
+| [Repositório Genealógico](https://porgener.csarmento.uminho.pt/c1602) (seen 2026-12-29) | University of Minho/Casa de Sarmento: baptisms, marriages, deaths. Check the map for local coverage. Most: Guimarães, Fafe, Caminha, Viana do Castelo and Torre de Moncorvo. Porto, Vila Real, Aveiro and Viseu are nearly empty | Search by name, parish, municipality or district. Without a symbol, match the name in full. `%` stands for any letters, `_` for one: `Maria%Silva`. Confirm in the parish book |
+| [NÓS Portugueses](https://nosportugueses.pt/pt/paroquiais) | Indexed counts per parish. More for Porto and Aveiro | Name search gave nothing without login |
 | [Genealogia FB](https://genealogiafb.blogspot.com) | Volunteer lists by parish, and passport lists | Browse by district |
-| [CEPESE passports](https://www.remessas.cepese.pt/remessas/mod/itsdatabase/view.php?id=10) | People who left for Brazil | Search by name, birthplace, father or mother. Gives the concelho, not the parish |
+| [CEPESE passports](https://www.remessas.cepese.pt/remessas/mod/itsdatabase/view.php?id=10) | Emigrants to Brazil | Search by name, birthplace, father or mother. Gives the concelho, not the parish |
 
 **Passports:** take concelho and parents from CEPESE. Then search `passaporte` with the name in Digitarq. Many records in Aveiro, Vila Real, Viseu and Bragança name the parish or the parents. In Porto, Digitarq lists passport books, not people.
 
@@ -110,7 +113,7 @@ Concelhos changed too, many in 1836, 1853 and 1855. Parish books stand under tod
 
 ## What entries say
 
-This comes from [a study of one parish in the Alto Minho](https://books.openedition.org/etnograficapress/1961). Years differ elsewhere.
+Source: [a study of one parish in the Alto Minho](https://books.openedition.org/etnograficapress/1961). Years differ elsewhere.
 
 | Period | Baptism | Marriage | Death |
 |---|---|---|---|

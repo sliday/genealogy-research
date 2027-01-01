@@ -20,6 +20,8 @@ Remove this comment and all examples. Run python3 scripts/evidence_audit.py --ca
 
 ### How sure is each statement?
 
+<!-- Keep only the grades that this report uses. -->
+
 - **Proven:** We searched widely, separate sources agree, and we explained every conflict.
 - **Probable:** This is the best explanation so far. A gap remains, for example because only one strong record shows it.
 - **Possible:** It fits what we know, but a record still has to confirm it.

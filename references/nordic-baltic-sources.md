@@ -41,7 +41,8 @@ An index covers only part of the books. On a miss, check its coverage for the pa
 | **ePaveldas (Lithuania)** — https://www.epaveldas.lt/ | Lithuanian digitized cultural heritage, newspapers and some church records | Free/manual; cite contributing archive/item. |
 | **EAIS — Lithuanian Electronic Archive Information System** — https://eais.archyvai.lt/ | State archive descriptions and digital reading-room material | Official/manual; login or anti-bot controls may apply. Never automate around them. |
 | **Cemety.lt** — https://cemety.lt/ | Participating Lithuanian cemetery and burial data | Manual/local derivative evidence; confirm against the cemetery register or marker. |
-| **Lithuanian State Historical Archives** — https://lvia.archyvai.lrv.lt/ | Church, nobility, estate and civil holdings | Official catalog/request; Polish, Latin, Russian, Yiddish/Hebrew may occur. |
+| **Lithuanian State Historical Archives** — https://lvia.archyvai.lrv.lt/ | Church, nobility, estate and civil holdings | Official catalog/request; Polish, Latin, Russian, Yiddish/Hebrew may occur. Follow the [steps for Lithuanian parish books](iiif-views.md#lithuanian-parish-books). |
+| **Geneteka, `Litwa` section (Lithuania)** — https://geneteka.genealodzy.pl/ | Polish society's name index of births, marriages and deaths | Free/manual index, seen 2027-01-01. Check its coverage by parish, event and year, then the register. |
 | **LitGenSoc** — lithuaniangenealogy.org | Lithuanian genealogy resources | Free |
 
 **Swedish:** `kyrkbok`, `födelse- och dopbok`, `lysnings- och vigselbok`,

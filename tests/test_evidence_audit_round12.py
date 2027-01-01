@@ -203,12 +203,11 @@ class TestSearches(Case):
         self.artifacts = [dict(self.artifacts[0], artifact_id=f"A-{n:02}", archival_reference=f"RGIA f.1 op.2 d.{n}", independence_group=f"G{n}") for n in range(1, 73)]
         self.artifacts[71]["status"] = "rejected: namesake"
         self.check(dict(self.claim, artifact_ids="A-01;A-02"))
-        self.assertRegex(self.run_text()[1], r"(?m)^Artifacts without search-log link .*: 71 \(A-01, A-02, A-03, A-04, A-05 and 66 more\)$")
-        found = self.summary()
+        found = self.summary()  # Only the JSON gives this list.
         self.assertEqual((len(found["artifacts_without_search_rows"]), found["rejected_artifacts_without_search_rows"]), (72, ["A-72"]))
         self.artifacts = self.artifacts[:2]
         self.check(dict(self.claim, artifact_ids="A-01;A-02"))
-        self.assertRegex(self.run_text()[1], r": 2 \(A-01, A-02\)\n")
+        self.assertEqual(self.summary()["artifacts_without_search_rows"], ["A-01", "A-02"])
 
 
 class TestProof(Case):

@@ -2,6 +2,37 @@
 
 This history covers changes to the skill since March 2026. You can read it offline. The links open the original reviews and commits on GitHub.
 
+## 2027-01-01, second update: pictures for relatives, South America and quieter checks
+
+The [twenty-first review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-21.md) made these 89 changes. The list of ideas now holds 2,052, and 1,526 of them are done.
+
+### For your family
+
+- The copy for relatives is one file now: `build_pdf.py --family-copy` puts JPEG, PNG and WebP pictures inside, without the place and other data that a camera adds. An SVG picture still goes along as a file.
+- `build_pdf.py --html family-tree.html` makes a PDF of a family tree page or a round poster.
+- The report keeps the box with the main finds on one page, limits the height of pictures, and explains only the grades that it uses.
+
+### Long reads and online trees
+
+- If a step needs your approval, the scan log says so again when you come back. A step that only reads goes on without a question.
+- Your own wish is reason enough to read past the agreed end.
+- The list of books no longer shows the agreed step, which can hold a relative's name or phone number.
+- After a change in your online tree, the agent compares the two exports in plain text, so that it sees added people and people who may be alive.
+
+### Guides
+
+- The first years of civil registration in South America, with the difference between the law and the first book.
+- Any descendant, so also a great-grandchild, can get a copy of a Polish record. Spanish certificates are free; a site that asks a fee is not the registry.
+- The Portuguese church kept its own baptism and marriage books after 1911: ask the parish or the diocesan archive.
+- How to start on the old German hand, to write out a shortened word, and to check a date in words against the entries around it.
+- Which records can name the home village when you know only the country.
+
+### Checks and search
+
+- The comparison of two trees names a part of a name that an edit deleted, and puts an added child without dates under privacy review. It counts the facts without a source before and after.
+- The audit compares the dates in tables, headings and plain sentences of the report with your registers. It gives one line per cause and ends with the privacy review.
+- The search says when two names stand far apart on a page, names short forms such as “Ant.o”, and finds “Ioannis” when you look for “Joannes”.
+
 ## 2027-01-01: Approval for online trees, a safer copy for relatives and more hidden names
 
 The [twentieth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-20.md) made these 89 changes. The list of ideas now holds 1,952, and 1,437 of them are done.

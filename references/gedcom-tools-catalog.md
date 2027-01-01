@@ -47,14 +47,14 @@ Then check the new file, compare it with the old one and show the person a few r
 ## Order
 
 - **Repair:** open the file, fix the encoding, check it, fix broken links, and only then look for duplicates. With wrong letters, `MÃ¼ller` and `Müller` count as two names and a real duplicate stays hidden. A broken link can make one person look like two.
-- **Before you share or upload:** Hide the living on a copy: everyone that `gedcom_check.py --privacy-years 110` lists, with their notes. Run the check on the copy again. Only then cut the branch, and check the branch too. A branch of an unredacted file still holds living people.
+- **Before you share or upload:** Hide the living on a copy: everyone that `gedcom_check.py --privacy-years 110` lists, with their notes. Keep the ID and the family links, write `1 NAME Living //`, and delete the person's other lines and the events of the couple's family. A surname can point to the living family: leave it out if you can. Run the check on the copy again. Hidden people stay under “Not assessed for privacy” as `Living`, as expected. No other living person may remain. Only then cut the branch, and check it too.
 - **After each new file,** compare it with the old one:
 
 ```bash
-python3 scripts/gedcom_check.py NEW.ged --baseline ORIGINAL.ged --privacy-years 110 --json
+python3 scripts/gedcom_check.py NEW.ged --baseline ORIGINAL.ged --privacy-years 110 --json > check.json
 ```
 
-Read `removed_facts`, `id_reused` and `comparison_limits` under `diff` ([Phase 8](gedcom-enrichment-workflow.md#phase-8-validate-and-reconcile)).
+Read only `summary` and `diff` in that file first, above all `removed_facts`, `id_reused` and `comparison_limits`. Then open the top-level lists one by one ([Phase 8](gedcom-enrichment-workflow.md#phase-8-validate-and-reconcile)).
 
 ## Mutation gate
 

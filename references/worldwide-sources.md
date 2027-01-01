@@ -50,11 +50,6 @@ Open the guide for the place of the event. Open a second one only if the family 
 For a Geneteka-style search, start with the guide for the region. A **name index**
 searches transcribed entries. A **register browser** finds books by place,
 denomination, record type, and year; an **archive catalog** finds described units.
-Some portals offer both an index and scans, but the index may cover only a fraction
-of the digitized books. For a missed name, check coverage for the specific parish,
-denomination, event type, and year, then browse the appropriate register or its
-contemporary alphabetical tables. Record what you actually checked. A transcription
-and its source image are not independent evidence.
 
 ### No book online
 
@@ -64,7 +59,7 @@ The book can be offline, closed or lost. [Find out which](search-validation-and-
 
 Many countries close recent civil records by law. Such a record is closed, not missing.
 
-1. Work out the opening year: the year of the event plus the closure period. The guides for [Poland](poland-sources.md), [France, Belgium and the Netherlands](france-benelux-switzerland-sources.md), [Norway](nordic-baltic-sources.md) and [Ireland](uk-ireland-local-sources.md) give the periods. Scans can come online later than that.
+1. Work out the opening year: the year of the event plus the closure period. The guides for [Poland](poland-sources.md), [France, Belgium and the Netherlands](france-benelux-switzerland-sources.md), [Norway](nordic-baltic-sources.md), [Ukraine](ex-ussr-sources-and-regions.md) and [Ireland](uk-ireland-local-sources.md) give the periods. Scans can come online later than that.
 2. Log the search as `blocked`, not `not-found`, with the opening year as the next step.
 3. Ask the registry office that made the record. Many offices give a copy to a child or grandchild before the period ends. Ask which proof of kinship they need.
 4. Try the death or marriage record too. It often opens before the birth, and it can name the parents.

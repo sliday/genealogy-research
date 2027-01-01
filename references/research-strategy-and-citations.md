@@ -35,6 +35,8 @@ Look at papers at home first. Then get one record. If you already hold it, read 
 | A marriage | The full marriage record | Ages, home places, often the parents |
 | A birth | The full birth or baptism record | Parents, in some places grandparents. Then look for the parents' marriage |
 
+**Only the country they left?** Get marriage, death, church and naturalization records where they settled: these can name the home village ([steps for the United States](north-america-sources.md#find-an-immigrants-birthplace)). Then open the guide for that country.
+
 What a record names varies by country and year. Check the [guide for the place](worldwide-sources.md) before you pay. Portugal has [its own order](portugal-parish-records.md#get-back-to-before-1911).
 
 ## 2. Reasonably Exhaustive Research: Stop Test

@@ -18,6 +18,7 @@ Handles:
   - Expansions that Transkribus stores for abbreviated words (marked, shown as written)
   - Slavic adjectival surname endings (-ski/-ska/-ский/-ская/-ского/...), also of short names, as Бѣлая and Бѣлаго for Белый
   - Latin case forms of names in -us, as Petri for Petrus and Olai for Olaus (exact spelling only)
+  - I and J at the start of a Latin name as one letter, as Ioannis for Joannes or Ian for Jan (exact spelling with a capital only, shown as written)
   - Forms of short adjectival names, as Malá for Malý or Біла for Білий, and Polish forms that lose a vowel, as Krawca for Krawiec (exact spelling with a capital only)
   - Surnames with their start written apart, as "Mc Donald" for McDonald, "Le Blanc" for Leblanc or "van den Berg" for Vandenberg (exact spelling with a capital only, marked, shown and ranked after a name in one word)
   - Matches that run across a word boundary, as Anna in "Jan Nakonieczny" (marked, ranked below other hits)
@@ -27,8 +28,10 @@ Handles:
   - A name with an illegible part, as "Kow[illegible]ski", "Kow[...]ski", "Kow[?]ski", "Kow[--]ski", "Kow[illegible: 2 letters]ski", "Kow[unclear]ski", "Kow___ski", "Кул[неразб.]ша" or "Lewand[illegible]" (marked, ranked below full readings)
   - Editorial notes inside a name, as "Kowalski[sic]" or "Kow[tentative: a]lski"
   - All people of a register at once (--people): full names grouped by person, and surnames alone as a weaker lead. A hit never identifies a person
-  - Several terms on one page (among equal hits, pages with the terms on the same or near lines come first). A line that holds several of them exactly is shown for each. With two or more terms the first line also counts the pages that hold all of them
-  - One loose hit on ten or more pages, such as a signature (named once, those pages ranked last)
+  - Several terms on one page (among equal hits, pages with the terms on the same or near lines come first). A line that holds several of them exactly is shown for each. With two or more terms the first line also counts the pages that hold all of them, and a page says so if they stand more than ten lines apart
+  - Possible short forms, as "Ant.o" for Antonio, "Joh." for Johann or "Cerq.ra" for Cerqueira (listed after the hits, not counted as matches)
+  - Full names with another name between their words, as "Maria da Conceição Quintella" for --term "Maria Quintella" (named, not counted as matches)
+  - One hit on the same line of ten or more pages, such as a signature (named once, those pages ranked last)
   - One page in several formats, as page/1.xml, alto/1.xml and txt/1.txt with the same text (counted once)
   - Configurable edit-distance tolerance
   - A JSON report without page lines, names and terms (--json --no-text), with files, line numbers and edits
@@ -156,6 +159,12 @@ UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ø": "oe"})
 RESPELLED_ENDINGS = (frozenset(("", "s", "es", "a", "u", "i", "em", "om", "owi", "ie", "ami", "ach")),
                      frozenset(("", "а", "у", "е", "и", "ом", "им", "ем", "ои", "ою", "их", "ам", "ами", "ах", "ими", "ови")))
 LATIN_ENDINGS = frozenset(("us", "i", "o", "um"))
+# Old hands write one letter for I and J at the start of a name. By the end of the name: how much of it to cut, and the case endings.
+INITIAL_I_J = re.compile(r"(?<![^\W\d_])[IJij](?=[^\W\d_])")
+I_J_ENDINGS = ((re.compile(r"(.{4,})es"), frozenset("es is em e i".split())), (re.compile(r"(.{3,})us"), LATIN_ENDINGS | {"e"}),
+               (re.compile(r"(.{2,}(?:sk|ck))[ieao]"), frozenset("iego iej iemu ich imi im ie i a e o".split())),
+               (re.compile(r"(.{3,})a"), frozenset("a ae am as e ie y o u".split())), (re.compile(r"(.{3,})y"), frozenset("y ego emu ym e i".split())))
+DAY_NUMBER = re.compile(r"[0-9]{1,2}(?:\W?[^\W\d_]{1,3})?\.?")  # As in "die 5 Iulii", "5." and "5-го".
 # Kraus and Klaus are no Latin forms, but Paulus, Matthaeus and Nicolaus are.
 LATIN_NAME = re.compile(r"[a-z]{3,}(?<!a)us|[a-z]{5,}aus|olaus")
 # The stem of Белый or Малый is too short to match without its ending. These endings make a whole word of it.
@@ -856,6 +865,7 @@ class PageResult:
     other_lines: dict[str, list[tuple[int, ...]]] = field(default_factory=dict, init=False, repr=False, compare=False)
     loose_lines: dict[str, int] = field(default_factory=dict, init=False, repr=False, compare=False)
     line_span: int = field(default=0, init=False, repr=False, compare=False)
+    standing: list[tuple[int, str]] = field(default_factory=list, init=False, repr=False, compare=False)  # The lines of each term, sorted.
     unmarked: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
     expanded: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
     crossing: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
@@ -863,6 +873,8 @@ class PageResult:
     inside: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
     gapped: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
     split: dict[str, tuple[str, tuple[int, ...]]] = field(default_factory=dict, init=False, repr=False, compare=False)
+    folded: dict[bool, list[tuple[str, str, tuple[int, ...]]]] = field(default_factory=dict, init=False, repr=False, compare=False)  # The lines as searched.
+    joined: dict[bool, str | None] = field(default_factory=dict, init=False, repr=False, compare=False)  # The same lines as one text, if it can hold them all.
     common: dict[str, str] = field(default_factory=dict, init=False, repr=False, compare=False)  # Best lines that many pages share.
     repeated: set[str] = field(default_factory=set, init=False, repr=False, compare=False)  # Terms that match on such a line alone.
     image_file: str = field(default="", init=False, repr=False, compare=False)
@@ -875,10 +887,13 @@ class PageResult:
                 - 1000 * (len(self.unmarked) + len(self.crossing) + len(self.gapped)) - (len(self.apart) / 2 + len(self.inside)) / 1000)
 
     @property
-    def rank(self) -> tuple[int, float, int]:
-        """Order pages by terms found, then by how exact the hits are, then by how near the terms stand."""
+    def rank(self) -> tuple[int, float, int, int]:
+        """Order pages by terms found, then by how exact the hits are, then by how near the terms stand.
+
+        A loose hit on a line of many pages does not count. An exact one only stands below other exact hits."""
         found, exact = self.score
-        return found - len(self.repeated), exact, -self.line_span
+        loose = sum(self.terms[label][0] > 0 for label in self.repeated)
+        return found - loose, exact, loose - len(self.repeated), -self.line_span
 
     def is_loose(self, label: str) -> bool:
         """Tell whether a hit may show another name."""
@@ -968,6 +983,17 @@ def parse_terms(values: list[str]) -> list[Term]:
                 term.respelled[pattern] = frozenset(e for e in endings if groups.get((stem(pattern[0] + e, cyr), cyr), own) == own)
                 term.capital[pattern] = capital
                 term.gaps.setdefault(pattern, set()).update(_gap_offsets(re.split(r"[\W\d_]+", written), cyr)[1])
+        for v in variants:
+            for letter in "IJ" if not is_cyrillic_term(v) else "":
+                text = INITIAL_I_J.sub(letter, unicodedata.normalize("NFC", v))
+                whole = normalize_for_script(text, False)
+                if whole == normalize_for_script(v, False) or (stem(whole, False), False) in groups:
+                    continue
+                base, endings = next(((found[1], ends) for rule, ends in I_J_ENDINGS if (found := rule.fullmatch(whole))), (whole, RESPELLED_ENDINGS[False]))
+                own, pattern = groups[stem(normalize_for_script(v, False), False), False], (base, False)
+                if pattern not in groups and pattern not in term.respelled:
+                    term.respelled[pattern] = term.capital[pattern] = frozenset(e for e in endings if groups.get((stem(base + e, False), False), own) == own)
+                    term.gaps.setdefault(pattern, set()).update(_gap_offsets(re.split(r"[\W\d_]+", text), False)[1])
         term.patterns += sorted(term.respelled)
     return terms
 
@@ -1096,7 +1122,7 @@ def term_notes(values: list[str], places: dict[str, str] | None = None, ordered_
                      "The search compares basic letters of one script, Latin or Cyrillic.")
     if ordered:
         notes.append(f"Word order counts in {_first(ordered)}. "
-                     f"If the words can stand in another order, use {split}.")
+                     f"If the words can stand in another order, or have another name between them, use {split}.")
     return notes
 
 
@@ -1273,7 +1299,8 @@ def _word_fit(term: Term, pattern: tuple[str, bool], raw: str, location: tuple[i
                     fits = (CYRILLIC_ADJ if pattern[1] else LATIN_ADJ).sub(r"\1", word) == pattern[0] if endings is None \
                         else word[len(pattern[0]):] in endings
                     if fits and word[len(pattern[0]):] in term.capital.get(pattern, ()):
-                        fits = _opens_with_capital(parts[first]) and "ы" not in parts[first].casefold()
+                        fits = _opens_with_capital(parts[first]) and "ы" not in parts[first].casefold() and not (  # "5 Iulii" is a date.
+                            pattern[0].startswith(("iul", "iun", "jul", "jun")) and first and DAY_NUMBER.fullmatch(parts[first - 1]))
                     if fits and not apart:
                         return ENDING if rest else WHOLE
                     best = min(best, APART) if fits else best
@@ -1365,13 +1392,17 @@ def _best_hit(
             cache[cyr] = list(unique.values())
             every[cyr] = entries
         ending = None
-        for normalized, raw, location in cache[cyr]:
+        # Without wraps and second readings, one look at the whole page rules the pattern out.
+        whole = page_text.get(cyr) if len(every[cyr]) == len(lines) else None
+        for normalized, raw, location in cache[cyr] if whole is None or pattern in whole else ():
             if pattern in normalized and _may_fit(term, (pattern, cyr), raw, location):
                 fit = _word_fit(term, (pattern, cyr), raw, location)
                 if fit == WHOLE:
                     return 0, raw, location, fit
                 if fit == ENDING:
                     ending = ending or (0, raw, location, fit)
+                    if "" not in (term.respelled.get((pattern, cyr)) or ("",)):
+                        break  # No line can fit better: this pattern needs an ending.
                 elif (fit == APART or (pattern, cyr) not in term.respelled) and (doubtful is None or fit < doubtful[3]):
                     doubtful = (0, raw, location, fit)
         if ending:
@@ -1379,7 +1410,7 @@ def _best_hit(
     if doubtful:
         return doubtful[3] == CROSSING and (_near_word(term, max_edits, cache) or _gap_hit(term, lines)) or doubtful
 
-    best = _nearest(term, max_edits, cache)
+    best = _nearest(term, max_edits, cache, {cyr: text for cyr, text in page_text.items() if text is not None and len(every[cyr]) == len(lines)})
     if best is None:
         return _gap_hit(term, lines)
     # A near spelling can also run across two words, as Banasik in 'Jana Sikory'.
@@ -1403,9 +1434,19 @@ def _pieces(pattern: str, limit: int) -> tuple[str, ...]:
     return (*(pattern[n * size:(n + 1) * size] for n in range(limit)), pattern[limit * size:])
 
 
+def _around(pattern: str, limit: int, pieces: tuple[str, ...], text: str) -> str:
+    """Return the part of a line that holds all places within the limit. They lie around a piece that stands unchanged."""
+    if pieces == ("",):
+        return text
+    held = [piece for piece in pieces if piece in text]
+    start = min(text.find(piece) - pattern.rfind(piece) for piece in held) - limit
+    return text[max(0, start):max(text.rfind(piece) - pattern.find(piece) for piece in held) + len(pattern) + limit]
+
+
 def _nearest(
-    term: Term, max_edits: int | None, cache: dict[bool, list[tuple[str, str, tuple[int, ...]]]],
+    term: Term, max_edits: int | None, cache: dict[bool, list[tuple[str, str, tuple[int, ...]]]], whole: dict[bool, str],
 ) -> tuple[int, str, tuple[int, ...], int] | None:
+    """Find the nearest spelling in any line. `whole` holds the text of a page that is the sum of its lines."""
     best = None
     for pattern, cyr in term.patterns:
         measured = set()
@@ -1414,6 +1455,8 @@ def _nearest(
             continue
         min_length = len(pattern) - limit
         pieces = _pieces(pattern, limit)
+        if cyr in whole:
+            pieces = tuple(piece for piece in pieces if piece in whole[cyr])
         for normalized, raw, location in cache[cyr]:
             if len(normalized) < min_length or normalized in measured:
                 continue
@@ -1423,7 +1466,7 @@ def _nearest(
             else:
                 continue
             measured.add(normalized)
-            dist = substring_distance(pattern, normalized)
+            dist = substring_distance(pattern, _around(pattern, limit, pieces, normalized))
             if dist == 1:
                 return dist, raw, location, WHOLE
             if dist <= limit and (best is None or dist < best[0]):
@@ -1486,7 +1529,7 @@ def _outside_longer_names(
             left[cyr].append((normalized, text, location))
     if hit[1] not in written.values():
         return hit
-    found = _best_hit(term, lines, max_edits, left, page_text, every)
+    found = _best_hit(term, lines, max_edits, left, dict.fromkeys(page_text), every)  # Text without the longer names.
     return found and (found[0], written.get(found[1], found[1]), *found[2:])
 
 
@@ -1520,6 +1563,12 @@ def _line_span(terms: list[Term], result: PageResult, every: dict[bool, list[tup
                             single.update(location)
         points += [(line, label) for line in lines]
     points.sort()
+    result.standing = points
+    return _nearest_lines(points, len(result.terms)), exact
+
+
+def _nearest_lines(points: list[tuple[int, str]], count: int) -> int:
+    """Return the smallest distance in lines that holds each of `count` terms. The points hold a line and a term, in the order of the lines."""
     held: Counter[str] = Counter()
     best, start = points[-1][0] - points[0][0], 0
     for line, label in points:
@@ -1527,9 +1576,19 @@ def _line_span(terms: list[Term], result: PageResult, every: dict[bool, list[tup
         while held[points[start][1]] > 1:
             held[points[start][1]] -= 1
             start += 1
-        if len(held) == len(result.terms):
+        if len(held) == count:
             best = min(best, line - points[start][0])
-    return best, exact
+    return best
+
+
+def _lines_apart(result: PageResult) -> int:
+    """Return how many lines lie between the terms of a page, if so many that two entries can hold them, or 0."""
+    if result.line_span <= FAR_LINES:
+        return 0
+    # Beside a loose hit, any other line that fits the term as loosely can stand nearer.
+    points = result.standing + [(line, label) for label, places in result.other_lines.items() if result.is_loose(label) for place in places for line in place]
+    apart = _nearest_lines(sorted(points), len(result.terms))
+    return apart if apart > FAR_LINES else 0
 
 
 def _show_together(terms: list[Term], result: PageResult, exact: Places) -> None:
@@ -1604,14 +1663,17 @@ def count_other_lines(term: Term, lines: list[list[str]], max_edits: int | None,
     return sorted(others), sum(place not in named for place in others)
 
 
+def _word_count(text: str) -> int:
+    return len(MIXED_WORD.findall(text))
+
+
 def search_page(
     page: str, lines: list[list[str]], terms: list[Term], max_edits: int | None, common: Container[tuple[str, str]] = (),
 ) -> PageResult:
-    """Search one page. A loose hit on a line in 'common', such as a signature, gives way to any other hit."""
+    """Search one page. A hit on a line in 'common', such as a signature, gives way to any other hit, but an exact one only to an exact one."""
     _check_edit_limit(terms, max_edits)
     result = PageResult(page)
-    cache: dict[bool, list[tuple[str, str, tuple[int, ...]]]] = {}
-    page_text: dict[bool, str | None] = {}
+    cache, page_text = result.folded, result.joined
     every: dict[bool, list[tuple[str, str, tuple[int, ...]]]] = {}
     page_terms = _for_page(terms, lines)
     for term in page_terms:
@@ -1619,14 +1681,17 @@ def search_page(
         if hit is not None and hit[0] == 0 and hit[3] <= INSIDE and len(page_terms) > 1:
             hit = _outside_longer_names(term, page_terms, hit, lines, max_edits, cache, page_text, every)
         shared = None
-        if hit is not None and hit[0] and (term.label, _written(hit[1])) in common:
+        if hit is not None and (term.label, _written(hit[1])) in common:
             shared = hit
             limits = [(p, cyr, term.limit((p, cyr), max_edits)) for p, cyr in term.patterns]
-            others = {script: [entry for entry in entries if any(cyr == script and _word_distance(p, entry[0]) <= limit for p, cyr, limit in limits)
+            others = {script: [entry for entry in entries if any(cyr == script and (_word_distance(p, entry[0]) <= limit if hit[0] else p in entry[0]) for p, cyr, limit in limits)
                                and (term.label, _written(entry[1])) not in common] for script, entries in cache.items()}
             hit = _best_hit(term, lines, max_edits, others, page_text, every)
-            if hit is not None and hit[3] == CROSSING:
+            if hit is not None and (hit[3] == CROSSING or (term.label, _written(hit[1])) in common):
                 hit = None
+            if not shared[0] and (hit is None or hit[0] or hit[3] > max(ENDING, shared[3])):
+                hit = shared
+                result.repeated.add(term.label)
         # The whole page as one string rules out nearly all pages at little cost.
         if (hit is None or hit[0] or hit[3] > ENDING) and max_edits != 0 and any(
                 len(p) >= 6 and (page_text[cyr] is None or p in page_text[cyr])
@@ -1779,6 +1844,45 @@ def _volume(folders: tuple[str, ...]) -> tuple[str, ...]:
     while folders and folders[-1].casefold() in TEXT_FOLDERS + IMAGE_FOLDERS:
         folders = folders[:-1]
     return folders
+
+
+class NearestSpellings:
+    """Words one edit outside the limit of a term that no page matches. Each distinct word is measured once. A word on many pages is no misread name."""
+
+    def __init__(self, values: list[str], terms: list[Term], max_edits: int | None) -> None:
+        long = {(stem(normalize_for_script(v, cyr), cyr), cyr) for value in values for v in value.split("|") if len(v.split()) == 1 and sum(map(str.isalpha, v)) > 5 for cyr in [is_cyrillic_term(v)]}
+        # With half of the letters changed, any word is near, and a short name has too many neighbors.
+        self.patterns = {term.label: [(*key, limit) for key in term.patterns if key in long and len(key[0]) > 4
+                                      and 2 * (limit := term.limit(key, max_edits)) + 2 < len(key[0])] for term in terms}
+        self.letters = {label: "".join(c for c in CAPITALS if any(normalize_for_script(c, cyr)[:1] == pattern[0] for pattern, cyr, _ in patterns))
+                        for label, patterns in self.patterns.items()}
+        self.measured: dict[tuple[str, str], tuple[int, int] | None] = {}
+        self.short: set[tuple[str, str]] = set()  # Words that the report names as possible short forms.
+        self.pages: dict[str, dict[str, list[tuple[int, Path]]]] = {}
+        self.count = 0
+
+    def page(self, label: str, words: set[str], path: Path) -> None:
+        self.count += 1
+        letters = self.letters[label]
+        for word in {word.rstrip(".°") for word in words if len(word) > 4 and word[0] in letters}:
+            if (label, word) not in self.measured:
+                self.measured[label, word] = next(((limit + 1, limit) for pattern, cyr, limit in self.patterns[label]
+                                                   if abs(len(word) - len(pattern)) <= limit + 4
+                                                   and _word_distance(pattern, _word_fold(word, cyr, 0)) == limit + 1), None)
+            if self.measured[label, word]:
+                self.pages.setdefault(label, {}).setdefault(word, []).append((self.count, path))
+
+    def found(self, label: str) -> list[tuple[str, Path, int, int]]:
+        """Return the first three places of near words, without the words that are common in the pages."""
+        places = sorted((*place, word) for word, pages in self.pages.get(label, {}).items() if len(pages) < COMMON_PAGES and (label, word) not in self.short for place in pages)
+        return [(word, path, *self.measured[label, word]) for _, path, word in places[:3]]
+
+    def told(self, label: str) -> str:
+        """Name the words and their pages, each word once."""
+        places: dict[tuple[str, int, int], list[str]] = {}
+        for word, path, edits, limit in self.found(label):
+            places.setdefault((word, edits, limit), []).append(str(path))
+        return "; ".join(f"{word!r} on {', '.join(paths)}, {edits} edit{'s' if edits > 1 else ''}, limit {limit}" for (word, edits, limit), paths in places.items())
 
 
 def scans_without_text(images: list[Path], pages: list[Path], image_names: dict[Path, str]) -> list[str]:
@@ -1941,8 +2045,7 @@ def read_known(path: Path) -> list[tuple[str, str]]:
             name, term = (row["file"] or "").strip(), (row["term"] or "").strip()
             if not name or not term:
                 raise ValueError(f"line {reader.line_num}: fill in both file and term")
-            if (name, term) not in rows:
-                rows.append((name, term))
+            rows.append((name, term))
     if not rows:
         raise ValueError("the CSV has no rows")
     return rows
@@ -2067,8 +2170,13 @@ def check_known(
         link = unicodedata.normalize("NFC", _file_name(links.get(page, "")))
         return link if (pages.volume_of(page), link.casefold()) in near else ""
 
+    tested: set[tuple[str, str]] = set()
     for name, value in rows:
         entry = {"file": name, "term": value}
+        if (name, value) in tested:
+            repeated.append({**entry, "same_as": value})
+            continue
+        tested.add((name, value))
         try:
             matches, scan = pages.find(name)
             if scan and near and len(set(map(pages.volume_of, matches))) == 1:
@@ -2139,7 +2247,8 @@ def _unsearched_note(folders: list[str]) -> str:
             f"{' ...' if len(folders) > 20 else ''}. Add --recursive to search them.")
 
 
-COMMON_PAGES = 10  # A loose hit on the same line of so many pages is a signature or printed text.
+FAR_LINES = 10  # Terms further apart than this can stand in two entries. One long act can fill more lines too.
+COMMON_PAGES = 10  # A hit on the same line of so many pages is a signature or printed text.
 
 
 UNMARKED_NOTE = "joined without a hyphen, check the image"
@@ -2245,6 +2354,142 @@ def _can_shorten(word: str, name: str) -> bool:
     letters, name = [letter for letter in _fold(word.translate(RAISED_LETTERS)) if letter.isalpha()], _fold(name)
     rest = iter(name)
     return bool(letters) and name.startswith(letters[0]) and all(letter in rest for letter in letters)
+
+
+def _name_words(variant: str) -> list[str]:
+    """Return the words of a search term that are long enough to search for."""
+    return [word for word in variant.split() if len(_stemmed(word)) >= 3]
+
+
+# Directly before such a word, a short form belongs to an office or a unit, as in "Kath. Pfarramt" and "Woj. Kieleckie".
+OFFICE_WORD = re.compile(r"(?:pfarr|parafi|parochi|pleban|церковн|приход|губерн|уезд|волост|повіт|gmin|powiat)\w*|\w*amt|kirchen?|kirche?nbuch|gemeinde|bez|bezirk|kreis|dekanat|\w+[sc]kie|ecclesi\w*|church|parish|"
+                         r"district|county|freguesia|freguezia|igreja|concelho|церк(?:о?в\w*)?|ст", re.I)
+# Beside such a word, a short form is a month or a year, as in "mense Jul." and "Anno Dom.".
+DATE_WORD = re.compile(r"mens(?:e|is)|m[eê][sz]|monats?|miesiąc\w*|месяц\w*|місяц\w*|anno|ann[oi]|mil", re.I)
+
+
+def _shortens_word(word: str, name: str, before: str, behind: str, dated: bool) -> bool:
+    """Tell whether a word of a line can be a short form of a name in a search term, as "Ant.o" for Antonio. `before` and `behind` are the words beside it.
+    `dated` tells that a day, a month or a year stands beside it, also across a particle, as in "5 de Jul.".
+
+    A full stop can also end a sentence, so a form without raised letters needs more signs.
+    """
+    from evidence_audit import _fold, month_number
+    parts = _short_form(word)
+    if not parts:
+        return False
+    letters, fold = "".join(parts), _fold(name)
+    if len(letters) < 2 or not parts[0] or not _shortens(parts, name):
+        return False
+    given = fold in _given_names() or fold in SECOND_NAMES
+    if not given and (len(parts[0]) < 3 or not fold.startswith(letters[:3])):
+        return False
+    if OFFICE_WORD.fullmatch(behind.strip("()[].\"'„“”«»")) or dated and month_number(parts[0]) or DATE_WORD.fullmatch(before):
+        return False
+    if len(parts) > 1:  # "Conc.o" is no form of Conceição.
+        return not (len(fold) > 4 and fold.endswith("ao") and not letters.endswith("ao"))
+    if not given and len(letters) < 4:  # "Lis." for Lisowski can be the surname Lis at the end of a sentence.
+        return False
+    if before[-1:].isdigit() or behind[:1].isdigit() or letters in _given_names() or letters in SECOND_NAMES:  # "5 Dec." is a date.
+        return False
+    vowels = sum(letter in "aeiouyаеиоуыэюяіїє" for letter in letters)
+    if letters[-1] in "aeiouyаеиоуыэюяіїє" and vowels > 1 or not fold.startswith(letters) and vowels > 1:  # "Jana." ends a sentence, and "Fco." does not.
+        return False
+    # "Anna Kowal. Jan" ends a sentence, but "Cerq. e Maria" and "syn Barth. Schulz" do not.
+    return given or behind[:1].islower() or bool(behind) and not _opens_with_capital(before or "a")
+
+
+class WrittenOtherwise:
+    """Find names of the search terms that a page writes in a short form, or with another name between their words."""
+
+    def __init__(self, values: list[str], terms: list[Term]) -> None:
+        self.names = {term.label: names for term, value in zip(terms, values) if (names := [words for v in value.split("|") if (words := _name_words(v))])}
+        self.parts = {label: [[parse_terms([word])[0] for word in words] for words in names if len(words) > 1] for label, names in self.names.items()}
+        self.stems = {label: [[(word, _stemmed(word), is_cyrillic_term(word)) for word in words] for words in names] for label, names in self.names.items()}
+        first = {unicodedata.normalize("NFD", word)[0].casefold() for names in self.names.values() for words in names for word in words}
+        letters = "".join(c for c in CAPITALS if unicodedata.normalize("NFD", c)[0].casefold() in first)
+        self.may_shorten = re.compile(rf"[{letters}](?<![^\W\d_].)[^\W\d_]{{0,25}}[.ªº°]") if letters else None
+        self.starts: dict[str, list[str]] = {}
+        # Only words with the first letter of a term. With the letter in front, the search for it is several times faster. Cerq.ra is one word.
+        self.words = re.compile(rf"[{letters}](?<![^\W\d_].)[^\W\d_]*(?:[.:][^\W\d_]+)*[.°]?") if letters else None
+
+    def page_words(self, text: str) -> tuple[set[str], set[str]]:
+        """Return the words of a page that begin as a term does, and the starts of those that can be short forms."""
+        words = set(self.words.findall(text)) if self.words else set()
+        marked = set()
+        for word in words:
+            if "." in word or word[-1] in "ªº°":
+                if word not in self.starts:  # Pages repeat their words.
+                    self.starts[word] = self.may_shorten.findall(word)
+                marked.update(self.starts[word])
+        return words, marked
+
+    def short_form(self, label: str, lines: list[list[str]], marked: set[str], joined: dict[bool, str | None]) -> tuple[str, str, int] | None:
+        """Return the first possible short form of a term with its line and the number of that line. `marked` holds the starts of the short forms on the page, and `joined` its folded text."""
+        names, starts = [], set()
+        for words in self.stems.get(label, ()) if marked else ():
+            fitting = [{start for start in marked if _can_shorten(start, word)} for word, _, _ in words]
+            # Each word of a full name must stand on the page, short or whole.
+            if any(fitting) and all(fits or (text := joined.get(cyr)) is None or stemmed in text for fits, (_, stemmed, cyr) in zip(fitting, words)):
+                names.append(words)
+                starts.update(*fitting)
+        if not names:
+            return None
+        from evidence_audit import SURNAME_JOINS
+        particles = SURNAME_JOINS - {"i", "e", "y"}  # These three also stand for "and".
+        for number, variants in enumerate(lines, 1):
+            for raw in variants:
+                if not any(start in raw for start in starts):
+                    continue
+                written = ["", *(word for word in WORD_GAP.split(raw) if word), ""]
+                kept = [0, *(at for at, word in enumerate(written) if word and word.casefold() not in particles), 0]
+                marks = [any(start in written[at] for start in starts) for at in kept]
+
+                def fits(k: int, word: str) -> bool:
+                    at = kept[k]
+                    left, right = written[kept[k - 1]], written[kept[k + 1]]
+                    dated = DAY_NUMBER.fullmatch(left) or left[-4:].isdigit() or right[:1].isdigit() or DATE_WORD.fullmatch(left) or DATE_WORD.fullmatch(right)
+                    return marks[k] and _shortens_word(written[at], word, written[at - 1], written[at + 1], bool(dated))
+
+                for words in names:
+                    for first in range(1, len(kept) - len(words)):
+                        if any(marks[first:first + len(words)]):
+                            short = [fits(first + n, word) for n, (word, _, _) in enumerate(words)]
+                            group = [written[at] for at in kept[first:first + len(words)]]
+                            if any(short) and all(fit or _stemmed(token) == stemmed for fit, token, (_, stemmed, _) in zip(short, group, words)):
+                                return " ".join(token.strip("()[],;:\"'„“”«»") for token in group), _written(raw).strip(), number
+        return None
+
+    def has_name_between(self, label: str, folded: dict[bool, list[tuple[str, str, tuple[int, ...]]]], joined: dict[bool, str | None]) -> bool:
+        """Tell whether a line holds all words of a full name in their order, with at least one more name between them."""
+        names = [name for name in self.parts.get(label, ()) if all(any((text := joined.get(cyr)) is None or pattern in text for pattern, cyr in term.patterns) for term in name)]
+        if not names:
+            return False
+        from evidence_audit import SURNAME_JOINS
+        particles = SURNAME_JOINS - {"i", "e", "y"}
+
+        def fits(term: Term, word: str) -> bool:
+            return any(pattern[0] in _word_fold(word, pattern[1], 0) and _word_fit(term, pattern, word, (1,)) <= ENDING for pattern in term.patterns)
+
+        for name in names:
+            spelled = {script: [[pattern for pattern, cyr in term.patterns if cyr == script] for term in name] for script in folded}
+            for raw in (raw for script, entries in folded.items() for last in spelled[script][-1] for normalized, raw, location in entries
+                        if last in normalized and len(location) == 1 and all(any(pattern in normalized for pattern in patterns) for patterns in spelled[script])):
+                pieces = MARKS_AND_WORDS.split(raw)
+                words, marks = pieces[::2], ["", *pieces[1::2]]
+                for start in (at for at, word in enumerate(words) if word and fits(name[0], word)):
+                    found, between = 1, 0
+                    for at in range(start + 1, len(words)):
+                        if not words[at] or not _plain(marks[at]) or _full_stop(words[at - 1]):
+                            break
+                        if fits(name[found], words[at]):
+                            found, between = found + 1, 0
+                            if found == len(name):
+                                return True
+                        elif words[at].casefold() not in particles and (between := between + 1) > 3 or not (
+                                _opens_with_capital(words[at]) or words[at].casefold() in particles):
+                            break
+        return False
 
 
 @dataclass
@@ -3485,7 +3730,7 @@ NO_TEXT_NOTE = ("Page lines, names and search terms are left out (null). 'term 1
                 "of the register. File names stay. They can hold a name too.")
 # The text fields that --no-text shows. It leaves out any other.
 PLAIN_FIELDS = frozenset("""page source_file image_file file copies others pages_in_other_script garbled_files pages_without_text scans_without_text pages_failed
-input_errors unsearched_folders skipped_files table_files metadata_files crop_notes multipage_files read_as_utf8 page_script note location_note text_note""".split())
+input_errors unsearched_folders skipped_files table_files metadata_files crop_notes multipage_files read_as_utf8 pages_with_name_between files page_script note location_note text_note""".split())
 TERM_FIELDS = frozenset("term label same_as terms_without_match terms_only_on_pages_not_shown".split())
 ID_FIELDS = frozenset("person_id person_ids people_without_match without_full_name".split())
 ID_WORDS = frozenset("person pers per indi ind line".split())
@@ -3691,10 +3936,14 @@ def main(argv: list[str] | None = None) -> int:
     formats = page_formats(files)
     readings: dict[Path, dict[bytes, list[tuple[Path, frozenset[str], Breaks]]]] = {}
     other_formats: dict[Path, list[Path]] = {}
-    # Lines that match a term loosely, with the pages that show them. On many pages, such a line is a signature or printed text.
+    # Lines that match a term, with the pages that show them. On many pages, such a line is a signature or printed text.
     loose_lines: dict[tuple[str, str], list[Path]] = {}
     common: dict[tuple[str, str], int] = {}
-    ranks: list[tuple[tuple[int, float, int], Path]] = []
+    ranks: list[tuple[tuple[int, float, int, int], Path]] = []
+    otherwise = WrittenOtherwise([] if search else args.term or [], terms)
+    short_forms: list[tuple[Path, list[tuple[str, str, str, int]]]] = []
+    name_between: dict[str, list[str]] = {}
+    nearest = NearestSpellings([] if search else args.term or [], terms, args.max_edits)
     for path in dict.fromkeys(p for path in files for p in formats.get(path, (path,))) if formats else files:
         try:
             lines = read_lines(path, args.json_fields or ["text"], text_encoding=args.encoding, multipage=multipage,
@@ -3751,14 +4000,26 @@ def main(argv: list[str] | None = None) -> int:
         res = search_page(path.stem, lines, terms, args.max_edits, common)
         found_terms.update(res.terms)
         with_all += len(res.terms) == len(terms)
+        missing = [term.label for term in terms if term.label not in res.terms]
+        words, marked = otherwise.page_words(page_text) if missing else (set(), set())
+        short = [(label, *found) for label in missing if (found := otherwise.short_form(label, lines, marked, res.joined))]
+        if short and len(res.terms) + len(short) >= args.min_terms:
+            short_forms.append((path, short))
+            nearest.short.update((label, form.rstrip(".°")) for label, form, _, _ in short)
+        for label in missing:
+            if otherwise.has_name_between(label, res.folded, res.joined):
+                name_between.setdefault(label, []).append(str(path))
+            if label not in found_terms:
+                nearest.page(label, words, path)
+        res.folded, res.joined = {}, {}  # A ranked page needs no second copy of its text.
         if len(res.terms) < args.min_terms:
             continue
         matched += 1
         matched_terms.update(res.terms)
         ranks.append((res.rank, path))
         for label, (edits, raw) in res.terms.items():
-            # A page can show another line than the common one that comes nearest.
-            for line in [raw] * (edits > 0) + [line for line in (res.common.get(label, raw),) if line != raw]:
+            # A page can show another line than the common one that comes nearest. An exact line with at most one word beside the name can be a cell of a table.
+            for line in [raw] * (edits > 0 or label not in res.unmarked and _word_count(raw) > _word_count(label) + 1) + [line for line in (res.common.get(label, raw),) if line != raw]:
                 pages = loose_lines.setdefault((label, line), [])
                 pages.append(path)
                 if len(pages) == COMMON_PAGES:
@@ -3843,6 +4104,8 @@ def main(argv: list[str] | None = None) -> int:
     not_shown = [t.label for t in terms if t.label in found_terms and not any(t.label in r.terms for r in hits)]
     repeated_lines = sorted(({"term": label, "line": line, "edits": edits, "pages": len(loose_lines[label, line])}
                              for (label, line), edits in common.items()), key=lambda entry: -entry["pages"])
+    near_words = [{"term": label, "word": word, "source_file": str(path), "edits": edits, "edit_limit": limit}
+                  for label in without_match for word, path, edits, limit in nearest.found(label)]
     summary = {
         "pages_total": page_count,
         "pages_with_text": with_text,
@@ -3868,8 +4131,10 @@ def main(argv: list[str] | None = None) -> int:
                                             or empty_lines or no_text),
         "pages_matched": matched,
         **({"pages_with_all_terms": with_all} if len(terms) > 1 else {}),
+        **({"pages_with_name_between": [{"term": label, "files": paths} for label, paths in name_between.items()]} if name_between else {}),
         "matches_shown": len(hits),
         "terms_without_match": without_match,
+        **({"nearest_spellings": near_words} if near_words else {}),
         "terms_only_on_pages_not_shown": not_shown,
         "min_terms": args.min_terms,
         "terms": [
@@ -3951,8 +4216,14 @@ def main(argv: list[str] | None = None) -> int:
                         if others != list(map(list, r.other_lines[label])):
                             details[label]["other_file_lines"] = others
             matches.append({"page": r.page, "source_file": r.source_file,
-                            **({"image_file": r.image_file} if r.image_file else {}), "terms": details})
+                            **({"image_file": r.image_file} if r.image_file else {}),
+                            **({"lines_apart": apart} if (apart := _lines_apart(r)) else {}), "terms": details})
         summary["matches"] = matches
+        if short_forms:
+            summary["pages_with_possible_short_forms"] = len(short_forms)
+            summary["possible_short_forms"] = [
+                {"source_file": str(path), "term": label, "short_form": form, "line": raw, **({"transcription_lines": [number]} if args.locations else {})}
+                for path, short in short_forms[:args.top] for label, form, raw, number in short]
         emit(summary, (t.label for t in terms))
         return 1 if failed or input_errors else 0
 
@@ -3973,6 +4244,8 @@ def main(argv: list[str] | None = None) -> int:
             ways = [way for way, below in (("raise --top", False), ("lower --min-terms", True))
                     if any((label not in matched_terms) == below for label in not_shown)]
             print(f"Terms found only on pages not shown: {', '.join(not_shown)}. {' or '.join(ways).capitalize()} to see them.")
+    for label, paths in name_between.items():
+        print(f"{_count(len(paths), 'more page holds', 'more pages hold')} {label!r} with another name between the words: {', '.join(paths[:5])}{' ...' if len(paths) > 5 else ''}.")
     if empty:
         print(f"Pages without text ({len(empty)}): {', '.join(empty[:20])}{' ...' if len(empty) > 20 else ''}")
     if empty_lines:
@@ -4049,11 +4322,11 @@ def main(argv: list[str] | None = None) -> int:
     named_lines = {(entry["term"], entry["line"]) for entry in repeated_lines[:3]}
     for entry in repeated_lines[:3] if hits else ():
         print(f"The same line is the nearest match for {entry['term']} on {entry['pages']} pages (edits={entry['edits']}): {entry['line']!r}. "
-              "It can be a signature or printed text. Pages without another match for this term come last.")
+              f"It can be a signature or printed text{'' if entry['edits'] else ', but the priest or clerk who signs can also be the person you look for'}. Pages without another match for this term come last.")
     if hits and len(repeated_lines) > 3:
         print(f"{len(repeated_lines) - 3} more lines repeat on {COMMON_PAGES} or more pages. See 'repeated_lines' in the --json output.")
     for r in hits:
-        entries = []
+        entries: dict[tuple, list[tuple[str, str]]] = {}  # Terms on the same line share its text.
         for label, (edits, raw) in r.terms.items():
             lines_note = ""
             if args.locations:
@@ -4074,11 +4347,31 @@ def main(argv: list[str] | None = None) -> int:
                 more += f" [also {UNMARKED_NOTE}: {joined['line']!r}" + "".join(
                     f", {name}={'-'.join(map(str, joined[key]))}" for name, key in (("lines", "transcription_lines"), ("file lines", "file_lines")) if key in joined) + "]"
             shown = f"[same line as on {len(loose_lines[label, raw])} pages]" if label in r.repeated and (label, raw) in named_lines else repr(raw)
-            entries.append(f"{label} [edits={edits}]{guess}{lines_note} {shown}{more}")
-        found = "; ".join(entries)
+            entries.setdefault((shown, r.locations[label], lines_note), []).append((f"{label} [edits={edits}]{guess}", more))
+        found = "; ".join("".join(f"{head}{more}, " for head, more in group[:-1]) + f"{group[-1][0]}{lines_note} {shown}{group[-1][1]}"
+                          for (shown, _, lines_note), group in entries.items())
+        if apart := _lines_apart(r):
+            found += f"; {apart} lines apart: perhaps two entries"
         print(f"{r.source_file}\t{len(r.terms)}/{len(terms)}\t{found}"
               f"{f'{chr(9)}image: {r.image_file}' if r.image_file else ''}")
-    print("Verify candidate pages on the original scan image. Zero matches never proves absence.")
+    for path, short in short_forms[:5] if args.top else ():
+        lines_found: dict[tuple[str, int], list[str]] = {}
+        for label, form, raw, number in short:
+            lines_found.setdefault((raw, number), []).append(form + (f" for {label}" if len(terms) > 1 else ""))
+        found = "; ".join(f"{', '.join(forms)}{f' [lines={number}]' if args.locations else ''} {raw!r}" for (raw, number), forms in lines_found.items())
+        print(f"{path}\tpossible short form: {found}")
+    if args.top and len(short_forms) > 5:
+        print(f"{_count(len(short_forms) - 5, 'more page has', 'more pages have')} a possible short form. See 'possible_short_forms' in the --json output.")
+    near_text = {label: text for label in without_match if (text := nearest.told(label))}
+    candidates = found_terms or short_forms or name_between or not with_text
+    if candidates or len(terms) > 1:
+        for label, text in near_text.items():
+            print(f"Nearest to {label!r}: {text}.")
+    if candidates:
+        print("Verify candidate pages on the original scan image. Zero matches never proves absence.")
+    else:
+        print(f"No match.{f' Nearest: {near_text[terms[0].label]}.' if near_text and len(terms) == 1 else ''} Zero matches never proves absence. "
+              "To test the spellings on names that you can read on these pages, use --known.")
     return 1 if failed or input_errors else 0
 
 

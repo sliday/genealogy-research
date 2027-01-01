@@ -20,8 +20,9 @@ What it does:
     step or other. Foster and step links make no ancestors and no full or half siblings
   - Leaves out each parent link with STAT, _FREL or _MREL disproven, and counts these links
   - With --show-living, shows these people and says so on the page. A record with RESN confidential or privacy stays hidden
-  - Prints one line with the counts, the size and the links that it could not draw. A note gives the lines of people who
-    are hidden only because the file gives no date for them, and says if the names are too small to read on the paper
+  - Prints one line with the counts, the paper or the size, the family groups without a link and the links that it could
+    not draw. A note gives the lines of people who are hidden only because the file gives no date for them, and says if
+    the names or the years are too small to read on the paper
   - Replaces its own earlier page, but no page that another program made
 
 Exit codes: 0 page written, 2 for a problem with the file, the paths or the options.
@@ -1154,16 +1155,32 @@ def without_date(n):
                 or any(re.search(r'\d', part) for e in events for d in e.find('DATE') for part in (d.value, *d.values('PHRASE'))))
 
 
+def undated_note(lines, hidden):
+    """Give the lines of the drawn people who are hidden only because the file gives no date. An ID can hold the name of a living person."""
+    if not lines:
+        return ''
+    return (f"Note: the file gives no date of birth or death for {len(lines)} of {hidden} hidden people, see {'line' if len(lines)==1 else 'lines'} "
+              + ', '.join(map(str, lines[:6])) + (f' and {len(lines)-6} more' if len(lines)>6 else '')
+              + '. If a source shows that a person died, add the date, or "1 DEAT Y".')
+
+
+# Letters that plain() keeps, because they have no separate accent.
+BARE = str.maketrans({'ł':'l', 'ø':'o', 'đ':'d', 'ð':'d', 'ħ':'h', 'ı':'i', 'æ':'ae', 'œ':'oe', 'þ':'th'})
+
+
 def title_note(title, records, show):
-    """Print a note if a title that the user chose has the first name and the surname of a hidden person only."""
-    words = set(re.findall(r'\w+', unicodedata.normalize('NFC', title or '').casefold()))
-    named = {True: {}, False: {}}
-    for ref, n in records.items() if len(words)>1 else ():
+    """Print a note if a title that the user chose has the first name and the surname of a hidden person only, also without the accents."""
+    forms = (lambda text: unicodedata.normalize('NFC', text).casefold()), (lambda text: plain(text).translate(BARE))
+    titles = [set(re.findall(r'\w+', form(title or ''))) for form in forms]
+    named = [({}, {}) for _ in forms]
+    for ref, n in records.items() if len(titles[0])>1 else ():
         for v in n.values('NAME'):
-            given, surname = (re.findall(r'\w+', unicodedata.normalize('NFC', part).casefold()) for part in v.partition('/')[::2])
-            if given and surname and given[0] in words and words.issuperset(surname):
-                named[private(n, show)].setdefault((given[0], *surname), ref)
-    refs = [ref for name, ref in named[True].items() if name not in named[False]]
+            for form, words, found in zip(forms, titles, named):
+                given, surname = (re.findall(r'\w+', form(part)) for part in v.partition('/')[::2])
+                if given and surname and given[0] in words and words.issuperset(surname):
+                    found[private(n, show)].setdefault((given[0], *surname), ref)
+    # The exact form comes first, so that a dead Anna Kalnina does not cover a living Anna Kalniņa.
+    refs = [ref for shown, hidden in named for name, ref in hidden.items() if name not in shown]
     if refs:
         print(f'Note: the title names the person at line {records[refs[0]].line_no}, whom the picture hides. Choose another --title before you share it.', file=sys.stderr)
 
@@ -1541,7 +1558,7 @@ def find_person(ids, wanted, shown=()):
     return found[0]
 
 
-def load(path, show=False, allow_large=False, report=None, title=None, disproven=None, loops=None, undated=None):
+def load(path, show=False, allow_large=False, report=None, title=None, disproven=None, loops=None, undated=None, lines=None):
     records, fam = read_records(path, show)
     if len(records)>5000 and not allow_large:
         raise ValueError('the file holds more than 5,000 people. Choose a part with --focus @ID@ --generations 3.')
@@ -1550,6 +1567,8 @@ def load(path, show=False, allow_large=False, report=None, title=None, disproven
     unions = {k: Union() for k in fam}
     links = defaultdict(lambda: defaultdict(list))
     hidden = [private(n, show) for n in records.values()]
+    if lines is not None:
+        lines.extend(n.line_no for n in records.values())
     if undated is not None:
         undated.extend((n.line_no, k) for (k, n), secret in zip(records.items(), hidden) if secret and without_date(n))
     adopted = {}
@@ -2707,6 +2726,8 @@ def poster(people, unions, title, report=None, show=False):
     groups = components(people, unions)
     layouts = [Layout(set(c), unions, len(people)>140) for c in groups]
     main = layouts[0]
+    if report is not None:
+        report['groups'] = groups
     items = legend_items(unions, people, show)
     target = math.sqrt(sum((l.width+130)*(l.height+150) for l in layouts[1:])*1.75)
     if len(people)==1 and not unions:
@@ -3483,8 +3504,6 @@ def document(people, unions, title, focus, paper=None, report=None, show=False):
         fit = min(sheet[0]/w,sheet[1]/h)
         report['size'] = f'{w*fit/10:.1f} × {h*fit/10:.1f} cm'
         report['sheet'], report['plate'] = sheet, (w,h)
-        if paper:
-            report['size'] += f' on {paper} ({sheet[0]/10:g} × {sheet[1]/10:g} cm)'
     badge = f'<div id="living">{esc(T["living"])}</div>' if show else ''
     count = f"{T['people']} {len(people)} · {T['unions']} {len(unions)}"
     return f"""<!doctype html>
@@ -3577,20 +3596,21 @@ def main(argv=None):
     return 0
 
 
-NAME, LEAST = 22, 5.5  # Size of a name on the card, and the smallest letters in points that ancestor_fan.py prints.
+NAME, DATES, LEAST = 22, 14.5, 5.5  # Size of a name and of the years on the card, and the smallest letters in points that ancestor_fan.py prints.
 
 
 def paper_note(report, paper):
-    """Return a note if the names are too small on the paper, or if a sheet that fits the tree is larger than A0. Else ''."""
-    def points(sheet):
-        return min(sheet[0]/w, sheet[1]/h)*NAME/25.4*72
+    """Return a note if the names or the years are too small on the paper, or if a sheet that fits the tree is larger than A0. Else ''."""
+    def points(sheet, letters):
+        return min(sheet[0]/w, sheet[1]/h)*letters/25.4*72
     w, h = report['plate']
+    smallest = DATES if report['dates'] else NAME
     part = 'draw a part of the tree with --person @ID@ and a small number for --generations'
     if paper:
-        size = points(report['sheet'])
-        larger = [name for name, short in PAPERS.items() if points(short[::-1] if w>=h else short)>=LEAST]
+        what, size = next(((what, size) for what, letters in (('names', NAME), ('years', smallest)) if (size := points(report['sheet'], letters))<LEAST), ('', 0))
+        larger = [name for name, short in PAPERS.items() if points(short[::-1] if w>=h else short, smallest)>=LEAST]
         advice = f'Use --paper {larger[0]}, or {part}.' if larger else part[0].upper()+part[1:]+'.'
-        return f'on {paper} the names are only {size:.1f} pt high, too small to read. {advice}' if size<LEAST else ''
+        return f'on {paper} the {what} are only {size:.1f} pt high, too small to read. {advice}' if what else ''
     short, long = sorted(report['sheet'])
     if short<=PAPERS['A0'][0] and long<=PAPERS['A0'][1]:
         return ''
@@ -3599,8 +3619,9 @@ def paper_note(report, paper):
 
 def draw(source, target, args):
     """Write the page and return the summary line."""
-    report, omitted_links, disproven, loops, undated = {}, [], [], [], []
-    people, unions, ids = load(source, args.show_living, args.generations is not None, omitted_links, args.title, disproven, loops, undated)
+    report, omitted_links, disproven, loops, undated, lines = {}, [], [], [], [], []
+    people, unions, ids = load(source, args.show_living, args.generations is not None, omitted_links, args.title, disproven, loops, undated, lines)
+    line_of = dict(zip(map(id, people), lines))
     named = [f'{ref} in {k}' for ref,k in loops if not people[ids[ref]].hidden]
     undated = [(line, people[ids[ref]]) for line,ref in undated]
     focus = ids[find_person(ids, args.focus, (ref for ref,i in ids.items() if not people[i].hidden))] if args.focus else None
@@ -3617,14 +3638,12 @@ def draw(source, target, args):
     title = args.title or (T['template'].format(name=counts.most_common(1)[0][0]) if counts else T['title'])
     result = document(people, unions, title, focus, args.paper, report, args.show_living)
     write_page(target, result)
+    report['dates'] = any(p.dates for p in people)
     if note := paper_note(report, args.paper):
         print(f'Note: {note}', file=sys.stderr)
     drawn = set(map(id, people))
-    # An ID can hold the name of a living person, so the note gives lines.
-    if undated := [str(line) for line, p in undated if id(p) in drawn]:
-        print(f"Note: the file gives no date of birth or death for {len(undated)} of {sum(p.hidden for p in people)} hidden people, see {'line' if len(undated)==1 else 'lines'} "
-              + ', '.join(undated[:6]) + (f' and {len(undated)-6} more' if len(undated)>6 else '')
-              + '. If a source shows that a person died, add the date, or "1 DEAT Y".', file=sys.stderr)
+    if note := undated_note([line for line, p in undated if id(p) in drawn], sum(p.hidden for p in people)):
+        print(note, file=sys.stderr)
     skipped = ['left out '+', '.join(omitted_links)] if omitted_links else []
     if disproven:
         skipped.append(f"{len(disproven)} disproven {'link' if len(disproven)==1 else 'links'} left out")
@@ -3633,9 +3652,14 @@ def draw(source, target, args):
                        f"{'it makes' if len(loops)==1 else 'they make'} a loop"
                        + (': '+', '.join(named[:6]) if named else '') + (f' and {len(named)-6} more' if len(named)>6 else ''))
     shown = 'living people shown, ' if args.show_living else ''
+    apart = ''
+    if others := sorted(min(line_of[id(people[i])] for i in found) for found in report['groups'][1:]):
+        apart = (f"{len(others)+1} family groups without a link, see {'line' if len(others)==1 else 'lines'} "
+                 + ', '.join(map(str, others[:6])) + (f' and {len(others)-6} more' if len(others)>6 else '') + ', ')
+    crossed = report['crossings']
     return (f"{len(people)} {'people' if len(people)!=1 else 'person'}, {len(unions)} "
-            f"{'unions' if len(unions)!=1 else 'union'}, {sum(p.hidden for p in people)} hidden, {shown}"
-            f"{report['crossings']} {'crossing' if report['crossings']==1 else 'crossings'}, {report['size']}, {', '.join(skipped) or 'nothing left out'}.")
+            f"{'unions' if len(unions)!=1 else 'union'}, {sum(p.hidden for p in people)} hidden, {shown}{apart}"
+            f"{f'{crossed} crossing'+'s'*(crossed>1)+', ' if crossed else ''}{args.paper or report['size']}, {', '.join(skipped) or 'nothing left out'}.")
 
 
 if __name__ == '__main__':

@@ -304,7 +304,9 @@ class TestLog(Log):
         found = self.resume("--find-image", "007")
         self.assertEqual((found["last"]["image"], found["last"]["status"], found["last"]["unit"], found["entries"]), ("007", "read", "Mill", 2))
         self.assertEqual(self.resume()["last"]["image"], "008")
-        for image, hint in (("7", "007"), ("99", "")):
+        self.assertEqual(self.resume("--find-image", "7"), found)
+        self.save("0007", "0008")
+        for image, hint in (("7", "007, 0007"), ("99", "")):
             code, out, err = self.run_tool(scan_log, "--case-dir", self.root, "--unit", "Mill", "--resume", "--find-image", image)
             self.assertEqual((code, out), (1, ""))
             self.assertIn(f"No entry for image {image}", err)

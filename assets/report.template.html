@@ -3,6 +3,7 @@
   Standalone Family History Report (editorial layout + click-to-evidence family tree).
   Copy to <case-dir>/report.html and fill in the user's language; set lang="..." accordingly.
   Remove unused sections, empty rows, unused links, and placeholder tags before delivery.
+  For a present to the family, keep the summary, tree, story, pictures, grades and sources. Leave searches, requests and next steps in the working report. Keep each doubt beside its claim.
   Never fabricate people or facts for symmetry: a single known person or partial tree is valid.
   Every link in the tree carries its own reliability label and jumps to its evidence row below.
   Do not infer marriage from a shared child, or assign a spouse as second parent without proof.
@@ -184,6 +185,9 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
  .table-wrap { overflow:visible; }
  table { min-width:0; font-size:8.5pt; }
  .evidence-guide { break-inside:avoid; font-size:8.5pt; }
+ .lead { break-inside:avoid; }
+ /* For a scan that must stay readable at full height, write class="docfig full". */
+ .docfig:not(.full) img { max-height:120mm; }
  .legend { grid-template-columns:repeat(2,minmax(0,1fr)); }
  a { color:inherit; }
  .src a[href^="http" i]::after { content:" (" attr(href) ")"; overflow-wrap:anywhere; }
@@ -283,6 +287,7 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
   </ul>
 </div>
 
+<!-- Keep only the grades that this report uses. -->
 <aside class="evidence-guide" aria-labelledby="evidence-guide-title">
   <h3 id="evidence-guide-title">How sure is each statement?</h3>
   <div class="legend">

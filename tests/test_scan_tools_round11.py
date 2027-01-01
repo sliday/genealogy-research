@@ -92,7 +92,7 @@ class TestStopPoint(Log):
         self.fill(2, 6)
         self.assertEqual(self.units(), [
             {"unit": "Mill", "read": 6, "pending": 0,
-             "stop_point": {"after": 5, "logged": 6, "reached": True, "then": "Write to the archive"}},
+             "stop_point": {"after": 5, "logged": 6, "reached": True, "then": "see --resume"}},
             {"unit": "Other", "read": 1, "pending": 0}])
 
 

@@ -66,7 +66,7 @@ Then print the [visit list](vault-templates.md#archive-visitmd-printable-list-fo
 - **Authorization, attachments, and send verification:**
   - Drafting a request never authorizes sending it; connecting an email tool never authorizes unsupervised sending.
   - Attach only the minimum documents the user approved for that recipient—never attach passports, signatures, or full family archives by default.
-  - Avoid duplicate sends: on timeout or ambiguous tool errors, check "Sent" / portal status before retrying. Record the recipient, channel, exact text sent, attachments, reply-to address (if different), confirmation/ticket ID, and date in `PROCESS.md` / `requests/`, and add a line under `Waiting For` in `research-state.md`.
+  - Avoid duplicate sends: on timeout or ambiguous tool errors, check "Sent" / portal status before retrying. Save one file per request in `requests/`: recipient, channel, exact text sent, attachments, reply-to address (if different), confirmation/ticket ID and date. Add one line under `Waiting For` in `research-state.md`. `PROCESS.md` needs no copy.
   - Treat institutional replies as artifacts: a clerk's letter summarizing an attached scan shares the **same `independence_group`** as the scan, and a negative reply applies **only** to the records/years the institution actually states it searched.
 
 ## 2. Interviewing Living Relatives

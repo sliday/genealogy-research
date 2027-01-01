@@ -24,7 +24,8 @@ Privacy
   The rules are those of family_tree.py. A person is shown after a sure death, or with a birth or baptism more than
   110 years ago. Everyone else is "Private", also a person without dates: no name, date, place, sex, adoption or ID
   reaches the file. If the death is sure, add "1 DEAT Y". --show-living shows these people, and the poster says so.
-  A record marked RESN confidential or privacy stays hidden in each case.
+  A record marked RESN confidential or privacy stays hidden in each case. A note gives the lines of people on the poster
+  who are hidden only because the file gives no date for them.
 
 Text
   Names keep each letter. A name wraps, then gets smaller down to 5.5 pt on the chosen paper, then the middle
@@ -54,7 +55,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from family_tree import (  # noqa: E402
     CALENDAR, LANGUAGES, MONTH_NAMES as MONTHS, NOT_KIN, OTHER_CALENDAR, TIES, adoptions, asserted, buried, closing_links, denied, dual_years, family_label, find_person, in_loops, no_birth_links,
-    other_year, output_problem, private, qualifier, read_records, restricted, tie_mark, tie_marks, title_note, write_page)
+    other_year, output_problem, private, qualifier, read_records, restricted, tie_mark, tie_marks, title_note, undated_note, without_date, write_page)
 
 # ------------------------------------------------------------------------------------------------ page and paper
 
@@ -1974,6 +1975,7 @@ def run(argv=None) -> int:
 
     refs = {cell.ref for cell in chart.people if cell.gen}
     hidden = sum(1 for ref in refs if source.facts(ref).hidden)
+    secret = [ref for ref in {root, *refs} if source.facts(ref).hidden]
     print(f"{args.output or out.name}: {len(refs)} ancestor{'' if len(refs) == 1 else 's'} of {source.label(root)} in {chart.rings} "
           f"ring{'' if chart.rings == 1 else 's'}, paper {args.paper}, language {args.lang}{', living people shown' if args.show_living else ''}.")
     for note in source.notes:
@@ -1985,6 +1987,8 @@ def run(argv=None) -> int:
               " Their names, dates, places and IDs are not in the file.")
     elif source.facts(root).hidden:
         print("  Private: the person in the centre. The name, dates, places and ID are not in the file.")
+    if note := undated_note(sorted(people[ref].line_no for ref in secret if without_date(people[ref])), len(secret)):
+        print(f"  {note}")
     short = {kind: count for kind, count in chart.short.items() if kind and "private" not in kind}
     if short:
         print("  Names made shorter: " + ", ".join(f"{count} {kind}" for kind, count in sorted(short.items())) + ".")
