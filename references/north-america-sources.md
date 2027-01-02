@@ -2,7 +2,7 @@
 
 Reviewed: 2026-12-01. Recheck links, coverage and access before use.
 
-An index covers only part of the books. On a miss, check its coverage for the parish, event and year. Then browse the register. Record what you checked: service, parish, event, years and spellings. Use each service by hand unless [source access](source-access-catalog.md) lists an API or export. For search steps and services without a border, see [worldwide sources](worldwide-sources.md).
+An index covers only part of the books. On a miss, check its coverage for the parish, event and year. Then browse the register. [No book online?](worldwide-sources.md#no-book-online) Record what you checked: service, parish, event, years and spellings. Use each service by hand unless [source access](source-access-catalog.md) lists an API or export. For search steps and services without a border, see [worldwide sources](worldwide-sources.md).
 
 **Tell the user:** an index entry and the register it comes from are one source, not two.
 
@@ -39,6 +39,7 @@ For Black families, including the step before 1870, use [African American resear
 
 **Tips:**
 - Federal census every 10 years (1790–1950 public). 1890 census mostly destroyed by fire
+- The censuses from 1790 to 1840 name [only the head of the household](https://www.archives.gov/research/census/about) and count the others by age group. A miss for a wife or child is then no evidence. From 1850 all household members are listed; in 1850 and 1860 this means free people. The forms of 1850 to 1870 state no relationship, so a shared house does not prove a parent. The [1880 form](https://www.census.gov/programs-surveys/decennial-census/technical-documentation/questionnaires.1880_Census.html) states it. For enslaved people, use [African American research](african-american-research.md)
 - The 1900 and 1910 forms count each mother's children. See [children counted in a census](research-strategy-and-citations.md#children-counted-in-a-census)
 - Immigration: passenger lists, naturalization records, alien registration
 - State vital records: varies by state (some from 1600s, most from late 1800s)
@@ -47,19 +48,23 @@ For Black families, including the step before 1870, use [African American resear
 
 1. Search the NUMIDENT **application** and **claim** files. The files are split by surname, and one person can have several entries. Try married, maiden and changed names.
 2. A miss proves nothing. Entries are missing, most deaths before 1962 are thin, and many deaths reported by states are left out. A missing death is no proof that the person lives.
-3. Ask the Social Security Administration for a copy of the original application, form SS-5. It shows what the person wrote.
+3. Ask the Social Security Administration for a copy of the original application, form SS-5. It shows what the person wrote. The copy can come with the parents' names blacked out. Send proof of each parent's death with the request, such as a death certificate or an obituary. In [a case of 2016](https://www.archives.gov/files/ogis/assets/2016-03-24-final-letter-201600396.pdf) the agency also gave the names if the parents were born over 120 years ago or the applicant was at least 100. Check the current rule. If a name is hidden, appeal with the proof.
 4. Compare the birthplace with a church book, naturalization file or passenger list from the time.
+
+**“A clerk at Ellis Island changed our name.”** Treat this family story as a lead. [US immigration historians](https://www.uscis.gov/records/genealogy/genealogy-notebook/immigrant-name-changes) seldom find support for it: the passenger list was made abroad, from the sale of the ticket on, and the inspector worked from that list. A ticket clerk or a later copyist could still misspell a name, and many immigrants changed theirs after arrival. Search the list under the old spelling first. Then put the naturalization file, censuses and family records in date order to see when the new name begins. Naturalization papers had to record a change only from 1906.
 
 ## Canada
 
 | Service | Local scope and records | Access and evidence use |
 |---|---|---|
 | **Library and Archives Canada Collection Search** — https://recherche-collection-search.bac-lac.gc.ca/eng/ | Federal census, immigration, military, land and archival records | Official/manual; cite MIKAN/item. |
+| **Library and Archives Canada census search** — https://recherche-collection-search.bac-lac.gc.ca/eng/census/index | Censuses from 1825 to 1931 by name. [National censuses](https://www.canada.ca/en/library-archives/collection/research-help/genealogy-family-history/censuses/general-guide.html) run from 1871; 1931 is the newest open one (checked 2027-01-01), because each opens after 92 years. Newfoundland was apart: its censuses of 1921, 1935 and 1945 are at [The Rooms](https://therooms.ca/) | Official/manual. A later Canadian census is closed, so a miss there is no evidence. Before 1851, and in Nova Scotia until 1861, only heads of households are named. On [some pages of 1931](https://www.canada.ca/en/library-archives/collection/research-help/genealogy-family-history/censuses/dominion-canada/1931.html) the names are cut off. |
 | **LAC provincial, territorial, and religious archive links** — https://www.canada.ca/en/library-archives/collection/research-help/genealogy-family-history/links.html (verify; page did not respond on 2026-09-01) | Current official routing page for provincial/territorial archives and civil/church record custodians | Search province for vital, land, probate and local-government records. |
 | **BAnQ Advitam / collections (Québec)** — https://advitam.banq.qc.ca/ | Québec civil/notarial, census, land, judicial and archival descriptions | Official/manual; French query terms and notarial districts matter. |
+| **Archives of Ontario: births, marriages and deaths** — https://www.archives.gov.on.ca/topic/birth-marriage-and-death/ | Ontario registrations since 1869: births to 1920, marriages to 1945, deaths to 1955 (checked 2027-01-01). Later ones are with the Ontario Registrar General: order through ServiceOntario | Images: FamilySearch, free account, births to 1912, marriages to 1927, deaths to 1937; Ancestry, births to 1919, marriages to 1943, deaths to 1953. |
 | **Royal BC Museum genealogy search** — https://genealogy.royalbcmuseum.bc.ca/ | British Columbia historical birth, marriage, death, colonial marriage and baptism indexes | Official/manual. Order or inspect the registration where available. |
 | **Provincial Archives of New Brunswick databases** — https://archives.gnb.ca/Search/ | Vital, land, immigration, newspapers and government databases | Official/free/manual. |
-| **Nova Scotia Historical Vital Statistics** — https://archives.novascotia.ca/vital-statistics | Searchable births, marriages and deaths linked to digitized records | Official/free/manual images. |
+| **Nova Scotia Historical Vital Statistics** — https://archives.novascotia.ca/vital-statistics | Searchable births, marriages and deaths linked to digitized records. [Births and deaths](https://archives.novascotia.ca/vital-statistics/background/) were registered from 1864 to 1877, with gaps, and again from 1 October 1908. Only the City of Halifax has death registers for 1890 to 1908. Marriages run on from 1864 | Official/free/manual images. A miss for a birth between 1877 and 1908 is no evidence against the birth. Try delayed registrations, church books and the census. |
 | **Manitoba Vital Statistics Genealogy Search** — https://vitalstats.gov.mb.ca/Query.php | Historical births, marriages and deaths outside statutory privacy windows | Official/free index; order the fuller registration. |
 | **Saskatchewan Genealogy Index / Provincial Archives of Alberta** — https://www.ehealthsask.ca/residents/genealogy/Pages/default.aspx ; https://www.provincialarchives.alberta.ca/how-to/search-your-genealogy | Provincial historical vital indexes and Alberta genealogy/archive guidance | Official provincial resources/manual; coverage and statutory cutoffs differ. |
 | **Canadiana / Héritage** — canadiana.ca / heritage.canadiana.ca | Digitized publications and LAC archival microfilm | Free |

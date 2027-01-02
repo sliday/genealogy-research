@@ -307,12 +307,12 @@ class TestGedcomCheckRound12(unittest.TestCase):
         self.assertLess(shown.count("\n"), 6)
         self.assertIn("61 warnings.", self.last())
         # Two kinds stand side by side, and each has its own count.
-        self.review(body + "".join(f"\n0 @X{n}@ INDI\n1 BIRT\n2 DATE 1.2.1850\n1 DEAT\n2 DATE after 1860" for n in range(5)))
+        self.review(body + "".join(f"\n0 @X{n}@ INDI\n1 BIRT\n2 DATE 1.2.1850\n1 DEAT\n2 DATE 1860?" for n in range(5)))
         shown = self.section("Format warnings: 71")
         self.assertEqual(shown.count("(5 of this kind"), 2)
         self.assertIn("invalid Gregorian DATE", shown)
         # The advice for one line does not stand for a line with another qualifier or date.
-        words = [f"{word} {year}" for word in ("about", "before") for year in range(1850, 1855)] + [f"{year}?" for year in range(1860, 1866)]
+        words = [f"{word} {year}" for word in ("około", "przed") for year in range(1850, 1855)] + [f"{year}?" for year in range(1860, 1866)]
         self.review(body + "".join(f"\n0 @X{n}@ INDI\n1 BIRT\n2 DATE {word}" for n, word in enumerate(words)))
         shown = self.section("Format warnings: 77")
         for part in ("Write ABT, as in ABT 1850. (5 of this kind", "Write BEF, as in BEF 1850. (5 of this kind", "write ABT 1860.\n", "write ABT 1861.\n",

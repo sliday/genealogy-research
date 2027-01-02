@@ -87,7 +87,7 @@ class TestTreeRound7(unittest.TestCase):
         shifted = "0 @S@ SOUR\n1 TITL Book\n" + (bad + julian + "\n0 @I4@ INDI").replace(" @#DJULIAN@ 1846", " 1846") + "\n1 SEX F"
         result = self.compare(bad + julian + "\n0 @I4@ INDI", shifted.replace("x" * 260, "x" * 270))
         self.assertEqual((result["new_format_warnings"], result["new_chronology_warnings"]), ([], []))
-        self.assertIn("New format warnings: 0", self.text)
+        self.assertNotIn("New format warnings", self.text)
         clean = "0 @I1@ INDI\n1 BIRT\n2 DATE 1850\n1 DEAT\n2 DATE 1890"
         result = self.compare(clean, clean.replace("1890", "1840") + "\n1 RESI\n2 DATE 1.2.1838")
         self.assertEqual(result["new_chronology_warnings"], ["@I1@: death before birth (DEAT line 8, BIRT line 6)"])
@@ -311,14 +311,15 @@ class TestTreeRound7(unittest.TestCase):
 
     def test_spelled_out_and_month_first_dates(self):
         """Q611"""
-        for value, form in (("about 1850", "ABT 1850"), ("ca. 1850", "ABT 1850"), ("c1850", "ABT 1850"), ("before 1850", "BEF 1850"),
-                            ("Aft. MAR 1850", "AFT 1850"), ("between 1850 and 1860", "BET 1850 AND 1855"),
-                            ("March 12, 1881", "12 MAR 1881"), ("Mar 12 1881", "12 MAR 1881"), ("12-MAR-1881", "12 MAR 1881")):
+        for value, form in (("March 12, 1881", "12 MAR 1881"), ("Mar 12 1881", "12 MAR 1881"), ("12-MAR-1881", "12 MAR 1881")):
             with self.subTest(value=value):
                 found = self.date_warnings(value)
                 self.assertEqual(len(found), 1, found)
                 self.assertTrue(found[0].startswith("line 6: "))
                 self.assertIn(form, found[0])
+        for value in ("about 1850", "ca. 1850", "c1850", "before 1850", "Aft. MAR 1850", "between 1850 and 1860"):  # Q2188: the checks read these
+            with self.subTest(value=value):
+                self.assertEqual(self.date_warnings(value), [])
 
     # Notes and links
 

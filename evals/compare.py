@@ -165,7 +165,7 @@ def parse_stream(text: str, cwd: Path) -> dict:
         event = json.loads(line)
         if event.get("type") == "result":
             reply = event
-        message = event.get("message") or {}
+        message = event["message"] if isinstance(event.get("message"), dict) else {}  # A notice holds plain text.
         if event.get("type") == "assistant" and message.get("model"):
             answered = message["model"]
         content = message.get("content")

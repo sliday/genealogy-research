@@ -50,11 +50,19 @@ Open the guide for the place of the event. Open a second one only if the family 
 For a Geneteka-style search, start with the guide for the region. A **name index**
 searches transcribed entries. A **register browser** finds books by place,
 denomination, record type, and year; an **archive catalog** finds described units.
-Some portals offer both an index and scans, but the index may cover only a fraction
-of the digitized books. For a missed name, check coverage for the specific parish,
-denomination, event type, and year, then browse the appropriate register or its
-contemporary alphabetical tables. Record what you actually checked. A transcription
-and its source image are not independent evidence.
+
+### No book online
+
+The book can be offline, closed or lost. [Find out which](search-validation-and-continuity.md#check-for-record-gaps) before you count a miss. Then try a second copy of the register, or ask the archive. For an event of the last 100 years or so, first see [too recent to be online](#too-recent-to-be-online).
+
+### Too recent to be online
+
+Many countries close recent civil records by law. Such a record is closed, not missing.
+
+1. Work out the opening year: the year of the event plus the closure period. Some laws count from the last entry of the book or from its closing, so the year can be later. The guides for [Poland](poland-sources.md), [Germany](germany-austria-sources.md), [France, Belgium and the Netherlands](france-benelux-switzerland-sources.md), [Norway](nordic-baltic-sources.md), [Czechia and Hungary](central-southeast-europe-sources.md), [Ukraine](ex-ussr-sources-and-regions.md), [Ireland and Northern Ireland](uk-ireland-local-sources.md), and [New Zealand, Victoria and Queensland](australia-new-zealand-sources.md) give the periods. Scans can come online later than that.
+2. Log the search as `blocked`, not `not-found`, with the opening year as the next step.
+3. Ask the registry office that made the record. Many offices give a copy to a child or grandchild before the period ends. Ask which proof of kinship they need.
+4. Try the death or marriage record too. It often opens before the birth, and it can name the parents.
 
 ## Native-language query construction
 
@@ -110,13 +118,13 @@ normalization_status: hypothesis
 |---------|-----|---------------|
 | AncestryDNA | ancestry.com/dna | Largest database, ethnicity + matches |
 | 23andMe | 23andme.com | Health + ancestry, smaller match DB |
-| MyHeritage DNA | myheritage.com/dna | Good European coverage |
+| MyHeritage DNA | myheritage.com/dna | Good European coverage. Needs its own test: it [no longer takes DNA files](https://www.myheritage.com/help/en/articles/12852724-why-can-t-i-upload-my-dna-data-file) from other companies (seen 2027-01-01) |
 | FamilyTreeDNA | familytreedna.com | Y-DNA, mtDNA, autosomal |
 | GEDmatch | gedmatch.com | Free comparison tool (upload from any service) |
 | DNAPainter | dnapainter.com | Chromosome mapping tool |
 
 **Tips:**
-- Start with AncestryDNA (largest database) or MyHeritage (best for European roots)
+- Start with AncestryDNA (largest database) or MyHeritage (best for European roots, own kit needed)
 - GEDmatch compares kits from different companies. Upload raw DNA only after the tested person agrees to that site and its terms (see [DNA rules](evidence-and-identity-protocol.md#7-dna-evidence-protocol))
 - Y-DNA traces paternal line; mtDNA traces maternal line; autosomal covers all ancestors (fades after ~6 generations)
 

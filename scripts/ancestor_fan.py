@@ -24,7 +24,8 @@ Privacy
   The rules are those of family_tree.py. A person is shown after a sure death, or with a birth or baptism more than
   110 years ago. Everyone else is "Private", also a person without dates: no name, date, place, sex, adoption or ID
   reaches the file. If the death is sure, add "1 DEAT Y". --show-living shows these people, and the poster says so.
-  A record marked RESN confidential or privacy stays hidden in each case.
+  A record marked RESN confidential or privacy stays hidden in each case. A note gives the lines of people on the poster
+  who are hidden only because the file gives no date for them.
 
 Text
   Names keep each letter. A name wraps, then gets smaller down to 5.5 pt on the chosen paper, then the middle
@@ -53,8 +54,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from family_tree import (  # noqa: E402
-    CALENDAR, LANGUAGES, NOT_KIN, OTHER_CALENDAR, TIES, adoptions, asserted, buried, closing_links, denied, dual_years, find_person, in_loops, no_birth_links,
-    other_year, output_problem, private, qualifier, read_records, restricted, tie_mark, tie_marks, title_note, write_page)
+    CALENDAR, LANGUAGES, MONTH_NAMES as MONTHS, NOT_KIN, OTHER_CALENDAR, TIES, adoptions, asserted, buried, closing_links, denied, dual_years, family_label, find_person, in_loops, no_birth_links,
+    other_year, output_problem, private, qualifier, read_records, restricted, tie_mark, tie_marks, title_note, undated_note, without_date, write_page)
 
 # ------------------------------------------------------------------------------------------------ page and paper
 
@@ -68,7 +69,8 @@ CELL_GAP = 2.4
 MAX_RINGS = 10
 NARROW_GAIN = 0.5  # a ring of narrow sectors is this much deeper: its names run along the spoke
 SPOKE_PAD = 3.6  # between a name along the spoke and the ring before or after it
-PAPER = {"A3": (297, 420), "A2": (420, 594), "A1": (594, 841), "A0": (841, 1189)}
+PAPER = {"A4": (210, 297), "A3": (297, 420), "A2": (420, 594), "A1": (594, 841), "A0": (841, 1189)}
+CHURCH = {"CHR": "bap", "BAPM": "bap", "BURI": "bur", "CREM": "crem"}  # The words of family_tree.py for a year that is not a birth or death.
 MIN_POINTS = 5.5  # the smallest printed name
 MARK = "ancestor_fan.py"  # stands at the start of each file that this script writes
 
@@ -90,17 +92,6 @@ SANS = "'Helvetica Neue',Helvetica,Arial,'Liberation Sans',sans-serif"
 
 # ------------------------------------------------------------------------------------------------------- words
 
-MONTHS = {
-    "en": "January February March April May June July August September October November December",
-    "ru": "январь февраль март апрель май июнь июль август сентябрь октябрь ноябрь декабрь",
-    "uk": "січень лютий березень квітень травень червень липень серпень вересень жовтень листопад грудень",
-    "pl": "styczeń luty marzec kwiecień maj czerwiec lipiec sierpień wrzesień październik listopad grudzień",
-    "de": "Januar Februar März April Mai Juni Juli August September Oktober November Dezember",
-    "lv": "janvāris februāris marts aprīlis maijs jūnijs jūlijs augusts septembris oktobris novembris decembris",
-    "es": "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre",
-    "fr": "janvier février mars avril mai juin juillet août septembre octobre novembre décembre",
-}
-
 WORDS = {
     "en": {
         "kicker": "FAMILY TREE", "title": "Ancestors of {name}", "title_private": "Ancestors",
@@ -118,6 +109,7 @@ WORDS = {
         "how_ties": "A dashed edge: no birth link recorded (adoptive, foster or step-parent), or a link that is disputed.",
         "how_more": "A small arrow at the rim: the file knows earlier generations.",
         "how_dot": "A dot: the name does not fit at this paper size. Print larger, or read it on the screen.",
+        "how_brief": "Where space is short, “c.” can be a baptism and the last year a burial or cremation.",
         "surnames": "Surnames", "more": "and {n} more",
         "private": "Private", "noname": "Name unknown", "unknown": "not known",
         "abt": "c. {y}", "bef": "bef. {y}", "aft": "aft. {y}", "between": "between {a} and {b}",
@@ -153,6 +145,7 @@ WORDS = {
         "how_ties": "Пунктирный край: кровное родство не указано (усыновители, приёмная семья, отчим, мачеха) или связь спорная.",
         "how_more": "Стрелка у края: в файле есть более ранние поколения.",
         "how_dot": "Точка: имя не помещается на этом формате. Напечатайте крупнее или прочтите на экране.",
+        "how_brief": "Где мало места, «ок.» бывает у года крещения, а последний год бывает годом погребения или кремации.",
         "surnames": "Фамилии", "more": "и ещё {n}",
         "private": "Скрыто", "noname": "Имя неизвестно", "unknown": "неизвестно",
         "abt": "ок. {y}", "bef": "до {y}", "aft": "после {y}", "between": "между {a} и {b}",
@@ -188,6 +181,7 @@ WORDS = {
         "how_ties": "Пунктирний край: кровну спорідненість не вказано (усиновителі, прийомна сім’я, вітчим, мачуха) або зв’язок спірний.",
         "how_more": "Стрілка біля краю: у файлі є раніші покоління.",
         "how_dot": "Крапка: ім’я не вміщується на цьому форматі. Надрукуйте більшим або прочитайте на екрані.",
+        "how_brief": "Де мало місця, «бл.» буває біля року хрещення, а останній рік буває роком поховання або кремації.",
         "surnames": "Прізвища", "more": "і ще {n}",
         "private": "Приховано", "noname": "Ім’я невідоме", "unknown": "невідомо",
         "abt": "бл. {y}", "bef": "до {y}", "aft": "після {y}", "between": "між {a} і {b}",
@@ -223,6 +217,7 @@ WORDS = {
         "how_ties": "Przerywana krawędź: brak zapisu o więzi biologicznej (rodzina adopcyjna lub zastępcza, ojczym, macocha) albo sporne powiązanie.",
         "how_more": "Strzałka przy brzegu: plik zna wcześniejsze pokolenia.",
         "how_dot": "Kropka: imię nie mieści się na tym formacie. Wydrukuj większy albo przeczytaj na ekranie.",
+        "how_brief": "Gdy brak miejsca, „ok.” może oznaczać chrzest, a ostatni rok pogrzeb lub kremację.",
         "surnames": "Nazwiska", "more": "i {n} innych",
         "private": "Prywatne", "noname": "Imię nieznane", "unknown": "nieznane",
         "abt": "ok. {y}", "bef": "przed {y}", "aft": "po {y}", "between": "między {a} a {b}",
@@ -259,6 +254,7 @@ WORDS = {
         "how_ties": "Gestrichelter Rand: nicht als leiblich angegeben (Adoptiv-, Pflege- oder Stiefeltern) oder eine strittige Verbindung.",
         "how_more": "Pfeil am Rand: Die Datei kennt frühere Generationen.",
         "how_dot": "Punkt: Der Name passt bei diesem Papierformat nicht. Größer drucken oder am Bildschirm lesen.",
+        "how_brief": "Bei wenig Platz kann „ca.“ eine Taufe sein und das letzte Jahr ein Begräbnis oder eine Einäscherung.",
         "surnames": "Familiennamen", "more": "und {n} weitere",
         "private": "Privat", "noname": "Name unbekannt", "unknown": "unbekannt",
         "abt": "ca. {y}", "bef": "vor {y}", "aft": "nach {y}", "between": "zwischen {a} und {b}",
@@ -294,6 +290,7 @@ WORDS = {
         "how_ties": "Raustīta mala: asinsradniecība nav norādīta (adoptētāji, audžuģimene, patēvs, pamāte) vai apstrīdēta saikne.",
         "how_more": "Bultiņa pie malas: datnē ir senākas paaudzes.",
         "how_dot": "Punkts: vārds šajā formātā neietilpst. Drukājiet lielāku vai lasiet ekrānā.",
+        "how_brief": "Kur maz vietas, „ap” var būt kristības, bet pēdējais gads apbedīšana vai kremācija.",
         "surnames": "Uzvārdi", "more": "un vēl {n}",
         "private": "Privāts", "noname": "Vārds nav zināms", "unknown": "nav zināms",
         "abt": "ap {y}", "bef": "pirms {y}", "aft": "pēc {y}", "between": "starp {a} un {b}",
@@ -329,6 +326,7 @@ WORDS = {
         "how_ties": "Borde discontinuo: sin vínculo biológico indicado (padres adoptivos o de acogida, padrastro, madrastra) o un vínculo en disputa.",
         "how_more": "Flecha en el borde: el archivo conoce generaciones anteriores.",
         "how_dot": "Un punto: el nombre no cabe en este tamaño de papel. Imprima más grande o léalo en pantalla.",
+        "how_brief": "Si falta espacio, «h.» puede ser un bautismo y el último año un entierro o una cremación.",
         "surnames": "Apellidos", "more": "y {n} más",
         "private": "Privado", "noname": "Nombre desconocido", "unknown": "desconocido",
         "abt": "h. {y}", "bef": "ant. {y}", "aft": "post. {y}", "between": "entre {a} y {b}",
@@ -366,6 +364,7 @@ WORDS = {
         "how_ties": "Bord en pointillés\u00a0: aucun lien biologique indiqué (parents adoptifs ou d’accueil, beau-parent) ou lien contesté.",
         "how_more": "Flèche au bord\u00a0: le fichier connaît des générations plus anciennes.",
         "how_dot": "Un point\u00a0: le nom ne tient pas à ce format. Imprimez plus grand ou lisez-le à l’écran.",
+        "how_brief": "Si la place manque, «\u00a0v.\u00a0» peut être un baptême et la dernière année une inhumation ou une crémation.",
         "surnames": "Noms de famille", "more": "et {n} autres",
         "private": "Privé", "noname": "Nom inconnu", "unknown": "inconnu",
         "abt": "v. {y}", "bef": "av. {y}", "aft": "ap. {y}", "between": "entre {a} et {b}",
@@ -577,8 +576,9 @@ OUT = {"Disproven": "disproven", "Loop": "no birth link and makes a loop"}
 class Source:
     """The people and families of one file."""
 
-    def __init__(self, people: dict, families: dict, show_living: bool):
+    def __init__(self, people: dict, families: dict, show_living: bool, typed: str = ""):
         self.people, self.families, self.show_living = people, families, show_living
+        self.typed = typed  # the ID from the command line, which a message can repeat
         # A program can name a link in the family, in the person, or in both.
         self.child_in, self.partner_in = defaultdict(dict), defaultdict(list)
         for family in families.values():
@@ -612,7 +612,17 @@ class Source:
     def label(self, ref: str) -> str:
         """The ID, with the name when the person may be shown. For the printed summary only."""
         person = self.facts(ref)
-        return f"{ref} (private)" if person.hidden else f"{ref} {person.name or '(no name)'}"
+        return f"{self.sign(ref)} (private)" if person.hidden else f"{ref} {person.name or '(no name)'}"
+
+    def sign(self, ref: str) -> str:
+        """The ID, or the line of a hidden person: an ID can hold a name."""
+        return f"line {self.people[ref].line_no}" if self.facts(ref).hidden and ref != self.typed else ref
+
+    def home(self, family, more: str = "") -> str:
+        """The ID of a family, or its line when somebody in it is hidden."""
+        members = {link.value.strip() for tag in ("CHIL", "HUSB", "WIFE", "PART", "_PARTNER") for link in family.find(tag)}
+        members.update(self.partner_in.get(family.xref, ()))
+        return family_label(family, any(ref not in self.people or ref != self.typed and self.facts(ref).hidden for ref in members), more)
 
     # -- parent families
 
@@ -672,28 +682,28 @@ class Source:
         chosen = next((item for item in births if item[3]), births[0] if births else others[0] if others else None)
         flags = {parent: mark for parent, mark in chosen[1].items() if mark not in ("", *OUT)} if chosen is not None else {}
         who = self.label(ref)
-        rest = [f"{family.xref} ({kind})" for family, _, kind, _ in found.values() if chosen is None or family is not chosen[0]]
+        rest = [f"{self.home(family)} ({kind})" for family, _, kind, _ in found.values() if chosen is None or family is not chosen[0]]
         also = f" Not followed: {', '.join(rest)}." if rest else ""
         if self.facts(ref).hidden:  # An adoption or a foster home is a private fact.
             if rest and chosen is not None:
-                self.notes.append(f"{who}: the file names more than one parent family. The chart follows {chosen[0].xref}.")
+                self.notes.append(f"{who}: the file names more than one parent family. The chart follows {self.home(chosen[0])}.")
         elif chosen is None and found:
             self.notes.append(f"{who}: no parent family is followed. The file gives {', '.join(rest)}.")
         elif flags and all(chosen[1].values()):
-            self.notes.append(f"{who}: no birth family. The chart follows {chosen[0].xref} ({chosen[2]}) "
+            self.notes.append(f"{who}: no birth family. The chart follows {self.home(chosen[0])} ({chosen[2]}) "
                               f"with a dashed edge.{also}")
         elif flags:
-            self.notes.append(f"{who}: one parent in {chosen[0].xref} is no birth parent ({chosen[2]}), and has a dashed edge.{also}")
+            self.notes.append(f"{who}: one parent in {self.home(chosen[0])} is no birth parent ({chosen[2]}), and has a dashed edge.{also}")
         elif rest:
             twice = sum(1 for item in births if item[3] == chosen[3]) > 1
             why = "the first of the birth families" if twice else "PEDI birth" if chosen[3] else "the birth family"
-            self.notes.append(f"{who}: the chart follows {chosen[0].xref} ({why}).{also}")
+            self.notes.append(f"{who}: the chart follows {self.home(chosen[0])} ({why}).{also}")
         father, mother = self.couple(chosen[0], ref) if chosen is not None else (None, None)
         for reason in OUT if chosen is not None else ():
             if reason in chosen[1].values():
                 father, mother = (None if chosen[1].get(parent) == reason else parent for parent in (father, mother))
                 if not self.facts(ref).hidden:
-                    self.notes.append(f"{who}: the link to one parent in {chosen[0].xref} is {OUT[reason]}. The chart leaves this parent out.")
+                    self.notes.append(f"{who}: the link to one parent in {self.home(chosen[0])} is {OUT[reason]}. The chart leaves this parent out.")
         skipped = "disproven" if found and all(item[2] == "disproven" for item in found.values()) else bool(rest)
         if self.facts(ref).hidden:
             flags, skipped = {}, False
@@ -715,7 +725,7 @@ class Source:
         named = self.partners(family, child)
         couple = list(named)
         if len(couple) > 2:
-            raise ValueError(f"{family.xref} (line {family.line_no}) has more than two partners. Give each couple a family of its own.")
+            raise ValueError(f"{self.home(family, f' (line {family.line_no})')} has more than two partners. Give each couple a family of its own.")
         sexes = [self.facts(ref).sex if self.facts(ref).sex in ("M", "F") else named[ref] for ref in couple]
         if len(couple) == 1:
             couple.insert(0 if sexes[0] == "F" else 1, None)
@@ -916,6 +926,7 @@ class Chart:
         self.layout()
         self.colour()
         self.short = defaultdict(int)
+        self.brief = False  # A sector shows its years without the words for a baptism or a burial.
         self.fit_labels()
 
     # -- the tree
@@ -928,7 +939,7 @@ class Chart:
             if parent in path and (ref, parent) not in self.loops:
                 self.loops.add((ref, parent))
                 self.source.notes.append(f"{self.source.label(parent)} is an ancestor of itself in the file, through "
-                                         f"{ref}. The line stops there.")
+                                         f"{self.source.sign(ref)}. The line stops there.")
         father, mother = (None if parent in path else parent for parent in (father, mother))
         if gen >= self.limit:
             cell.more = bool(father or mother)
@@ -1184,7 +1195,7 @@ class Chart:
             return " ".join([self.T[step][1] for step in steps[:-1]] + [self.T[steps[-1]][0]])
         return " ".join([self.T[steps[-1]][0]] + [self.T[step][1] for step in reversed(steps[:-1])])
 
-    def year(self, event, short: bool):
+    def year(self, event, short: bool, words: bool = True):
         if not event or not event["when"]:
             return other_year(event["other"], self.T["lang"]) if event and not short else None
         qualifier, first, second = event["when"]
@@ -1192,16 +1203,22 @@ class Chart:
             if not short:
                 return self.T["between"].format(a=event["dual"].get(first, first), b=event["dual"].get(second, second))
             qualifier, first = "abt", (first + second) // 2
-        if not qualifier and short and event["tag"] in ("CHR", "BAPM"):
-            qualifier = "abt"
+        church = CHURCH.get(event["tag"]) if short else None
+        if church == "bap" and not words:
+            qualifier = qualifier or "abt"
         first = event["dual"].get(first, str(first))
-        return self.T[qualifier].format(y=first) if qualifier else first
+        text = self.T[qualifier].format(y=first) if qualifier else first
+        return f'{LANGUAGES[self.T["lang"]][church]} {text}' if church and words else text
 
-    def lifespan(self, person: Person):
-        born, died = self.year(person.birth, True), self.year(person.death, True)
+    def lifespan(self, person: Person, words: bool = True):
+        """The years under a name. Without `words` a baptism is "c." and a burial a plain last year: this form is shorter."""
+        born, died = self.year(person.birth, True, words), self.year(person.death, True, words)
         if born and died:
             return f"{born}–{died}"
-        return self.T["b"].format(y=born) if born else self.T["d"].format(y=died) if died else None
+        event, year, key = (person.birth, born, "b") if born else (person.death, died, "d")
+        if year and event["tag"] in CHURCH and (words or event is person.death):
+            return year if words else f"–{year}"
+        return self.T[key].format(y=year) if year else None
 
     def tip(self, cell: Cell):
         """The heading and the lines that the reader sees for one place."""
@@ -1337,7 +1354,7 @@ class Chart:
                 best = label
         return best
 
-    def name_label(self, cell: Cell, top: float):
+    def name_label(self, cell: Cell, top: float, words: bool = True):
         """Whole name first: wrap, then smaller, then initials. The years stay when they cost little. A name
         that still does not fit may break inside a long word, with a hyphen."""
         person = self.source.facts(cell.ref)
@@ -1348,14 +1365,18 @@ class Chart:
                     label.level = 0
                     return label
             return None
-        years = self.lifespan(person)
+        years, church = self.lifespan(person, False), self.lifespan(person) if words else None
         forms = ring_forms(person)
         for level, form in enumerate(forms):
             plain = self.best_name(cell, form, None, "b", top)
             if plain is None or len(person.name) > LONG and plain.size < 0.6 * top and level < len(forms) - 1:
                 continue
-            dated = self.best_name(cell, form, years, "b", top) if years else None
-            label = dated if dated is not None and dated.size >= 0.8 * plain.size else plain
+            label = plain
+            for text in dict.fromkeys((church, years)):
+                dated = self.best_name(cell, form, text, "b", top) if text else None
+                if dated is not None and dated.size >= 0.8 * plain.size:
+                    label = dated
+                    break
             label.level = 4 if form[-1].endswith("…") else level
             return label
         for level, form in enumerate(forms):
@@ -1371,7 +1392,7 @@ class Chart:
         for ring in range(1, self.rings + 1):
             depth = self.r_out[ring] - self.r_in[ring]
             tops[ring] = min(NAME_SIZES[ring], 0.42 * depth)
-        first = {cell.ahn: self.name_label(cell, tops[cell.gen]) for cell in cells}
+        first = {cell.ahn: self.name_label(cell, tops[cell.gen], False) for cell in cells}
         # One size for a ring looks calm: take the size that six sectors in ten can reach.
         limit = None
         for ring in range(1, self.rings + 1):
@@ -1385,6 +1406,8 @@ class Chart:
         for cell in cells:
             cell.label = self.name_label(cell, tops[cell.gen])
             person = self.source.facts(cell.ref)
+            if cell.label is not None and cell.label.years and cell.label.years != self.lifespan(person):
+                self.brief = True
             if cell.label is None:
                 self.short["left out" if not person.hidden else "private left out"] += 1
             elif cell.label.level:
@@ -1451,15 +1474,16 @@ class Poster:
         self.out.append(self.text(CX, 150 + size * 0.42, self.title, "fh", size))
         visible = [chart.source.facts(cell.ref) for cell in chart.cells.values() if cell.known]
         refs = {cell.ref for cell in chart.people if cell.gen}
-        years = [event["when"][1] for person in visible for event in (person.birth, person.death)
-                 if event and event["when"]]
+        years = [(event["when"][1], bool(event["when"][0]), event) for person in visible
+                 for event in (person.birth, person.death) if event and event["when"]]
         self.surnames = sorted({person.surname for person in visible if person.surname and
                                 any(ch.isalnum() for ch in person.surname)},
                                key=lambda name: (unicodedata.normalize("NFD", name.casefold()), name))
         hidden = sum(1 for ref in refs if chart.source.facts(ref).hidden)
         stats = [T["s_anc"].format(n=len(refs)), T["s_gen"].format(n=chart.rings)]
         if years:
-            stats.append(T["s_year"].format(n=min(years)))
+            year, open_date, event = min(years, key=lambda found: found[:2])
+            stats.append(T["s_year"].format(n=chart.year(event, False) if open_date else year))
         if self.surnames:
             stats.append(T["s_sur"].format(n=len(self.surnames)))
         if hidden:
@@ -1580,44 +1604,59 @@ class Poster:
         head, lines = chart.tip(cell)
         parts = [f'<circle class="fw" cx="{CX}" cy="{CY}" r="{radius - 5}" fill="url(#fg)" stroke="{BG}" stroke-width="5"/>',
                  f'<circle cx="{CX}" cy="{CY}" r="{radius - 15}" fill="none" stroke="#cdb687" stroke-width="2"/>']
-        years = None if person.hidden else chart.lifespan(person)
+        church = None if person.hidden else chart.lifespan(person)
+        years = None if person.hidden else chart.lifespan(person, False)
         forms = name_forms(person.words) if person.words and not person.hidden else [
             (self.T["private"] if person.hidden else self.T["noname"],)]
         if person.words and not person.hidden:
             forms.append((short(person.name, 20),))
         face = "b" if person.words and not person.hidden else "i"
         inner = radius - 24
-        best = None
-        for level, form in enumerate(forms):
-            pieces = tuple(pieces_of(form))
-            for count in (1, 2, 3, 4):
-                rows = wrap(pieces, count, face)
-                if rows is None:
+
+        def search(years, part=0.72):
+            best = None
+            for level, form in enumerate(forms):
+                pieces = tuple(pieces_of(form))
+                for count in (1, 2, 3, 4):
+                    rows = wrap(pieces, count, face)
+                    if rows is None:
+                        break
+                    widths = [em(row, face) for row in rows]
+
+                    def fits(size, rows=rows, widths=widths):
+                        year_size = max(part * size, 0.86 * chart.min_size) if years else 0.0
+                        bases, year_base, height = stack(len(rows), size, year_size)
+                        lines_ = list(zip(bases, widths, [size] * len(rows)))
+                        if years:
+                            lines_.append((year_base, em(years, "s"), year_size))
+                        for base, width, font in lines_:
+                            edge = max(abs(base - height / 2 - ASCENT * font), abs(base - height / 2 + DESCENT * font))
+                            if edge >= inner or width * font * SAFE > 2 * math.sqrt(inner * inner - edge * edge) - 8:
+                                return False
+                        return True
+
+                    size = largest(fits, radius * 0.27, chart.min_size)
+                    if size and (best is None or size > best[0] + 0.05):
+                        best = (size, rows, level)
+                if best is not None:
                     break
-                widths = [em(row, face) for row in rows]
+            return best
 
-                def fits(size, rows=rows, widths=widths):
-                    year_size = max(0.72 * size, 0.86 * chart.min_size) if years else 0.0
-                    bases, year_base, height = stack(len(rows), size, year_size)
-                    lines_ = list(zip(bases, widths, [size] * len(rows)))
-                    if years:
-                        lines_.append((year_base, em(years, "s"), year_size))
-                    for base, width, font in lines_:
-                        edge = max(abs(base - height / 2 - ASCENT * font), abs(base - height / 2 + DESCENT * font))
-                        if edge >= inner or width * font * SAFE > 2 * math.sqrt(inner * inner - edge * edge) - 8:
-                            return False
-                    return True
-
-                size = largest(fits, radius * 0.27, chart.min_size)
-                if size and (best is None or size > best[0] + 0.05):
-                    best = (size, rows, level)
-            if best is not None:
-                break
+        best, part = search(years), 0.72
+        if church != years:
+            # The words for a baptism or a burial stay when they cost little. Their line may be smaller, so that the name is not.
+            for smaller in (0.72, 0.62, 0.54):
+                wide = search(church, smaller)
+                if best is None or wide is not None and wide[2] == best[2] and wide[0] >= 0.8 * best[0]:
+                    best, years, part = wide, church, smaller
+                    break
+            else:
+                chart.brief = True
         if best is not None:
             size, rows, level = best
             if level:
                 chart.short[("", "middle names as initials", "given names as initials", "surname only")[min(3, level)]] += 1
-            year_size = max(0.72 * size, 0.86 * chart.min_size) if years else 0.0
+            year_size = max(part * size, 0.86 * chart.min_size) if years else 0.0
             bases, year_base, height = stack(len(rows), size, year_size)
             for base, row in zip(bases, rows):
                 parts.append(self.text(CX, CY + base - height / 2, row, "fr" if face == "b" else "fr fi", size))
@@ -1647,7 +1686,10 @@ class Poster:
         chart, T = self.chart, self.T
         self.out.append(f'<line x1="120" y1="2066" x2="{PAGE_W - 120:.0f}" y2="2066" stroke="#e2dacd" stroke-width="1"/>')
         cells = chart.cells.values()
-        lines = [T["how1"], T["how2"]]
+        lines = [T["how1"]]
+        # A side that fills much more than half of the circle also stands on the other side.
+        if all(chart.cells[n].a1 - chart.cells[n].a0 <= 1.15 * math.pi for n in (2, 3) if n in chart.cells):
+            lines.append(T["how2"])
         if chart.rings >= 2:
             lines.append(T["how3"])
         if any(not cell.known for cell in cells):
@@ -1668,12 +1710,23 @@ class Poster:
             lines.append(T["how_more"])
         if self.dots:
             lines.append(T["how_dot"])
+        if chart.brief:
+            lines.append(T["how_brief"])
         left, top, width, room = 120.0, 2118.0, 760.0, 296.0
+        names = [short(name, 40) for name in self.surnames]
         self.out.append(self.text(left, top, T["how"], "fh", 32, "start"))
-        for size in (24, 22, 20, 18, 16, 14, 12):
-            rows = [wrap_text(line, width, size) for line in lines]
-            height = sum(len(row) * size * 1.34 + size * 0.42 for row in rows)
-            if height <= room or size == 12:
+        # A guide in smaller letters than the smallest name takes room from a short list of surnames.
+        least = max(14.0, chart.min_size)
+        for wide in (760.0, 880.0, 1000.0, 1120.0, 1200.0):
+            if wide > width and len(wrap_text(", ".join(names), 1500 - wide, least)) * least * 1.36 > room:
+                break
+            width = wide
+            for size in (24, 22, 20, 18, 17, 16, 15, 14, 13, 12):
+                rows = [wrap_text(line, width, size) for line in lines]
+                height = sum(len(row) * size * 1.34 + size * 0.42 for row in rows)
+                if height <= room or size == 12:
+                    break
+            if size >= chart.min_size:
                 break
         y = top + 16 + size
         for row in rows:
@@ -1681,26 +1734,25 @@ class Poster:
                 self.out.append(self.text(left, y, line, "fs", size, "start"))
                 y += size * 1.34
             y += size * 0.42
-        left = 940.0
+        left, width = left + width + 60, 1500 - width
         self.out.append(self.text(left, top, T["surnames"], "fh", 32, "start"))
-        names = [short(name, 40) for name in self.surnames]
-        for size in (25, 22, 20, 18, 16, 15, 14):
-            rows = wrap_text(", ".join(names), width - 20, size)
+        for size in (25, 22, 20, 18, 17, 16, 15, 14):
+            rows = wrap_text(", ".join(names), width, size)
             if len(rows) * size * 1.36 <= room:
                 break
         dropped = 0
         while names and len(rows) * size * 1.36 > room:
             names.pop()
             dropped += 1
-            rows = wrap_text(", ".join(names) + " … " + T["more"].format(n=dropped), width - 20, size)
+            rows = wrap_text(", ".join(names) + " … " + T["more"].format(n=dropped), width, size)
         y = top + 16 + size
         for row in rows:
             self.out.append(self.text(left, y, row, "fs", size, "start"))
             y += size * 1.36
         month = MONTHS[self.lang].split()[self.today.month - 1]
-        self.out.append(self.text(CX, 2462, T["date"].format(month=month, year=self.today.year), "fs fd", 21))
+        self.out.append(self.text(CX, 2474 if chart.source.show_living else 2462, T["date"].format(month=month, year=self.today.year), "fs fd", 21))
         if chart.source.show_living:
-            self.out.append(self.text(CX, 2430, LANGUAGES[self.lang]["living"], "fh", 24))
+            self.out.append(self.text(CX, 2446, LANGUAGES[self.lang]["living"], "fh", 24))
 
     # -- the whole
 
@@ -1891,16 +1943,19 @@ def run(argv=None) -> int:
     out = args.output.expanduser().resolve() if args.output else path.with_name(path.stem + "-fan.html")
     if problem := output_problem(path, out, MARK, (".html", ".htm", ".svg")):
         raise ValueError(problem)
-    people, families = read_records(path)
+    people, families = read_records(path, args.show_living)
+    shown = (ref for ref, record in people.items() if not private(record, args.show_living))
     if not args.person:
-        raise ValueError(f"name the person in the centre with --person, for example --person {next(iter(people))}.")
-    root = find_person(people, args.person)
-    title_note(args.title, people, args.show_living)
-    source = Source(people, families, args.show_living)
+        example = next(shown, "")
+        raise ValueError(f"name the person in the centre with --person, for example --person {example}." if example
+                         else "name the person in the centre with --person @ID@. The ID stands before INDI in the file.")
+    root = find_person(people, args.person, shown)
+    source = Source(people, families, args.show_living, root)
     rings = min(MAX_RINGS, args.generations)
     words = LANGUAGES[args.lang]
     texts = {**WORDS[args.lang], **TIES[args.lang], "lang": args.lang, "from": words["FROM"] + " {y}", "to": words["TO"] + " {y}"}
     chart = Chart(source, root, texts, args.paper, rings)
+    title_note(args.title, people, args.show_living, {root, *(cell.ref for cell in chart.people)})
     plain = out.suffix.lower() == ".svg"
     poster = Poster(chart, args.title, args.lang, not plain, date.today())
     picture = poster.svg()
@@ -1920,10 +1975,11 @@ def run(argv=None) -> int:
 
     refs = {cell.ref for cell in chart.people if cell.gen}
     hidden = sum(1 for ref in refs if source.facts(ref).hidden)
+    secret = [ref for ref in {root, *refs} if source.facts(ref).hidden]
     print(f"{args.output or out.name}: {len(refs)} ancestor{'' if len(refs) == 1 else 's'} of {source.label(root)} in {chart.rings} "
           f"ring{'' if chart.rings == 1 else 's'}, paper {args.paper}, language {args.lang}{', living people shown' if args.show_living else ''}.")
     for note in source.notes:
-        print(f"  Parent family: {note}" if not note.startswith("@") or "ancestor of itself" not in note else f"  Loop: {note}")
+        print(f"  Parent family: {note}" if not note.startswith(("@", "line ")) or "ancestor of itself" not in note else f"  Loop: {note}")
     for number, ref, count in chart.marks:
         print(f"  Mark {number}: {source.label(ref)} stands in {count} places.")
     if hidden:
@@ -1931,6 +1987,8 @@ def run(argv=None) -> int:
               " Their names, dates, places and IDs are not in the file.")
     elif source.facts(root).hidden:
         print("  Private: the person in the centre. The name, dates, places and ID are not in the file.")
+    if note := undated_note(sorted(people[ref].line_no for ref in secret if without_date(people[ref])), len(secret)):
+        print(f"  {note}")
     short = {kind: count for kind, count in chart.short.items() if kind and "private" not in kind}
     if short:
         print("  Names made shorter: " + ", ".join(f"{count} {kind}" for kind, count in sorted(short.items())) + ".")

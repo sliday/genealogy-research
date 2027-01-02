@@ -4,6 +4,10 @@ Reviewed: 2026-12-22. Recheck links, dates and access before use. Links marked �
 
 For Armenia, Azerbaijan, Georgia, Central Asia and Asian Russia, use the [former USSR guide](ex-ussr-sources-and-regions.md) first. This file adds only new indexes for them.
 
+On a miss, check which places and years the index covers, then read the book itself. [No book online?](worldwide-sources.md#no-book-online)
+
+**Tell the user:** an index entry and the register it comes from are one source, not two.
+
 ## Contents
 
 - [Is there a Geneteka for Asia?](#is-there-a-geneteka-for-asia)
@@ -86,7 +90,7 @@ The British Library's India Office family search was offline when we checked. Us
 |---|---|---|
 | Georgia | [Georgian Open List](https://ge.openlist.wiki/) | About 3,600 victims of Soviet repression |
 | Uzbekistan | [Evacuation archive](https://evacuation.archive.uz/) | People evacuated there in the war. Check whether a hit matches a surname or a patronymic. |
-| Kazakhstan, Kyrgyzstan, Tajikistan, Turkmenistan, Armenia, Azerbaijan | Nothing beyond the [former USSR guide](ex-ussr-sources-and-regions.md) | Try the [Russian Open List](https://ru.openlist.wiki/) by birthplace. The name search at e-memory.kz showed “access denied” when we checked. |
+| Kazakhstan, Kyrgyzstan, Tajikistan, Turkmenistan, Armenia, Azerbaijan | Nothing beyond the [former USSR guide](ex-ussr-sources-and-regions.md) | Try the [Russian Open List](https://ru.openlist.wiki/) by birthplace. For e-memory.kz, see [Central Asia](ex-ussr-sources-and-regions.md#central-asia--1944-deportation--special-settlement-routes). |
 
 ## West Asia
 
@@ -112,7 +116,7 @@ The British Library's India Office family search was offline when we checked. Us
 2. **Ask who was listed.** Early Ottoman lists named men alone. Colonial books favored settlers. Lineage books can omit daughters or give a wife's clan only.
 3. **Search every name field.** Try given name, father's name, house or clan name, title, and the name after marriage. Fixed surnames came late in Turkey, Iran and Thailand. Ge names, clan seats and villages separate namesakes better than a surname.
 4. **Search the script.** Use characters, Arabic, Hebrew or hangul as well as Latin forms. Try dialect spellings such as Wee, Oei and Huang for one character. In Korean lists from the colonial period, try the Japanese-style name.
-5. **Check the calendar.** Hijri, Rumi, Iranian solar, lunar and reign years each need their own conversion. Keep the date as written. If the calendar is unclear, leave the year open.
+5. **Check the calendar.** Hijri, Rumi, Iranian solar, lunar and reign years each need their own conversion. Keep the date as written. If the calendar is unclear, leave the year open. Ages can run [1 or 2 years high](dating-estimation-and-kin-terms.md#3-estimating-a-birth-year).
 6. **Test lineage books by generation.** They are compiled. Early links to a famous founder often lack records. Before you join a person to a book entry, compare the name in characters, clan seat, branch, father and dates. Generation names help you place a person, but cannot prove a parent.
 7. **Treat caste, tribe and religion as recorded labels.** A clerk may have chosen them.
 8. **Protect people.** Grave, refugee, war and repression lists can expose living kin. Leave personal logins and family-only requests to the user.

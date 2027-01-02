@@ -142,7 +142,7 @@ class TestDates(Case):
         self.events(("P-1", "burial", "1990", "", "1990"))
         self.one("^P-1: living_status is living, but E-1 is an established burial event")
         self.events(("P-1", "birth", "1850", "", "1850"))
-        self.one("^P-1: living_status is living, but E-1 is an established birth event of 1850")
+        self.one("^P-1: living_status is living, but E-1 is an established birth event over 110 years ago")
         self.events(("P-1", "death", "1990", "", "1990"), ("P-1", "burial", "1990", "", "1990"))
         self.one("^P-1: living_status is living, but E-1 is an established death event")
         recent = str(date.today().year - 60)

@@ -2,6 +2,10 @@
 
 Reviewed: 2026-12-22. Recheck links, dates and access before use. Links marked † blocked our script, failed a check or need a browser. Rows marked ‡ rest on search extracts alone.
 
+On a miss, check which places and years the index covers, then read the book itself. [No book online?](worldwide-sources.md#no-book-online)
+
+**Tell the user:** an index entry and the register it comes from are one source, not two.
+
 ## Contents
 
 - [Is there a Geneteka for South America?](#is-there-a-geneteka-for-south-america)
@@ -30,7 +34,7 @@ Brazil has strong state indexes for **immigrants**. They do not cover baptisms o
 | **Suriname: Dutch National Archives** | [1921 census name list](https://www.nationaalarchief.nl/onderzoeken/index/nt00445), [manumissions 1832–1863](https://www.nationaalarchief.nl/onderzoeken/index/nt00340), [emancipation 1863](https://www.nationaalarchief.nl/onderzoeken/zoekhulpen/suriname-en-de-nederlandse-antillen-vrijverklaarde-slaafgemaakten) | Free. The emancipation index joins first names to the surnames given in 1863. [AlleSurinamers](https://www.allesurinamers.org/databestanden-met-zoekfunctie/) links the indexes and suggests an order. |
 | **French Guiana: [Esclaves et Affranchis de Guyane](https://esclavesaffranchisguyane.manioc.org/)** | Enslaved and freed people, from archives in Guiana and France. Includes people freed in 1848. | Free name search. An entry may omit kin. Follow it to the act. |
 | **Brazil, Espírito Santo: [Projeto Imigrantes](https://imigrantes.es.gov.br/)** | Immigrants in ship, hostel, passport and colony lists | Free search by family name. Ask the state archive for the record. |
-| **Brazil, São Paulo: [Museu da Imigração](https://museudaimigracao.org.br/acervo/registro-de-matricula)** | Immigrant hostel registers, 1882–1958 | Free search by name, with page images. Few entries give a home town. |
+| **Brazil, São Paulo: [Museu da Imigração](https://museudaimigracao.org.br/acervo/registro-de-matricula)** | Immigrant hostel registers, 1881–1958 | Free search by name, with page images. Few entries give a home town. The year list skips 1931–1935 and 1944–1946 (seen 2027-01-01): a miss there is a gap in the search. |
 | **Brazil, Santa Catarina: [state archive](https://acervo.arquivopublico.sc.gov.br/index.php/imigrantes)†** | Alphabetical immigrant lists in four volumes, 1820–1933 | Free PDFs. Check every volume. |
 | **Argentina: [CEMLA](https://cemla.com/)** | Passenger arrivals. Sources disagree on the first and last years. | Free surname search. An arrival is no proof of a birthplace. |
 
@@ -72,7 +76,7 @@ Use the FamilySearch catalog to find the local authority or film. Cite the local
 ## Search well
 
 1. Find the parish and diocese for the event year. New parishes split from old ones, and borders moved after independence and war.
-2. Check when civil registration began in that municipality. Search parish books before it and beside it.
+2. Check [when civil registration began](#when-civil-registration-began) in that municipality. Search parish books before it and beside it.
 3. Search both surnames. A child may carry the father's, the mother's or neither. Portuguese order often puts the mother's surname first. Women may appear under a married name.
 4. Try short forms, `b/v`, `s/z/c`, `y/i`, `h` and accents. Immigrant names changed in Spanish and Portuguese. Search the original form too.
 5. Read the margin. Later notes can give a marriage, recognition or correction.
@@ -82,7 +86,26 @@ Use the FamilySearch catalog to find the local authority or film. Cite the local
 9. For an immigrant, use the local marriage, naturalization and consular files to find the home parish. Then change to that country's guide. For someone from Portugal, try the [CEPESE passport database](portugal-parish-records.md#name-indexes): it gives the concelho and the parents.
 10. Report the exact parish, series and years. An index miss is no proof of absence.
 
-FamilySearch indexes often draw on one filmed book. The index, the film and a copied tree form one source chain.
+FamilySearch indexes often draw on one filmed book. A tree copied from them adds no proof.
+
+### When civil registration began
+
+Seen 2027-01-01. A law date is no proof of a book. A town can start later, so check its first book, and use parish books before it.
+
+- **Argentina:** registration from [1886](https://www.argentina.gob.ar/salud/deis/cace/participacionmedico/registrocivil) in Buenos Aires city and the national territories. Each province has its own start. Colón in Entre Ríos had a [town register in 1873](https://www.senadoer.gob.ar/descargas/45006).
+- **Bolivia:** law of 1898, but registration only from [1 January 1940](https://censoarchivos.cultura.gob.es/CensoGuia/fondoDetail.htm?id=804491).
+- **Brazil:** rules in force from [1 January 1889](https://www2.camara.leg.br/legin/fed/decret/1824-1899/decreto-10044-22-setembro-1888-542833-publicacaooriginal-52347-pe.html) in the whole country. Some places may have earlier books, after a [decree of 1874](https://www2.camara.leg.br/legin/fed/decret/1824-1899/decreto-5604-25-abril-1874-550211-publicacaooriginal-65873-pe.html).
+- **Chile:** law of 1884, registration from [1 January 1885](https://unstats.un.org/unsd/demographic/meetings/wshops/chile/2015/docs/Session08-Chile.pdf).
+- **Colombia:** no start year confirmed. See June 1938 in the [country table](#every-country).
+- **Ecuador:** law of [29 October 1900](https://www.telecomunicaciones.gob.ec/registro-civil-cumplio-116-anos-de-vida-institucional/), work from 1 January 1901‡.
+- **Paraguay:** law of 1880, [first registers on 1 January 1881](https://registrocivil.gov.py/resena-historica) in Asunción only. Offices in the interior follow a law of 1914.
+- **Peru:** law of [1852](https://www.inei.gob.pe/media/MenuRecursivo/publicaciones_digitales/Est/Lib1082/cap01.pdf), but most towns start births and marriages in [1886](http://files.lib.byu.edu/family-history-library/research-outlines/LatinAmerica/Peru.pdf) and deaths in 1857.
+- **Uruguay:** law of [February 1879](https://unstats.un.org/unsd/demographic/meetings/wshops/1991_argentina_crvs/docs/uruguay.pdf). First books not confirmed.
+
+- **French Guiana:** start year not confirmed. The 1907 above is an end year.
+- **Guyana:** births and deaths from 1869‡. Marriages not confirmed.
+- **Suriname:** books from 1828.
+- **Venezuela:** the FamilySearch set starts in 1873‡. Law date not confirmed.
 
 ## Search terms
 

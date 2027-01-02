@@ -247,7 +247,7 @@ class TestGedcomCompareRound17(unittest.TestCase):
         self.assertEqual(found["removed_facts"], ["@I1@: BIRT DATE", "@I1@: BIRT PLAC", "@I1@: BIRT citation @S1@"])
         self.assertEqual(found["removed_facts_lines"], [10, 11, 12])
         self.assertEqual((found["new_uncited"], found["new_uncited_lines"]), (["@I1@ Jan Mill: BIRT"], [9]))
-        for line in ("@I1@: BIRT DATE (baseline line 10)", "@I1@: BIRT PLAC (baseline line 11)", "@I1@: BIRT citation @S1@ (baseline line 12)", "line 9: @I1@ Jan Mill: BIRT"):
+        for line in ("@I1@: BIRT DATE 5 MAY 1850 (baseline line 10)", "@I1@: BIRT PLAC Testford, Testland (baseline line 11)", "@I1@: BIRT citation @S1@ (baseline line 12)", "line 9: @I1@ Jan Mill: BIRT"):
             self.assertIn(f"  - {line}\n", self.text)
         # A line that the message already gives comes once.
         found = self.compare(JAN + "1 NOTE A mill\n" + BOOK, old)
@@ -345,7 +345,7 @@ class TestGedcomCompareRound17(unittest.TestCase):
         people = "".join(f"0 @I{n}@ INDI\n1 NAME Jan{n} /Mill/\n1 BIRT\n2 DATE 1800\n1 DEAT\n2 DATE 1870\n" for n in range(30))
         report = self.check(people + "0 @I99@ INDI\n1 OCCU Smith\n")
         self.assertEqual(report["citation_gaps_by_type"], {"uncited_assertions": {"BIRT": 30, "DEAT": 30, "NAME": 30, "OCCU": 1}, "tree_only_facts": {}, "citations_without_page": {}})
-        self.assertIn("Assertions without SOUR citation: 91\n  By type: BIRT 30, DEAT 30, NAME 30, OCCU 1\n  - line 6: ", self.text)
+        self.assertIn("Assertions without SOUR citation: 91\n  By type: BIRT 30, DEAT 30, NAME 30, OCCU 1\n  - line 7: ", self.text)
         cited = "".join(f"0 @I{n}@ INDI\n1 NAME Jan{n} /Mill/\n2 SOUR @S1@\n1 SOUR @S1@\n" for n in range(8))
         report = self.check(cited + BOOK)
         self.assertEqual(report["citation_gaps_by_type"]["citations_without_page"], {"NAME": 8, "whole record": 8})

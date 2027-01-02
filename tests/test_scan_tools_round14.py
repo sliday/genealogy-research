@@ -98,16 +98,22 @@ class TestStoppedSheet(Folder):
         whole = self.scan("f_2.jpg").read_bytes()
         for data in (b"<!DOCTYPE html><html><body>Log in</body></html>", whole[:len(whole) // 2], b"\0" * 900):
             self.write("f_2.jpg", data)
-            code, _, err = self.build()
-            self.assertEqual(code, 2)
-            self.assertIn("f_2.jpg", err)
-            self.assertIn("Download or copy that scan again", err)
-            self.assertIn("resume with --first 1", err)
+            code, out, err = self.build("--prefix", f"{len(data)}-")
+            self.assertEqual((code, len(out.splitlines())), (1, 1))
+            self.assertIn("so not triaged: 2 (", err)
+            self.assertIn("Frames: 2; sheets: 1", err)
             code, _, err = self.build("--spread", 1, 2)
             self.assertEqual(code, 2)
             self.assertIn("f_2.jpg", err)
             self.assertIn("Download or copy that scan again", err)
             self.assertNotIn("--first", err)
+        for name in ("f_2.jpg", "f_3.jpg"):
+            self.write(name, b"<!DOCTYPE html><html><body>Log in</body></html>")
+        code, out, err = self.build("--prefix", "most-")
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("f_2.jpg", err)
+        self.assertIn("Download or copy that scan again", err)
+        self.assertIn("resume with --first 1", err)
 
     def test_other_causes_get_other_advice(self):
         """Q876"""

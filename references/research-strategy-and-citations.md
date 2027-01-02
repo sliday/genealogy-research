@@ -10,7 +10,7 @@ For a quick lookup, follow [SKILL.md](../SKILL.md). Skip the written plan.
 
 Distinguish what the user mentions from what you can inspect. For an absent certificate, cite the user's account. Answer from the available material. Ask for the certificate only if it could change the answer.
 
-For a full investigation, record the plan in `vault/Research/` or `PROCESS.md` before the first search. Update it as you find evidence.
+For a full investigation, record the plan under `Verification Queue` in [`research-state.md`](vault-templates.md#session-sheet) before the first search. If the case already has a `PROCESS.md`, use that. Update it as you find evidence.
 
 1. **Objective:** one sentence naming the person, the fact sought, the place, and the period (*"Who were the parents of X, married 1874 in parish Y?"*).
 2. **Questions:** 3–7 narrow questions, each answerable by a record. Keep identity questions (*"is this the same Ivan?"*) apart from kinship questions (*"who was his father?"*).
@@ -23,6 +23,23 @@ For a full investigation, record the plan in `vault/Research/` or `PROCESS.md` b
 7. **Next actions:** 5–10 concrete steps, each with source, interface, and parameters.
 
 Keep about three questions active at once and park the rest. A question waiting on the user (login, fee, a relative's answer) is parked with the blocker named; do not log further searches against it until the blocker clears.
+
+### Which record to get first
+
+Look at papers at home first. Then get one record. If you already hold it, read it in full and take the next row.
+
+| You know | Get next | It can name |
+|---|---|---|
+| Only a name and rough years | Papers at home, then the newest open record of the oldest known person | An exact date and place |
+| A death | The full death record | Age, spouse, often birthplace or parents |
+| A marriage | The full marriage record | Ages, home places, often the parents |
+| A birth | The full birth or baptism record | Parents, in some places grandparents. Then look for the parents' marriage |
+
+**A village near a known town, name unknown?** List the parishes around the town from the country's guide. Then get one paper that can name the village: a later marriage, death, church or military record of the person, a sibling or a child. Open no book before that.
+
+**Only the country they left?** Get marriage, death, church and naturalization records where they settled: these can name the home village ([steps for the United States](north-america-sources.md#find-an-immigrants-birthplace)). Then open the guide for that country.
+
+What a record names varies by country and year. Check the [guide for the place](worldwide-sources.md) before you pay. Portugal has [its own order](portugal-parish-records.md#get-back-to-before-1911).
 
 ## 2. Reasonably Exhaustive Research: Stop Test
 
@@ -53,7 +70,7 @@ Work down the list; cheaper steps come first.
 
 Do not repeat a search that already returned nothing with the same parameters, and do not fill the gap with a guessed parent.
 
-Before one more sweep on a stalled line, write its limit in hours, images or volumes. Write the result that ends it early, and what you do when the limit passes without one: send the archive request, move to another line or park the question.
+Before one more sweep on a stalled line, write its limit in hours, images or volumes. Write the result that ends it early, and what you do when the limit passes without one: draft the archive request, move to another line or park the question.
 
 ### Children counted in a census
 
@@ -167,7 +184,7 @@ Write a full reference in layers, separated by semicolons:
 
 - **Cite what you consulted.** An index hit is cited as an index entry that cites the register. Never cite a register as read when only its index was seen; add *"original image not viewed"*.
 - **Keep the archive's own reference form and order** (`ф. / оп. / д. / л.`, `zespół / sygnatura`, `Bestand / Signatur`). Do not translate call numbers.
-- **Keep numbering systems apart:** folio with recto/verso, printed page, act number, image or frame number.
+- **Keep numbering systems apart:** folio with recto/verso, printed page, act number, image or frame number. For a reader who is new to these words, see [ten archive words](archive-requests-interviews-photos.md#ten-archive-words).
 - **A URL alone is not a citation.** Prefer a stable record ID, ARK, or permalink over a search-results URL.
 - **Privately held items:** describe the item, the holder (initials or an opaque ID for a living person), the town, and the year seen. Leave out home addresses.
 - **Interviews:** informant, interviewer, date, medium, and who holds the recording or notes.
@@ -203,7 +220,7 @@ Transcript:  "Lina, daughter of Ada Roe, spinster of this parish"
 Credit:      Vale District Archive, CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/, cropped to act 42
 ```
 
-Name the license only if the archive states it. Without the right to upload, leave out the image and the credit line and keep the link. Attach the source to the fact, not only to the person. Upload one image once and link it to each person in the entry. Put no living person into the file name or the caption: `mill-baptisms-1872-act-42.jpg`. See [the rules for online trees](online-tree-updates.md).
+Name the license only if the archive states it. Without the right to upload, leave out the image and the credit line and keep the link. Attach the source to the fact, not only to the person. Upload one image once and link it to each person in the entry whose row the user approved. Put no living person into the file name or the caption: `mill-baptisms-1872-act-42.jpg`. See [the rules for online trees](online-tree-updates.md).
 
 Short form: `[Parish] [register type] [year], act [no.], [name].`
 

@@ -43,7 +43,7 @@ Mark inferred map coordinates and relationship labels in the same way. Recalcula
 
 ## 3. Source Independence (`independence_group`)
 
-For registered cases, run `python3 scripts/evidence_audit.py --case-dir DIR --strict`. Review identical SHA-256 values across groups on a corroborated claim. A page can contain separate entries. Check the entry numbers before you merge groups. Review sources on both sides of a claim and Probable relationships that lack supporting artifacts. Follow linked claims as well as direct citations. After you inspect an original, replace `original unverified` in `provenance_level`. The audit does not count that row as an original until you do. For a second report, such as a copy for a relative, run the audit again with `--report FILE`. Read the list of notes too, because notes do not change the exit code.
+For registered cases, run `python3 scripts/evidence_audit.py --case-dir DIR --strict`. The line “Open next actions” (`open_next_actions` in the JSON) names the claims with a step still open: read the step in the tracker. If the audit says that the report holds no claim or relationship ID, put a tag such as `[C-0001: Probable]` behind each important sentence of the report and run it again: then it compares each date, the parents and the grades. If the record itself shows that a baptism came years after the birth, write “adult baptism” in the notes of its event. Do not write it only to stop a question of the audit. A path such as `sandbox:/mnt/data/` opens only inside one AI chat: save the scan in the case folder and write that path. Review identical SHA-256 values across groups on a corroborated claim. A page can contain separate entries. Check the entry numbers before you merge groups. Review sources on both sides of a claim and Probable relationships that lack supporting artifacts. Follow linked claims as well as direct citations. After you inspect an original, replace `original unverified` in `provenance_level`. The audit does not count that row as an original until you do. For a second report, such as a copy for a relative, run the audit again with `--report FILE`. Read the list of notes too, because notes do not change the exit code.
 
 Use distinct IDs for claims and relationships. Review a Proven or Probable relationship if it cites a Disproven claim. Check the role of that claim before you change the grade.
 
@@ -121,6 +121,7 @@ Never merge two records on name, approximate age, or village alone. Compare cand
 - **Early infant death checks (necronyms):** When two same-name infants appear in the same parish or family, check death registers for the birth year and the following 1–2 years first. A confirmed death before a later event eliminates that candidate (while still requiring positive verification for the surviving candidate). Remember families frequently reused a deceased child's name (*necronym*).
 - **Separate identity from kinship:** Confirming that a record belongs to Person X does not automatically make every relationship mentioned in it Proven; conversely, a direct parent-child statement in a record does not prove the named person is *your* Person X rather than a namesake.
 - **Compare differences.** Count a patronymic and the father's given name as one clue. A trade or address common to both candidates favors neither. Distinguish birthplace from residence even if they coincide. Predict [which result would favor each person](research-strategy-and-citations.md#4-hypothesis-test).
+- **Both signed?** [Compare the signatures](unindexed-scans-and-paleography.md#3-visual-verification-protocol-anti-hallucination-for-handwriting).
 - **Check ages across records:** birth years implied by two records more than about 10 years apart usually mean two people ([windows and thresholds](dating-estimation-and-kin-terms.md#3-estimating-a-birth-year)).
 - **Record every merge and split rationale** explicitly, including which candidate was ruled out and on which exact distinguishing attribute.
 
@@ -168,6 +169,16 @@ Use DNA only when explicitly provided and authorized by the user.
   - **Ethnicity / admixture estimates** depend on reference panels and algorithm versions; never use them to prove an ancestor. Many small shared segments can reflect endogamy, distant population history, or chance rather than a single recent link.
 - **Platform UI traps:** When reading match lists manually, verify active tag/shared-match filters (some cabinets update asynchronously after switching filters, or apply Enter-typed text as a place tag rather than a surname filter). Never log an empty filtered view as a negative result until active filters and list refresh are confirmed.
 
+### A match wrote to you
+
+This person wrote first, so a reply is no unsolicited contact.
+
+1. Take the shared cM and who was tested, such as the user or an aunt, from the message or screenshot. Ask the user only for what it lacks.
+2. List the relationships that the number allows, from the [range table](dating-estimation-and-kin-terms.md#5-shared-cm-and-relationship-ranges). The number alone fixes none of them.
+3. Draft a short reply: the dead ancestors who could be shared, with places and years, and one question, such as the home village of the match's great-grandparents. If nobody knows who was tested, ask that instead.
+4. Leave out living relatives, also the one who was tested for the user: no name, age, home or contact. Write “a relative of mine”, and name a side only if you know it. In doubt, a person counts as living. Attach no tree file and no match list.
+5. Let the user send it. Tell them what you left out. If the number could point to an unknown parent or half sibling, say so to the user alone, before they reply.
+
 ## 8. Conflict Resolution & Reading Corrections
 
 When sources disagree:
@@ -200,7 +211,7 @@ If a clerk corrected the surname in 1912, revisit dependent searches, claims, es
 ### Data minimization for living and possibly-living people
 - Restrict research strictly to family-history scope. **Never** look up current home addresses, phone numbers, personal emails, workplaces, social-media accounts, financial data, or government ID numbers of living people.
 - **Minors:** Never perform web tracing on minors; exclude their personal details beyond the minimal kinship link provided by the user if strictly necessary.
-- **Unknown living status:** If someone born within the last ~100–110 years has no confirmed death record, treat them as *possibly living* (`living_status: unknown`) and apply living-person safeguards. Before you share a tree, run `gedcom_check.py` with `--privacy-years 110`, because its default of 100 leaves out the oldest of them. Before proposing an action that assumes someone is alive (e.g., interviewing them, DNA testing, filing a request in their name), verify `living_status` from existing materials or ask one targeted question.
+- **Unknown living status:** If someone born within the last 110 years has no confirmed death record, treat them as *possibly living* (`living_status: unknown`) and apply living-person safeguards. If the birth year is uncertain, count from the latest possible year. Someone without a birth date counts as possibly living too, unless a source shows the death or an own event over 110 years ago. Before you share a tree, run `gedcom_check.py`: it lists births of the last 110 years and, apart, people [not assessed for privacy](gedcom-tools-catalog.md#order). Before proposing an action that assumes someone is alive (e.g., interviewing them, DNA testing, filing a request in their name), verify `living_status` from existing materials or ask one targeted question.
 - **Prohibited sources & methods:** Never use leaked/breached databases, people-finder/doxxing aggregators, compromised accounts, pretexting to enter private groups, or bypassing paywalls, CAPTCHAs, geo-blocks, or rate limits.
 
 ### Handling sensitive findings

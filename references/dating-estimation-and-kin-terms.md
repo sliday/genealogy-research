@@ -102,6 +102,11 @@ Use these windows only to aim a search, and store the result as an estimate (`ES
 
 For completed years on a known date, give the reported age and the full birth range by day. For example, age 41 on 4 July 1880 means born from 5 July 1838 through 4 July 1839. If only the year is known, give both possible birth years. Check the age convention first. Keep a wider search window separate from the calculation.
 
+Some wordings do not count completed years:
+
+- **A year of life.** A person “in the 41st year” (`im 41. Lebensjahr`, `anno aetatis suae 41`) is 40, because [the 41st year is complete](https://www.gesetze-im-internet.de/bgb/__2.html) only when the person turns 41. On 4 July 1880 this means born from 5 July 1839 through 4 July 1840. `Aetatis 41` alone can be [a plain age](https://www.debs.ac.uk/recording.html). If the wording is unclear, keep both birth years.
+- **East Asian counting.** By custom a child was 1 at birth and a year older at each New Year, so the age runs 1 or 2 years high. The [Korean government's rule](https://www.korea.kr/briefing/policyBriefingView.do?newsId=156577051): take off 1 if the birthday has passed that year, and 2 if not. Check that the record counts this way.
+
 | Fictional source | Completed age | Estimated birth years |
 |---|---:|---|
 | 1880 list, row 6 | 30 | 1849–1850 |
@@ -183,6 +188,20 @@ Separate a clear reading from its possible meanings. Keep the literal term if th
 | поручители | sureties (witnesses) at a marriage |
 
 Terms such as *зять* and *невестка* cover two relationships. Log the word as written and resolve which one from another record.
+
+### Degrees of kinship in marriage files
+
+A marriage dispensation gives the kinship as a degree. The church counted the [generations on one side](https://www.newadvent.org/cathen/04264a.htm) up to the common ancestor. The civil (Roman) count takes the steps on both sides.
+
+| Kin | Older church count | Civil count |
+|---|---|---|
+| Brother and sister | 1 | 2 |
+| First cousins | 2 | 4 |
+| Second cousins | 3 | 6 |
+
+- Check which system the file uses before you draw a line. Catholic files kept the older count [until 1983](https://tombo.pt/conteudo/graus-de-parentesco).
+- If one side is longer, such as uncle and niece, follow the file's own wording. The older church count takes the longer side.
+- A degree of affinity (in-laws) or a godparent tie shows no common ancestor.
 
 ### Estate and status
 

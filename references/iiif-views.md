@@ -22,7 +22,9 @@ Access can vary by item and session. Check an empty viewer in a browser before y
 
 > Image 31 of volume 4 may hold the marriage that names Ada's parents. The archive requires verification before I can read it. Please complete the check in the open tab. Tell me when you see image 31.
 
-If you cannot share the tab, ask for a permitted download or screenshot of the relevant page. Continue with local files or another permitted source while the request remains open. Do not retry the site or repeat the request while you wait.
+If you cannot share the tab, ask for a permitted download or screenshot of the relevant page. Send the message below, so that one request is enough. Keep to the archive's terms on copies. Continue with local files or another permitted source while the request remains open. Do not retry the site or repeat the request while you wait.
+
+> If the archive's terms allow it, please send me two pictures. First, the whole page, with the image number visible. Then enlarge the entry until it fills the screen, with the lines above and below it. If it does not fit, take two pictures that overlap.
 
 After the user responds, confirm the volume and image in the viewer or supplied file. Resume at the first unread image within the archive's rules. If the check persists, keep the gap open. Ask again if a new check interrupts later research.
 

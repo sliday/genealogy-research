@@ -63,12 +63,11 @@ class TestGuides(unittest.TestCase):
 
     def test_catalog_names_a_free_way_that_redacts_first(self):
         """Q1220"""
-        line = line_with(guide("gedcom-tools-catalog.md"), "Privatiser** is Pro") or line_with(guide("gedcom-tools-catalog.md"), "Privatiser is Pro")
-        self.assertIn("gedcom_check.py --privacy-years 110", line)
-        self.assertRegex(line, r"Subtree Extractor[^.]*free")
-        # The branch comes last in both ways. A branch of an unredacted file still holds living people.
-        self.assertRegex(line, r"redact first \(\*\*Living Person Privatiser\*\*\), then cut")
-        self.assertLess(line.index("--privacy-years 110"), line.rindex("cut the branch"))
+        line = line_with(guide("gedcom-tools-catalog.md"), "**Before you share")
+        self.assertIn("`gedcom_check.py` lists", line)
+        self.assertIn("SHARING_YEARS = 110", (ROOT / "scripts/gedcom_check.py").read_text(encoding="utf-8"))
+        # The branch comes last. A branch of an unredacted file still holds living people.
+        self.assertLess(line.index("`gedcom_check.py` lists"), line.index("cut the branch"))
 
     def test_readme_names_the_install_steps(self):
         """Q1294"""

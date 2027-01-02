@@ -4,7 +4,10 @@
 Crops the same fractional box (e.g., parents column in a metric book or
 head-of-household line in census cards) from each numbered frame, optionally
 rotates and boosts contrast, labels each strip with its frame number, and
-stacks N frames per JPEG sheet for fast visual triage.
+stacks N frames per JPEG sheet for fast visual triage. If a sheet misses frames,
+it prints the labels for scan_log.py without them. Web pages, such as a login page,
+and damaged files stay out of the sheets. It names them and ends with exit code 1. If most
+frames are web pages, it builds no sheet.
 
 With --tiles, cuts each frame into overlapping tiles for close reading instead,
 in color and at full resolution, and prints the box of each tile on the whole page.
@@ -15,6 +18,7 @@ transcribing.
 
 Usage:
   python3 scripts/scan_montage.py scans/ --out strips/ --box 0.05,0.10,0.95,0.28 --half auto --contrast 1.3
+  python3 scripts/scan_montage.py scans/ --out strips/ --box 0.05,0.10,0.95,0.28 --half both
   python3 scripts/scan_montage.py scans/ --out pairs/ --box 0,0.40,1,0.60 --spread 12 13
   python3 scripts/scan_montage.py scans/ --out tiles/ --tiles 2x2 --first 12 --last 12
   python3 scripts/scan_montage.py scans/ --audit-only --first 1 --last 240
@@ -235,6 +239,22 @@ def list_ranges(numbers) -> str:
     return ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in ranges[:10]) + more
 
 
+LOG_GROUP = 50  # scan_log.py counts a longer group as one image.
+
+
+def log_labels(tokens: list[str]) -> str:
+    """List the frames of a sheet as image labels for scan_log.py, such as '0013-0016, 0018-0025'."""
+    runs: list[list[str]] = []
+    for token in tokens:
+        run = runs[-1] if runs else None
+        # A group there needs two plain numbers of one length, at most 18 digits.
+        if run and len(token) == len(run[0]) <= 18 and (token + run[0]).isascii() and int(token) == int(run[-1]) + 1 and len(run) < LOG_GROUP:
+            run.append(token)
+        else:
+            runs.append([token])
+    return ", ".join(run[0] if len(run) == 1 else f"{run[0]}-{run[-1]}" for run in runs)
+
+
 def list_kinds(kinds: dict[str, int]) -> str:
     return ", ".join(f"{count} {kind}" for kind, count in sorted(kinds.items())[:10])
 
@@ -331,6 +351,68 @@ def frame_advice(source: Path, cause: Exception) -> str:
     return f"{page}Download or copy that scan again"
 
 
+def content_fault(path: Path) -> str:
+    """Tell what is wrong with the bytes of an image file: 'empty', 'web page', 'other format', 'no image' or 'cut'. Decodes no image."""
+    if not path.stat().st_size:
+        return "empty"
+    with path.open("rb") as handle:
+        header = handle.read(4096)
+        if HTML_START.match(header):
+            return "web page"
+        if (len(header) > 16 or header[:1] in b"{[" or not header.strip(b"\0")) and holds_no_image(header):
+            return "other format" if detect_kind(header) in {"heif", "pdf"} else "no image"
+        if len(header) > 16 and (kind := detect_kind(header)) in CUT_KINDS and missing_end(handle, kind):
+            return "cut"
+    return ""
+
+
+FAULTS = {"empty": "an empty file", "web page": "a web page, such as a login or error page", "no image": "no image", "cut": "a file that stopped downloading early",
+          "other format": "a PDF or HEIC file. Save it as JPEG or PNG", "broken": "a broken image"}
+
+
+def opens(path: Path) -> bool:
+    """Tell whether Pillow can show the whole file, whatever its first bytes or its end look like."""
+    from PIL import Image
+
+    try:
+        with Image.open(path) as image:
+            image.load()
+        return True
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError):
+        return False
+
+
+def left_out(damaged: dict[Path, str]) -> str:
+    named = ", ".join(f"{frame_token(path)} ({FAULTS[fault]})" for path, fault in damaged.items())
+    advice = "" if set(damaged.values()) == {"other format"} else " Download or copy damaged files again, or log them as blocked."
+    return f"Left out of the sheets, so not triaged: {named}.{advice}"
+
+
+def damaged_frames(frames: list[Path], per_sheet: int) -> dict[Path, str]:
+    """Return the frames to leave out of the sheets, each with its fault. Return none if no good frame is left, so that the build names the first fault.
+
+    If most frames of the run or of a full sheet are web pages, the site blocks the download, and the run stops.
+    """
+    damaged = {}
+    for path in frames:
+        try:
+            fault = content_fault(path)
+            if not fault or fault not in ("empty", "web page") and opens(path):
+                continue
+            damaged[path] = fault
+        except OSError:  # The build names the cause.
+            pass
+    if len(damaged) == len(frames):
+        return {}
+    for start, count in [(0, len(frames)), *((at, per_sheet) for at in range(0, len(frames), per_sheet) if at + per_sheet <= len(frames) and per_sheet > 2)]:
+        group = frames[start:start + count]
+        pages = [path for path in group if damaged.get(path) == "web page"]
+        if len(pages) * 2 > len(group):
+            cause = OSError(f"{len(pages)} of {len(group)} frames from {frame_token(group[0])} to {frame_token(group[-1])} are web pages, so the site may block the download")
+            raise MontageFailure(cause, frame_number(group[0]), pages[0]) from cause
+    return damaged
+
+
 def audit_frames(directory: Path, first: int, last: int) -> dict:
     """Compare the numbers in image filenames with a planned range. Decodes no image."""
     names: dict[int, list[str]] = {}
@@ -356,18 +438,9 @@ def audit_frames(directory: Path, first: int, last: int) -> dict:
         else:
             outside.append(num)
             continue
-        if not path.stat().st_size:
-            empty.append(path.name)
-            continue
         try:
-            with path.open("rb") as handle:
-                header = handle.read(4096)
-                if HTML_START.match(header):
-                    web_pages.append(path.name)
-                elif (len(header) > 16 or header[:1] in b"{[" or not header.strip(b"\0")) and holds_no_image(header):
-                    unreadable.append(path.name)
-                elif len(header) > 16 and (kind := detect_kind(header)) in CUT_KINDS and missing_end(handle, kind):
-                    cut.append(path.name)
+            if fault := content_fault(path):
+                {"empty": empty, "web page": web_pages, "no image": unreadable, "other format": unreadable, "cut": cut}[fault].append(path.name)
         except OSError as exc:
             print(f"Could not check the content of {path.name}: {exc.strerror or exc}. Check file access.", file=sys.stderr)
     return {
@@ -471,7 +544,7 @@ def on_white(image):
     return paper
 
 
-def cut_box(path: Path, box: tuple[float, float, float, float], half: str, rotate: int, tiles: bool = False):
+def cut_box(path: Path, box: tuple[float, float, float, float], half: str, rotate: int, tiles: bool = False, quiet: bool = False):
     """Cut the box out of the upright page, in gray, or for tiles in color.
 
     Also return its pixel box on the whole page, the page size, the side, and whether --half cut an upright page.
@@ -487,7 +560,7 @@ def cut_box(path: Path, box: tuple[float, float, float, float], half: str, rotat
                 img = to_gray(img)
     except SyntaxError as exc:  # Pillow raises it for a broken part of a PNG.
         raise OSError(str(exc)) from exc
-    if (pages := tiff_pages(path)) > 1:
+    if not quiet and (pages := tiff_pages(path)) > 1:
         print(f"{path.name} holds {pages} pages. {'The tiles show' if tiles else 'The sheet shows'} page 1. Export the other pages to their own files.",
               file=sys.stderr)
     if rotate:
@@ -515,17 +588,44 @@ def make_strip(
     rotate: int,
     width: int,
     contrast: float,
+    quiet: bool = False,
 ):
     from PIL import ImageEnhance
 
-    strip, _, _, side, upright = cut_box(path, box, half, rotate)
+    strip, _, page, side, upright = cut_box(path, box, half, rotate, quiet=quiet)
     if contrast != 1.0:
         strip = ImageEnhance.Contrast(strip).enhance(contrast)
     height = max(1, round(width * strip.size[1] / strip.size[0]))
     result = strip.resize((width, height))
     result.info["frame_side"] = side
     result.info["upright"] = upright
+    result.info["shrink"] = strip.width / width
+    result.info["small"] = max(page) <= THUMBNAIL_SIDE and strip.width < width / 2
     return result
+
+
+THUMBNAIL_SIDE = 1000  # A register page with a shorter long side is often a preview.
+SHRINK_LIMIT = 3  # Small script can get lost in a strip that shrinks the scan more than this.
+
+
+def shrink_note(shrinks: dict[int, float], width: int) -> str:
+    """Say how much smaller the writing is than on the scans, by frame number, and which --width keeps more of it."""
+    high = {number: shrink for number, shrink in shrinks.items() if shrink > SHRINK_LIMIT}
+    if not high:
+        return ""
+    where = f" in frames {list_ranges(high)}" if len(high) < len(shrinks) else ""
+    up_to = "up to " if len(set(high.values())) > 1 else ""
+    wider = math.ceil(max(high.values()) * width / SHRINK_LIMIT / 100 - 1e-9) * 100
+    return (f"Letters are {up_to}{round(max(high.values()), 1):g} times smaller than on the scans{where}, so small script can get lost. "
+            f"To see more, run again with --width {wider} or a narrower --box, and another --prefix.")
+
+
+def small_note(small: list[int]) -> str:
+    """Name the frames that look like thumbnails."""
+    if not small:
+        return ""
+    return (f"Small scans, at most {THUMBNAIL_SIDE} pixels on the long side: frame{'s' if len(small) > 1 else ''} {list_ranges(small)}. "
+            "The sheet enlarges them and shows no more detail. If they are thumbnails, download the full size before you search them for names.")
 
 
 def build_spread(
@@ -555,7 +655,10 @@ def build_spread(
         except OSError as exc:
             raise ValueError(f"{exc} (source: {path}). {frame_advice(path, exc)}, then run the command again.") from exc
     height = bands[0].height
+    small = [frame_number(path) for path, band in zip((left, right), bands) if band.info["small"]]
+    shrinks = {frame_number(path): band.info["shrink"] for path, band in zip((left, right), bands)}
     if bands[1].height != height:
+        shrinks[frame_number(right)] *= bands[1].height / height
         bands[1] = bands[1].resize((max(1, round(bands[1].width * height / bands[1].height)), height))
     gutter, top = 40, 18
     sheet = Image.new("L", (bands[0].width + gutter + bands[1].width, top + height), 255)
@@ -581,6 +684,9 @@ def build_spread(
         print(f"Both frames are wider than high, so each may already show two facing pages: {left.name}, {right.name}. If they do, this sheet sets "
               f"the rows of two openings side by side. To cut the band from one frame, use --first {number} --last {number} in place of --spread.",
               file=sys.stderr)
+    for note in (shrink_note(shrinks, width), small_note(small)):
+        if note:
+            print(note, file=sys.stderr)
     return target
 
 
@@ -604,12 +710,20 @@ def strip_size(path: Path, box: tuple[float, float, float, float], half: str, ro
     return (across, down) if across > 0 else (1, 0)
 
 
+def page_halves(path: Path, half: str, rotate: int) -> list[str]:
+    """Return the value of --half for each row of a frame. 'both' gives two rows if the frame is wider than high."""
+    if half != "both":
+        return [half]
+    across, down = strip_size(path, (0, 0, 1, 1), "none", rotate)
+    return ["left", "right"] if across > down else ["none"]
+
+
 def check_sheet_height(frames: list[Path], box: tuple[float, float, float, float], half: str, rotate: int, width: int, per_sheet: int) -> None:
     """Stop before any work if a sheet would be higher than a JPEG can be. Name settings that fit."""
-    sizes = [strip_size(path, box, half, rotate) for path in frames]
+    sizes = [[strip_size(path, box, side, rotate) for side in page_halves(path, half, rotate)] for path in frames]
 
     def tallest(count: int, wide: int) -> int:
-        rows = [max(36, round(wide * down / across) + 4) for across, down in sizes]
+        rows = [sum(max(36, round(wide * down / across) + 4) for across, down in size) for size in sizes]
         return max(sum(rows[i:i + count]) for i in range(0, len(rows), count))
 
     if (height := tallest(per_sheet, width)) <= JPEG_LIMIT:
@@ -625,6 +739,16 @@ def check_sheet_height(frames: list[Path], box: tuple[float, float, float, float
         ways.append(f"--width {low}")
     advice = f"Use {' or '.join(ways)}" if ways else "Use a smaller --per-sheet with a smaller --width, or a wider or lower --box"
     raise ValueError(f"a sheet would be {height} pixels high, and a JPEG holds at most {JPEG_LIMIT}. {advice}.")
+
+
+def label_font(width: int):
+    """Return a font with digits 20 pixels high. A narrow strip and an old Pillow have one small font."""
+    from PIL import ImageFont
+
+    try:
+        return ImageFont.load_default(30) if width >= 500 else ImageFont.load_default()
+    except (TypeError, ImportError, OSError):  # Before Pillow 10.1, or built without FreeType.
+        return ImageFont.load_default()
 
 
 class MontageFailure(Exception):
@@ -647,7 +771,11 @@ def build_sheets(
     on_sheet=None,
     sides: Counter | None = None,
     upright: list[int] | None = None,
+    shrinks: dict[int, float] | None = None,
+    small: list[int] | None = None,
+    broken: dict[Path, str] | None = None,
 ) -> list[Path]:
+    """Build the sheets. With `broken`, leave out each frame that no decoder can read, name it there, and fill the sheet with the next one."""
     from PIL import Image, ImageDraw, ImageFont
 
     if "/" in prefix or "\\" in prefix:
@@ -666,42 +794,83 @@ def build_sheets(
                                   "To keep both sheets, use another --prefix, such as test-, or another --out folder.")
 
     check_sheet_height(frames, box, half, rotate, width, per_sheet)
-    font = ImageFont.load_default()
+    font, side_font = label_font(width), ImageFont.load_default()
     tokens = {path: frame_token(path) for path in frames}
-    label_width = max(70, max((font.getbbox(t)[2] + 10 for t in tokens.values() if t), default=0))
+    boxes = {path: font.getbbox(token) for path, token in tokens.items()}
+    widest = max((box[2] for box in boxes.values()), default=0)
+    label_width = 70 if widest <= 68 else widest + 10
     written: list[Path] = []
-    for chunk, target in zip(chunks, targets):
-        current: Path | None = None
+    rows: list = []
+    chunk: list[Path] = []
+    failed: tuple[Exception, Path] | None = None
+
+    def write_sheet() -> None:
+        target = out_dir / f"{prefix}{frame_number(chunk[0]):04d}-{frame_number(chunk[-1]):04d}.jpg"
+        sheet = Image.new("L", (label_width + width, sum(r.size[1] for r in rows)), 255)
+        y = 0
+        for row in rows:
+            sheet.paste(row, (0, y))
+            y += row.size[1]
+        with target.open("xb") as handle:
+            try:
+                sheet.save(handle, format="JPEG", quality=82)
+            except BaseException:
+                target.unlink(missing_ok=True)
+                raise
+        written.append(target)
+        if on_sheet is not None:
+            on_sheet(target, chunk[:])
+        rows.clear()
+        chunk.clear()
+
+    for path in frames:
+        current: Path | None = path
         try:
-            rows = []
-            for current in chunk:
-                strip = make_strip(current, box, half, rotate, width, contrast)
+            try:
+                strips = [(side, make_strip(path, box, side, rotate, width, contrast, quiet=half == "both" and side == "right"))  # The notes on a frame came with its left page.
+                          for side in page_halves(path, half, rotate)]
+            except OSError as exc:
+                if broken is None or exc.errno is not None or opens(path):
+                    raise
+                broken[path] = "broken"
+                failed = failed or (exc, path)
+                continue
+            new = []
+            for half_page, strip in strips:
                 if sides is not None:
                     sides[strip.info["frame_side"]] += 1
                 if upright is not None and strip.info["upright"]:
-                    upright.append(frame_number(current))
-                label = f"{tokens[current]}\n{strip.info['frame_side']}"
+                    upright.append(frame_number(path))
+                if shrinks is not None:
+                    shrinks[frame_number(path)] = strip.info["shrink"]
+                if small is not None and strip.info["small"] and not (half == "both" and half_page == "right"):
+                    small.append(frame_number(path))
                 row = Image.new("L", (label_width + width, max(36, strip.height + 4)), 255)
                 row.paste(strip, (label_width, 0))
-                ImageDraw.Draw(row).multiline_text((4, 3), label, font=font, fill=0, spacing=2)
-                rows.append(row)
+                draw, (_, top, right, bottom) = ImageDraw.Draw(row), boxes[path]
+                if width < 500:
+                    draw.multiline_text((4, 3), f"{tokens[path]}\n{strip.info['frame_side']}", font=font, fill=0, spacing=2)
+                else:
+                    draw.text((min(4, (label_width - right) // 2), 2 - top), tokens[path], font=font, fill=0)
+                    draw.text((4, bottom - top + 3), strip.info["frame_side"], font=side_font, fill=0)
+                new.append(row)
             current = None
-            sheet = Image.new("L", (label_width + width, sum(r.size[1] for r in rows)), 255)
-            y = 0
-            for row in rows:
-                sheet.paste(row, (0, y))
-                y += row.size[1]
-            with target.open("xb") as handle:
-                try:
-                    sheet.save(handle, format="JPEG", quality=82)
-                except BaseException:
-                    target.unlink(missing_ok=True)
-                    raise
+            # Without a broken frame, check_sheet_height() made sure of this.
+            if broken and rows and sum(r.size[1] for r in rows + new) > JPEG_LIMIT:
+                write_sheet()
+            rows += new
+            chunk.append(path)
+            if len(chunk) == per_sheet:
+                write_sheet()
         except (OSError, ValueError, Image.DecompressionBombError) as exc:
-            raise MontageFailure(exc, frame_number(chunk[0]), current) from exc
-        written.append(target)
-        if on_sheet is not None:
-            on_sheet(target)
+            raise MontageFailure(exc, frame_number((chunk or [path])[0]), current) from exc
+    try:
+        if chunk:
+            write_sheet()
+    except (OSError, ValueError) as exc:
+        raise MontageFailure(exc, frame_number(chunk[0]), None) from exc
+    if failed and not written:
+        raise MontageFailure(failed[0], frame_number(frames[0]), failed[1]) from failed[0]
     return written
 
 
@@ -828,6 +997,22 @@ def tile_advice(sizes: dict[int, tuple[tuple[int, int], tuple[int, int]]], grid:
     return notes
 
 
+def missing_note(present: list[Path], frames: list[Path], args: argparse.Namespace) -> str:
+    """Name the frames that the series lacks between the first and the last one. The time between two photos is no gap."""
+    if args.step != 1 or all(STAMP_TOKEN.fullmatch(frame_token(p) or "") for p in frames):
+        return ""
+    numbers = [frame_number(p) for p in present]
+    first = numbers[0] if args.first is None else max(0, args.first)
+    last = numbers[-1] if args.last is None else args.last
+    gaps = missing_ranges(numbers, first, last)
+    if not gaps:
+        return ""
+    listed = ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in gaps[:10])
+    more = f", ... ({len(gaps) - 10} more gaps)" if len(gaps) > 10 else ""
+    same = " with the same --number-regex" if NUMBER_REGEX else ""
+    return f"Missing in range: {listed}{more}. For the full list, run --audit-only --first {first} --last {last}{same}."
+
+
 def main(argv: list[str] | None = None) -> int:
     global NUMBER_REGEX
     try:
@@ -865,11 +1050,11 @@ def run(argv: list[str] | None = None) -> int:
                     help="Regular expression with one group around the frame number, for names that end in another number: 'f_([0-9]+)_' reads 36 from "
                          "f_0036_300dpi.jpg. It reads the name without its extension, and the first match counts. "
                          "A name without a number there counts as unnumbered (default: the last number)")
-    ap.add_argument("--half", choices=["none", "left", "right", "auto"], default="none",
-                    help="Half of spread to crop after rotation; 'auto' takes right half on landscape images")
+    ap.add_argument("--half", choices=["none", "left", "right", "auto", "both"], default="none",
+                    help="Half of spread to crop after rotation; 'auto' takes right half on landscape images, and 'both' stacks the left and the right half")
     ap.add_argument("--rotate", type=int, choices=[0, 90, -90, 180], default=0, help="Rotation in degrees before crop. A positive value turns the scan counterclockwise")
-    ap.add_argument("--per-sheet", type=int, help="Frames stacked per strip sheet (default: 12)")
-    ap.add_argument("--width", type=int, help="Strip width in pixels (default: 1000)")
+    ap.add_argument("--per-sheet", type=int, help="Frames stacked per strip sheet (default: 12, or 6 with --half both)")
+    ap.add_argument("--width", type=int, help="Strip width in pixels (default: 1000). A note names a wider one if the letters get more than 3 times smaller")
     ap.add_argument("--contrast", type=float, default=1.0, help="Contrast multiplier (default: 1.0)")
     ap.add_argument("--prefix", help="Filename prefix for output sheets (default: strip-, spread- with --spread, or tile- with --tiles)")
     args = ap.parse_args(argv)
@@ -916,11 +1101,14 @@ def run(argv: list[str] | None = None) -> int:
         if args.out is None:
             print("Error: --tiles needs --out, a folder for the tiles.", file=sys.stderr)
             return 2
+        if args.half == "both":
+            print("Error: --tiles takes no --half both. Without --half, the tiles show both pages.", file=sys.stderr)
+            return 2
         args.box = args.box or (0.0, 0.0, 1.0, 1.0)
         if args.tiles == (1, 1) and args.box == (0, 0, 1, 1) and args.half == "none":
             print("Error: --tiles 1x1 is the whole page. Open the scan itself, or ask for more tiles, such as 2x2.", file=sys.stderr)
             return 2
-    args.per_sheet = 12 if args.per_sheet is None else args.per_sheet
+    args.per_sheet = (6 if args.half == "both" else 12) if args.per_sheet is None else args.per_sheet
     args.width = 1000 if args.width is None else args.width
     if args.out is None or args.box is None:
         print("Error: --out and --box are required to build images.", file=sys.stderr)
@@ -970,7 +1158,7 @@ def run(argv: list[str] | None = None) -> int:
             return 0
         skipped: list[Path] = []
         present = select_frames(directory, args.first, args.last, skipped)
-        frames = present[::args.step]
+        frames = sampled = present[::args.step]
         for p in skipped:
             print(f"Skipped image without frame number: {p}", file=sys.stderr)
         if not frames:
@@ -978,19 +1166,41 @@ def run(argv: list[str] | None = None) -> int:
             return 1
         for advice in name_advice([p.name for p in skipped]):
             print(advice, file=sys.stderr)
+        damaged = {} if args.tiles else damaged_frames(frames, args.per_sheet)
+        frames = [p for p in frames if p not in damaged]
+        if damaged:
+            print(left_out(damaged), file=sys.stderr)
         out_dir.mkdir(parents=True, exist_ok=True)
         sides: Counter = Counter()
         upright: list[int] = []
+        shrinks: dict[int, float] = {}
+        small: list[int] = []
         if args.tiles:
             sizes = build_tiles(frames, args.box, args.half, args.rotate, args.contrast, args.tiles, out_dir,
                                 "tile-" if args.prefix is None else args.prefix, sides, upright)
         else:
-            written = build_sheets(
-                frames, args.box, args.half, args.rotate, args.width, args.contrast,
-                args.per_sheet, out_dir, "strip-" if args.prefix is None else args.prefix,
-                on_sheet=lambda target: print(target, flush=True), sides=sides, upright=upright,
-            )
+            broken: dict[Path, str] = {}
+
+            def show_sheet(target: Path, shown: list[Path]) -> None:
+                print(target, flush=True)
+                labels = log_labels([frame_token(p) for p in shown])
+                if args.step == 1 and "," in labels:
+                    print(f"Labels for scan_log.py --image, one save each: {labels}", file=sys.stderr)
+
+            try:
+                written = build_sheets(
+                    frames, args.box, args.half, args.rotate, args.width, args.contrast,
+                    args.per_sheet, out_dir, "strip-" if args.prefix is None else args.prefix,
+                    on_sheet=show_sheet, sides=sides, upright=upright, shrinks=shrinks, small=small, broken=broken,
+                )
+            finally:  # Name them also when a later frame stops the run.
+                if broken and len(frames) > 1:
+                    print(left_out(broken), file=sys.stderr)
+            damaged.update(broken)
+            frames = [p for p in frames if p not in broken]
     except MontageFailure as exc:
+        if gaps := missing_note(present, frames, args):
+            print(gaps, file=sys.stderr)
         src = f" (source: {exc.failed_source})" if exc.failed_source else ""
         advice = frame_advice(exc.failed_source, exc.__cause__) if exc.failed_source else "Fix the issue"
         print(
@@ -1002,23 +1212,14 @@ def run(argv: list[str] | None = None) -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
 
-    if all(STAMP_TOKEN.fullmatch(frame_token(p) or "") for p in frames):
-        pass  # The time between two photos is no gap in a series.
-    elif args.step == 1:
-        numbers = [frame_number(p) for p in frames]
-        first = numbers[0] if args.first is None else max(0, args.first)
-        last = numbers[-1] if args.last is None else args.last
-        if gaps := missing_ranges(numbers, first, last):
-            listed = ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in gaps[:10])
-            more = f", ... ({len(gaps) - 10} more gaps)" if len(gaps) > 10 else ""
-            same = " with the same --number-regex" if NUMBER_REGEX else ""
-            print(f"Missing in range: {listed}{more}. For the full list, run --audit-only --first {first} --last {last}{same}.",
-                  file=sys.stderr)
-    elif shifts := step_shifts([frame_number(p) for p in present], args.step):
+    if gaps := missing_note(present, frames, args):
+        print(gaps, file=sys.stderr)
+    stamped = all(STAMP_TOKEN.fullmatch(frame_token(p) or "") for p in frames)
+    if args.step != 1 and not stamped and (shifts := step_shifts([frame_number(p) for p in present], args.step)):
         print(shifts, file=sys.stderr)
-    if len(present) % args.step and present[-1] != frames[-1]:
-        print(f"The last group is shorter than --step {args.step}. The last sampled frame is {frame_number(frames[-1])}, "
-              f"and the last frame is {frame_number(present[-1])}. Open the frames after {frame_number(frames[-1])}, "
+    if len(present) % args.step and present[-1] != sampled[-1]:
+        print(f"The last group is shorter than --step {args.step}. The last sampled frame is {frame_number(sampled[-1])}, "
+              f"and the last frame is {frame_number(present[-1])}. Open the frames after {frame_number(sampled[-1])}, "
               "or sample them in another run.", file=sys.stderr)
     if unread := unread_scans(directory, args.first, args.last, {frame_number(p) for p in present}):
         print(unread, file=sys.stderr)
@@ -1037,12 +1238,15 @@ def run(argv: list[str] | None = None) -> int:
               f"{f' Enter {args.rotate} as rotation.' if args.rotate else ''}", file=sys.stderr)
         print(f"Frames: {len(frames)}; tiles: {len(frames) * args.tiles[0] * args.tiles[1]}", file=sys.stderr)
         return 0
-    side = next((s for s in ("left", "right") if sides[s]), None)
-    if side and args.box != (0, 0, 1, 1):  # A strip of the whole half marks no entry.
-        print(f"Box on the whole page for artifact-region.csv, for the {side} half: {whole_page_box(args.box, side)}."
+    halves = [f"for the {side} half: {whole_page_box(args.box, side)}" for side in ("left", "right") if sides[side]]
+    if halves and args.box != (0, 0, 1, 1):  # A strip of the whole half marks no entry.
+        print(f"Box on the whole page for artifact-region.csv, {'; '.join(halves)}."
               f"{' Full frames keep the --box values.' if sides['full'] else ''}", file=sys.stderr)
+    for note in (shrink_note(shrinks, args.width), small_note(small)):
+        if note:
+            print(note, file=sys.stderr)
     print(f"Frames: {len(frames)}; sheets: {len(written)}", file=sys.stderr)
-    return 0
+    return 1 if damaged else 0
 
 
 if __name__ == "__main__":

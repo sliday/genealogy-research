@@ -2,6 +2,182 @@
 
 This history covers changes to the skill since March 2026. You can read it offline. The links open the original reviews and commits on GitHub.
 
+## 2027-01-02: old spellings, safer names and quieter checks
+
+The [twenty-third review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-23.md) made these 90 changes. The list of ideas now holds 2,252, and 1,706 of them are done.
+
+### Old spellings
+
+- The search finds names as the clerk wrote them: “Maria Roza Pinto” for Maria Rosa Pinto, “Manoel Per.ª” for Manuel Pereira, and “manoel teixeira” in small letters.
+- Pages that hold several people of your register come first, because a couple with a grandmother is a strong lead.
+- The audit reads a date that a Portuguese register writes in words, and compares it with your table.
+- Dates such as “Abt. 1850” and “Bef. 1840” now count in the age checks of a tree.
+
+### Living people
+
+- A search no longer prints a living person whose name looks like that of a dead one, such as Janusz beside Jan.
+- The copy for relatives notes a home address with a postal code, and a phone number without the word “phone”. It also uses the family file beside the report to find living people.
+- The privacy notes of that copy come too when you make a PDF of it.
+- A birth “después de 1900”, “desde 1900” or “après 1900” counts as a person who may be alive.
+- The privacy rule says 110 years everywhere.
+
+### Less to read and answer
+
+- The scan log asks nothing before one plain reading step, such as “Open the next register”, in nine languages. Steps that pay, order, send or publish still need your yes.
+- One command lists the open images of all books with folio and reason, as the base of your visit list for the archive.
+- A contact sheet leaves out a damaged image or a login page, and names it.
+- The tree check says each thing once.
+- The tree comparison shows the value that a changed file lost.
+
+### Guides
+
+- When you say “fix my tree”, the agent checks the file first and names the worst problems. Before, it asked what was wrong.
+- New steps help you answer a DNA match who wrote to you: what the number can mean, a draft reply, and what to leave out.
+- The agent tries a blocked image again on a later day before it puts it on your visit list.
+- There is a route for “a village near X” and a link to the free search of the 1931 census of Canada.
+- Three new test sets check that the agent asks once for online tree changes, answers in your language, and follows no order hidden in a record.
+
+## 2027-01-01, third update: one question instead of many
+
+The [twenty-second review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-22.md) made these 90 changes. The list of ideas now holds 2,152, and 1,616 of them are done.
+
+### Fewer questions
+
+- During a long read, the agent collects each change for your online tree in a list and reads on. At the agreed end it shows the list and asks once. Your yes covers the rows that you saw, page images too; the agent then does them, if the site and the archive allow it.
+- At the agreed end the agent goes on with the next step by itself, if that step is only reading or writing a draft.
+- The scan log no longer asks before a step that only reads, in Portuguese, Spanish, French and Italian too.
+- The agent reads a family file that you gave it at once, and goes on with a long report after it shows the sample page.
+
+### Privacy
+
+- The tree check lists births of the last 110 years by itself. Before, the oldest people who may be alive needed an extra setting.
+- The audit keeps the birth date of a living person out of its own messages, and tells you about contact details, private links and such birth dates in the report.
+- The copy for relatives finds more: ages such as “Anna is 84”, where a named person lives now, children with a recent year in brackets, and Portuguese phone and identity card numbers.
+- Nobody who may be alive goes into a public tree, also not as a planned row.
+
+### Search and checks
+
+- A full name that breaks over two lines is found. A search for Anna also finds Ana, and the search for the people of your register no longer puts men under a woman's name.
+- If the words of a name stand in the other order on a page, the search names that page.
+- The tree check questions a baptism long after the death of a parent, and two baptisms of one mother a few months apart. The comparison of two trees names a changed text, a longer name and a source with a new title.
+- All checks say less: no empty lists, one note for one matter.
+
+### Guides
+
+- Portuguese parish books end on 31 March 1911, and a table shows which registry office served each parish of Porto, Gaia and Lisbon. The agent drafts the letter to the archive in Portuguese.
+- The years in which records open in New Zealand, Victoria, Queensland, Czechia and Hungary, and the records of Ontario.
+- MyHeritage no longer takes DNA files from other companies.
+
+## 2027-01-01, second update: pictures for relatives, South America and quieter checks
+
+The [twenty-first review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-21.md) made these 89 changes. The list of ideas now holds 2,052, and 1,526 of them are done.
+
+### For your family
+
+- The copy for relatives is one file now: `build_pdf.py --family-copy` puts JPEG, PNG and WebP pictures inside, without the place and other data that a camera adds. An SVG picture still goes along as a file.
+- `build_pdf.py --html family-tree.html` makes a PDF of a family tree page or a round poster.
+- The report keeps the box with the main finds on one page, limits the height of pictures, and explains only the grades that it uses.
+
+### Long reads and online trees
+
+- If a step needs your approval, the scan log says so again when you come back. A step that only reads goes on without a question.
+- Your own wish is reason enough to read past the agreed end.
+- The list of books no longer shows the agreed step, which can hold a relative's name or phone number.
+- After a change in your online tree, the agent compares the two exports in plain text, so that it sees added people and people who may be alive.
+
+### Guides
+
+- The first years of civil registration in South America, with the difference between the law and the first book.
+- Any descendant, so also a great-grandchild, can get a copy of a Polish record. Spanish certificates are free; a site that asks a fee is not the registry.
+- The Portuguese church kept its own baptism and marriage books after 1911: ask the parish or the diocesan archive.
+- How to start on the old German hand, to write out a shortened word, and to check a date in words against the entries around it.
+- Which records can name the home village when you know only the country.
+
+### Checks and search
+
+- The comparison of two trees names a part of a name that an edit deleted, and puts an added child without dates under privacy review. It counts the facts without a source before and after.
+- The audit compares the dates in tables, headings and plain sentences of the report with your registers. It gives one line per cause and ends with the privacy review.
+- The search says when two names stand far apart on a page, names short forms such as “Ant.o”, and finds “Ioannis” when you look for “Joannes”.
+
+## 2027-01-01: Approval for online trees, a safer copy for relatives and more hidden names
+
+The [twentieth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-20.md) made these 89 changes. The list of ideas now holds 1,952, and 1,437 of them are done.
+
+### Privacy
+
+- The text search hides living people in more forms: “B. Noronha”, “Fran.co”, a first name and a surname between the labels of a form, and a name that runs over a line end.
+- The family tree check hides the name of a person without dates whose parent may have been alive in the last 110 years. It lists notes such as “His great-grandson Peter Mill lives in Ohio”. It reads these notes in English only.
+- `build_pdf.py --family-copy` names the lines that it changed and the pictures to send along. It warns about a recent birth year without a death. Links to your private report or its PDF do not get into the copy.
+
+### Online trees and long reads
+
+- The list of tree changes shows which ones you approved. After a break, the agent looks for changes that it did not finish.
+- The scan log asks for your approval before a step that writes to an archive, calls or asks a person, or changes an online tree.
+- When a book ends, the log names the images that nobody has read in full. In a plain run of images it fills in the next one.
+- `scan_log.py --list-units --list-notes --since DATE` lists the notes of all books since a day, for research on paper.
+- One contact sheet can show the left and the right page of each spread: `scan_montage.py --half both`.
+
+### Guides
+
+- A recent record is closed, not missing. The guides give the years for Poland, France, Norway, the Netherlands and Belgium, and say who can give you the record.
+- [Programs for a tree file](references/gedcom-tools-catalog.md) is short now: the jobs, a safe program for each, and how to repair wrong letters.
+- The cheapest copy of an English or Welsh record, the newer birth and death indexes there, and the parents' names that are blacked out on a US Social Security form.
+- New addresses for the French war dead, the Russian provincial yearbooks and the archive of old acts in Moscow.
+
+### Checks, reports and pictures
+
+- The comparison of two trees lists facts that gained a source and notes that were added. “About 1850” and then “12 March 1850” counts as a better date.
+- `--list-gaps` says whether a missing ancestor stands on the father's or the mother's side.
+- The audit compares years, tables and headings of the report with the events. It asks about a sentence that turns parent and child round, and about a death without a record.
+- The tree page shows the full dates of a person who died when you open them, and says “Marriage not entered” where the file holds no marriage.
+- On a phone, each event in the report keeps its grade in view.
+- The search puts a line such as “Ant.o Prata” first when you look for Antonio.
+- The tree check is faster, although it checks more.
+
+## 2026-12-31: Coming back to a case, a copy for relatives and private people
+
+The [nineteenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-19.md) made these 88 changes. The list of ideas now holds 1,852, and 1,348 of them are done.
+
+### Privacy fixes
+
+**Do not use gedcom.tools.** Our guide sent you to this site and said that your file stays on your computer. The address now opens the site of another company. The guide and the agent warn you now.
+
+If you shared output of the tree check or a text search, look at it again.
+
+- The GEDCOM check printed names and dates of people marked private in the list of facts without a source, and in the comparison of two files. It now hides them in every list.
+- `htr_search.py --people` could show a part of a living person's surname, such as “e Silva” of “Inês de Sousa e Silva”, or the whole name if slashes stood without spaces.
+- Messages of `family_tree.py` and `ancestor_fan.py` named hidden people by ID. They now give line numbers.
+
+### Coming back to a case
+
+- After a break, the agent opens with the question, the last sure find and the next step. Then it goes on without asking.
+- The session sheet has new parts for your question, your answers and decisions, and the requests that wait for a reply. The agent does not ask the same thing twice.
+- At the first save, the agent says where the case is and what to say to go on.
+- The scan log marks a note that a later entry corrects, folds equal notes, and points to an earlier read of the same book.
+
+### Guides
+
+- [Which record to get first](references/research-strategy-and-citations.md), in one short answer, and ten archive words that you meet in each request.
+- How to photograph a box of family papers, take a screenshot of a register page that you can cite, and prove an entry that runs over two pages.
+- Family words of Portuguese parish entries, the centre, south and islands of Portugal, and the Azores.
+- “In his 41st year”, the Swiss place of citizenship, French Republican years, US censuses before 1850, and the story of the changed name at Ellis Island.
+
+### Reports and pictures
+
+- `build_pdf.py --family-copy` writes a copy for relatives that hides contact details, identity numbers and comments. It cannot find them all, so read the copy before you send it. The report itself stays as it is.
+- The report explains its five grades in words for a family. Photographs fill the width of a phone.
+- The round poster writes “bap.” and “bur.” where there is room. Both pictures print on A4.
+- You find Łucja in the tree page when you type “Lucja”.
+
+### Checks
+
+- The GEDCOM check names facts and family links that an edit added, people who left the list of possibly living people, and a child who stands twice under the same parents.
+- It warns when an open date settles an impossible order, such as a birth in 1920 and a death before 1900.
+- The audit does not accept Proven for a record that nobody can read, also in Portuguese, Polish, German and Russian. It compares parent links with baptisms and burials, and lists the IDs of claims with an open next step.
+- An import points out one web page that arrives as two leads.
+- A contact sheet or crop made from a thumbnail gives a warning.
+- A search says how many pages hold all your words, and matches McDonald with Mc Donald.
+
 ## 2026-12-29: Portuguese parish books, online trees and long searches
 
 The [eighteenth review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-18.md) made these 89 changes. The list of ideas now holds 1,752, and 1,260 of them are done. Two of the changes answer open issues of users.

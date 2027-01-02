@@ -9,6 +9,9 @@ Usage:
 What it does:
   - Draws people, couples and children, and numbers the marriages of one person in time order. A marriage whose place
     in this order the dates do not decide gets a color without a number
+  - Shows years on the sheet. The panel of a person gives the full date of birth and death that the file holds,
+    but only the year for a person who may be living
+  - Prints the month when the tree was made
   - Shows the year of the baptism, or of the burial or cremation, with its word where the birth or the death has no date
   - Hides each person who may be living: born in the last 110 years without a sure death, or without a usable date.
     A child or a parent with an old date does not show a person without dates. If the death is sure, add "1 DEAT Y"
@@ -17,9 +20,12 @@ What it does:
     step or other. Foster and step links make no ancestors and no full or half siblings
   - Leaves out each parent link with STAT, _FREL or _MREL disproven, and counts these links
   - With --show-living, shows these people and says so on the page. A record with RESN confidential or privacy stays hidden
-  - Prints one line with the counts, the size and the links that it could not draw. A note gives the lines of people who
-    are hidden only because the file gives no date for them, and says if the names are too small to read on the paper
-  - Replaces its own earlier page, but no page that another program made
+  - Prints one line with the counts, the paper or the size, the family groups without a link and the links that it could
+    not draw. A note gives the lines of people who are hidden only because the file gives no date for them, and says if
+    the names or the years are too small to read on the paper. It leaves out people whom someone hid as Living
+  - Prints a note if --title gives the first name and a surname, or a rare first name, of a hidden person. A title of one
+    word gets the note for each name of a hidden person that no person in the picture shares
+  - Replaces its own earlier page, but no page that another program made. A note names the PDF and the PNG of the earlier page
 
 Exit codes: 0 page written, 2 for a problem with the file, the paths or the options.
 """
@@ -36,6 +42,7 @@ import os
 import random
 import re
 import secrets
+import shlex
 import sys
 from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
@@ -45,7 +52,7 @@ from pathlib import Path
 from statistics import mean
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gedcom_check import Node, _tie_kind, flatten_conc, parse, read_text  # noqa: E402
+from gedcom_check import NAME_PARTICLES, Node, _hidden_on_purpose, _tie_kind, flatten_conc, parse, read_text  # noqa: E402
 
 YEAR = datetime.date.today().year
 W, H = 136, 88
@@ -68,7 +75,7 @@ LANGUAGES = {'en': {'title': 'Family Tree',
         'secure': 'Name and dates are private.',
         'Married': 'Married',
         'Divorced': 'Divorced',
-        'Union unrecorded': 'No marriage record',
+        'Union unrecorded': 'Marriage not entered',
         'Parent unknown': 'Unknown parent',
         'Adopted': 'Adopted',
         'Challenged': 'Disputed parent',
@@ -149,7 +156,7 @@ LANGUAGES = {'en': {'title': 'Family Tree',
         'secure': 'Имя и даты скрыты.',
         'Married': 'Брак',
         'Divorced': 'Развод',
-        'Union unrecorded': 'Нет записи о браке',
+        'Union unrecorded': 'Брак не указан',
         'Parent unknown': 'Родитель неизвестен',
         'Adopted': 'Усыновление',
         'Challenged': 'Родство под вопросом',
@@ -231,7 +238,7 @@ LANGUAGES = {'en': {'title': 'Family Tree',
         'secure': 'Ім’я та дати приховано.',
         'Married': 'Шлюб',
         'Divorced': 'Розлучення',
-        'Union unrecorded': 'Немає запису про шлюб',
+        'Union unrecorded': 'Шлюб не вказано',
         'Parent unknown': 'Хтось із батьків невідомий',
         'Adopted': 'Усиновлення',
         'Challenged': 'Спорідненість під сумнівом',
@@ -313,7 +320,7 @@ LANGUAGES = {'en': {'title': 'Family Tree',
         'secure': 'Imię, nazwisko i daty są ukryte.',
         'Married': 'Ślub',
         'Divorced': 'Rozwód',
-        'Union unrecorded': 'Brak zapisu o ślubie',
+        'Union unrecorded': 'Ślub nie wpisany',
         'Parent unknown': 'Nieznany rodzic',
         'Adopted': 'Adopcja',
         'Challenged': 'Pokrewieństwo niepewne',
@@ -395,7 +402,7 @@ LANGUAGES = {'en': {'title': 'Family Tree',
         'secure': 'Vārds un datumi ir privāti.',
         'Married': 'Laulība',
         'Divorced': 'Laulības šķiršana',
-        'Union unrecorded': 'Nav laulības ieraksta',
+        'Union unrecorded': 'Laulība nav ievadīta',
         'Parent unknown': 'Nezināms vecāks',
         'Adopted': 'Adopcija',
         'Challenged': 'Apstrīdēta izcelsme',
@@ -477,7 +484,7 @@ LANGUAGES = {'en': {'title': 'Family Tree',
         'secure': 'Name und Lebensdaten sind privat.',
         'Married': 'Heirat',
         'Divorced': 'Scheidung',
-        'Union unrecorded': 'Kein Heiratseintrag',
+        'Union unrecorded': 'Heirat nicht eingetragen',
         'Parent unknown': 'Elternteil unbekannt',
         'Adopted': 'Adoption',
         'Challenged': 'Abstammung strittig',
@@ -560,7 +567,7 @@ LANGUAGES = {'en': {'title': 'Family Tree',
         'secure': 'El nombre y las fechas son privados.',
         'Married': 'Matrimonio',
         'Divorced': 'Divorcio',
-        'Union unrecorded': 'Sin constancia de matrimonio',
+        'Union unrecorded': 'Matrimonio no indicado',
         'Parent unknown': 'Progenitor desconocido',
         'Adopted': 'Adopción',
         'Challenged': 'Filiación en duda',
@@ -642,7 +649,7 @@ LANGUAGES = {'en': {'title': 'Family Tree',
         'secure': 'Le nom et les dates restent privés.',
         'Married': 'Mariage',
         'Divorced': 'Divorce',
-        'Union unrecorded': 'Mariage non documenté',
+        'Union unrecorded': 'Mariage non indiqué',
         'Parent unknown': 'Parent inconnu',
         'Adopted': 'Adoption',
         'Challenged': 'Filiation contestée',
@@ -819,6 +826,43 @@ def date_label(s):
 
 
 MONTHS = 'JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC'.split()
+MONTH_NAMES = {
+    "en": "January February March April May June July August September October November December",
+    "ru": "январь февраль март апрель май июнь июль август сентябрь октябрь ноябрь декабрь",
+    "uk": "січень лютий березень квітень травень червень липень серпень вересень жовтень листопад грудень",
+    "pl": "styczeń luty marzec kwiecień maj czerwiec lipiec sierpień wrzesień październik listopad grudzień",
+    "de": "Januar Februar März April Mai Juni Juli August September Oktober November Dezember",
+    "lv": "janvāris februāris marts aprīlis maijs jūnijs jūlijs augusts septembris oktobris novembris decembris",
+    "es": "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre",
+    "fr": "janvier février mars avril mai juin juillet août septembre octobre novembre décembre",
+}
+# After a day, these languages use another form of the month.
+DAY_MONTHS = {
+    "ru": "января февраля марта апреля мая июня июля августа сентября октября ноября декабря",
+    "uk": "січня лютого березня квітня травня червня липня серпня вересня жовтня листопада грудня",
+    "pl": "stycznia lutego marca kwietnia maja czerwca lipca sierpnia września października listopada grudnia",
+}
+
+
+def spoken(year, month, day=0):
+    """Return a month of a year, or a day, in the language of the page."""
+    name = (DAY_MONTHS if day and LANG in DAY_MONTHS else MONTH_NAMES)[LANG].split()[month-1]
+    if LANG == 'lv':
+        return f'{year}. gada ' + (f'{day}. ' if day else '') + name
+    join = ' de ' if LANG == 'es' else ' '
+    return (f'{day}' + ('.' if LANG == 'de' else 'er' if LANG == 'fr' and day == 1 else '') + join if day else '') + name + join + str(year)
+
+
+def full_date(s):
+    """Return the day or the month of a date for the panel, or '' if the date gives only years or is not clear."""
+    years = common_years(s) if s else []
+    found = set(days(re.sub(r'^\s*AFT\.? ', '', s.upper()))) if len(years) == 1 and 'JULIAN' not in s.upper() else ()
+    month, day = found.pop() if len(found) == 1 else (0, 0)
+    key = qualifier(s) if month else ''
+    # A word such as "before" needs a case that these names do not have.
+    if not month or key and (LANG == 'lv' or not day and LANG in DAY_MONTHS):
+        return ''
+    return (T[key]+' ' if key else '') + spoken(years[0], month, day)
 
 
 WORD = r'(?<![^\W\d_])(?:%s)(?![^\W\d_])'
@@ -1108,24 +1152,113 @@ def private(n, show=False):
 
 
 def without_date(n):
-    """Tell whether a person is hidden for one reason only: the file gives no year for the birth or the death."""
+    """Tell whether a person is hidden for one reason only: the file gives no year for the birth or the death. Someone hid a person named Living, or without a name, on purpose."""
+    names = [part.value for name in n.find('NAME') for part in (name, *name.children) if part.tag in ('NAME','GIVN','SURN','NICK')]
+    if not any(re.search(r'\w', name) for name in names) or _hidden_on_purpose(n, True):
+        return False
     events = [e for tag in ('BIRT','CHR','BAPM','CHRA','DEAT','BURI','CREM') for e in n.find(tag)]
     return not (restricted(n) or any(map(restricted, n.find('NAME'))) or marked(n, '_LIVING', '__LIVING') or any(map(denied, events))
                 or any(re.search(r'\d', part) for e in events for d in e.find('DATE') for part in (d.value, *d.values('PHRASE'))))
 
 
-def title_note(title, records, show):
-    """Print a note if a title that the user chose has the first name and the surname of a hidden person only."""
-    words = set(re.findall(r'\w+', unicodedata.normalize('NFC', title or '').casefold()))
-    named = {True: {}, False: {}}
-    for ref, n in records.items() if len(words)>1 else ():
+def undated_note(lines, hidden):
+    """Give the lines of the drawn people who are hidden only because the file gives no date. An ID can hold the name of a living person."""
+    if not lines:
+        return ''
+    return (f"Note: the file gives no date of birth or death for {len(lines)} of {hidden} hidden people, see {'line' if len(lines)==1 else 'lines'} "
+              + ', '.join(map(str, lines[:6])) + (f' and {len(lines)-6} more' if len(lines)>6 else '')
+              + '. If a source shows that a person died, add the date, or "1 DEAT Y".')
+
+
+# Letters that plain() keeps, because they have no separate accent.
+BARE = str.maketrans({'ł':'l', 'ø':'o', 'đ':'d', 'ð':'d', 'ħ':'h', 'ı':'i', 'æ':'ae', 'œ':'oe', 'þ':'th'})
+
+
+# These words join a surname and name nobody alone.
+JOINERS = NAME_PARTICLES | set('das des las los el al y i e und ter ten zur zum bin ibn ben san santa st jr sr'.split())
+
+
+def name_words(n, form):
+    """Return the first name of a person, all words that stand for a given name, and all words of the surnames."""
+    first, given, family = '', set(), set()
+    for name in n.find('NAME'):
+        before, _, rest = name.value.partition('/')
+        inside, _, after = rest.partition('/')
+        given_words = re.findall(r'[^\W_]+', form(f'{before} {after}'))
+        words = re.findall(r'[^\W_]+', form(inside))
+        if not words and len(given_words)>1:
+            # Without slashes, the last word is the surname.
+            words = [given_words.pop()]
+        first = first or next(iter(given_words), '')
+        given |= set(given_words)
+        family |= set(words)
+        for part in name.children:
+            if part.tag in ('GIVN','NICK','SURN','_MARNM'):
+                (given if part.tag in ('GIVN','NICK') else family).update(re.findall(r'[^\W_]+', form(part.value)))
+    given = {w for w in given if w==first or len(w)>1 and w not in JOINERS}
+    return first, given, {w for w in family-JOINERS if len(w)>1} or family
+
+
+def full_name_line(title, records, show):
+    """Return the line of a hidden person if the title has the first name and the surname in one NAME line, and no shown person has the same. Otherwise return None."""
+    forms = (lambda text: unicodedata.normalize('NFC', text).casefold()), (lambda text: plain(text).translate(BARE))
+    titles = [set(re.findall(r'\w+', form(title or ''))) for form in forms]
+    named = [({}, {}) for _ in forms]
+    for ref, n in records.items() if len(titles[0])>1 else ():
         for v in n.values('NAME'):
-            given, surname = (re.findall(r'\w+', unicodedata.normalize('NFC', part).casefold()) for part in v.partition('/')[::2])
-            if given and surname and given[0] in words and words.issuperset(surname):
-                named[private(n, show)].setdefault((given[0], *surname), ref)
-    refs = [ref for name, ref in named[True].items() if name not in named[False]]
-    if refs:
-        print(f'Note: the title names {refs[0]}, a person whom the picture hides. Choose another --title before you share it.', file=sys.stderr)
+            for form, words, found in zip(forms, titles, named):
+                given, surname = (re.findall(r'\w+', form(part)) for part in v.partition('/')[::2])
+                if given and surname and given[0] in words and words.issuperset(surname):
+                    found[private(n, show)].setdefault((given[0], *surname), ref)
+    # The exact form comes first, so that a dead Anna Kalnina does not cover a living Anna Kalniņa.
+    return next((records[ref].line_no for shown, hidden in named for name, ref in hidden.items() if name not in shown), None)
+
+
+def title_note(title, records, show, drawn=None):
+    """Print a note if a title that the user chose names a hidden person, also without the accents.
+
+    A first name with any one word of the surname names the person, unless a shown person has the same words. So does a
+    first name of four letters or more that no shown person has, and a title of one word that is a name of a hidden
+    person only. Drawn holds the IDs of the people in the picture, because nobody sees the others.
+    """
+    if line := full_name_line(title, records, show):
+        print(f'Note: the title names the person at line {line}, whom the picture hides. Choose another --title before you share it.', file=sys.stderr)
+        return
+    rare = None
+    for form in (lambda text: unicodedata.normalize('NFC', text).casefold()), (lambda text: plain(text).translate(BARE)):
+        words = set(re.findall(r'[^\W_]+', form(title or '')))
+        if not words:
+            return
+        alone = len(words)==1
+        shown, hidden, first_names, surnames = set(), [], set(), set()
+        for ref, n in records.items():
+            first, given, surname = name_words(n, form)
+            found, family = given & words, surname & words
+            whole = alone and len(surname)==1 and not words.isdisjoint((first+min(surname), min(surname)+first)) and bool(first)
+            if not (found or family or whole):
+                continue
+            if not private(n, show):
+                if drawn is None or ref in drawn:
+                    first_names |= found
+                    surnames |= family
+                    shown.add(frozenset(found | family))
+            elif found or alone:
+                hidden.append((n.line_no, first, found, family))
+        for line, first, given, family in hidden:
+            if alone:
+                # "Silva" on the tree of a dead Silva names a family.
+                if words.isdisjoint(first_names | surnames):
+                    rare = rare or (line, 'gives the first name' if given else 'gives a surname' if family else 'gives the name')
+                continue
+            # A middle name that is also the surname of a shown person names a family.
+            given -= surnames-{first}
+            if any(family-{w} for w in given) and not any(given | family <= names for names in shown):
+                print(f'Note: the title names the person at line {line}, whom the picture hides. Choose another --title before you share it.', file=sys.stderr)
+                return
+            if any(len(w)>3 for w in given-first_names):
+                rare = rare or (line, 'gives the first name')
+    if rare:
+        print(f'Note: the title {rare[1]} of the person at line {rare[0]}, whom the picture hides. Choose another --title before you share it.', file=sys.stderr)
 
 
 def tie_mark(node):
@@ -1250,6 +1383,8 @@ class Person:
     font: str = ''
     buried: str = ''
     rite: str = ''
+    # Only with --show-living: the page gives the years of this person, and no full date.
+    living: bool = False
 
     @property
     def name(self):
@@ -1363,8 +1498,8 @@ def ordinal(text, x=0, y=0):
     return group(x, y, '<circle r="12" class="order"/>'+label(0, 6, str(text), 17, 'digit', 19))
 
 
-def loop_message(ids, links, left):
-    """Name the links of one loop. `left` holds the people in a loop and their descendants, so each of them has a parent in it."""
+def loop_message(ids, links, left, person, family):
+    """Name the links of one loop. `person` and `family` turn an ID into its text. `left` holds the people in a loop and their descendants, so each of them has a parent in it."""
     back = {c: (p, k) for p,c,k in links if p in left and c in left}
     trail, i = {}, min(left, key=ids.get)
     while i not in trail:
@@ -1378,21 +1513,31 @@ def loop_message(ids, links, left):
     links.reverse()
     first = min(range(len(links)), key=lambda j: ids[links[j][0]])
     links = links[first:]+links[:first]
-    text = ', '.join(f'{p} is a parent of {c} in {k}' for p,k,c in links[:6])
+    text = ', '.join(f'{person(p)} is a parent of {person(c)} in {family(k)}' for p,k,c in links[:6])
     if len(links)>6:
         text += f' and {len(links)-6} more links'
-    return f'{links[0][0]} is their own ancestor: {text}. Correct the wrong link.'
+    return f'{person(links[0][0])} is their own ancestor: {text}. Correct the wrong link.'
 
 
-def validate_links(records, fam, unions, report, lines, false=(), loops=None):
+def family_label(family, hidden, more=''):
+    """Return the ID of a family for a message, or its line if somebody in it is hidden: the ID can hold the names of the couple."""
+    return f'the family at line {family.line_no}' if hidden else family.xref+more
+
+
+def validate_links(records, fam, unions, report, lines, false, loops, hidden):
     missing = Counter()
+
+    def named(k, more=''):
+        members = {link.value.strip() for tag in ('CHIL','HUSB','WIFE','PART','_PARTNER') for link in fam[k].find(tag)}
+        return family_label(fam[k], any(m not in records for m in members) or any(hidden[i] for i in (*unions[k].parents, *unions[k].children)), more)
+
     for n in fam.values():
         for tag in ('CHIL','HUSB','WIFE','PART','_PARTNER'):
             for link in n.find(tag):
                 if link.value.strip() not in records:
                     missing[tag] += 1
         if len(n.find('HUSB'))>2 or len(n.find('WIFE'))>2:
-            raise ValueError(f'{n.xref} (line {n.line_no}) has more than two partners. Give each couple a family of its own.')
+            raise ValueError(f'{named(n.xref, f" (line {n.line_no})")} has more than two partners. Give each couple a family of its own.')
     for n in records.values():
         for tag in ('FAMS','FAMC'):
             for link in n.find(tag):
@@ -1400,7 +1545,7 @@ def validate_links(records, fam, unions, report, lines, false=(), loops=None):
                     missing[tag] += 1
     for k,u in unions.items():
         if len(u.parents)>2:
-            raise ValueError(f'{k} (line {fam[k].line_no}) has more than two partners. Give each couple a family of its own.')
+            raise ValueError(f'{named(k, f" (line {fam[k].line_no})")} has more than two partners. Give each couple a family of its own.')
     refs = list(records)
     ids = {ref: i for i,ref in enumerate(refs)}
     links = [(refs[p], refs[c], k) for k,u in unions.items() for p in u.parents for c in u.children if (refs[p], refs[c], k) not in false]
@@ -1414,10 +1559,10 @@ def validate_links(records, fam, unions, report, lines, false=(), loops=None):
             loose |= no_birth_links(records[c], homes, records)
         firm = [link for link in links if link not in loose]
         if left := in_loops(firm):
-            raise ValueError(loop_message(ids, firm, left))
+            raise ValueError(loop_message(ids, firm, left, lambda ref: f'the person at line {records[ref].line_no}' if hidden[ids[ref]] else ref, named))
         closing = closing_links(links, loose)
         if loops is not None:
-            loops.extend(dict.fromkeys((c, k) for _,c,k in closing))
+            loops.extend(dict.fromkeys((c, named(k)) for _,c,k in closing))
     cut_links([*false, *closing], ids, fam, unions)
     if missing and report is not None:
         report.append('unresolved links ('+', '.join(f'{v} {k}' for k,v in missing.items())+')')
@@ -1441,22 +1586,22 @@ def cut_links(closing, ids, fam, unions):
                 unions[k,p].children[i] = kept
 
 
-def read_records(path):
-    """Return the people and the families of a GEDCOM file by ID, or stop with one clear sentence."""
+def read_records(path, show=False):
+    """Return the people and the families of a GEDCOM file by ID, or stop with one clear sentence. `show` is --show-living."""
     text, encoding, *_ = read_text(path)
     if 'fallback' in encoding or 'invalid' in encoding:
         print('Note: the file does not name its character set clearly, so names can show wrong letters. Export it again as UTF-8.', file=sys.stderr)
     roots, errors, _ = parse(text)
     if errors:
         raise ValueError(errors[0].split('.')[0]+'. Run gedcom_check.py on the file, and correct the lines that it names.')
-    seen = set()
+    seen, twice = {}, None
     for n in roots:
         if n.tag in ('INDI','FAM'):
             if not n.xref:
                 raise ValueError(f'the record at line {n.line_no} has no ID.')
             if n.xref in seen:
-                raise ValueError(f'the record at line {n.line_no} repeats the ID {n.xref}. Give one of the two records a new ID.')
-            seen.add(n.xref)
+                twice = twice or (seen[n.xref], n)
+            seen.setdefault(n.xref, n)
     records = {n.xref: n for n in roots if n.tag == 'INDI' and n.xref}
     if not records:
         raise ValueError('the file holds no people (INDI records).')
@@ -1467,30 +1612,40 @@ def read_records(path):
             n.children = [c for c in n.children if c.tag not in ('CONC','CONT')]
     # A shared note can say that a grave is only reserved, or that the person lives.
     notes = {n.xref: n for n in roots if n.tag in ('NOTE','SNOTE') and n.xref}
-    for link in [x for n in records.values() for tag in ('DEAT','BURI','CREM') for e in n.find(tag) for x in e.walk()] if notes else ():
+    for link in [x for n in roots if n.tag=='INDI' for tag in ('DEAT','BURI','CREM') for e in n.find(tag) for x in e.walk()] if notes else ():
         if link.tag in ('NOTE','SNOTE') and link.value.strip() in notes:
             link.children.append(notes[link.value.strip()])
+    if twice:
+        # Only now each text is whole, so a hidden person is known.
+        first, n = twice
+        ref = n.xref if all(x.tag=='INDI' and not private(x, show) for x in twice) else f'of the record at line {first.line_no}'
+        raise ValueError(f'the record at line {n.line_no} repeats the ID {ref}. Give one of the two records a new ID.')
     return records, {n.xref: n for n in roots if n.tag == 'FAM' and n.xref}
 
 
-def find_person(ids, wanted):
-    """Return the ID that the user means, with or without @ and in capital or small letters."""
+def find_person(ids, wanted, shown=()):
+    """Return the ID that the user means, with or without @ and in capital or small letters. A message can give the IDs in `shown` as examples."""
     key = '@'+wanted.strip().strip('@')+'@'
     found = [key] if key in ids else [k for k in ids if k.casefold()==key.casefold()]
     if len(found)!=1:
-        raise ValueError(f"no person has the ID {wanted}. The IDs in this file look like {', '.join(islice(ids, 3))}.")
+        examples = ', '.join(islice(shown, 3))
+        raise ValueError(f'no person has the ID {wanted}. '+(f'The IDs in this file look like {examples}.' if examples
+                         else 'Look for the lines that end in INDI: the ID stands before this word.'))
     return found[0]
 
 
-def load(path, show=False, allow_large=False, report=None, title=None, disproven=None, loops=None, undated=None):
-    records, fam = read_records(path)
+def load(path, show=False, allow_large=False, report=None, held=None, disproven=None, loops=None, undated=None, lines=None):
+    records, fam = read_records(path, show)
     if len(records)>5000 and not allow_large:
         raise ValueError('the file holds more than 5,000 people. Choose a part with --focus @ID@ --generations 3.')
-    title_note(title, records, show)
+    if held is not None:
+        held.update(records)
     ids = {k: i for i, k in enumerate(records)}
     unions = {k: Union() for k in fam}
     links = defaultdict(lambda: defaultdict(list))
     hidden = [private(n, show) for n in records.values()]
+    if lines is not None:
+        lines.extend(n.line_no for n in records.values())
     if undated is not None:
         undated.extend((n.line_no, k) for (k, n), secret in zip(records.items(), hidden) if secret and without_date(n))
     adopted = {}
@@ -1546,7 +1701,7 @@ def load(path, show=False, allow_large=False, report=None, title=None, disproven
             unions[k].children[i] = ', '.join(key for key in SIGNS if any(key in mark for mark in found.values()))
             if len(set(found.values()))>1:
                 unions[k].ties[i] = {ids[ref]: mark for ref, mark in found.items()}
-    validate_links(records,fam,unions,report,links,false,loops)
+    validate_links(records,fam,unions,report,links,false,loops,hidden)
     people = []
     for i,n in enumerate(records.values()):
         if hidden[i]:
@@ -1561,7 +1716,7 @@ def load(path, show=False, allow_large=False, report=None, title=None, disproven
         people.append(Person(a or ('' if b else T['unknown']), b, event(n, 'BIRT'),
                              next((value(e,'DATE') for e in n.find('DEAT') if not denied(e) and not restricted(e)), ''),
                              event(n, 'BIRT', 'PLAC'), sex=value(n, 'SEX').upper(),
-                             baptised=baptised, font=font, buried=buried, rite={'BURI':'bur','CREM':'crem'}.get(rite, '')))
+                             baptised=baptised, font=font, buried=buried, rite={'BURI':'bur','CREM':'crem'}.get(rite, ''), living=show and possibly_living(n)))
     for k, u in unions.items():
         n = fam[k]
         if n.first('DIV') and not denied(n.first('DIV')):
@@ -2643,9 +2798,13 @@ def crossings(layouts):
 
 
 def poster(people, unions, title, report=None, show=False):
+    today = datetime.date.today()
+    made = spoken(today.year, today.month)
     groups = components(people, unions)
     layouts = [Layout(set(c), unions, len(people)>140) for c in groups]
     main = layouts[0]
+    if report is not None:
+        report['groups'] = groups
     items = legend_items(unions, people, show)
     target = math.sqrt(sum((l.width+130)*(l.height+150) for l in layouts[1:])*1.75)
     if len(people)==1 and not unions:
@@ -2665,6 +2824,7 @@ def poster(people, unions, title, report=None, show=False):
         bg += label(x,235,title,49,'title',492)+path('M146 276h348M146 518h348','fine')
         for j,(symbol,caption) in enumerate(items):
             bg += group(198,549+j*39,symbol+label(34,7,caption,20,'key',320,'start'))
+        bg += label(w/2,h-50,made,15,'made',400)
         card = person_svg(0,people[0],(x,y)).replace(f'translate({x} {y})',f'translate({x} {y}) scale(2)')
         return f'<defs>{leaf_defs()}</defs><g aria-hidden="true">{bg}</g>'+card,w,h,(x,y,0)
     w = max(1240, main.width+296, max(l.width+230 for l in layouts), round(target))
@@ -2718,11 +2878,20 @@ def poster(people, unions, title, report=None, show=False):
         bg += group(x, y, f'<rect width="{ww}" height="{hh}" class="separate"/>'+
                     label(ww/2, 45, caption.upper(), 16, 'caps', ww-20, spacing=2.3))
     for i, (y, row) in enumerate(main.rows):
-        dates = [n for p in row for n in common_years(people[p].born) or common_years(people[p].baptised)]
+        births = [d for p in row if common_years(d := people[p].born) or common_years(d := people[p].baptised)]
+        dates = [n for d in births for n in common_years(d)]
         interval = '–'.join(map(str, sorted({min(dates), max(dates)}))) if dates else ''
+        if len(set(dates)) == 1:  # A row that holds only "before 1795" must not show 1795 as a known year.
+            interval = min(map(year_label, births), key=lambda text: not text[0].isdigit())
+        elif dates:  # "before 1795" can be earlier than 1795, and "after 1810" later than 1810.
+            first, last = (next((year_label(d) for d in births if year_parts(d)[0] in keys and {*common_years(d)} == {year}), str(year))
+                           for year, keys in ((min(dates), ('BEF', 'TO')), (max(dates), ('AFT', 'FROM'))))
+            interval = f'{first}–{last}'
+        lines = interval.replace('–', '–\n', 1).split('\n') if len(interval) > 14 else [interval]
         bg += group(119, y, label(0, 4, roman(i+1), 33, 'rank', 104) +
-                    label(0, 32, interval, 16, 'range', 110, spacing=.6)+
+                    ''.join(label(0, 32+18*n, line, 16, 'range', 110, spacing=.6) for n, line in enumerate(lines))+
                     path('M-18 -37h36', 'fine'))
+    bg += label(w-(400 if inset else 125), h-52, made, 15, 'made', 400, 'end')
     count = len(main.rows)
     meta = '    ·    '.join(f'{T[k].upper()} {n}' for k,n in [
         ('people',len(people)), ('generations',count), ('unions',len(unions))])
@@ -2783,9 +2952,9 @@ main{position:relative;height:calc(100dvh - 66px);overflow:hidden}
 .separate{stroke-dasharray:6 6}
 .title{font-family:Baskerville,"Iowan Old Style",Georgia,serif;letter-spacing:-3px}
 .rank,.caps,.wed,.end{fill:#934728}
-.caps,.dates,.range,.wed,.sign{font-family:"Avenir Next","Segoe UI",Arial,sans-serif}
+.caps,.dates,.range,.made,.wed,.sign{font-family:"Avenir Next","Segoe UI",Arial,sans-serif}
 .caps{font-weight:600}
-.range,.dates{fill:#495e56;font-variant-numeric:tabular-nums}
+.range,.made,.dates{fill:#495e56;font-variant-numeric:tabular-nums}
 .wed{font-weight:600}
 .end{font-style:italic}
 .person{cursor:pointer;outline:none}
@@ -3112,9 +3281,9 @@ function drawPanel(i,r){
   let vital=node('div','','vital');
   if(p.partial)vital.append(node('p',T.more));
   if(p.hidden)vital.append(node('p',T.secure));
-  if(p.born||p.place)vital.append(node('p',T.born+' '+[p.born,p.place].filter(Boolean).join(' · ')));
+  if(p.born||p.place)vital.append(node('p',T.born+' '+[p.bornFull||p.born,p.place].filter(Boolean).join(' · ')));
   if(p.baptised)vital.append(node('p',T.baptised+' '+[p.baptised,p.font].filter(Boolean).join(' · ')));
-  if(p.died)vital.append(node('p',T.died+' '+p.died));
+  if(p.died)vital.append(node('p',T.died+' '+(p.diedFull||p.died)));
   if(p.buried)vital.append(node('p',(p.rite==='crem'?T.cremated:T.buried)+' '+p.buried));
   panel.append(vital);
   function section(title,list,cls,details){
@@ -3204,7 +3373,8 @@ function reset(focus=false){
   $('status').textContent=T.all;
   if(focus)byId[active].focus({preventScroll:true});
 }
-const fold=s=>s.toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const letters={'ł':'l','ø':'o','đ':'d','ð':'d','ı':'i','ß':'ss','œ':'oe','æ':'ae'};
+const fold=s=>s.toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[łøđðıßœæ]/g,c=>letters[c]);
 function closeSearch(){matches.hidden=true;search.value=''}
 function filter(showAll=false){
   const q=fold(search.value.trim());
@@ -3385,7 +3555,7 @@ openTree();
 
 
 MADE_HERE = '<meta name="generator" content="family_tree.py">'
-PAPERS = {'A3':(297,420),'A2':(420,594),'A1':(594,841),'A0':(841,1189)}
+PAPERS = {'A4':(210,297),'A3':(297,420),'A2':(420,594),'A1':(594,841),'A0':(841,1189)}
 
 
 def document(people, unions, title, focus, paper=None, report=None, show=False):
@@ -3393,9 +3563,10 @@ def document(people, unions, title, focus, paper=None, report=None, show=False):
     if any(NOT_KIN.search(a) for u in unions for a in u.children.values()):
         T = {**T, **TIES[LANG]}
     body, w, h, start = poster(people, unions, title, report, show)
+    full = [{} if p.hidden or p.living else {key: text for key, text in (('bornFull', full_date(p.born)), ('diedFull', full_date(p.died))) if text} for p in people]
     church = {'baptised': date_label, 'font': str, 'buried': date_label, 'rite': str}
-    model = {'people': [{k: church.get(k, lambda v:v)(v) for k,v in dict(vars(p),born=date_label(p.born),died=date_label(p.died)).items() if v or k not in church}
-                        if not p.hidden else {'hidden':True,'partial':p.partial} for p in people],
+    model = {'people': [{k: church.get(k, lambda v:v)(v) for k,v in dict(vars(p),born=date_label(p.born),died=date_label(p.died)).items() if k!='living' and (v or k not in church)} | more
+                        if not p.hidden else {'hidden':True,'partial':p.partial} for p, more in zip(people, full)],
              'families': [{k: v for k,v in dict(vars(u),wed=date_label(u.wed),end=date_label(u.end)).items() if k!='ties' or v} for u in unions],
              'focus':focus, 'start':start, 'ui':T}
     bar = re.sub(r'\{\{(\w+)\}\}', lambda m:esc(T[m[1]]), BAR)
@@ -3410,8 +3581,6 @@ def document(people, unions, title, focus, paper=None, report=None, show=False):
         fit = min(sheet[0]/w,sheet[1]/h)
         report['size'] = f'{w*fit/10:.1f} × {h*fit/10:.1f} cm'
         report['sheet'], report['plate'] = sheet, (w,h)
-        if paper:
-            report['size'] += f' on {paper} ({sheet[0]/10:g} × {sheet[1]/10:g} cm)'
     badge = f'<div id="living">{esc(T["living"])}</div>' if show else ''
     count = f"{T['people']} {len(people)} · {T['unions']} {len(unions)}"
     return f"""<!doctype html>
@@ -3455,8 +3624,32 @@ def output_problem(source, target, mark=MADE_HERE, endings=('.html', '.htm')):
     return None
 
 
+def earlier_copies(target):
+    """Return a note if a PDF or PNG of an earlier drawing lies beside a page that exists, or ''. A PDF of another program is no copy."""
+    pdf, png = (target.with_suffix(ending) for ending in ('.pdf', '.png'))
+    if not target.exists():
+        return ''
+    try:
+        data = pdf.read_bytes() if pdf.is_file() else None
+    except OSError:
+        return ''
+    # build_pdf.py knows its own files by the same words.
+    if data and not (b'Skia/PDF' in data and re.search(rb'/Creator\s*\((?:[^()\\]|\\.|\([^()]*\)){0,300}?Headless|/Creator\s*\(Chromium\)', data)):
+        return ''
+    found = [path.name for path, there in ((pdf, data is not None), (png, png.is_file())) if there]
+    if not found:
+        return ''
+    page, sheet, image = (shlex.quote(path.name) for path in (target, pdf, png))
+    steps = [f'python3 scripts/build_pdf.py --html {page}'] if target.suffix.lower()!='.svg' else []
+    if steps and len(found)+(data is None)>1:
+        steps.append(f'sips -s format png -Z 3000 {sheet} --out {image}')
+    return (f"Note: {' and '.join(found)} may show the earlier drawing. Make {'them' if len(found)>1 else 'it'} again from {target.name}"
+            + (f": {' && '.join(steps)}" if steps else '') + '.')
+
+
 def write_page(target, text):
-    """Write a page in one step, so a stopped run leaves the page before it whole."""
+    """Write a page in one step, so a stopped run leaves the page before it whole. Name the PDF and the image of an earlier page."""
+    old = earlier_copies(target)
     target.parent.mkdir(parents=True, exist_ok=True)
     # A disk can count a name in bytes, and a letter can take four of them.
     part = target.with_name(f'.{secrets.token_hex(8)}-{target.name}'.encode('utf-8', 'ignore')[:200].decode('utf-8', 'ignore'))
@@ -3469,6 +3662,8 @@ def write_page(target, text):
             page.close()
             part.unlink(missing_ok=True)
             raise
+    if old:
+        print(old, file=sys.stderr)
 
 
 def main(argv=None):
@@ -3480,7 +3675,7 @@ def main(argv=None):
     parser.add_argument('-o', '--output', type=Path, required=True, help='output page, ending in .html')
     parser.add_argument('--focus', '--person', metavar='@ID@', help='open the page at this person')
     parser.add_argument('--generations', type=int, metavar='N', help='with --focus, keep N generations up and down, with partners and siblings')
-    parser.add_argument('--title', help='title of the tree (default: the most frequent surname that is not hidden)')
+    parser.add_argument('--title', help='title of the tree (default: the surname, or the part of a double surname, that most people share who are not hidden)')
     parser.add_argument('--show-living', action='store_true',
                         help='show people who may be living, and say so on the page. Records with RESN confidential or privacy stay hidden')
     parser.add_argument('--paper', choices=PAPERS, type=str.upper, help='print size (default: a sheet that fits the tree)')
@@ -3504,34 +3699,106 @@ def main(argv=None):
     return 0
 
 
-NAME, LEAST = 22, 5.5  # Size of a name on the card, and the smallest letters in points that ancestor_fan.py prints.
+NAME, DATES, LEAST = 22, 14.5, 5.5  # Size of a name and of the years on the card, and the smallest letters in points that ancestor_fan.py prints.
 
 
 def paper_note(report, paper):
-    """Return a note if the names are too small on the paper, or if a sheet that fits the tree is larger than A0. Else ''."""
-    def points(sheet):
-        return min(sheet[0]/w, sheet[1]/h)*NAME/25.4*72
+    """Return a note if the names or the years are too small on the paper, or if a sheet that fits the tree is larger than A0. Else ''."""
+    def points(sheet, letters):
+        return min(sheet[0]/w, sheet[1]/h)*letters/25.4*72
     w, h = report['plate']
+    smallest = DATES if report['dates'] else NAME
     part = 'draw a part of the tree with --person @ID@ and a small number for --generations'
     if paper:
-        size = points(report['sheet'])
-        larger = [name for name, short in PAPERS.items() if points(short[::-1] if w>=h else short)>=LEAST]
+        what, size = next(((what, size) for what, letters in (('names', NAME), ('years', smallest)) if (size := points(report['sheet'], letters))<LEAST), ('', 0))
+        larger = [name for name, short in PAPERS.items() if points(short[::-1] if w>=h else short, smallest)>=LEAST]
         advice = f'Use --paper {larger[0]}, or {part}.' if larger else part[0].upper()+part[1:]+'.'
-        return f'on {paper} the names are only {size:.1f} pt high, too small to read. {advice}' if size<LEAST else ''
+        return f'on {paper} the {what} are only {size:.1f} pt high, too small to read. {advice}' if what else ''
     short, long = sorted(report['sheet'])
     if short<=PAPERS['A0'][0] and long<=PAPERS['A0'][1]:
         return ''
     return f"the sheet of {report['size']} is larger than A0, so most printers cannot print it. On a screen it works. For paper, {part}."
 
 
+# These words join the parts of a surname, and many families share them.
+JOINERS = set('de da do dos das del della delle di du des la las los le lo van von vom der den ten ter zu zur af av y e i и і та'.split())
+
+
+def shared_surname(people, unions):
+    """Return the surname, or the part of a double surname, that most visible people share. In a tie, the part in more generations counts, then the most frequent whole surname."""
+    whole = Counter(p.surname for p in people if p.surname)
+    if not whole:
+        return ''
+    usual = whole.most_common(1)[0][0]
+    spelled, parts, single = defaultdict(Counter), {}, set()
+    for surname, count in whole.items():
+        words = [w for word in re.split(r'[\s/-]+', surname) if (w := word.strip('.,;:()[]"')) and w[0].isalpha()]
+        # Lo, Van and Ten are also whole surnames.
+        words = [w for w in words if w.casefold() not in JOINERS] or words
+        parts[surname] = list(dict.fromkeys(plain(w).translate(BARE) for w in words))
+        if len(words)==1:
+            single.add(surname)
+        for w in words:
+            spelled[plain(w).translate(BARE)][w] += count
+    if all(len(words)<2 for words in parts.values()):
+        return usual
+    counts = Counter()
+    for surname, count in whole.items():
+        counts.update(dict.fromkeys(parts[surname], count))
+    most = max(counts.values())
+    best = [w for w, count in counts.items() if count==most]
+    if len(best)>1:
+        ranks = generation_ranks(people, unions)
+        found = {w: set() for w in best}
+        for p, rank in zip(people, ranks):
+            for w in found.keys() & parts.get(p.surname, ()):
+                found[w].add(rank)
+        # Generations of two groups without a link cannot be compared. The larger group counts.
+        spread = {w: max(Counter(group for group, _ in found[w]).values()) for w in best}
+        widest = max(spread.values())
+        best = [w for w in best if spread[w]==widest]
+    if len(best)>1:
+        return usual
+    # Somebody with the surname von Berg keeps the word before Berg.
+    alone = Counter({surname: count for surname, count in whole.items() if surname in single and parts[surname]==best})
+    return (alone or spelled[best[0]]).most_common(1)[0][0]
+
+
+def generation_ranks(people, unions):
+    """Return for each person a group of relatives and a generation in it. Partners share a generation."""
+    homes = defaultdict(list)
+    for u in unions:
+        for members, other, step in ((u.parents, u.children, 1), (u.children, u.parents, -1)):
+            for i in members:
+                homes[i].append((members, 0))
+                homes[i].append((other, step))
+    ranks = [None]*len(people)
+    for first in range(len(people)):
+        if ranks[first] is None:
+            ranks[first] = first, 0
+            waiting, seen = deque([first]), set()
+            while waiting:
+                i = waiting.popleft()
+                for members, step in homes[i]:
+                    if id(members) in seen:
+                        continue
+                    seen.add(id(members))
+                    for other in members:
+                        if ranks[other] is None:
+                            ranks[other] = first, ranks[i][1]+step
+                            waiting.append(other)
+    return ranks
+
+
 def draw(source, target, args):
     """Write the page and return the summary line."""
-    report, omitted_links, disproven, loops, undated = {}, [], [], [], []
-    people, unions, ids = load(source, args.show_living, args.generations is not None, omitted_links, args.title, disproven, loops, undated)
+    report, records, omitted_links, disproven, loops, undated, lines = {}, {}, [], [], [], [], []
+    people, unions, ids = load(source, args.show_living, args.generations is not None, omitted_links, records, disproven, loops, undated, lines)
+    line_of = dict(zip(map(id, people), lines))
     named = [f'{ref} in {k}' for ref,k in loops if not people[ids[ref]].hidden]
     undated = [(line, people[ids[ref]]) for line,ref in undated]
-    focus = ids[find_person(ids, args.focus)] if args.focus else None
-    original = len(people)
+    focus = ids[find_person(ids, args.focus, (ref for ref,i in ids.items() if not people[i].hidden))] if args.focus else None
+    original, everyone = len(people), people
     link_count = sum(len(u.parents)+len(u.children) for u in unions)
     if args.generations is not None:
         people, unions, focus = subset(people,unions,focus,args.generations)
@@ -3540,18 +3807,17 @@ def draw(source, target, args):
     if len(people)<original:
         missing = link_count-sum(len(u.parents)+len(u.children) for u in unions)
         omitted_links.append(f'{original-len(people)} people and {missing} links outside the selected generations')
-    counts = Counter(p.surname for p in people if p.surname)
-    title = args.title or (T['template'].format(name=counts.most_common(1)[0][0]) if counts else T['title'])
+    kept = set(map(id, people))
+    title_note(args.title, records, args.show_living, {ref for ref,i in ids.items() if id(everyone[i]) in kept})
+    surname = '' if args.title else shared_surname(people, unions)
+    title = args.title or (T['template'].format(name=surname) if surname else T['title'])
     result = document(people, unions, title, focus, args.paper, report, args.show_living)
     write_page(target, result)
+    report['dates'] = any(p.dates for p in people)
     if note := paper_note(report, args.paper):
         print(f'Note: {note}', file=sys.stderr)
-    drawn = set(map(id, people))
-    # An ID can hold the name of a living person, so the note gives lines.
-    if undated := [str(line) for line, p in undated if id(p) in drawn]:
-        print(f"Note: the file gives no date of birth or death for {len(undated)} of {sum(p.hidden for p in people)} hidden people, see {'line' if len(undated)==1 else 'lines'} "
-              + ', '.join(undated[:6]) + (f' and {len(undated)-6} more' if len(undated)>6 else '')
-              + '. If a source shows that a person died, add the date, or "1 DEAT Y".', file=sys.stderr)
+    if note := undated_note([line for line, p in undated if id(p) in kept], sum(p.hidden for p in people)):
+        print(note, file=sys.stderr)
     skipped = ['left out '+', '.join(omitted_links)] if omitted_links else []
     if disproven:
         skipped.append(f"{len(disproven)} disproven {'link' if len(disproven)==1 else 'links'} left out")
@@ -3560,9 +3826,14 @@ def draw(source, target, args):
                        f"{'it makes' if len(loops)==1 else 'they make'} a loop"
                        + (': '+', '.join(named[:6]) if named else '') + (f' and {len(named)-6} more' if len(named)>6 else ''))
     shown = 'living people shown, ' if args.show_living else ''
+    apart = ''
+    if others := sorted(min(line_of[id(people[i])] for i in found) for found in report['groups'][1:]):
+        apart = (f"{len(others)+1} family groups without a link, see {'line' if len(others)==1 else 'lines'} "
+                 + ', '.join(map(str, others[:6])) + (f' and {len(others)-6} more' if len(others)>6 else '') + ', ')
+    crossed = report['crossings']
     return (f"{len(people)} {'people' if len(people)!=1 else 'person'}, {len(unions)} "
-            f"{'unions' if len(unions)!=1 else 'union'}, {sum(p.hidden for p in people)} hidden, {shown}"
-            f"{report['crossings']} {'crossing' if report['crossings']==1 else 'crossings'}, {report['size']}, {', '.join(skipped) or 'nothing left out'}.")
+            f"{'unions' if len(unions)!=1 else 'union'}, {sum(p.hidden for p in people)} hidden, {shown}{apart}"
+            f"{f'{crossed} crossing'+'s'*(crossed>1)+', ' if crossed else ''}{args.paper or report['size']}, {', '.join(skipped) or 'nothing left out'}.")
 
 
 if __name__ == '__main__':

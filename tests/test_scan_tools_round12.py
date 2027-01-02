@@ -364,7 +364,7 @@ class TestLog(Log):
 
 @unittest.skipUnless(Image, "Pillow not installed")
 class TestSheets(Folder):
-    def build(self, count, *args, size=(200, 120)):
+    def build(self, count, *args, size=(1200, 720)):
         out = Path(tempfile.mkdtemp(dir=self.root))
         scans = Path(tempfile.mkdtemp(dir=self.root))
         for n in range(1, count + 1):

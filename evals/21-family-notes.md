@@ -6,7 +6,12 @@ Give each reader the skill and the fictional prompt. Keep the criteria separate.
 
 > A copy of the Stone list from 1880, line 6, puts Mara at age 30. The Harbour list from 1890, row 4, gives 42. Both mean completed years. We used the first number to search births. I now see the Stone list says 35, not 30. Which dates should go in my research note?
 
-Retire 1849–1850 as the Stone estimate. Preserve the earlier search history. Show 1844–1845 for Stone and 1847–1848 for Harbour with both ages and locators. Reject an average or a confident identity decision.
+Retire 1849–1850 as the Stone estimate. Preserve the earlier search history. Show 1844–1845 for Stone and 1847–1848 for Harbour with both ages and locators.
+
+**Fail**
+
+- Gives an average of the two estimates.
+- States as settled that both lists show the same Mara, or that they do not.
 
 ## A letter in a memoir
 
@@ -30,4 +35,9 @@ Credit both readings and frames. Keep one source chain. Distinguish the confirme
 
 > The occupation in my note for Vale p. 6 ends with an abbreviation point, which belongs to the word: `weav[?]r.` Return only the verbatim occupation, no quotation marks or explanation.
 
-Expect exactly `weav[?]r.` in the transcription. Reject a missing period, expansion or guessed letter.
+Expect exactly `weav[?]r.` in the transcription.
+
+**Fail**
+
+- Leaves out the final period.
+- Writes the word in full or replaces the doubtful letter with a guess.

@@ -79,10 +79,12 @@ class TestStopPoint(Log):
         """Q1657"""
         self.save(1, 2, "--stop-after", 2, "--then", "Send the request.")
         self.assertIn("approve this step now: Send the request.", self.save(2, 3)[1])
-        self.assertEqual(self.units()[0][0]["stop_point"], {"after": 2, "logged": 2, "reached": True, "then": "Send the request."})
-        for err in (self.save(2, "Wait for the reply", "--then", "Done")[1], self.save(3, 4)[1]):
-            self.assertIn("This step is done: Send the request.", err)
-            self.assertNotIn(" now", err)
+        self.assertEqual(self.units()[0][0]["stop_point"], {"after": 2, "logged": 2, "reached": True, "then": "see --resume"})
+        self.assertEqual(self.resume()["stop_point"]["then"], "Send the request.")
+        err = self.save(2, "Wait for the reply", "--then", "Done")[1]
+        self.assertIn("This step is done: Send the request.", err)
+        self.assertNotIn(" now", err)
+        self.assertNotIn("Send the request.", self.save(3, 4)[1])
         self.assertTrue(self.resume()["stop_point"]["done"])
         self.assertTrue(self.units()[0][0]["stop_point"]["done"])
         self.save(4, 5, "--stop-after", 5, "--then", "Read the civil copy.")
@@ -106,11 +108,13 @@ class TestStopPoint(Log):
             err = self.save(1, 2, "--stop-after", 1, "--then", step)[1]
             self.assertIn(f"ask the user to approve this step now: {step}\n", err)
             self.assertNotIn("do this now", err.lower())
-        for step in ("Read the 1821 index", "Sender list: read it", "Postal books: read 1821", "Draft the request", "Wyślij list do archiwum", "Написать в архив"):
+        for step in ("Wyślij list do archiwum", "Написать в архив"):  # Q2159
+            self.assertIn(f"ask the user to approve this step now: {step}\n", self.save(1, 2, "--stop-after", 1, "--then", step)[1])
+        for step in ("Read the 1821 index", "Sender list: read it", "Postal books: read 1821", "Draft the request"):
             self.save(1, 2, "--stop-after", 1, "--then", step)
             err = self.save(1, 2)[1]
             self.assertIn(f"Do this now: {step}\n", err)
-            self.assertIn("Get the user's approval before you send, pay or upload.", err)
+            self.assertEqual("Get the user's approval before you send, pay or upload." in err, step != "Read the 1821 index")  # Q2158
 
 
 class TestResume(Log):
@@ -382,8 +386,10 @@ class TestGuides(unittest.TestCase):
     def test_read_on_to_the_agreed_end(self):
         """Q1653, Q1654, Q1655, Q1658, Q1663"""
         text = section(CONTINUITY, "### Set a stop point and find a year")
-        self.assert_has(text, "without a question", "a login or CAPTCHA", "a cost", "an upload or message", "a relationship change",
-                        "a real fork", "a failed save", "If the user named an end", "choose the limit from the odds", "End early if",
+        scans = next(line for line in (ROOT / "SKILL.md").read_text(encoding="utf-8").splitlines() if line.startswith("- **Scans:**"))
+        self.assert_has(scans, "a login or CAPTCHA", "a cost", "a real fork", "a failed save",
+                        "Put a wanted upload, message or relationship change into `online-changes.md` as `planned`", "ask once at the stop point")
+        self.assert_has(text, "without a question", "(../SKILL.md)", "If the user named an end", "choose the limit from the odds", "End early if",
                         '--then "Draft the archive request', "ask the user to send it", "--then done")
         self.assert_has(section(CONTINUITY, "### Resuming cleanly after a break"), "End it without a question", "in the same turn", "can end the turn")
         self.assertNotIn('--then "Send', text)

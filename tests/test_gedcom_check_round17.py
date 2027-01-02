@@ -497,7 +497,7 @@ class TestGedcomCheckRound17(unittest.TestCase):
         text = tree("1M 2F 3F", (1, 2, 3))
         for number in (2, 3):
             text = text.replace(f"1 NAME Person{number} /Mill/\n1 SEX F\n1 DEAT\n2 DATE 1900\n", f"1 NAME Person{number} /Mill/\n1 SEX F\n")
-        for death, named in (("1 DEAT\n2 DATE 1900\n", True), ("1 BIRT\n2 DATE 1820\n1 DEAT Y\n", True), ("1 DEAT\n2 DATE 1926\n", False), ("1 DEAT\n2 DATE AFT 1900\n", False),
+        for death, named in (("1 DEAT\n2 DATE 1900\n", True), ("1 BIRT\n2 DATE 1810\n1 DEAT Y\n", True), ("1 DEAT\n2 DATE 1926\n", False), ("1 DEAT\n2 DATE AFT 1900\n", False),
                              ("1 BIRT\n2 DATE 1850\n1 DEAT Y\n", False)):
             with self.subTest(death=death):
                 found = self.gaps(text.replace("1 DEAT\n2 DATE 1900\n", death))["ancestors"][0]

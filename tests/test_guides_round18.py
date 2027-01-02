@@ -47,8 +47,9 @@ class TestPortugal(unittest.TestCase):
         """Q1669"""
         south, north = guide(SOUTH), guide(PORTUGAL)
         self.assertNotIn("many district archives run Digitarq instances", south)
-        row = lines_with(south, "| **Digitarq", "https://digitarq.arquivos.pt/")[0]
-        self.need(row, "one national portal", "Nacionais/TT", "Braga", "Guimarães", "Lamego")
+        row = lines_with(north, "[Digitarq](https://digitarq.arquivos.pt/)", "one national portal")[0]
+        self.need(row, "since 2025", "Nacionais/TT")
+        self.need(section(north, "## Archive per district"), "Braga | Own site", "Guimarães parishes", "Lamego diocesan archive")
         self.need(north, "pesquisa.adb.uminho.pt", "AMAP", "Lamego", "Torre do Tombo")
 
     def test_old_digitarq_links(self):
@@ -73,7 +74,7 @@ class TestPortugal(unittest.TestCase):
         row = lines_with(guide(PORTUGAL), "Repositório Genealógico", "|")[0]
         self.need(row, "Guimarães", "Fafe", "Caminha", "Viana do Castelo", "Torre de Moncorvo", "Porto", "Vila Real",
                   "Aveiro", "Viseu", "`%`", "`_`", "`Maria%Silva`", "in full", "2026-12-29")
-        self.assertIn("Check the map for local coverage", guide(SOUTH))
+        self.assertIn("Check the map for local coverage", row)
 
     def test_surnames_do_not_join_or_split(self):
         """Q1673"""
@@ -95,7 +96,7 @@ class TestPortugal(unittest.TestCase):
         north = guide(PORTUGAL)
         self.need(north, 'press "+"', "patron saint", "2013", "Trofa", "Santo Tirso")
         self.assertRegex(north, r"(?i)complete.{0,60}no extra step")
-        self.assertIn('"+"', lines_with(guide(SOUTH), "**Tombo.pt**")[0])
+        self.assertIn('"+" to see books without images', section(north, "## From Tombo.pt to one image"))
 
     def test_image_reuse_by_archive(self):
         """Q1676"""
@@ -105,8 +106,9 @@ class TestPortugal(unittest.TestCase):
         self.need(rows[0], "Digitarq", "CC BY-SA 4.0", "reference code", "changes")
         self.need(rows[1], "Guimarães", "Lamego", "Ask first")
         self.need(rows[2], "Braga", "link", "written permission")
-        self.need(part, "viewer", "online tree", "social", "private", "family photo", "consent", "Ancestry", "not checked",
-                  "does not hold", "user decides")
+        self.need(part, "viewer", "online tree", "social", "private", "family photo", "consent", "does not hold",
+                  "(online-tree-updates.md#upload-a-register-image)", "user's approval does not replace it")
+        self.need(guide("online-tree-updates.md"), "We did not check whether the upload terms of Ancestry fit", "Tell the user")
 
     def test_passport_database(self):
         """Q1677"""
@@ -252,7 +254,7 @@ class TestOtherGuides(unittest.TestCase):
         term = re.search(r'--term "([^"]+)"', line)
         self.assertIsNotNone(term)
         self.need(line, "index", "`Filius Ioannis et Mariæ`", "quotation", "`Joannis` to Joannes")
-        self.assertIn("edits=0", self.search("Filius Ioannis et Mariæ", "--term", term.group(1)))
+        self.assertIn("page.txt\t'Filius Ioannis et Mariæ'", self.search("Filius Ioannis et Mariæ", "--term", term.group(1)))  # No edits.
 
 
 if __name__ == "__main__":

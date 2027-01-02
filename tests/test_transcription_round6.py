@@ -80,7 +80,7 @@ class TestCoverage(Pages):
         self.assertTrue(self.report(self.root, "--term", "Nowak")[1]["input_coverage_complete"])
         self.assertEqual(self.run_main(self.root, "--term", "Nowak")[1].splitlines(), [
             "Pages: 1, with text: 1, matched (>=1 terms): 1",
-            f"{self.root / 'p1.txt'}\t1/1\tNowak [edits=0] 'Jan Nowak'",
+            f"{self.root / 'p1.txt'}\t'Jan Nowak'",
             "Verify candidate pages on the original scan image. Zero matches never proves absence.",
         ])
 

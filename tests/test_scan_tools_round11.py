@@ -92,7 +92,7 @@ class TestStopPoint(Log):
         self.fill(2, 6)
         self.assertEqual(self.units(), [
             {"unit": "Mill", "read": 6, "pending": 0,
-             "stop_point": {"after": 5, "logged": 6, "reached": True, "then": "Write to the archive"}},
+             "stop_point": {"after": 5, "logged": 6, "reached": True, "then": "see --resume"}},
             {"unit": "Other", "read": 1, "pending": 0}])
 
 
@@ -172,7 +172,7 @@ class TestSaveNotes(Log):
         rows = [json.loads(line) for line in (self.root / "scan-log.jsonl").read_text(encoding="utf-8").splitlines()]
         code, out, _ = self.run_tool(scan_log, "--case-dir", self.root, "--list-units")
         unit, = json.loads(out)["units"]
-        self.assertEqual((code, unit["unit"], unit["last_entry"]), (0, "Mill", rows[-1]["timestamp"]))
+        self.assertEqual((code, unit["unit"], scan_log.moment(unit["last_entry"])), (0, "Mill", scan_log.moment(rows[-1]["timestamp"])))
 
     def test_names_skipped_images(self):
         """Q1057"""
