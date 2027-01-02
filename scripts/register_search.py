@@ -5,6 +5,7 @@ Stdlib only. Supports JSON inputs with:
   - "source": "manual"       (any website, archive, book, or database search)
   - "source": "familysearch" (saved lawful FamilySearch fragment candidates)
   - "source": "gwar"         (saved GWAR WWI search hits)
+  - the --json output of htr_search.py (one row in search-log.csv, always "partial", without leads)
 
 Saves raw JSON snapshots with SHA-256 checksums under <case-dir>/sources/<source>/,
 appends deduplicated rows to artifact-register.csv and search-log.csv atomically,
@@ -23,9 +24,13 @@ record ID of an earlier one with other content. Compare both snapshots before yo
 earlier leads, and "more_repeats" says that there are others. It also names an earlier lead of any search tool, or a row added by
 hand, whose link opens the same page: http or https, www, a last slash and advertising marks such as utm_source do not count.
 Other numbers, titles, names, dates or call numbers on one page stay separate records. Two links name two records if the ID is a plain number. "same_input_as"
-names the earlier searches of the same input file, which another research goal can log twice. A repeated import with one more
+names the earlier searches of the same input file, which another research goal can log twice. A new lead with the title and the
+page file of an earlier one gives a note, because a find can count twice after a break. A repeated import with one more
 --person adds that person to the search. More than ten artifact IDs are printed as ranges, such as "A-0001 to A-0150". The
 search log holds each ID.
+
+The row of a page text search holds the person IDs or the terms, the folder, the pages with text, the edit limit and the gaps. It
+names no person who may be living. Hits are no leads. Read them on the image first, and save those with a manual search file.
 
 Usage:
   python3 scripts/register_search.py --case-dir ~/family-cases/my-case --input search.json --research-goal "Check parish births 1875-1882"
@@ -117,6 +122,14 @@ NEXT_STEPS = {
     "not-found": "Check the coverage and the name variants, then try another source. No result is not proof of absence.",
     "partial": "Complete the coverage at the gap, or add a missing query, then import the search again.",
     "blocked": "Resolve the blocker and repeat the search, or try another source.",
+}
+PAGE_SEARCH_STEP = "Read by eye: each hit, and the pages without text. A text search does not show that a record is missing."
+# The gaps that the --json output of htr_search.py lists, with the words for one and for several.
+PAGE_GAPS = {
+    "pages_without_text": ("page without text", "pages without text"), "scans_without_text": ("scan without page text", "scans without page text"),
+    "pages_with_empty_lines": ("page with empty lines", "pages with empty lines"), "pages_in_other_script": ("page in another script", "pages in another script"),
+    "garbled_files": ("garbled file", "garbled files"), "pages_failed": ("page that failed", "pages that failed"), "input_errors": ("input error", "input errors"),
+    "unsearched_folders": ("folder not searched", "folders not searched"), "skipped_files": ("file in another format", "files in other formats"),
 }
 NO_COVERAGE_STEP = ('Complete the coverage. The search file has no "coverage", so the import counts the search as unfinished. If you saw every result, add '
                     '"coverage": {"complete": true} and import the file again. If not, list the open pages there as "unresolved_pages".')
@@ -1108,6 +1121,112 @@ def known_people(asked: list[str], rows: dict[str, dict[str, str]]) -> list[str]
     return found
 
 
+def title_and_page(row: dict[str, str]) -> tuple[str, str]:
+    return tuple(" ".join(unicodedata.normalize("NFC", row.get(field) or "").casefold().split()) for field in ("source_title", "source_url_or_path"))
+
+
+def is_page_search(data: dict) -> bool:
+    """Tell whether a file is the --json output of htr_search.py. It has no "source"."""
+    counts = [data.get(name) for name in ("pages_matched", "pages_with_text", "pages_total")]
+    return ("source" not in data and all(type(count) is int for count in counts) and 0 <= counts[0] <= counts[1] <= counts[2]
+            and any(isinstance(data.get(name), list) for name in ("terms", "people")) and all(isinstance(data.get(name, []), list) for name in PAGE_GAPS))
+
+
+def living_names(case: Path) -> tuple[set[str], list[tuple[set[str], set[str]]]]:
+    """Return the IDs of the people who are or may be living, and the folded first names and surnames of each."""
+    if (scripts := str(Path(__file__).resolve().parent)) not in sys.path:
+        sys.path.insert(0, scripts)
+    from evidence_audit import HIDDEN_NAME_WORDS, _fold, possibly_living, written_names
+    from htr_search import _maiden_parts, _name_parts, _spelling
+    ids, names = set(), []
+    register = case / "person-register.csv"
+    for row in read_register(register, "person_id")[1] if register.exists() else []:
+        if possibly_living(row):
+            ids.add(row["person_id"])
+            given, surnames = set(), set()
+            for name in (part for text in written_names(row) for part in text.split("|")):
+                first, last, words = _name_parts(name, True)
+                if not words:
+                    first, last, words = _maiden_parts(name)
+                if not words:  # As "J. Smith" or "Maria (Lima)".
+                    first, *last = [_fold(word) for word in re.findall(r"[^\W\d_]+", name)] or [""]
+                    first, last = ([first], last) if last and HIDDEN_NAME_WORDS.isdisjoint([first, *last]) else ([], [])
+                given.update(map(_spelling, first))
+                surnames.update(map(_spelling, last))
+            if given and surnames:
+                names.append((given, surnames))
+    return ids, names
+
+
+def page_search(data: dict, case: Path, file_name: str, notes: list[str]) -> tuple[dict, list[str], str, str]:
+    """Turn the --json output of htr_search.py into a manual search without leads. Return it with the person IDs, gaps and file name.
+
+    Only IDs, terms, folders and counts go to the log. A text with a first name and a surname of one living person is left out.
+    """
+    living, names = living_names(case)
+    from evidence_audit import _fold
+    from htr_search import PeopleSearch, _may_hold_name, _spelling, read_people
+    try:
+        people, _, _, withheld, _ = read_people(case / "person-register.csv", [])
+    except ValueError:  # Without a complete register, only the exact names are found.
+        withheld = []
+    check = PeopleSearch(people, None, withheld) if withheld else None
+
+    def texts(value: object, field: str = "") -> list[str]:
+        found = [part.get(field) if field and isinstance(part, dict) else part for part in value] if isinstance(value, list) else []
+        return [" ".join(part.split())[:300] for part in found if isinstance(part, str) and part.strip()]
+
+    def held(text: str, parts: set[str]) -> bool:
+        words = [_spelling(_fold(word)) for word in re.findall(r"[^\W\d_]+", re.sub(r"(?<=[a-zà-ÿ])(?=[A-ZÀ-Þ])", " ", text))]
+        return any(part in words or len(part) > 3 and any(part in word for word in words) for part in parts)
+
+    def shown(found: list[str]) -> list[str]:
+        """Leave out each text that holds a first name or a surname of a person whose whole name stands in these texts."""
+        named = [(given, surnames) for given, surnames in names if any(held(text, given) for text in found) and any(held(text, surnames) for text in found)]
+        private = check.hides(found) if check and found else [False] * len(found)
+        safe = [text if not hides and not any(held(text, given | surnames) for given, surnames in named) else "[name withheld]" for text, hides in zip(found, private)]
+        if safe != found:
+            hidden.append(True)
+        return list(dict.fromkeys(safe))
+
+    hidden: list[bool] = []
+    people = [*texts(data.get("people"), "person_id"), *texts(data.get("people_without_match"))]
+    persons = [pid for pid in dict.fromkeys(people) if not re.fullmatch(r"line [0-9]+", pid) and not (pid in living and _may_hold_name(pid))]
+    terms = shown(texts(data.get("terms"), "label"))
+    folders: dict[str, int] = {}
+    for text in texts(data.get("searched_paths")):
+        path = Path(text)
+        file = path.suffix.lower() in (".xml", ".json", ".txt", ".md")
+        folder = path.parent if file else path
+        if folder.is_absolute():
+            # A full path would show the user's name and folders in a shared case.
+            folder = folder.resolve()
+            home = Path.home().resolve()
+            if folder.is_relative_to(case):
+                folder = folder.relative_to(case)
+            elif folder == home or folder in home.parents:
+                folder = Path("a folder outside the case")
+            else:
+                folder = Path(folder.name if folder.parent == home or folder.parent in home.parents else f"{folder.parent.name}/{folder.name}")
+        name = folder.as_posix() if folder.name else path.name if file else "."
+        folders[name] = folders.get(name, 0) + file
+    places = [" ".join(shown([name])) + (f" ({count} {'file' if count == 1 else 'files'})" if count else "") for name, count in folders.items()]
+    file_name = shown([file_name])[0]
+    gaps = [f"{count} {words[count != 1]}" for name, words in PAGE_GAPS.items() if (count := len(data[name]) if isinstance(data.get(name), list) else 0)]
+    limit = data.get("max_edits")
+    numbers = {name: data[name] for name in ("pages_total", "pages_with_text", "pages_matched", "people_searched") if type(data.get(name)) is int}
+    if hidden:
+        notes.append("The search names a person who is or may be living, so the row shows [name withheld] there")
+    return {
+        "source": "manual",
+        "captured_at": data["searched_on"] if isinstance(data.get("searched_on"), str) else "",
+        "source_or_domain": "; ".join(places[:5]) + (f"; and {len(places) - 5} more" if len(places) > 5 else "") or "page files",
+        "query": {"tool": "htr_search.py", **({"terms": terms} if terms else {"people": "person-register.csv"})},
+        "coverage": {"complete": False, **numbers, "max_edits": limit if type(limit) is int else "default", **({"unresolved_pages": "; ".join(gaps)} if gaps else {})},
+        "items": [],
+    }, persons, "; ".join(gaps), file_name
+
+
 def target_people(case: Path, persons: list[str], notes: list[str]) -> list[str]:
     """Check that the person register holds each ID and still uses it. Commas and semicolons separate IDs too."""
     wanted = list(dict.fromkeys(part.strip() for value in persons for part in re.split("[,;]", value) if part.strip()))
@@ -1134,6 +1253,11 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
     raw_bytes = input_path.expanduser().read_bytes()
     refuse_other_file(raw_bytes, input_path.name)
     data = load_json(raw_bytes, input_path.name)
+    notes: list[str] = []
+    search_data, pages_read, page_gaps = data, is_page_search(data), ""
+    if pages_read:
+        data, found_people, page_gaps, file_name = page_search(data, case, input_path.name, notes)
+        persons = [*(persons or []), *found_people]
     source = data.get("source")
     if source not in ("manual", "familysearch", "gwar"):
         raise RegisterError("Input JSON must declare 'source' as 'manual', 'familysearch', or 'gwar'")
@@ -1162,7 +1286,7 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
         no_gaps["blocked"], blocked = blocked, ""
     if coverage.get("unresolved_pages") or coverage.get("blocked_pages") or (not items and not has_query):
         coverage = {**coverage, "complete": False}
-    notes = check_totals(coverage, len(items)) if coverage["complete"] and not blocked else []
+    notes += check_totals(coverage, len(items)) if coverage["complete"] and not blocked else []
     if no_gaps:
         notes.append(f"The search file has {', '.join(f'{json.dumps(name)}: {json.dumps(value, ensure_ascii=False)}' for name, value in no_gaps.items())}. "
                      "The import reads that as an empty field, so it logs no gap there. If pages are left or the site stopped you, write which pages or why, and import the file again")
@@ -1258,6 +1382,10 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
             for artifact in artifacts:
                 pages.keep(artifact)
         added = 0
+        titled: dict[tuple[str, str], str] = {}  # The first lead with each title and page.
+        for artifact in artifacts:
+            titled.setdefault(title_and_page(artifact), artifact["artifact_id"])
+        doubled: list[str] = []
 
         for key, item in keyed_items.items():
             marker = f"source_key={key}"
@@ -1311,6 +1439,9 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
                 + ("" if captured_at else " Capture date not supplied; captured_at is the import time")
                 + ("." if item.get("principal_doubt") and not captured_at else "") + item.get("principal_doubt", ""),
             })
+            # A record site gives its own IDs, so only a page that somebody typed can come back under another one.
+            if (page := item["source_url_or_path"]) and "://" not in page and all(title_and_page(row)) and (twin := titled.get(title_and_page(row))):
+                doubled.append(f"{aid} has the title and the page of {twin}")
             artifacts.append(row)
             artifact_ids.append(aid)
             new_ids.append(aid)
@@ -1324,6 +1455,9 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
                 twins.setdefault((item["id"], repeat_key), []).append((len(artifacts), aid))
             added += 1
 
+        if doubled:
+            notes.append(f"{'. '.join(doubled[:10])}{f'. {len(doubled) - 10} more leads repeat one in this way' if len(doubled) > 10 else ''}. "
+                         "Check whether this is the same find. If it is, count it once and name the other ID in reliability_notes")
         artifact_ids = list(dict.fromkeys(artifact_ids))
         reviewed = {
             prior[key]["artifact_id"]: prior[key]["status"].strip() for key in keyed_items if key in prior
@@ -1337,7 +1471,7 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
 
         log_key = fingerprint({
             "source": source, "query": data.get("query"), "coverage": {**written, "complete": coverage["complete"]},
-            "artifacts": artifact_ids, "goal": research_goal, "input": fingerprint(data),
+            "artifacts": artifact_ids, "goal": research_goal, "input": fingerprint(search_data),
             **({"blocked": ""} if "blocked" in no_gaps else {}),  # An older import logged this word as a blocker.
         })
         log_marker = f"search_key={log_key}"
@@ -1378,15 +1512,15 @@ def register(case_dir: Path, input_path: Path, research_goal: str, persons: list
                     "key": log_marker,
                     "coverage": coverage,
                     # A full path would show the user's name and folders in a shared case.
-                    "input": input_file.relative_to(case).as_posix() if input_file.is_relative_to(case) else input_file.name,
+                    "input": file_name if pages_read else input_file.relative_to(case).as_posix() if input_file.is_relative_to(case) else input_file.name,
                     "sha256": digest,
                     **({"captured_at": data["captured_at"], "imported_at": imported_at} if data.get("captured_at") else {}),
                     **({"index_state": data["index_state"]} if data.get("index_state", "").strip() else {}),
                 }, ensure_ascii=False, sort_keys=True),
                 "result_status": result_status,
                 "artifact_ids": ";".join(artifact_ids),
-                "blocker": blocked if isinstance(blocked, str) else json.dumps(blocked, ensure_ascii=False) if blocked else "",
-                "next_step": " ".join(filter(None, (
+                "blocker": page_gaps if pages_read else blocked if isinstance(blocked, str) else json.dumps(blocked, ensure_ascii=False) if blocked else "",
+                "next_step": PAGE_SEARCH_STEP if pages_read else " ".join(filter(None, (
                     REVIEWED_STEP if artifact_ids and len(reviewed) == len(artifact_ids) else
                     "Verify originals, disambiguate candidates, and assign independence_group." if artifact_ids else "",
                     NO_COVERAGE_STEP if no_coverage and result_status == "partial" and (items or has_query) else NEXT_STEPS.get(result_status)))),
@@ -1462,7 +1596,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], epilog=MANUAL_HELP,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--case-dir", required=True, type=case_folder, help="Existing initialized case directory")
-    ap.add_argument("--input", required=True, type=Path, help="Search JSON (source: manual | familysearch | gwar). See the manual example below")
+    ap.add_argument("--input", required=True, type=Path, help="Search JSON (source: manual | familysearch | gwar), or the --json output of htr_search.py. See the manual example below")
     ap.add_argument("--research-goal", required=True, help="Research question addressed by this search")
     ap.add_argument("--person", action="append", metavar="ID", help="Person ID from person-register.csv that this search is about. Repeat it for more people")
     ap.add_argument("--language", help="Language or locale of the search, such as pl")

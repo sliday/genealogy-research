@@ -142,7 +142,7 @@ img { max-width:100%; height:auto; }
 figure img { display:block; }
 figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px; }
 .docfig { margin:24px 0; break-inside:avoid; }
-.docfig img { width:100%; max-height:225mm; object-fit:contain; border:1px solid var(--line); }
+.docfig img { width:auto; max-width:100%; margin:0 auto; max-height:225mm; object-fit:contain; border:1px solid var(--line); }
 @media screen { .pb { break-before:auto; } .docfig img { max-height:none; } }
 @media(max-width:959px) {
  .report-shell { margin:16px; }
@@ -188,6 +188,7 @@ figcaption { font:.8125rem/1.65 var(--sans); color:var(--muted); margin-top:8px;
  .lead { break-inside:avoid; }
  /* For a scan that must stay readable at full height, write class="docfig full". */
  .docfig:not(.full) img { max-height:120mm; }
+ .photos img { max-height:90mm; width:auto; object-fit:contain; }
  .legend { grid-template-columns:repeat(2,minmax(0,1fr)); }
  a { color:inherit; }
  .src a[href^="http" i]::after { content:" (" attr(href) ")"; overflow-wrap:anywhere; }

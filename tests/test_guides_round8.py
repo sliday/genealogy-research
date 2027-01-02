@@ -50,7 +50,7 @@ class TestGuides(unittest.TestCase):
         new.write_text(PERSON + "0 TRLR\n", encoding="utf-8")
         argv = shlex.split(command.replace("--case-dir CASE_DIR", ""))[2:]
         argv = [{"NEW.ged": str(new), "ORIGINAL.ged": str(old)}.get(a, a) for a in argv]
-        diff = json.loads(run(gedcom_check, argv))["diff"]
+        diff = json.loads(run(gedcom_check, argv + ["--json"]))["diff"]
         self.assertTrue(diff["new_privacy_review"])
         self.assertIn("new_uncited", diff)
 

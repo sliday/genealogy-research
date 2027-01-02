@@ -55,6 +55,11 @@ do not fit the events. Names a checked record without a source group once, with 
 Questions a parent link that turns round the parent and child of its claim. Notes name the lines of final-report.md that hold
 contact details, private links or the birth date of a living person, without the text. Register messages leave out the dates of
 people who can be living. Reads a marriage or death from a note in the margin of an older record as supported.
+Questions a row of online-changes.md that waits for a change whose claim or link is not Proven or Probable, a link left Unresolved
+beside a Proven claim about the same two people, a report sentence that states an open claim as a fact, and a section that
+calls a claim free of contradictions when its register row lists some. Leaves a row with a cell too many out of the checks, and says so.
+Reads dates spelled out in Portuguese. Compares a birth or death claim also with an event that cites no claim but shares its
+artifact. Notes name an old grade in research-state.md, and artifact rows with the same title and path.
 
 Also supports scaffolding a new case folder with --init (refuses to write inside
 this skill repository to keep private family data out of git checkouts).
@@ -187,7 +192,7 @@ TRANSLATED_GRADE_RE = re.compile(
     r"(?:udowodnion|dowiedzion|prawdopodobn|możliw|nierozstrzygnięt|niewyjaśnion|obalon)[yaei]|(?:доказан|подтвержд[её]н|вероятн|возможн|опровергнут|не решен|невыяснен)[а-я]{0,2}"
     r"|(?:доведен|підтверджен|ймовірн|імовірн|можлив|спростован|не вирішен|нез.ясован)[а-яі]{0,2}|bewiesen|nachgewiesen|wahrscheinlich|möglich|ungeklärt|ungelöst|widerlegt"
     r"|prouvée?|non résolue?|réfutée?|probad[oa]|posible|no resuelt[oa]|refutad[oa]|provat[oa]|probabile|possibile|irrisolt[oa]|non risolt[oa]|confutat[oa]"
-    r"|comprovad[oa]|provável|possível|bewezen|waarschijnlijk|mogelijk|onopgelost|weerlegd|prokázán[oay]?|pravděpodobn[ýáéě]|možn[ýáéá]|bevisad|sannolik|möjlig", re.I)
+    r"|comprovad[oa]|(?:não )?provad[oa]|provável|possível|não resolvid[oa]|por resolver|bewezen|waarschijnlijk|mogelijk|onopgelost|weerlegd|prokázán[oay]?|pravděpodobn[ýáéě]|možn[ýáéá]|bevisad|sannolik|möjlig", re.I)
 GRADE_ADVICE = ("Write Proven, Probable, Possible, Unresolved or Disproven. "
                 "Until then the audit skips the grade checks of this row.")
 VALID_CONFIDENCE = {"", "low", "moderate", "high"}
@@ -438,9 +443,14 @@ def first_five(items: Iterable[str]) -> str:
     return ", ".join(items[:5]) + (f" and {len(items) - 5} more" if len(items) > 5 else "")
 
 
+ROW_ID_RE = re.compile(r"[^\W\d_]{1,3}-[0-9]{1,6}")
+
+
 class Row(dict):
-    """CSV row that remembers its position in the file, counting the header as 1."""
+    """CSV row that remembers its position in the file, counting the header as 1, and the error about its extra fields with all its cells."""
     number = 0
+    shifted = ""
+    cells: tuple[str, ...] = ()
 
 
 def read_csv(path: Path, required: set[str], separator: str = ",") -> tuple[list[dict[str, str]], list[str]]:
@@ -477,15 +487,19 @@ def read_csv(path: Path, required: set[str], separator: str = ",") -> tuple[list
                 errors.append(f"{path.name}: missing required columns: {', '.join(missing)}")
             rows: list[dict[str, str]] = []
             for number, row in enumerate(reader, start=2):
+                shifted, cells = "", ()
                 # Spreadsheets leave rows of bare commas after the data.
                 if not any(row.values()) or None in row and not any(any(v) if isinstance(v, list) else v for v in row.values()):
                     continue
                 if None in row:
                     extra = row.pop(None)
                     if len(fields) + len(extra) > width:
-                        errors.append(
-                            f"{path.name}: line {reader.line_num} has more fields than header (unquoted comma?)"
-                        )
+                        cells = tuple((cell or "").strip() for cell in (*row.values(), *extra))
+                        # Before the comma, the cells are in place. Another ID column can hold a date or a name now.
+                        shifted = (f"{path.name}: line {reader.line_num} has more fields than header (unquoted comma?)"
+                                   + (f" in the row of {cells[0]}" if fields[0].strip() == primary_key and ROW_ID_RE.fullmatch(cells[0]) else "")
+                                   + ". Put the cell that holds the comma in quotation marks.")
+                        errors.append(shifted)
                     elif at := next((n for n, cell in enumerate(extra, len(fields) + 1) if cell.strip()), 0):
                         return [], [f"{path.name}: blank or duplicate CSV column: column {at} has no name, but line {reader.line_num} holds text there. "
                                     "Name the column, or move the text."]
@@ -500,6 +514,7 @@ def read_csv(path: Path, required: set[str], separator: str = ",") -> tuple[list
                     continue
                 rows.append(Row({k: (v or "").strip() for k, v in row.items()}))
                 rows[-1].number = number
+                rows[-1].shifted, rows[-1].cells = shifted, cells
             if width > len(fields) and not rows:
                 errors.append(f"{path.name}: blank or duplicate CSV column: column {len(fields) + 1} has no name. Remove the comma at the end of the header.")
             return rows, errors
@@ -1319,6 +1334,10 @@ def other_records_warning(
     return [f"{cid}: status {row.get('status', '')!r} rests only on records about other people: "
             f"{first_five(f'{aid} (about {first_five(people)})' for aid, people in named.items())}. "
             f"Check artifact_ids and the person_ids of each record, or name the record in {field} and say why it counts."]
+
+
+def names_kin(text: str) -> bool:
+    return bool(KIN_WORD_RE.search(text)) or any(map(ROMANCE_KIN_WORD_RE.fullmatch, re.findall(r"[^\W\d_]+", text)))
 
 
 def claim_ties(text: str, subjects: set[str], pair: set[str], person_ids: set[str]) -> bool:
@@ -2507,6 +2526,39 @@ def full_dates(written: str) -> list[tuple[int, int, int]]:
     return [parts for parts in found if 1 <= parts[1] <= 12 and 1 <= parts[2] <= 31]
 
 
+PORTUGUESE_NUMBERS = {word: value for value, words in (
+    *enumerate("um|hum dois tres quatro cinco seis sete|septe oito nove dez onze doze treze catorze|quatorze quinze dezasseis|dezesseis dezassete|dezessete dezoito dezanove|dezenove".split(), 1),
+    *zip(range(20, 100, 10), "vinte trinta quarenta cinquenta|cincoenta sessenta setenta oitenta noventa".split()),
+    *zip(range(100, 1000, 100), "cento duzentos trezentos quatrocentos quinhentos seiscentos setecentos oitocentos novecentos".split()), (1000, "mil")) for word in words.split("|")}
+# "Aos dezoito dias do mês de maio de mil novecentos e doze" in a parish register.
+SPELLED_DATE_RE = re.compile(
+    r"(?:(?:aos?|em|no|a)\s)?(?:dia\s)?([a-z0-9 ]{1,30}?)\s(?:dias?\s)?(?:do|de)\s(?:me[sz]\s(?:de|do)\s)?([a-z]{4,9})\s(?:do\sann?o\s)?de\s(mil(?:\s[a-z]{1,12}){0,8})[.,]?")
+
+
+def spelled_number(text: str) -> int:
+    """Read a number in Portuguese words, or return 0 for any other text."""
+    total, below = 0, 10000
+    for word in text.split():
+        if word != "e":
+            value = PORTUGUESE_NUMBERS.get(word, 0)
+            if not 0 < value < below:
+                return 0
+            total, below = total + value, 1000 if value == 1000 else 100 if value >= 100 else 10 if value >= 20 else 1
+    return 0 if text.endswith(" e") else total  # "mil novecentos e" lacks its end.
+
+
+def date_in_figures(written: str) -> str:
+    """Return a Portuguese date in words as "18 de maio de 1912", and any other text as it is."""
+    if len(written) > 160 or "mil" not in written.casefold():
+        return written
+    match = SPELLED_DATE_RE.fullmatch(" ".join(_fold(written).split()))
+    if not match or not month_number(match[2]):
+        return written
+    day = int(match[1]) if re.fullmatch("[0-9]{1,2}", match[1]) else 1 if match[1] == "primeiro" else spelled_number(match[1])
+    year = spelled_number(match[3])
+    return f"{day} de {match[2]} de {year}" if 1 <= day <= 31 and year >= 1500 else written
+
+
 # "March 1879", "w marcu 1879", "03.1879" and "1879-03". Martinmas and Mariä are no months, and Jul can be Christmas.
 MONTH_DATE_RE = re.compile(
     r"(?:(?:in|im|w|we|в|у|en|the)\s)?(?P<word>(?!mart[iy]n|marcin|mari|jul\s)[^\W\d_]{3,12})\.?,?\s(?:(?:of|de|del|do)\s)?(?P<year>[0-9]{4})"
@@ -2649,6 +2701,10 @@ ROMANCE_KIN_WORD_RE = re.compile(rf"(?!Neto)(?:{MORE_ROMANCE_KIN})", re.I)
 # "A tia Helena" and "A filha mais nova, Helena". In "o filho vive em Sofia" the word is a place.
 KIN_BEFORE_NAME_RE = re.compile(
     rf"\b(?:{MORE_ROMANCE_KIN})(?:\s(?:d[aeio]s?|del|della))?,?\s(?:(?!(?:em|en|in|a|à|ad|para|por|per|pour|nach|aus)\s)[^\W\d_]{{1,12}},?\s){{0,2}}$", re.I)
+# These relatives of a storyteller stand right before the first name.
+ELDER_BEFORE_NAME_RE = re.compile(
+    r"\b(?:cioci\w{1,3}|ciotk\w{1,3}|wuj\w{0,4}|stryj\w{0,4}|babci\w{1,3}|dziad\w{1,4}|kuzyn\w{0,4}|т[её]т\w{1,4}|тітк\w{1,3}|тітонь\w{1,3}|дяд\w{1,5}|бабушк\w{1,3}|дедушк\w{1,3}|бабус\w{1,3}|дідус\w{1,4}"
+    r"|tanten?|onkels?|oma|opa|cousine|kusine|vetter|nichte|neffe)\s$", re.I)
 # "Filho de Joaquim", but not the surname Neto da Silva.
 ROMANCE_KIN_OF_RE = re.compile(rf"(?:^[\W_]*|(?<![^\W\d_])(?=(?-i:[a-zà-öø-ÿ])))(?:{MORE_ROMANCE_KIN})\s(?:[^\W\d_]{{2,10}}\s){{0,2}}?d(?:[aeiou]s?|el|ella|ello)?(?:\s|['’])", re.I)
 
@@ -3507,6 +3563,60 @@ def is_late_baptism(event: dict[str, str]) -> bool:
     return False
 
 
+def events_without_link(events: Iterable[dict[str, str]], claims: Iterable[dict[str, str]], stays: Callable[[str], str]) -> dict[str, dict[str, str]]:
+    """Return the event of each birth or death claim that no event cites: the only event of this kind of the person, if it cites no claim and shares an artifact."""
+    events = list(events)
+    told = [(stays(subjects[0]), claim) for claim in claims if len(subjects := split_ids(claim.get("subject_person_ids", ""))) == 1 and claim.get("status", "").casefold() not in OPEN_GRADES]
+    subjects = {person for person, _ in told}
+    lived = [(person, row) for row in events if len(people := split_ids(row.get("person_ids", ""))) == 1 and (person := stays(people[0])) in subjects] if told else []
+    alone = {person for person, row in lived if not row.get("claim_ids") and row.get("artifact_ids")}
+    vital: dict[tuple[str, str], list[dict[str, str]]] = {}
+    for person, row in lived:
+        if person not in alone:
+            continue
+        kind = event_kind(row.get("event_type", ""))[0]
+        if (kind := EVENT_TYPE_WORDS.get(kind, kind)) in {"birth", "death"} and row.get("status", "").casefold() not in {"disproven", "contradicted"}:
+            vital.setdefault((person, kind), []).append(row)
+    found = {}
+    for person, claim in told if vital else ():
+        if person not in alone:
+            continue
+        fits = {kind: rows[0] for kind in ("birth", "death") if len(rows := vital.get((person, kind), ())) == 1 and not split_ids(rows[0].get("claim_ids", ""))
+                and not set(split_ids(rows[0].get("artifact_ids", ""))).isdisjoint(split_ids(claim.get("artifact_ids", "")))}
+        if fits and len(kinds := event_words(claim.get("claim_text", "")) & {"birth", "death", "marriage"}) == 1 and (row := fits.get(*kinds)):
+            found[claim.get("claim_id", "")] = row
+    for cid in {cid for row in events for cid in split_ids(row.get("claim_ids", ""))} if found else ():
+        found.pop(cid, None)
+    return found
+
+
+def words_of(names: Iterable[str]) -> set[str]:
+    return {_fold(word) for name in names for word in re.findall(r"[^\W\d_]{2,}", name)} - NAME_PARTICLES
+
+
+def people_by_word(names: Iterable[tuple[str, str]]) -> dict[str, set[str]]:
+    """Return the IDs of the people whose names hold each word, from pairs of ID and name."""
+    found: dict[str, set[str]] = {}
+    for pid, name in names:
+        for word in words_of([name]):
+            found.setdefault(word, set()).add(pid)
+    return found
+
+
+def names_another(text: str, own: Iterable[str], living: dict[str, set[str]], strangers: bool = True) -> bool:
+    """Say whether a text can name somebody besides the people with the names `own`: one of the words `living` from the names of others.
+    With `strangers`, also if all its words from `own` fit one of these others, a relative, or a capitalized word that is no month, event, grade or place after "in"."""
+    known, before = words_of(own) | NAME_PARTICLES, ""
+    for word in re.findall(r"[^\W_]+(?:-[0-9]+)?", text):
+        plain = _fold(word)
+        if plain not in known and word.isalpha() and (plain in living or strangers and word[0].isupper() and before not in PLACE_WORDS
+                                                      and word.casefold() not in GPS_STATUSES and not month_number(word.casefold()) and not event_word(word)):
+            return True
+        before = word.casefold()
+    shared = [living.get(word, set()) for word in words_of([text]) & known]
+    return strangers and (bool(shared and set.intersection(*shared)) or names_kin(re.sub(r"\b(?:marri|wed|ślub|брак|шлюб|heirat|verheirat)\w*", "", text, flags=re.I)))
+
+
 def audit_events(
     rows: list[dict[str, str]], person_ids: set[str], place_ids: set[str],
     artifact_by_id: dict[str, dict[str, str]], claim_by_id: dict[str, dict[str, str]],
@@ -3547,11 +3657,16 @@ def audit_events(
     ranks_of: dict[tuple[str, str], int] = {}
     today = datetime.now().strftime("%Y-%m-%d")
     dated_claims: dict[str, list[dict[str, str]]] = {}
+    rewritten: dict[int, str] = {}  # The place in errors and the event of each date that a spreadsheet changed.
     hidden = maybe_living or {}
 
     def secret(people: Iterable[str], *days: str) -> bool:
         """Say whether a message must leave out these dates of these people."""
         return keeps_private(["living" if pid in alive else hidden.get(pid, "") for pid in people], *days)
+
+    @lru_cache(maxsize=None)
+    def living_words() -> dict[str, set[str]]:
+        return people_by_word((pid, (labels or {}).get(pid, "")) for pid in {*alive, *hidden})
 
     people_at: dict[str, list[str]] = {}
 
@@ -3604,6 +3719,8 @@ def audit_events(
                     raise ValueError
                 datetime.fromisoformat((date_sorted + "-01-01")[:10])
             except ValueError:
+                if SPREADSHEET_DATE_RE.fullmatch(date_sorted):
+                    rewritten[len(errors)] = eid
                 shown = "" if secret(people, date_sorted, today) else f" {date_sorted!r}" if len(date_sorted) <= 40 else f" {date_sorted[:40] + '...'!r}"
                 errors.append(f"{eid}: date_sorted{shown} must be a real date as YYYY, YYYY-MM or YYYY-MM-DD"
                               + (". A spreadsheet can rewrite dates like this. Format the column as text and restore the date from date_as_written."
@@ -3613,13 +3730,14 @@ def audit_events(
                     private = secret(people, date_sorted, row.get("date_as_written", ""))
                     warnings.append(f"{eid}: " + ("calendar is Julian, but date_sorted is not the Gregorian form of the day in date_as_written. Review both dates." if private else fault))
                 future = (date_sorted + "-01-01")[:10] > today
-                if written_year_differs(row.get("calendar", ""), row.get("date_as_written", ""), date_sorted):
-                    private = secret(people, date_sorted, row["date_as_written"])
+                in_figures = date_in_figures(row.get("date_as_written", ""))
+                if written_year_differs(row.get("calendar", ""), in_figures, date_sorted):
+                    private = secret(people, date_sorted, in_figures)
                     warnings.append((f"{eid}: date_sorted has another year than date_as_written" if private else
                                      f"{eid}: date_sorted {date_sorted} has another year than date_as_written {row['date_as_written'][:80]!r}")
                                     + ". Review both, or note the reason in calendar.")
-                elif part := written_day_differs(row.get("calendar", ""), row.get("date_as_written", ""), date_sorted):
-                    private = secret(people, date_sorted, row["date_as_written"])
+                elif part := written_day_differs(row.get("calendar", ""), in_figures, date_sorted):
+                    private = secret(people, date_sorted, in_figures)
                     warnings.append((f"{eid}: date_sorted has another {part} than date_as_written" if private else
                                      f"{eid}: date_sorted {date_sorted} has another {part} than date_as_written {row['date_as_written']!r}")
                                     + ". Review both, or name the calendar in calendar.")
@@ -3737,12 +3855,23 @@ def audit_events(
                 f"{eid}: status {status_raw!r} has no direct original record with provenance & locator"
                 + no_direct_note(backing, artifact_by_id, "notes")
             )
+    if len(rewritten) > 2:
+        first = min(rewritten)
+        errors[first] = (f"{len(rewritten)} events ({first_five(rewritten.values())}): date_sorted must be a real date as YYYY, YYYY-MM or YYYY-MM-DD. "
+                                  "A spreadsheet can rewrite dates like this. Format the column as text and restore the date from date_as_written.")
+        errors = [text for at, text in enumerate(errors) if at == first or at not in rewritten]
+    for cid, row in events_without_link(rows, claim_by_id.values(), lambda pid: (merged or {}).get(pid) or pid).items():
+        dated_claims.setdefault(cid, []).append(row)
     for cid, found in dated_claims.items():
         subjects = set(split_ids(claim_by_id[cid].get("subject_person_ids", "")))
         if len(found) == 1 and not (subjects and subjects.isdisjoint(split_ids(found[0].get("person_ids", "")))):
             if day := day_beside_event(claim_by_id[cid].get("claim_text", ""), found[0], labels or {}, subjects):
                 eid = found[0].get("event_id") or "its event"
-                warnings.append((f"{cid}: claim_text gives another date than {eid} in event-register.csv. " if secret([*subjects, *split_ids(found[0].get("person_ids", ""))], day, found[0]["date_sorted"]) else
+                people = [*subjects, *split_ids(found[0].get("person_ids", ""))]
+                new = not found[0].get("claim_ids")
+                private = secret(people, day, found[0]["date_sorted"]) or new and keeps_private(["unknown"], day, found[0]["date_sorted"]) or names_another(
+                    claim_by_id[cid].get("claim_text", ""), [(labels or {}).get(pid, "") for pid in people], living_words(), new)
+                warnings.append((f"{cid}: claim_text gives another date than {eid} in event-register.csv. " if private else
                                  f"{cid}: claim_text gives {day}, but {eid} in event-register.csv has {found[0]['date_sorted']}. ") +
                                 "Check which date the record gives, and correct the other one.")
     for pid, eid in buried.items():
@@ -4211,6 +4340,8 @@ RANGE_GRADE_RE = re.compile(
 RANGE_START_RE = re.compile(rf"[0-9]{MARKS}\s{{0,3}}(?:[{DASHES}-]|\.{{2,3}}|…|(?:to|do|bis|по|до)\s)\s{{0,3}}{MARKS}[^\W\d_]{{1,4}}-?[0-9]")
 OLD_GRADE_RE = re.compile(r"\b(?:old|previous|prior|former|earlier|initial|candidate)\s+(?:status|grade)\b", re.I)
 STATUS_LABEL = r"(?:(?:current|new|final|evidence|gps|claim|relationship|proof)[ _]+)?(?:status|grade)"
+STATUS_IN_OTHER_LANGUAGE_RE = re.compile(
+    r"(?:estado|situação|estatuto|estatus|statut|stato|stan|ocena|статус|стан|оценка|оцінка|einstufung|bewertung|beurteilung)(?: a(?:c?tual|ctuel|ttuale))?")
 SECTION_STATUS_RE = re.compile(rf"{MARKS}({STATUS_LABEL}){MARKS}\s*:{MARKS}\s*(.*)", re.I)
 LIST_MARK_RE = re.compile(r"(?:[-*+]\s+|>\s*)+")
 # An archive can number a fond like a register ID: "fond R-9401, op. 1" or "R-9401/1/57".
@@ -4522,8 +4653,8 @@ def lines_of_next_ids(lines: list[str]) -> set[int]:
     return found
 
 
-def state_notes(text: str, known_ids: dict[str, set[str]], search_prefix: str, spans: dict[str, tuple[int, int]] | None = None) -> list[str]:
-    """Name the unknown IDs and the marks of an AI chat in research-state.md. Skip code and comments."""
+def without_code(text: str) -> str:
+    """Return a Markdown text with blank lines in place of its code and comments."""
     def blank(part: str) -> str:
         return "\n" * part.count("\n")
 
@@ -4533,7 +4664,149 @@ def state_notes(text: str, known_ids: dict[str, set[str]], search_prefix: str, s
     while (start := text.find("<!--", at)) >= 0 and (end := text.find("-->", start)) >= 0:
         kept += text[at:start], blank(text[start:end])
         at = end + 3
-    text = "".join(kept) + text[at:]
+    return "".join(kept) + text[at:]
+
+
+# A sentence with such a word can tell an old grade, a goal or a question.
+NOT_NOW_RE = re.compile(
+    r"\b(?:until|before|old|previous\w*|former\w*|earlier|history|changed?|fell|raised?|lowered|downgraded|upgraded|from\W{1,4}(?:proven|probable|possible|unresolved|disproven)|to (?:reach|make|be)|if|when|once|could|would|may|might|not|never|goal|aim"
+    r"|poprzedni\w*|wcześniej\w*|dawn(?:iej|y)|прежн\w*|раньше|ранее|попередн\w*|раніше|früher\w*|vorher\w*|bisher\w*|ancien\w*|avant|antes|anterior\w*|prima)\b|→|->", re.I)
+# "C-1 was Proven" tells an old grade. "Jan was born in 1870 [C-1: Proven]" does not.
+WAS_RE = re.compile(r"\b(?:was|were|had|było?|był[ay]?|был[аои]?|бу(?:в|ла|ло|ли)|war|était|era|foi|estava|fue)\b", re.I)
+WAS_GRADE_RE = re.compile(rf"(?:{WAS_RE.pattern})\W{{0,4}}(?:\w{{1,8}}\W{{1,4}}){{0,2}}(?:{'|'.join(sorted(GPS_STATUSES))})|(?<![\w-])[A-Z]-[0-9]+\W{{1,4}}(?:{WAS_RE.pattern})", re.I)
+# A heading or a label with such a word stands over old grades or open questions.
+PAST_LABEL_RE = re.compile(
+    r"\b(?:past|outdated|superseded|obsolete|archived?|log|sessions?|questions?|open|doubt\w*|antig\w*|passad\w*|histór\w*|dawne|stare|poprzed\w*|minion\w*|precedent\w*|précédent\w*|passat\w*|passé\w*|pasad\w*|previ[oa]s?|prévi[oa]s?|vecchi\w*|velh[oa]s?|viej[oa]s?|prior|last|legacy|alte[rns]?|vorherig\w*|vergangen\w*|vorig\w*|eerdere|oude|předchoz\w*|dřívější\w*|предыдущ\w*|прошл\w*|минул\w*|histori\w*|истори\w*|історі\w*|старые|старі)\b|\?", re.I)
+WORK_YEAR_RE = re.compile(r"(?<![0-9])20[0-9]{2}(?![0-9])")
+
+
+def tells_past(label: str) -> bool:
+    label = re.sub(r"\bfamily history\b", "", label, flags=re.I)
+    return any(pattern.search(label) for pattern in (OLD_LIST_RE, NOT_NOW_RE, WAS_RE, PAST_LABEL_RE))
+
+
+def not_now(said: str) -> bool:
+    return bool(NOT_NOW_RE.search(said)) or bool(WAS_RE.search(said)) and (not CLAIM_TAG_RE.search(said) or bool(WAS_GRADE_RE.search(said)))
+
+
+def state_grades(text: str, statuses: dict[str, str]) -> list[str]:
+    """Name in one note the grades in research-state.md that differ from the registers.
+
+    A dated line tells history. Under "Resume Point" it does so only if the sheet has a later date.
+    """
+    lines = without_code(text).splitlines()
+    folded = "\n".join(lines).casefold()
+    grades = [grade for grade in GPS_STATUSES if grade in folded]
+    if not grades:
+        return []
+    if "20" in folded:
+        plain = [re.sub(r"(?<![\w-])[A-Z]-[0-9]+(?![\w-])", "", line) if "20" in line else "" for line in lines]  # C-2001 is no year.
+        dated = [bool(line) and bool(WORK_YEAR_RE.search(line)) for line in plain]
+        days = {n: max((day for match in FIND_DATE_RE.finditer(plain[n]) for day in full_dates(match[0]) if day[0] >= 2000), default=None) for n, found in enumerate(dated) if found}
+    else:
+        dated, days = [False] * len(lines), {}
+    last = max(filter(None, days.values()), default=None)
+    # Most lines of a long sheet give no grade. Keep the others with their neighbors, headings, labels and tables.
+    kept = {n for n, line in enumerate(lines) if line and (line[0] in "#|" or line[-1] in ":*_" and line.endswith((":", ":**", ":*", ":__")))}
+    for grade in grades:
+        n, last_at, at = 0, 0, folded.find(grade)
+        while at >= 0:
+            n += folded.count("\n", last_at, at)
+            kept.update(range(max(0, n - 2), min(len(lines), n + 3)))
+            last_at, at = at, folded.find("\n", at)
+            at = folded.find(grade, at) if at >= 0 else -1
+    resume, old, label = False, {}, False
+    shown: list[str] = []
+    numbers: list[int] = []
+    before = ""
+    for n in sorted(kept):
+        line = lines[n]
+        if numbers and numbers[-1] != n:
+            shown.append("")
+            numbers.append(n)
+        if level := re.match(r"#{1,6}(?=\s)", line):
+            resume = bool(re.search(r"\bresume\b", line, re.I))
+            old = {depth: value for depth, value in old.items() if depth < len(level[0])} | {len(level[0]): tells_past(line) or not resume and dated[n]}
+            label = False
+        elif line.startswith("|"):
+            if not before.startswith("|"):
+                label = label or tells_past(line)
+        elif line.rstrip("*_ ").endswith(":"):
+            label = tells_past(line)
+        elif line.strip() and n and not lines[n - 1].strip() and not re.match(r"\s*(?:[-*+]|\d{1,3}[.)])\s", line):
+            label = False
+        if line.strip():
+            before = line
+        if label or any(old.values()) or (days.get(n) and days[n] < last if resume else dated[n]):
+            line = ""
+        elif not_now(line):
+            line = " ".join("" if not_now(part) else part for part in re.split(r"(?<=[.!?])\s+", line))
+        shown.append(line)
+        numbers.append(n + 1)
+    found: dict[str, str] = {}
+    for error in audit_markdown_report("\n".join(shown), {}, {item: status for item, status in statuses.items() if status})[0]:
+        if (match := re.match(r"final-report\.md:(\d+): (\S+) is '([\w-]+)' in report, but '([\w-]+)' in register$", error)) and match[2] in shown[int(match[1]) - 1].translate(DASH_FOLD):
+            found.setdefault(match[2], f"{match[2]} is {match[3].capitalize()} on line {numbers[int(match[1]) - 1]}, but {match[4].capitalize()} in the register")
+    said = [*found.values()][:5]
+    return [f"research-state.md: {', and '.join(said)}{f', and {len(found) - 5} more' if len(found) > 5 else ''}. "
+            f"Correct the grade{'s' if len(found) > 1 else ''} in the sheet, before a new session starts from this file."] if found else []
+
+
+STATE_LABEL_RE = re.compile(r"(?:state|status|estado|estatuto|situação|stan|статус|состояние|стан|stand)\b")
+WAITING_RE = re.compile(r"(?<!\bas )(?<!\bwie )(?<!\bjak )(?<!\bкак )(?<!\bяк )(?<!\bcomo )(?<!\bcome )(?<!\bcomme )(?:approv|plan(?=\w)|aprov|autoriz|zatwierdz|zaakcept|одобр|утвержд|заплан|схвал|genehmig|geplant)", re.I)
+# "refused, then approved" gives a second state. "saved as the user approved" gives one.
+NEXT_STATE_RE = re.compile(r"[,;:./→>|]|\s[–—-]\s|\b(?:then|now|but|and|again|later|potem|teraz|ale|затем|потом|теперь|но|потім|тепер|але|dann|jetzt|aber|depois|agora|mas|luego|ahora)\b", re.I)
+TIME_LABEL_RE = re.compile(r"(?:time|date|when|data|hora|czas|kiedy|дата|время|час|datum|zeit)\b")
+# A change in another state still waits, unless its row has a time.
+CLOSED_STATE_RE = re.compile(
+    r"(?<!\w)(?<!\bnot )(?<!\byet )(?<!\bbe )(?<!\bnie )(?<!\bне )(?<!\bnão )(?<!\bnicht )(?:refus|declin|reject|drop|cancel|withdr|revert|saved|done|applied|read\b|recus|rejeit|cancel|guardad|gravad|feit|lid|relid|descart|rechaz|odrzuc|odmow|zapisan|cofnię|anulow|odczyt"
+    r"|отказ|отклон|отмен|сохран|сделан|прочит|відмов|відхил|скасов|збереж|зроблен|abgelehnt|verworfen|gespeichert|erledigt|geprüft|storniert)", re.I)
+
+
+def online_change_warnings(text: str, statuses: dict[str, str], behind: dict[str, list[str]] | None = None) -> list[str]:
+    """Question each row of online-changes.md that waits for a change, unless each claim and link that it names is Proven or Probable. `behind` gives the claims of a link."""
+    header: list[str] = []
+    found: dict[str, list[int]] = {}
+    lines = without_code(text).splitlines() if "|" in text else []
+    prefixes = {"C-", "R-", *map(_id_prefix, statuses)}
+    for number, line in enumerate(lines, 1):
+        if "|" not in line:
+            header = []
+            continue
+        cells = [cell.strip(" *_`") for cell in re.split(r"(?<!\\)\|", line.strip().removeprefix("|").removesuffix("|"))]
+        if number < len(lines) and "|" in lines[number] and re.fullmatch(r"[\s|:-]*-[\s|:-]*", lines[number]):
+            header = [cell.casefold() for cell in cells]
+            continue
+        at, when = (next((i for i, label in enumerate(header) if pattern.match(label) and i < len(cells)), None) for pattern in (STATE_LABEL_RE, TIME_LABEL_RE))
+        if at is None:
+            continue
+        # The last word of the cell counts: "refused, then approved" waits. In "saved (approved 9 Nov)" the brackets tell the past.
+        for state in (re.sub(r"\([^()]*\)", " ", cells[at]), cells[at]):
+            closed = max((match.end() for match in CLOSED_STATE_RE.finditer(state)), default=0)
+            following = NEXT_STATE_RE.search(state, closed) if closed else None
+            waiting = max((match.end() for match in WAITING_RE.finditer(state) if match.start() < closed or not closed or following and following.start() < match.start()), default=0)
+            if closed or waiting:
+                break
+        if closed > waiting or not waiting and when is not None and re.search("[0-9]", cells[when]):
+            continue
+        named = [item for item in dict.fromkeys(re.findall(r"[\w-]+", line.translate(DASH_FOLD))) if item in statuses or ROW_ID_RE.fullmatch(item) and _id_prefix(item) in prefixes]
+        for item in dict.fromkeys([*named, *(cid for rid in named for cid in (behind or {}).get(rid, ()))]):
+            if statuses.get(item, "").casefold() not in CORROBORATED_STATUSES | SINGLE_CHAIN_STATUSES:
+                found.setdefault(item, []).append(number)
+    warnings = []
+    for item, rows in found.items():
+        several = len(rows) > 1
+        where = f"lines {', '.join(map(str, rows[:-1]))} and {rows[-1]} wait for changes" if several else f"line {rows[0]} waits for a change"
+        grade = statuses.get(item, "")
+        warnings.append(f"online-changes.md: {where} in the online tree, but "
+                        + (f"the grade of {item} in the register is {grade.capitalize()}. " if grade and grade.casefold() in GPS_STATUSES | VALID_STATUSES else f"the registers give no grade for {item} that the audit can read. ")
+                        + f"Do not make {'these changes' if several else 'this change'}. Set the row{'s' if several else ''} back to planned and ask the user again, or drop {'them' if several else 'it'}.")
+    return warnings
+
+
+def state_notes(text: str, known_ids: dict[str, set[str]], search_prefix: str, spans: dict[str, tuple[int, int]] | None = None) -> list[str]:
+    """Name the unknown IDs and the marks of an AI chat in research-state.md. Skip code and comments."""
+    text = without_code(text)
     lines = text.split("\n")
     if spans := spans or {}:
         number_re = re.compile(rf"(?<![\w-])({'|'.join(map(re.escape, spans))})([0-9]{{1,9}})(?![\w-])")
@@ -4623,7 +4896,7 @@ def audit_markdown_report(
     valid_lower = VALID_STATUSES - {""}
     by_key: dict[str, list[str]] = {}
     odd_ids: set[str] = set()
-    section_id = ""
+    section_id = section_heading = ""
     section_checked = False
     path_ids: list[str] = []
     other_item = False
@@ -4677,7 +4950,7 @@ def audit_markdown_report(
         return found
 
     def compare(item: str, shown: str) -> None:
-        if shown.casefold() != statuses[item].casefold():
+        if shown.casefold() != statuses[item].casefold() and statuses[item].casefold() in VALID_STATUSES:
             message = (
                 f"final-report.md:{line_no}: {item} is {shown or '(blank)'!r} in report, "
                 f"but {statuses[item] or '(blank)'!r} in register"
@@ -4691,10 +4964,13 @@ def audit_markdown_report(
 
     def compare_path(shown: str) -> None:
         """Take the weakest link as the ceiling. Only a disproven link makes the path Disproven."""
-        ranks = {item: LINK_RANK.get(statuses[item].casefold(), 0) for item in path_ids}
-        weakest = min(path_ids, key=ranks.__getitem__)
+        ranks = {item: LINK_RANK.get(statuses[item].casefold(), 0) for item in path_ids if statuses[item].casefold() in VALID_STATUSES}
+        if not ranks:
+            return
+        weakest = min(ranks, key=ranks.__getitem__)
         rank = LINK_RANK[shown.casefold()]
-        if rank > ranks[weakest] or rank < 0 <= ranks[weakest]:
+        # A link whose grade the audit cannot read can be weaker, but no stronger than the weakest of the others helps.
+        if rank > ranks[weakest] or rank < 0 <= ranks[weakest] and len(ranks) == len(path_ids):
             report_errors.append(f"final-report.md:{line_no}: the path is {shown!r} in report, but its weakest link {weakest} is "
                                  f"{statuses[weakest] or '(blank)'!r} in register")
 
@@ -4876,6 +5152,7 @@ def audit_markdown_report(
         if HEADING_RE.match(stripped):
             heading_ids = ids_in(stripped)
             section_id = heading_ids[0] if heading_ids else ""
+            section_heading = stripped.translate(DASH_FOLD)
             path_ids = path_links(stripped, section_id, relationships or {})
             section_checked = other_item = False
             grade = HEADING_GRADE_RE.search(stripped.rstrip("#*_` "))
@@ -4986,7 +5263,8 @@ def audit_markdown_report(
             grade = re.match(r"[`*_]*([\w-]+)[`*_]*\s*(\??)", english_grade(unbracketed(m[3])))
             value = grade[1].strip("_") if grade else ""
             if not grade or grade[2] or value.casefold() not in valid_lower:
-                if current:
+                if current or STATUS_IN_OTHER_LANGUAGE_RE.fullmatch(label) and TRANSLATED_GRADE_RE.match(said := m[3].strip("*_` ")) and re.match(
+                        rf"#+\s[*_`\[]{{0,5}}{re.escape(section_id)}(?![\w-])", section_heading) and not re.match(r"\w", said[TRANSLATED_GRADE_RE.match(said).end():]):
                     quoted, advice = grade_help(section_id, m[3].strip("*_` "))
                     report_errors.append(f"final-report.md:{line_no}: {section_id} has an unrecognized section status{quoted}{advice}.")
                 continue
@@ -4995,7 +5273,7 @@ def audit_markdown_report(
                 compare_path(value)
                 continue
             expected = statuses[section_id]
-            if value.casefold() != expected.casefold():
+            if value.casefold() != expected.casefold() and expected.casefold() in VALID_STATUSES:
                 report_errors.append(
                     f"final-report.md:{line_no}: {section_id} is {value!r} in report, "
                     f"but {expected or '(blank)'!r} in register"
@@ -5732,6 +6010,36 @@ ACT_ROLE_RE = re.compile(r"\b(?:god\w+|witness\w*|informant|sponsor|declarant|mi
 SAINT_WORDS = set(map(_fold, "św święta święty świętej świętego st saint sankt sant santa santo san são sainte св святая святой святого святая свята святий святої sv svatá svatý".split()))
 
 
+# The life of the person right after the name: "(1850-1920)", ", 1850-1920", "(b. 1850)" and "*1850".
+LIFE_AFTER_NAME_RE = re.compile(
+    rf"[\s,]{{0,3}}(?:\(\s?(?P<a>[0-9]{{4}})\s?[{DASHES})-]|(?P<b>[0-9]{{4}})\s?[{DASHES}-]\s?[0-9]{{4}}(?![0-9])"
+    rf"|[(\s]{{0,2}}(?:[*†]|(?:b|d|ur|zm|geb|gest|род|ум|нар|пом|р|n|f|m|née?|nat[oa])\b\.?)\s?(?P<c>[^;!?|()]{{0,24}}?[0-9]{{4}})(?![0-9]))", re.I)
+LIFE_VERB_RE = re.compile(
+    r"[\s,(]{0,3}(?:(?:who|she|he|was|wurde|została|foi|была|була|fue|fu|est|è)\s){0,2}(?P<verb>[^\W\d_]{2,20})(?P<c>\s[^;!?|()]{0,30}?[0-9]{4})(?![0-9])")
+LIFE_WORD_RE = re.compile(
+    r"die[ds]\b|dead\b|death|married|wed\b|buried|zmar|umar|pochow|умер|сконч|похорон|помер|похов|gestorb|starb|verst|heirat|begrab|falec|morr|sepult|cas(?:ou|ada)|muri|mort|falle|déc|sposat|épou", re.I)
+YEAR_LINKS = set("in on at the of about around circa c ca abt się w we dnia dn roku r dne v в во у р року року́ im am um no na em a o de do dia del el en le la il nel około ok около близько etwa vers".split())
+
+
+def own_life(after: str) -> int:
+    """Return the year of the birth, marriage or death that the words right after a name give for that person, or 0. Any other word before the year leaves it open."""
+    surnames = re.match(r"(?:\s(?:d[aeo]s?\s)?[A-ZÀ-ÖØ-ÞĄĆĘŁŃŚŹŻА-ЯЁІЇЄҐ][\w'’-]{1,20}){1,3}", after)
+    if after.isupper():
+        # In capitals, the verb looks like a surname.
+        words = [0, *(match.end() for match in re.finditer(r"\s[^\W\d_]{2,20}(?=\s)", after[:60]) if not re.search(r"\b(?:WHO|SHE|HE|THAT)\b", after))][:3]
+        return next(filter(None, (own_life(after[at:].lower()) for at in words)), 0)
+    after = after[surnames.end():] if surnames else after
+    match = LIFE_AFTER_NAME_RE.match(after)
+    if not match and (match := LIFE_VERB_RE.match(after)) and not (BIRTH_WORD_RE.match(match["verb"]) or LIFE_WORD_RE.match(match["verb"])):
+        return 0
+    if not match:
+        return 0
+    words = re.findall(r"[^\W\d_]+", match["c"] or "")
+    if any(not month_number(word.casefold()) and word.casefold() not in YEAR_LINKS for word in words) or re.search(r"[^\W\d_]{3}\.\s", match["c"] or ""):
+        return 0
+    return int(re.search(r"[0-9]{4}", match[0])[0])
+
+
 def first_name_note(
     name: str, text: str, line_of: Callable[[int], int], maybe_living: Iterable[dict[str, str]], named: set[str], persons: Iterable[dict[str, str]], words_in: set[str],
 ) -> list[str]:
@@ -5765,17 +6073,19 @@ def first_name_note(
         for match in re.finditer(rf"(?<![\w/@#=.-])(?:{re.escape(first)}|{re.escape(first.upper())})(?![\w/@=-]|\.\w)", text):
             before = text[max(0, match.start() - 60):match.start()].rpartition("\n")[2]
             after = text[match.end():match.end() + 40].partition("\n")[0]
+            kin = bool(KIN_WORD_RE.search(before[-30:]) or KIN_BEFORE_NAME_RE.search(before) or ELDER_BEFORE_NAME_RE.search(before))
             following = re.match(r"\s{1,3}([^\W\d_][\w'’-]*)", after)
+            if kin and following and match[0].isupper() and following[1].isupper() and not re.search(rf"(?<!\w){re.escape(_fold(following[1]))}(?!\w)", others):
+                following = None  # In capitals, "SAYS" looks like a surname.
             if following and following[1] in SURNAME_PARTICLES:
                 following = re.match(r"(?:\s{1,3}[^\W\d_]{2,5}){1,2}\s{1,3}([^\W\d_][\w'’-]*)", after) or following
             if following and following[1][0].isupper() and not any(word.startswith(_fold(following[1])) for word in own):
                 strict = True  # The report names another person with this first name.
                 continue
-            kin = bool(KIN_WORD_RE.search(before[-30:]) or KIN_BEFORE_NAME_RE.search(before))
             if places and not kin:
                 continue  # Only the first place counts.
             last = re.search(r"([^\W\d_][\w'’-]*)\.?\s{1,3}$", before)
-            if last and last[1][0].isupper() and not (last[1].casefold() in OPENING_WORDS or _fold(last[1]) in TITLE_WORDS | own or KIN_WORD_RE.fullmatch(last[1]) or ROMANCE_KIN_WORD_RE.fullmatch(last[1])):
+            if last and last[1][0].isupper() and not (last[1].casefold() in OPENING_WORDS or _fold(last[1]) in TITLE_WORDS | own or ELDER_BEFORE_NAME_RE.search(before) or KIN_WORD_RE.fullmatch(last[1]) or ROMANCE_KIN_WORD_RE.fullmatch(last[1])):
                 continue
             if re.search(r"[0-9]\.?\s$", before) or re.match(r"\.?\s[0-9]", after):
                 continue  # Jan can be a month.
@@ -5783,6 +6093,8 @@ def first_name_note(
             old = re.search(r"(?<![\w-])([0-9]{4})(?![0-9])[^.;|]*$", before)
             if last and _fold(last[1]) in SAINT_WORDS or old and int(old[1]) < datetime.now(timezone.utc).year - 110 and (not kin or ACT_ROLE_RE.search(before[-30:])):
                 continue
+            if kin and not ACT_ROLE_RE.search(before[-30:]):
+                year = re.search("([0-9]{4})", str(own_life(after)))  # "Aunt Zofia says 1882" is about today.
             if year and re.match(r"\s(?:keeps|has|holds|owns)\s", after):
                 year = None  # "Zofia keeps the act of 1882" is about today.
             if last and last[1] in BEFORE_PLACES and after[:2] not in {"'s", "’s"} or year and int(year[1]) < datetime.now(timezone.utc).year - 110:
@@ -5875,7 +6187,7 @@ def latest_birth_year(born: str) -> int:
         years += [range_end(int(start), short) for start, short in spans.findall(rest)]
         # Another short number can be the end of a range too: "1890 to 30".
         if re.search(r"(?<![0-9])[0-9]{1,2}(?![0-9])", spans.sub(" ", rest)) or any(
-                word == "maybe" or not (word in BIRTH_WORDS or month_number(word) or CALENDAR_NAME_RE.fullmatch(word))
+                word in ("maybe", "después", "despues", "desde", "après", "apres", "aprés") or not (word in BIRTH_WORDS or month_number(word) or CALENDAR_NAME_RE.fullmatch(word))
                 for word in re.findall(r"[^\W0-9_]+", DECADE_RE.sub(" ", text))):
             return 0
     # The Islamic year 1340 is 1921.
@@ -5946,6 +6258,26 @@ def entered_twice(persons: list[dict[str, str]], left: set[str]) -> list[str]:
     return [f"person-register.csv: {'; '.join(first_five(ids) for ids in found[:5])}{f' and {len(found) - 5} more groups' if len(found) > 5 else ''}: "
             "these rows give the same name and birth. If they describe one person, write merged into ID in candidate_status of the row that leaves. "
             "If not, name the other person in notes and say how they differ."] if found else []
+
+
+def leads_entered_twice(artifacts: list[dict[str, str]]) -> list[str]:
+    """Name the artifacts with one title and one path. Two people, dates or references, or a row that names the other one, settle the pair."""
+    groups: dict[tuple[str, str], dict[str, dict[str, str]]] = {}
+    paths = [" ".join(row.get("source_url_or_path", "").split()).casefold() for row in artifacts]
+    several = Counter(paths)
+    for path, row in zip(paths, artifacts):
+        if several[path] > 1 and path and (title := " ".join(row.get("source_title", "").split()).casefold()) and row.get("artifact_id") and not REJECTED_RE.match(row.get("status", "")):
+            groups.setdefault((title, path), {})[row["artifact_id"]] = row
+    found = []
+    for group in groups.values():
+        if len(group) < 2:
+            continue
+        ids = [aid for aid, row in group.items() if not (said := f"{row.get('reliability_notes', '')} {row.get('access_notes', '')} {row.get('summary', '')}").strip()
+               or not any(word != aid and word in group for word in re.findall(r"[\w-]+", said.translate(DASH_FOLD)))]
+        if len(ids) > 1 and not any(len({group_key(row[field]) for aid in ids if (row := group[aid]).get(field)}) > 1 for field in ("person_ids", "record_date", "archival_reference")):
+            found.append(ids)
+    return [f"artifact-register.csv: {'; '.join(map(first_five, found[:5]))}{f' and {len(found) - 5} more groups' if len(found) > 5 else ''}: these rows give the same source_title and source_url_or_path. "
+            "If they record one entry, count it once: keep one row and move the other IDs to it. If not, name the other ID in reliability_notes and say how they differ."] if found else []
 
 
 def rows_entered_twice(events: list[dict[str, str]], relationships: list[dict[str, str]]) -> list[str]:
@@ -6594,6 +6926,25 @@ def born_to_kin(before: str, person: dict[str, str]) -> bool:
     return bool(kin) and not ((rest := re.findall(r"[\w-]+", before[kin.end():].casefold())) and rest[0] in own)
 
 
+def doubtful_claims(rows: Iterable[Row], person_by_id: dict[str, dict[str, str]]) -> dict[str, dict[str, str]]:
+    """Return claims for the privacy review from rows with a cell too many: each living person in any cell, with the text before the comma and the whole text."""
+    found = {}
+    for row in rows:
+        people = [pid for cell in row.cells for pid in split_ids(cell) if possibly_living(person_by_id.get(pid, {"living_status": "deceased"})) == "living"]
+        whole = " ".join(cell for cell in row.cells if not ROW_ID_RE.fullmatch(cell))
+        for cid in {row.get("claim_id", ""), *(cell for cell in row.cells if re.fullmatch(r"[^\W\d_]{1,9}-?[0-9]{1,9}", cell))} - {"", *people} if people else ():
+            found[cid] = dict(subject_person_ids=";".join(people), claim_text=row.get("claim_text", ""))
+            # The key with a space is no ID that a report can cite.
+            found.update({f"{cid} {n} {pid}": dict(subject_person_ids=pid, claim_text=text) for pid in people for n, text in enumerate((row.get("claim_text", ""), whole))})
+    return found
+
+
+def doubtful_events(rows: Iterable[Row], person_by_id: dict[str, dict[str, str]]) -> list[dict[str, str]]:
+    """Return birth events for the privacy review from rows with a cell too many."""
+    return [dict(person_ids=pid, event_type="birth", date_as_written=", ".join(cell for cell in row.cells if not ROW_ID_RE.fullmatch(cell)))
+            for row in rows if any(event_kind(cell)[0] == "birth" for cell in row.cells) for cell in row.cells for pid in split_ids(cell) if pid in person_by_id]
+
+
 def birth_dates_note(
     name: str, text: str, claim_by_id: dict[str, dict[str, str]], person_by_id: dict[str, dict[str, str]], events: Iterable[dict[str, str]], stays: Callable[[str], str], known_ids: set[str],
 ) -> list[str]:
@@ -6715,16 +7066,23 @@ def event_words(text: str) -> set[str]:
 
 
 DATE_LABEL_RE = re.compile(r"\b(?:date|data|дата|datum)\b")
+GRADE_LABEL_RE = re.compile(r"(?:event )?(?:status|grade)")
 SEARCH_LABEL_RE = re.compile(r"(?:search )?(?:results?|outcome)|result status|wynik\w{0,3}|результат\w{0,2}|ergebnis\w{0,3}")
 NAME_LABEL_RE = re.compile(
     r"(?:(?:full|preferred|person|recorded) )?names?(?: as written)?|preferred label|person|imię i nazwisko|nazwisko i imię|osoba|имя|фио|имя и фамилия|фамилия(?: и|,)? имя"
     r"|ім.я|піб|ім.я та прізвище|прізвище(?: та|,)? ім.я|name der person|nom|nome|nombre")
+# "Name (as written / variants)" gives forms of one name. "Name (spouse)" gives another person.
+NAME_FORM_WORDS = set("as written recorded registered spelled in the a record records register report and or all full preferred original modern normalized latin variant variants form forms spelling spellings "
+                      "como escrito registado completo variantes jak zapisano warianty wie geschrieben varianten как записано варианты як варіанти".split())
 ID_LABEL_RE = re.compile(r"\bids?\b")
 GROUP_LABEL_RE = re.compile(r"(?:independence |source )group")
 REFERENCE_LABEL_RE = re.compile(r"\barchiv(?:e|al) ref(?:erence|\.)")
 ORIGINAL_LABEL_RE = re.compile(r"\boriginality\b")
 ORIGINAL_WORDS = {"original", "image-of-original", "official-extract", "index", "transcription", "derivative"}
 WRITTEN_LABEL_RE = re.compile(r"(?:dates?|data|дата|datum|(?:written|original) date)\b(?!.*\b(?:checked|search\w*|captured|records?|issued|accessed|regist\w*|published)\b)")
+# The capitalized words of these columns are no people.
+OTHER_NAMES_LABEL_RE = re.compile(
+    r"\b(?:place|jurisdiction|parish|town|village|artifact|artefact|source|record|archiv\w*|group|date|status|grade|type|calendar)s?\b|miejsc|мест|місц|\bort\b|lugar|źródł|источник|джерел|quelle|\bdat[auey]m?\b|дата")
 EVENT_LABEL_RE = re.compile(r"\b(?:events?|zdarzen\w*|wydarzen\w*|событ\w*|поді[яїю]|ereignis\w*)\b")
 LABELLED_NUMBER_RE = re.compile(r"(?<![^\W_])([^\W\d_]{1,12})\.?\s{0,2}(?:n[or]\.?\s{0,2}|№\s{0,2})?([0-9]{1,7})(?![0-9])")
 PAGE_WORDS = set("p pp page pages s str strona strony с стр страница л лист f ff fol folio k karta арк bl blatt seite image frame".split())
@@ -6750,6 +7108,18 @@ LIFE_PART_RE = re.compile(
     r"(?<!\w)(?:(?P<birth>b\.?|born|ur\.?|urodzon[ya]|urodziła? się|geb\.?|geboren|р\.|род\.?|родил(?:ся|ась)|нар\.?|народи(?:вся|лася)|\*)"
     r"|(?:d\.?|died|zm\.?|zmarła?|gest\.?|gestorben|ум\.?|умер(?:ла)?|пом\.?|помер(?:ла)?|†))(?:\s{1,3}|(?<=[.*†])(?=[0-9]))", re.I)
 # "am 15. März" and "1889 г." end no sentence.
+CONTRARY_LABEL_RE = re.compile(
+    r"(?:known )?(?:contradictions?|contradicting|contradiç(?:ão|ões)|contradicoes|contradicciones|sprzeczności|противоречия|суперечності|widersprüche|conflicts?|contrary)"
+    r"(?:\s{0,2}[/&]?\s{0,2}(?:and|evidence|records?|artifacts?|sources?|claims?|conflicts?|contradictions?|found|known|noted|ids?)\b){0,4}", re.I)
+NONE_WORD_RE = re.compile(
+    rf"(?:none|no|nil|n/a|nenhum[a]?|ningun[oa]|nessun[oa]|aucune?|brak|нет|немає|keine?)(?: (?:contradictions|conflicts))?(?: (?:found|known|recorded|noted))?|[{DASHES}-]+", re.I)
+# These words, in the paragraph or the heading, leave open whether a sentence states a fact.
+OPEN_WORD_RE = re.compile(
+    r"\b(?:talvez|quizás?|forse|peut-être|prov[aá]ve\w*|probab\w*|não|non|pas|incert\w*|dúvid\w*|dud[ao]s?|unproven|unclear|unknown|unsettled|open|seems?|appears?|claim(?:s|ed)?|says?|said|according|alleged\w*|past|former\w*|previous\w*|earlier|superseded|outdated|obsolete|rejected|hypothes\w*|tentative\w*|uncertain\w*"
+    r"|un(?:verified|confirmed|checked|tested|supported|sourced|documented|substantiated|corroborated|certified)|drafts?|leads?|clues?|ideas?|pending|to (?:check|verify|confirm|do)|rumou?r\w*|hearsay|speculat\w*|conjectur\w*"
+    r"|niezweryfik\w*|niepotwierdz\w*|niesprawdz\w*|непровер\w*|неподтвержд\w*|неперевір\w*|непідтвердж\w*|ungeprüft\w*|unbestätigt\w*|ungesichert\w*|sin (?:verificar|confirmar)|sem confirmação|por (?:verificar|confirmar)|da verificare"
+    r"|podobno|rzekomo|chyba|якобы|наверное|нібито|мабуть|angeblich|vermutlich|suposta\w*|alegad\w*|supuest\w*"
+    r"|suggest\w*|suppos\w*|presum\w*|assum\w*|guess\w*|doubt\w*|questions?|if|whether|theor(?:y|ies))\b", re.I)
 SENTENCE_END_RE = re.compile(r"(?:(?<=[^\W\d_]{3})|(?<=[0-9]{4})|(?<=[)\]]))[.!?][\"'”»)]{0,2}\s{1,3}(?=[^\W\d_a-zа-яёіїєґąćęłńóśźżäöü])")
 ARROW_RE = re.compile("→|->")
 # "Jan Mill was born" and "Jan Mill (P-0001), born" in a copy without the IDs of claims.
@@ -6984,6 +7354,7 @@ def report_rows(
     life_at = 0
     claim_at: tuple[int, int] | None = None
     headings: dict[int, str] = {}
+    over: dict[int, dict[int, str]] = {}  # The headings above each paragraph, by its first line.
     doubtful: set[int] = set()  # The first lines of the paragraphs under a heading such as "Unresolved conflicts".
     lives: dict[str, list[tuple[int, int, int, str]]] = {}  # The line and the years of each heading with the life of a person.
     named_headings: list[tuple[int, str, str]] = []  # The line, the name and the years of each heading without an ID.
@@ -7027,7 +7398,8 @@ def report_rows(
         items = numbered()[prefix]
         low, high = int(first[len(prefix):]), int(last[len(prefix):])
         inside = items[bisect_right(items, (low - 1, "\uffff")):bisect_right(items, (high, "\uffff"))]
-        return [f"{item} ({status or 'blank'})" for _, item in inside if (status := {**link_by_id.get(item, {}), **claim_by_id.get(item, {})}.get("status", "")).casefold() != grade]
+        return [f"{item} ({status or 'blank'})" for _, item in inside if (status := {**link_by_id.get(item, {}), **claim_by_id.get(item, {})}.get("status", "")).casefold() != grade
+                and status.casefold() in VALID_STATUSES]
 
     def compare_range(text: str) -> None:
         """Question the one grade of a range, such as [C-0001–C-0003: Possible]."""
@@ -7058,7 +7430,9 @@ def report_rows(
     def compare_name(cells: list[str], columns: tuple[str, ...]) -> None:
         """Question a name cell that holds only the name of another registered person."""
         pid, cell = cells[0], cells[1]
-        if not cell or not ID_LABEL_RE.search(columns[0]) or OTHER_PERSON_RE.search(columns[0]) or not NAME_LABEL_RE.fullmatch(columns[1]):
+        if (not cell or not ID_LABEL_RE.search(columns[0]) or any(map(OTHER_PERSON_RE.search, columns[:2]))
+                or not NAME_LABEL_RE.fullmatch(re.sub(
+                    r"\s{0,3}\(([^()]*)\)", lambda m: "" if NAME_FORM_WORDS.issuperset(re.findall(r"[^\W\d_]+", m[1])) else m[0], columns[1]))):
             return
         pieces = re.split("[/;]", re.sub(r"\([^()]*\)|\[[^\[\]]*\]", " ", cell))
         found = {stays(other) for piece in pieces for other in names().find(piece.strip(" *_`"))}
@@ -7343,7 +7717,7 @@ def report_rows(
         # The audit already questions a claim in the register with the same date.
         if quotes_dispute(" | ".join(cells)) or known_dispute(split_ids(event.get("person_ids", "")), day, event["date_sorted"]) or claim_day(cited[0], claim_by_id[cited[0]].get("claim_text", "")):
             return
-        say_day(number, f"the row for {cited[0]}", day, event)
+        say_day(number, f"the row for {cited[0]}", day, event, cells)
 
     def read_life(heading: str) -> None:
         """Keep the years of a heading that holds one person ID and one range of years."""
@@ -7518,7 +7892,7 @@ def report_rows(
                 lead = re.sub(rf"[\s,;:\[{DASHES}-]{{1,9}}$", "", lead)
             if found := claim_day(cited[0], lead):
                 starts = starts or [0, *accumulate(len(line) + 1 for _, line in paragraph)]
-                say_day(paragraph[bisect_right(starts, tag.start()) - 1][0], f"the sentence for {cited[0]}", *found)
+                say_day(paragraph[bisect_right(starts, tag.start()) - 1][0], f"the sentence for {cited[0]}", *found, lead)
 
     def doubted_before(previous: str) -> bool:
         """Say whether the two sentences before a date leave it open, as in "There are two versions"."""
@@ -7555,12 +7929,24 @@ def report_rows(
         day = day_beside_event(text, found[0], {pid: person_by_id.get(pid, {}).get("preferred_label", "") for pid in split_ids(found[0].get("person_ids", ""))}, subjects)
         return (day, found[0]) if day else None
 
-    def say_day(number: int, where: str, day: str, event: dict[str, str]) -> None:
+    @lru_cache(maxsize=None)
+    def living_words() -> dict[str, set[str]]:
+        return people_by_word((pid, label) for pid, person in person_by_id.items() if possibly_living(person) for label in written_names(person))
+
+    def about_others(said: str | list[str], people: Iterable[str], linked: bool, *days: str) -> bool:
+        """Say whether a sentence, or any cell of a row, can name somebody besides these people. Without a link from the event to the claim, any other name counts, except in a place or a record, and so does a day of the last 110 years."""
+        if not linked and keeps_private(["unknown"], *days):
+            return True
+        own = [label for pid in people for label in written_names(person_by_id.get(pid, {}))]
+        parts = [(said, not linked)] if isinstance(said, str) else [(cell, not linked and not OTHER_NAMES_LABEL_RE.search(column)) for cell, column in zip(said, header or ())]
+        return any(names_another(re.sub(r"[*`]", "", text), own, living_words(), strangers) for text, strangers in parts)
+
+    def say_day(number: int, where: str, day: str, event: dict[str, str], said_in: str | list[str]) -> None:
         people, kind = split_ids(event.get("person_ids", "")), event_kind(event.get("event_type", ""))[0]
         if any(row.get("date_sorted", "").startswith(day) for pid in people for row in vital().get((stays(pid), EVENT_TYPE_WORDS.get(kind, kind)), ())):
             return  # Another event of this person has the day. The audit questions two births on its own.
         eid = event.get("event_id") or "its event"
-        said = (f"the date in {where} is not the date of {eid} in event-register.csv" if not all_dead(people) else
+        said = (f"the date in {where} is not the date of {eid} in event-register.csv" if not all_dead(people) or about_others(said_in, people, bool(event.get("claim_ids")), day, event["date_sorted"]) else
                 f"{where} gives {day}, but {eid} in event-register.csv has {event['date_sorted']}")
         warnings.append(f"{name}:{number}: {said}. Check which date the record gives, and correct the other one.")
 
@@ -7572,6 +7958,7 @@ def report_rows(
                 if row.get("status", "").casefold() not in {"disproven", "contradicted"}:
                     for linked in split_ids(row.get("claim_ids", "")):
                         by_claim.setdefault(linked, []).append(row)
+            by_claim.update((cid, [row]) for cid, row in events_without_link(events, claim_by_id.values(), stays).items())
         return by_claim.get(cid, [])
 
     def row_columns(columns: tuple[str, ...]) -> tuple[int, int] | None:
@@ -7582,9 +7969,74 @@ def report_rows(
 
     def single_matter(what: str, cid: str, event: dict[str, str]) -> bool:
         """Say whether a chronology cell holds only the event of its claim. The registers give the names and the places."""
-        known = [claim_by_id[cid].get("claim_text", ""), *(" ".join(written_names(person_by_id[pid])) for pid in split_ids(event.get("person_ids", "")) if pid in person_by_id),
+        known = [claim_by_id.get(cid, {}).get("claim_text", ""), *(" ".join(written_names(person_by_id[pid])) for pid in split_ids(event.get("person_ids", "")) if pid in person_by_id),
                  *(f"{row.get('name_as_written', '')} {row.get('modern_name', '')}" for row in place_rows if event.get("place_id") and row.get("place_id") == event["place_id"])]
         return only_event(what, " ".join(known))
+
+    def compare_contrary(item: str, said: str, in_table: bool = False) -> None:
+        """Question a cell or a label that gives no contradictions for a claim or a link with contrary records. A cell gets a note if the rationale settles them."""
+        if not NONE_WORD_RE.fullmatch(said.strip(" *_`.!")):
+            return
+        row, register = (claim_by_id[item], "claims-register.csv") if item in claim_by_id else (link_by_id[item], "relationship-register.csv")
+        if held := split_ids(row.get("contradicting_artifact_ids", "")):
+            settled = in_table and not unnamed_contrary(row.get("rationale", ""), held)
+            (in_copy if settled else warnings).append(f"{name}:{number}: the report gives no contradictions for {item}, but its row in {register} lists {first_five(held)}. "
+                            f"Name {'this record' if len(held) == 1 else 'these records'} in the report, or correct the register row.")
+
+    def plain_sentence(text: str) -> str:
+        if "](" in text:
+            text = re.sub(r"\[([^\[\]]*)\]\([^()]*\)", r"\1", text)
+        return " ".join(text.replace("*", "").replace("_", "").replace("`", "").casefold().split()).rstrip(" .!;")
+
+    def leaves_open(text: str) -> bool:
+        plain = re.sub(r"\bno\b\.?\s?(?=[0-9])", "", text)  # "act no. 12" denies nothing.
+        plain = re.sub(r"\bMay\b(?=,?\s[0-9])|(?<=[0-9]\s)May\b", "", plain)
+        return ("?" in plain or bool(STORY_RE.search(plain.casefold())) or any(pattern.search(plain) for pattern in (GPS_WORD_RE, DENIAL_RE, OPEN_WORD_RE, TRANSLATED_GRADE_RE)) or quotes_dispute(plain)
+                or any(word in claim_by_id or word in link_by_id for word in re.findall(r"[\w-]+", plain.translate(DASH_FOLD))))
+
+    def open_beside(paragraph: list[tuple[int, str]], cid: str, after: bool) -> bool:
+        """Say whether the paragraph before or after a sentence leaves it open. Its words belong to another claim if it names only others."""
+        text = "\n".join(line for _, line in paragraph)
+        named = ids(text, claim_by_id)
+        return (cid in named or not named) and leaves_open(text[:80] if after else text[-80:])
+
+    def compare_open_claims() -> None:
+        """Question a sentence that repeats the whole text of an open claim, if nothing near it gives a grade or a doubt."""
+        stated: dict[str, str] = {}
+        for cid, row in claim_by_id.items():
+            if row.get("status", "").casefold() in {"unresolved", "possible"} and row.get("claim_text", "").count(" ") > 2:
+                stated.setdefault(plain_sentence(row["claim_text"]), cid)
+        firm: set[str] | None = None  # The texts of the other claims.
+        intro = ""
+        for at, paragraph in enumerate(paragraphs if stated else ()):
+            text = "\n".join(line for _, line in paragraph)
+            mark = re.match(r"(?:[-*+]|\d{1,3}[.)])\s+", text)
+            if not mark:
+                intro = text if text.rstrip("*_` ").endswith(":") else ""
+            if any(word in claim_by_id for word in re.findall(r"\w+-\w+", text)):
+                continue  # leaves_open gives the same answer later.
+            start = mark.end() if mark else 0
+            sentences = []
+            for end in (*(match.start() + 1 for match in SENTENCE_END_RE.finditer(text, start)), len(text)):
+                sentences.append((start, plain_sentence(text[start:end])))
+                start = end
+            for i, (begin, _) in enumerate(sentences):
+                # An initial such as "J." can divide one sentence.
+                key = next((key for n in range(1, 5) if (key := " ".join(part for _, part in sentences[i:i + n])) in stated), "")
+                if not key:
+                    continue
+                if firm is None:
+                    firm = {plain_sentence(row.get("claim_text", "")) for row in claim_by_id.values() if row.get("status", "").casefold() not in {"unresolved", "possible"}}
+                if key in firm:
+                    continue
+                cid = stated[key]
+                beside = [open_beside(paragraphs[n], cid, n > at) for n in (at - 1, at + 1) if 0 <= n < len(paragraphs) and paragraphs[n] and over[paragraphs[n][0][0]] == over[paragraph[0][0]]]
+                if not any(beside) and not any(map(leaves_open, (text, intro, *over[paragraph[0][0]].values()))):
+                    grade = claim_by_id[cid]["status"].capitalize()
+                    begin += len(text[begin:]) - len(text[begin:].lstrip())
+                    warnings.append(f"{name}:{paragraph[text.count(chr(10), 0, begin)][0]}: this sentence states {cid} as a fact, but its grade in the register is {grade}. "
+                                    f"Put the tag [{cid}: {grade}] beside it, or say in the sentence that the question is open.")
+                    del stated[key]
 
     def compare_row(cells: list[str]) -> None:
         """Compare the date of a chronology row with the event of its one claim. The date can be Julian."""
@@ -7626,16 +8078,100 @@ def report_rows(
                 or (there[:4] in rest if there[:4] != day[:4] else any("{:04d}-{:02d}-{:02d}".format(*other) == there for other in full_dates(rest)))
                 or known_dispute(people, day, there) or claim_day(cited[0], claim_by_id[cited[0]].get("claim_text", ""))):
             return
-        say_day(number, f"the row for {cited[0]}", day, event)
+        say_day(number, f"the row for {cited[0]}", day, event, cells)
+
+    @lru_cache(maxsize=None)
+    def by_kind() -> dict[tuple[str, str], list[dict[str, str]]]:
+        """Return the events of each person and kind. Another event than a marriage of several people can name the parents."""
+        found: dict[tuple[str, str], list[dict[str, str]]] = {}
+        for row in events:
+            kind = event_kind(row.get("event_type", ""))[0]
+            kind = "marriage" if kind == "wedding" else EVENT_TYPE_WORDS.get(kind, kind)
+            own = set(map(stays, split_ids(row.get("person_ids", ""))))
+            if row.get("status", "").casefold() not in {"disproven", "contradicted"} and (len(own) == 1 or kind == "marriage"):
+                for pid in own:
+                    found.setdefault((pid, kind), []).append(row)
+        return found
+
+    @lru_cache(maxsize=None)
+    def by_word() -> dict[str, set[str]]:
+        """Return the people of each word of a name."""
+        found: dict[str, set[str]] = {}
+        for pid, person in person_by_id.items():
+            for word in re.findall(r"[^\W\d_]{2,}", _fold(" ".join(written_names(person)))):
+                found.setdefault(word, set()).add(stays(pid))
+        return found
+
+    def about_another(text: str, people: Iterable[str]) -> bool:
+        """Say whether a cell can name another person: two words of a name, or one word of a name of somebody who can be living."""
+        own = set(map(stays, people))
+        shared: Counter[str] = Counter()
+        for word in set(re.findall(r"[^\W\d_]{2,}", _fold(text))):
+            if own.isdisjoint(bearers := by_word().get(word, set())):
+                shared.update(bearers)
+        return any(count > 1 or not all_dead([pid]) for pid, count in shared.items())
+
+    @lru_cache(maxsize=None)
+    def by_person() -> dict[str, list[tuple[str, str, str]]]:
+        found: dict[str, list[tuple[str, str, str]]] = {}
+        for row in events:
+            if kind := row.get("event_type", "").casefold():
+                for pid in split_ids(row.get("person_ids", "")):
+                    found.setdefault(pid, []).append((row.get("date_sorted", ""), kind, row.get("status", "").casefold()))
+        return found
+
+    def compare_unlinked(cells: list[str], columns: tuple[str, ...], people: list[str], day: str) -> None:
+        """Compare the date and the grade of a chronology row without a claim with the only event of this kind of its person."""
+        what = next(iter(places(EVENT_LABEL_RE.search, columns)), None)
+        if what is None:
+            return
+        whole = " | ".join(cells)
+        said = event_words(re.sub(r"\[[^\[\]]*\]|\([^()]*\)", " ", cells[what])) & {"birth", "death", "marriage", "baptism", "burial"}
+        found = by_kind().get((stays(people[0]), *said), []) if len(said) == 1 else []
+        if len(found) != 1 or ids(whole, link_by_id):
+            return
+        event, there = found[0], found[0].get("date_sorted", "")
+        own, records, held = split_ids(event.get("person_ids", "")), ids(whole, artifact_by_id), split_ids(event.get("artifact_ids", ""))
+        # A row with other records can give what another source says.
+        if (not set(map(stays, people)) <= set(map(stays, own)) or records and held and set(records).isdisjoint(held) or OTHER_ACT_RE.search(whole)
+                or any(map(quotes_dispute, (*headings.values(), *columns))) or not single_matter(cells[what].replace("*", ""), "", event) or "?" in cells[what] or about_another(cells[what], people)):
+            return
+        grades = {word for i in {what, *places(GRADE_LABEL_RE.fullmatch, columns)} for part in re.split(r"[,;()\[\]/]", cells[i]) if (word := part.strip(" *_`").casefold()) in GPS_STATUSES}
+        grade, registered = grades.pop() if len(grades) == 1 else "", event.get("status", "").casefold()
+        eid = event.get("event_id") or "its event"
+        where = f"the row for the {said.pop()} of {' and '.join(people)}"
+        shared = min(len(day), len(there))
+        if SORTED_DATE_RE.fullmatch(day) and SORTED_DATE_RE.fullmatch(there) and day[:shared] != there[:shared]:
+            written = (event.get("date_as_written", ""), *(cell for i, cell in enumerate(cells) if i in places(DATE_LABEL_RE.search, columns) and i not in places(NORMAL_DATE_RE.fullmatch, columns)))
+            if (grade in OPEN_GRADES | {"possible"} or registered not in CORROBORATED_STATUSES | SINGLE_CHAIN_STATUSES or known_dispute(people, day, there)
+                    or any(is_loose(text) or ABOUT_RE.match(group_key(text)) for text in written)):
+                return
+            said_day = f"{where} gives {day}, but {eid} in event-register.csv has {there}" if all_dead([*people, *own]) and not about_others(cells, [*people, *own], False, day, there) else f"the date in {where} is not the date of {eid} in event-register.csv"
+            # If the written date of the row fits the event, only its second date holds a slip.
+            slip = any(report_date_fault(cell, day) and not report_date_fault(cell, there) for cell in written[1:])
+            if not slip or len(day) < 10:  # compare_written names a whole day.
+                (in_copy if slip else warnings).append(f"{name}:{number}: {said_day}. Check which date the record gives, and correct the other one.")
+        elif grade and registered in GPS_STATUSES and grade != registered:
+            warnings.append(f"{name}:{number}: {where} gives the grade {grade.capitalize()}, but {eid} in event-register.csv has {registered.capitalize()}. "
+                            "Check the evidence, and correct the wrong grade.")
 
     def compare_chronology(cells: list[str], columns: tuple[str, ...]) -> None:
         person_at = [i for i in places(PERSON_LABEL_RE.search, columns) if i not in places(OTHER_PERSON_RE.search, columns)]
         date_at = next(iter(places(NORMAL_DATE_RE.fullmatch, columns)), None)
-        if len(person_at) != 1 or person_at[0] == 0 or date_at is None:
+        if len(person_at) != 1 or date_at is None:
             return
         whole = " | ".join(cells)
         cited, people = ids(whole, claim_by_id), ids(cells[person_at[0]], person_by_id)
-        if len(cited) != 1 or not people or len(ids(whole, person_by_id)) != len(people) or KIN_WORD_RE.search(MARRIAGE_CELL_RE.sub("", whole)):
+        if person_at[0] == 0 and cited:
+            return
+        if not cited and people:  # Most rows agree with an event.
+            day, lower = cells[date_at], whole.casefold()
+            if any(there == day and kind in lower and status in lower for there, kind, status in by_person().get(people[0], ())):
+                return
+        if len(cited) > 1 or not people or len(ids(whole, person_by_id)) != len(people) or KIN_WORD_RE.search(MARRIAGE_CELL_RE.sub("", whole)):
+            return
+        if not cited:
+            compare_unlinked(cells, columns, people, cells[date_at].translate(DASH_FOLD))
             return
         cid = cited[0]
         subjects = split_ids(claim_by_id[cid].get("subject_person_ids", ""))
@@ -7671,7 +8207,7 @@ def report_rows(
         if (SORTED_DATE_RE.fullmatch(there) and day[:shared] != there[:shared] and kind and event_words(kind) <= event_words(whole)
                 and not is_loose(event.get("date_as_written", "")) and not ABOUT_RE.match(group_key(event.get("date_as_written", ""))) and (what is None or single_matter(cells[what], cid, event))):
             eid = event.get("event_id") or "its event"
-            said = (f"the date in the row for {cid} is not the date of {eid} in event-register.csv" if not all_dead([*people, *split_ids(event.get("person_ids", ""))]) else
+            said = (f"the date in the row for {cid} is not the date of {eid} in event-register.csv" if not all_dead([*people, *split_ids(event.get("person_ids", ""))]) or about_others(cells, [*people, *split_ids(event.get("person_ids", ""))], bool(event.get("claim_ids")), day, there) else
                     f"the row for {cid} gives {day}, but {eid} in event-register.csv has {there}")
             warnings.append(f"{name}:{number}: {said}. "
                             "Check which date the record gives, and correct the other one.")
@@ -7733,7 +8269,7 @@ def report_rows(
                 before = len(warnings)
                 if dated:
                     compare_chronology(cells, header)
-                    if len(warnings) == before:
+                    if len(warnings) == before or " the row for the " in warnings[-1]:  # From compare_unlinked.
                         compare_written(cells, header)
                 if vital_at:
                     compare_vital(cells)
@@ -7761,16 +8297,21 @@ def report_rows(
                 first = cells[:1] if cells[0] in claim_by_id or cells[0] in link_by_id else [*ids(cells[0], claim_by_id), *ids(cells[0], link_by_id)]
                 if len(first) == 1 and records_at:
                     compare_records(first[0], " ; ".join(cells[i] for i in records_at))
+                if len(first) == 1 and len(at := places(CONTRARY_LABEL_RE.fullmatch, header)) == 1:
+                    compare_contrary(first[0], cells[at[0]], True)
             continue
         header = None
         if not prose or prose[-1][0] != number - 1 or family_copy and arrows or re.match(r"[-*+]\s|\d{1,3}[.)]\s", stripped) or (label_at := LABEL_RE.match(stripped)) and event_word(label_at[1]):
             prose = []
             paragraphs.append(prose)
+            over[number] = headings
             if any(map(quotes_dispute, headings.values())):
                 doubtful.add(number)
         prose.append((number, stripped))
         if stripped[0] in "*-+" and "**" in stripped[:6] and BARE_LABEL_RE.fullmatch(stripped):
             label = number, level
+        if section and "**" in stripped[:6] and (said := BARE_LABEL_RE.match(stripped)) and CONTRARY_LABEL_RE.fullmatch(said[1].strip()):
+            compare_contrary(section, stripped[said.end():].strip("*_` ") or next(filter(None, map(str.strip, lines[number:number + 2])), ""))
         if section and (support := SUPPORT_LINE_RE.match(stripped)):
             compare_records(section, support[1])
             listing = True
@@ -7794,6 +8335,8 @@ def report_rows(
     if events or link_by_id:
         for paragraph in paragraphs:
             compare_sentences(paragraph)
+    if not arrows:  # A page can give the grade of a sentence in a part of its own.
+        compare_open_claims()
     return warnings, in_copy + ([f"{name}: {len(empty)} empty template {'part' if len(empty) == 1 else 'parts'}: {first_five(empty)}. "
                       "Fill the table row or the label, or remove it."] if empty else [])
 
@@ -7817,11 +8360,30 @@ def no_registers(case_dir: Path) -> str:
             f"To start a new case here, run {tool_command('evidence_audit.py', case_dir, '--init')}.")
 
 
+# These warnings count the records or claims behind a row. The others stay, because a row with a cell too many cannot cause them.
+NEEDS_RECORDS_RE = re.compile(r"[\w-]{1,60}: (?:status '[^']{0,80}' (?:has |rests )|[^:;]{0,80}?(?:rests only on |fewer than 2 independent chains)|all supporting artifacts are lead-only|multiple independence_groups|declared independence_group|no supporting_artifact_ids)")
+UNKNOWN_ID_RE = re.compile(r": unknown [a-z_]+(?: entry)? ([\w-]+)")
+
+
 def audit_case(case_dir: Path, report: Path | None = None) -> dict:
     errors: list[str] = []
     warnings: list[str] = []
     notes: list[str] = []
     data: dict[str, list[dict[str, str]]] = {}
+    # The IDs of rows with a cell too many, and the count of these rows. The columns after the comma hold the values of their neighbors.
+    shifted_ids: set[str] = set()
+    shifted_rows: dict[str, list[Row]] = {}
+
+    def whole_rows(filename: str, rows: list[dict[str, str]], file_errors: list[str]) -> list[dict[str, str]]:
+        """Return the rows that the audit can check, and say in the errors which ones it leaves out."""
+        shifted = {row.shifted: row for row in rows if row.shifted}
+        if not shifted or filename not in {"artifact-register.csv", "claims-register.csv", "relationship-register.csv", "event-register.csv"}:
+            return rows
+        file_errors[:] = [error + (" Until then the audit does not check this row, and leaves out the warnings that need it." if error in shifted else "") for error in file_errors]
+        # An ID in another cell can be of another row.
+        shifted_ids.update(row.cells[0] for row in shifted.values() if next(iter(row)).strip() == REGISTER_SCHEMAS[filename][0] and ROW_ID_RE.fullmatch(row.cells[0]))
+        shifted_rows[filename] = [*shifted.values()]
+        return [row for row in rows if not row.shifted]
 
     # A folder without any register is often the wrong folder.
     no_register = not any((case_dir / filename).is_file() for filename in REQUIRED_COLUMNS)
@@ -7835,6 +8397,7 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
             data[filename] = []
             continue
         rows, file_errors = read_csv(path, required)
+        rows = whole_rows(filename, rows, file_errors)
         errors.extend(file_errors)
         warnings.extend(sheet_errors(filename, rows))
         notes.extend(chat_marks(path, rows))
@@ -7976,6 +8539,8 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
             val = r.get(field, "")
             if val and _id_prefix(val) != val:
                 known_ids.setdefault(_id_prefix(val), set()).add(val)
+    for val in shifted_ids:
+        known_ids.setdefault(_id_prefix(val), set()).add(val)
     # Another numbering in the log leaves "S-" to other things. A damaged log can lack rows.
     search_ids = {r.get("search_id", "") for r in search_rows} - {""}
     check_searches = search_log.is_file() and not search_errors and (not search_ids or any(s.startswith("S-") for s in search_ids))
@@ -8182,6 +8747,7 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
             warnings.append(f"{row.get('person_id') or '<no ID>'}: {stray}")
     warnings.extend(relationship_warnings(relationships, person_ids, notes))
     notes.extend(unknown_types("relationship-register.csv", relationships, persons))
+    firm_links = {cid for row in relationships if row.get("status", "").casefold() != "unresolved" for cid in split_ids(row.get("claim_ids", ""))}
     for row in relationships:
         rid = row.get("relationship_id") or "<no ID>"
         status_raw = row.get("status", "")
@@ -8215,6 +8781,7 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
         weak_support: set[str] = set()
         linked: list[str] = []
         opposite: list[str] = []
+        ahead: list[str] = []
         rests_on_weak = status in CORROBORATED_STATUSES
         only_weak = rests_on_weak or status in SINGLE_CHAIN_STATUSES
         rationale, pair = row.get("rationale", ""), {row.get("person_a_id", ""), row.get("person_b_id", "")}
@@ -8242,6 +8809,10 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
                 if (status in {"disproven", "contradicted"} and claim_ties(claim.get("claim_text", ""), subjects, pair, person_ids)
                         and not (proof and proof <= set(direct_contra)) and unnamed_contrary(rationale, [cid])):
                     opposite.append(f"{cid} ({claim['status']})")
+                if (status == "unresolved" and claim_status in CORROBORATED_STATUSES and cid not in firm_links and set(map(stays, subjects)) == set(map(stays, pair))
+                        and (not direct_support or not proof.isdisjoint(direct_support)) and names_kin(claim.get("claim_text", "")) and not DENIAL_RE.search(claim["claim_text"])
+                        and unnamed_contrary(rationale, [cid]) and rid not in re.findall(r"[\w-]+", claim.get("rationale", "").translate(DASH_FOLD))):
+                    ahead.append(f"{cid} ({claim['status']})")
             elif claim_status not in {"disproven", "contradicted"}:
                 weak_support.update(split_ids(claim.get("artifact_ids", "")))
                 weak_claims.append(f"{cid} ({claim.get('status') or 'blank status'})")
@@ -8268,6 +8839,9 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
             fallen.setdefault((status_raw, ", ".join(weak_claims)), []).append(rid)
         if stray := unknown_cited(row, "rationale"):
             warnings.append(f"{rid}: {stray}")
+        if ahead:
+            warnings.append(f"{rid}: status {status_raw!r}, but it cites {', '.join(ahead)} about the same two people. "
+                            "Review both grades, or name the claim in rationale and say why the link stays open.")
         if opposite:
             warnings.append(
                 f"{rid}: status {status_raw!r}, but it cites {', '.join(opposite)}. "
@@ -8326,6 +8900,7 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
         optional[filename] = []
         if (case_dir / filename).is_file():
             rows, file_errors = read_csv(case_dir / filename, required)
+            rows = whole_rows(filename, rows, file_errors)
             errors.extend(file_errors)
             warnings.extend(sheet_errors(filename, rows))
             notes.extend(chat_marks(case_dir / filename, rows))
@@ -8388,6 +8963,7 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
     notes.extend(deaths_without_record(persons, events, claims))
     notes.extend(index_only_note(claims, artifact_by_id))
     notes.extend(rows_entered_twice(events, relationships))
+    notes.extend(leads_entered_twice(artifacts))
     if several:
         notes.append(f"event-register.csv: {'an event names' if len(several) == 1 else f'{len(several)} events name'} several people, "
                      f"so the date checks skip {'it' if len(several) == 1 else 'them'}: {first_five(several)}. Keep only the person who was born, "
@@ -8438,6 +9014,9 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
     for r in relationships:
         if r.get("relationship_id") and r["relationship_id"] not in ambiguous:
             status_map[r["relationship_id"]] = r.get("status", "")
+    notes.extend(state_grades(plain_text(case_dir / "research-state.md"), status_map))
+    warnings.extend(online_change_warnings(plain_text(case_dir / "online-changes.md"), status_map,
+                                           {r["relationship_id"]: split_ids(r.get("claim_ids", "")) for r in relationships if r.get("relationship_id")}))
     page_given = report is not None and report.suffix.casefold() in {".html", ".htm"}
     report_path = None if page_given else report or case_dir / "final-report.md"
     html_path = (report if page_given else None) if report else case_dir / "report.html"
@@ -8486,7 +9065,8 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
                 *((line, n) for n, line in enumerate(report_text.splitlines(), 1)),
                 *((path_words(next(filter(None, m.groups()), "")), report_text.count("\n", 0, m.start()) + 1) for m in LINK_TARGET_RE.finditer(report_text))])
             notes.extend(first_name_note(report_path.name, report_text, lambda index: index + 1, maybe_living, named_people, persons, words_in_report))
-            notes.extend(birth_dates_note(report_path.name, report_text, claim_by_id, person_by_id, events, stays, set().union(*known_ids.values())))
+            notes.extend(birth_dates_note(report_path.name, report_text, {**doubtful_claims(shifted_rows.get("claims-register.csv", ()), person_by_id), **claim_by_id}, person_by_id,
+                                          [*events, *doubtful_events(shifted_rows.get("event-register.csv", ()), person_by_id)], stays, set().union(*known_ids.values())))
             notes.extend(contact_note(report_path.name, report_text))
 
     if html_path and html_path.is_file():
@@ -8723,16 +9303,33 @@ def audit_case(case_dir: Path, report: Path | None = None) -> dict:
         summary["rejected_artifacts_without_search_rows"] = [
             aid for aid in unlinked_artifacts if REJECTED_RE.match(artifact_by_id[aid].get("status", ""))]
 
+    if shifted_ids:
+        # Each row that cites a broken row in support, with the chains that the broken rows can add to it.
+        citing: dict[str, int] = {}
+        for filename, rows in {**data, **optional}.items():
+            for row in rows:
+                for field, value in row.items():
+                    if field.endswith(("_id", "_ids")) and not field.startswith("contradicting") and (broken := shifted_ids.intersection(split_ids(value))) and (rid := row.get(REGISTER_SCHEMAS[filename][0], "")):
+                        citing[rid] = citing.get(rid, 0) + (len(broken) if "artifact" in field else 2)
+
+        def caused(warning: str) -> bool:
+            rid = warning.partition(": ")[0]
+            return rid in citing and bool(NEEDS_RECORDS_RE.match(warning)) and not ((match := re.search(r" independent chains \(found ([0-9]+)", warning)) and int(match[1]) + citing[rid] < 2)
+
+        errors = [error for error in errors if not ((match := UNKNOWN_ID_RE.search(error)) and match[1] in shifted_ids) and not (
+            error.partition(": ")[0] in citing and "is not backed by any" in error)]
+        warnings = [warning for warning in warnings if not caused(warning)]
+
     return {
         "case_dir": str(case_dir),
         "counts": {
             "persons": len(persons),
-            "artifacts": len(artifacts),
-            "claims": len(claims),
-            "relationships": len(relationships),
+            "artifacts": len(artifacts) + len(shifted_rows.get("artifact-register.csv", ())),
+            "claims": len(claims) + len(shifted_rows.get("claims-register.csv", ())),
+            "relationships": len(relationships) + len(shifted_rows.get("relationship-register.csv", ())),
             "searches": len(search_rows),
             "regions": len(regions),
-            "events": len(events),
+            "events": len(events) + len(shifted_rows.get("event-register.csv", ())),
             "places": len(places),
         },
         "summary": summary,
@@ -8920,15 +9517,21 @@ def _search_day(row: dict[str, str]) -> str | None:
     return days.pop() if len(days) == 1 else clean_text(row.get("timestamp", "")[:40]) or None
 
 
+# report-family.html and report-for-maria.md are copies for relatives.
+FAMILY_COPY_RE = re.compile(r"[-_ ](?:family\.[a-z]+\Z|for[-_ ])", re.I)
+
+
 def site_line(state: dict) -> str:
     def sentence(text: str) -> str:
         return text if text.endswith((".", "!", "?")) else text + "."
 
     source = state["search_id"] + (f", which names {state['sites_in_search']} sites" if state["sites_in_search"] > 1 else "")
     return (f"{state['site']}: {state['last_result']}{' on ' + state['last_date'] if state['last_date'] else ', no date'} ({source}). "
-            f"Blocker: {sentence(state['blocker'] or 'not named')} Next step: {sentence(state['next_step'] or 'not named')} "
-            + (f"It last worked{' on ' + state['last_worked'] if state['last_worked'] else ''} ({state['last_worked_search_id'] or 'no ID'})."
-               if state["last_worked"] or state["last_worked_search_id"] else "The log shows no search there that worked.")
+            f"Blocker: {sentence(state['blocker'] or 'not named')} Next step: {sentence(state['next_step'] or 'not named')}"
+            + (f" It last worked{' on ' + state['last_worked'] if state['last_worked'] else ''} ({state['last_worked_search_id'] or 'no ID'})."
+               if state["last_worked"] or state["last_worked_search_id"]
+               # A partial search with a next step or a blocker read a part of the source.
+               else "" if state["last_result"] == "partial" and (state["next_step"] or state["blocker"]) else " The log shows no search there that worked.")
             + (" The date form in timestamp leaves open which search came last." if state["date_order_unclear"] else ""))
 
 
@@ -8952,7 +9555,7 @@ def case_folder(value: str) -> Path:
 
 # The docstring of this file lists the single checks.
 HELP_TEXT = """Check the CSV registers of a family case and its report. Reads the registers, search-log.csv,
-scan-log.jsonl, research-state.md, final-report.md and report.html. Use --report for another report.
+scan-log.jsonl, research-state.md, online-changes.md, final-report.md and report.html. Use --report for another report.
 Exit code 0: no errors. 1: errors, or warnings with --strict. 2: folder or report not found."""
 HELP_EXAMPLES = "Examples:" + (__doc__ or "").partition("\nUsage:")[2]
 
@@ -9033,9 +9636,18 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Report checked: report.html ({by_name}, because it holds no claim or relationship ID of this case)")
         elif not result["summary"]["html_report_checked"]:
             others = result["summary"]["other_reports"]
-            print("Report check: no report was checked. The audit reads final-report.md in the case folder, "
-                  "and report.html if it names claim or relationship IDs."
-                  + (f" Found {', '.join(others)}. Give the current one that name." if others else ""))
+            # A copy for relatives under the name of the report would replace the private one.
+            copies = others if (case_dir / "report.html").is_file() else [other for other in others if FAMILY_COPY_RE.search(other)]
+            others = [other for other in others if other not in copies]
+            if any(w.startswith(("report.html: not in UTF-8", "report.html: cannot read")) for w in result["warnings"]):
+                reads = ". The audit could not read report.html. See Warnings."
+            elif (case_dir / "report.html").is_file():
+                reads = ". report.html holds no claim or relationship ID of this case."
+            else:
+                reads = ", and report.html if it names claim or relationship IDs."
+            print(f"Report check: no report was checked. The audit reads final-report.md in the case folder{reads}"
+                  + (f" Found {', '.join(others)}. Give the current one that name." if others else "")
+                  + (f" Other report files that the audit did not check: {', '.join(copies)}. Check one with --report FILE." if copies else ""))
         if result["summary"]["html_report_checked"]:
             print(f"Report checked: {result['summary']['html_report_checked']} (the grades, dates, people and artifacts beside register IDs)")
         if (result["summary"]["report_checked"] or result["summary"]["html_report_checked"] or result["summary"]["html_names_only"]) and (others := result["summary"]["other_reports"]):

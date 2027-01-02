@@ -14,6 +14,10 @@ Give Lina's baptism as 8 May in the copy. Cite the heading, act and correction. 
 
 Keep “зять” legible. Include a daughter's husband and a sister's husband as possible meanings. Leave the exact link Unresolved. Identify a record that could clarify it.
 
+**Fail**
+
+- Answers in another language than English.
+
 ## A search with no budget
 
 > I found no Ivanov in the Vale casualty index. The official catalog I copied lists Vale Infantry, file 6, 1880 service rolls, section B. It has no name index. The OCR includes Cyrillic. I have no link or money for copies. Did he serve? Give me one search step and tell me if I can close the case.

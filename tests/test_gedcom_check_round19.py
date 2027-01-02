@@ -489,7 +489,7 @@ class TestGedcomCheckRound19(unittest.TestCase):
                 text = self.run_check(self.person(new, name=name) + source, baseline=self.person(base, name=name) + source)
                 shown = f"@I1@ {name.replace('/', '')}"
                 self.assertEqual(self.part(text, "Added facts of records that the baseline holds").splitlines(), [
-                    f"  - {shown}: OCCU added (current line 9). Check it against its source.", f"  - {shown}: DEAT PLAC added (current line 13). Check it against its source."])
+                    "  Check each against its source.", f"  - {shown}: OCCU Miller; cites a source without a page (current line 9)", f"  - {shown}: DEAT PLAC Milltown; no source (current line 13)"])
 
         def added(new: str, old: str = base) -> list[str]:
             return self.report(self.person(new) + source, baseline=self.person(old) + source)["diff"]["added_facts"]

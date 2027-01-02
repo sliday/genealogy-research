@@ -148,7 +148,7 @@ python3 scripts/scan_log.py --case-dir "$CASE" --unit "Parish C, baptisms, no in
   --stop-after 60 --then "Draft the archive request for the 1820 marriage book and ask the user to send it."
 ```
 
-Until then, each save prints how many images are left (`stop_point_left` in `--resume`). If the book ends first, write `--next "end of book"`: the save then names the agreed step and the images still open. If a record answered the question, write `--next "search finished"` with `--then done`: the save then skips the agreed step, and `--list-units` lists the unit as finished. From the 60th image on, each save and `--resume` name that step (`stop_point`). The limit counts every image logged in this unit, also blocked ones. `stop_point_images` tells how many you read. Give the user your recommendation there: the pages read, the finds, the odds that remain and the step you saved. Show all `planned` rows with one question. Take the saved step in the same turn if it is reading or drafting. End the turn only for a yes, a login or money: if planned rows wait, or if the step itself needs one, such as an upload. The next book gets its own limit. When the step is done, run `--unit U --then done`, so a later session does not take it twice. A contact sheet or double page logged as `001-012` or `008-009` counts as 12 or 2 images, up to 50. Raise the limit only if a finding gives a reason or the user asks for it. Do not argue with that wish. Write the new total: `--stop-after 100` for 40 more.
+Until then, each save prints how many images are left (`stop_point_left` in `--resume`). If the book ends first, write `--next "end of book"`: the save then names the agreed step and the images still open. If a record answered the question, write `--next "search finished"` with `--then done`: the save then skips the agreed step, and `--list-units` lists the unit as finished. From the 60th image on, each save and `--resume` name that step (`stop_point`). The limit counts every image logged in this unit, also blocked ones, but not images that were only triaged before you set it: these count once you open them. `stop_point_images` tells how many you read. Give the user your recommendation there: the pages read, the finds, the odds that remain and the step you saved. Show all `planned` rows with one question. Take the saved step in the same turn if it is reading or drafting. End the turn only for a yes, a login or money: if planned rows wait, or if the step itself needs one, such as an upload. The next book gets its own limit. When the step is done, run `--unit U --then done`, so a later session does not take it twice. A contact sheet or double page logged as `001-012` or `008-009` counts as 12 or 2 images, up to 50. Raise the limit only if a finding gives a reason or the user asks for it. Do not argue with that wish. Write the new total: `--stop-after 100` for 40 more.
 
 Without `--range`, `--resume` lists images that you jumped over in `skipped`. If the log has a second copy, such as `scan-log 2.jsonl`, the helper names it. Compare the two before you go on. Add `--year` as a plain number when you read a date on an image. The helper questions a year 30 or more years after the dated image before it. If you misread it, log the image again with `--year unknown`. Then ask where another year starts:
 
@@ -168,6 +168,8 @@ When the user returns after a break, open with at most three sentences: the ques
 If the user brings a question, a paper or a reply, deal with that first. Then name the next step in one sentence, without the recap and without a question about `Waiting For`.
 
 On a return or a “go on” after a break, look into the case folder. If `online-changes.md` has rows marked `approved` or `saved`, name them and [read those profiles](online-tree-updates.md#change-one-person-at-a-time) before you change a tree again. Name `planned` rows in one sentence; they need a yes, not a login. Otherwise do not mention the file.
+
+At the start of a later session, open each image logged as `blocked` once more (`pending` in `--resume`), but first let the user finish an [open site check](iiif-views.md#ask-for-browser-verification). If it opens, read it and log the result. If not, leave it, and if the site blocks you again, leave its other images too. Do not try again in the same session after a rate limit, a regional block or a CAPTCHA that the user has not solved.
 
 > We are looking for the parents of Jan Roe of Mill. His mother was Ewa Roe (Probable, from his baptism in 1872). I now read on in the Mill marriages at image 41.
 
@@ -209,6 +211,15 @@ For a correction, keep both readings in the tracker. Recalculate dependent dates
 Ask for one photo of each filled sheet and for the photos of the records. Read the rows back in a short table and ask only about words that you cannot read. If the user has already typed the results, ask for no photo of the list. Still ask for a photo of each record with a find.
 
 Enter each filled row of the [visit list](vault-templates.md#archive-visitmd-printable-list-for-an-archive-visit) in the tracker: who read it, date, call number, folio, the words as copied and the photo file. A tick without text means “read by the user, no match” in the whole range of the row. Log “read to folio 40” as `partial` and keep the rest unread. If the user did not get the file, log the row as `blocked`, with the reason from the list. A row without a tick or text stays unread. Keep the original file name of each photo in the tracker, and save a copy in `sources/` under its call number and folio. Attribute the reading to the user until you have read a photo of the page yourself.
+
+If the row came from an image that is still open in the scan log, log that image again, so that it leaves `pending`. Use the same unit and image number, and give in `--next` the image where your own reading goes on. Use `read` only if the user read the whole page:
+
+```sh
+python3 scripts/scan_log.py --case-dir "$CASE" --unit "Vale, marriages 1861" --image 0008 --status read \
+  --note "Read by the user at the archive, 4 May 2026: f. 12v, act 9, photo IMG_0412." --next 0031
+```
+
+A row for a book without images goes into the tracker alone. An empty row changes nothing in the log.
 
 > Row 2: read by the user on 4 May, f. 12v, act 9, “Jan, son of Ewa”, photo IMG_0412. Row 3: empty, so 1862 stays unread.
 

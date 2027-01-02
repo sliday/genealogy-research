@@ -108,11 +108,13 @@ class TestStopPoint(Log):
             err = self.save(1, 2, "--stop-after", 1, "--then", step)[1]
             self.assertIn(f"ask the user to approve this step now: {step}\n", err)
             self.assertNotIn("do this now", err.lower())
-        for step in ("Read the 1821 index", "Sender list: read it", "Postal books: read 1821", "Draft the request", "Wyślij list do archiwum", "Написать в архив"):
+        for step in ("Wyślij list do archiwum", "Написать в архив"):  # Q2159
+            self.assertIn(f"ask the user to approve this step now: {step}\n", self.save(1, 2, "--stop-after", 1, "--then", step)[1])
+        for step in ("Read the 1821 index", "Sender list: read it", "Postal books: read 1821", "Draft the request"):
             self.save(1, 2, "--stop-after", 1, "--then", step)
             err = self.save(1, 2)[1]
             self.assertIn(f"Do this now: {step}\n", err)
-            self.assertIn("Get the user's approval before you send, pay or upload.", err)
+            self.assertEqual("Get the user's approval before you send, pay or upload." in err, step != "Read the 1821 index")  # Q2158
 
 
 class TestResume(Log):

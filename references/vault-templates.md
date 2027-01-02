@@ -357,7 +357,21 @@ For complex, multi-branch, or auditable investigations, maintain lightweight CSV
 
 ### `archive-visit.md` (Printable List for an Archive Visit)
 
-Make it when the user plans a visit or asks for work to do offline. Skip it for a lookup, or if all pages are online. Use one table per archive, one row per check. Put the most useful file first and keep all checks of one file together, so the user orders it once. If the archive limits the files a day, add a row “End of day 1” after the last file of that day. Export it to PDF or HTML in landscape and leave the last column wide.
+Make it when the user plans a visit or asks for work to do offline. Skip it for a lookup, or if all pages are online. Use one table per archive, one row per check. Put the most useful file first and keep all checks of one file together, so the user orders it once. If the archive limits the files a day, add a row “End of day 1” after the last file of that day. For print, write the same table as `archive-visit.html`, because `build_pdf.py` reads no Markdown. Put this style into its `<head>`. Reports stay upright.
+
+```html
+<style>
+@page { size:A4 landscape; margin:12mm; }
+table { width:100%; border-collapse:collapse; }
+th, td { border:1px solid #000; padding:2mm; text-align:left; vertical-align:top; }
+td { height:18mm; }
+th:last-child { width:35%; }
+</style>
+```
+
+```sh
+python3 scripts/build_pdf.py --html archive-visit.html
+```
 
 ```markdown
 # [Archive], [address]: visit on [date]
@@ -376,7 +390,7 @@ the whole page with its folio, and the entry close up. Write their numbers in th
 
 - A viewer image number does not find a page in a paper book. Give the folio, act or date. If you know only the image, say so.
 - Leave out living people and private notes. The sheet can get lost.
-- Take open work from what you have. `scan_log.py --unit LABEL --resume --range FIRST LAST` lists unread images, and `--resume --list-notes` shows the folios in your notes. In `search-log.csv`, look for `blocked` and `partial` rows: `source_or_domain`, `filters` and `next_step` give book, years and question. In `artifact-register.csv`, `repository_or_archive` and `archival_reference` give archive and call number. Nothing fills the list for you, so check each row.
+- Take open work from what you have. `scan_log.py --list-units --list-notes --open` lists the open images of all books with their last note: folio, act and reason. `--unit LABEL --resume --range FIRST LAST` lists unread images of one book. On a later day than the block, open each `blocked` image [once more](search-validation-and-continuity.md#resuming-cleanly-after-a-break) before you list it. Torn and unreadable pages go on the list at once. In `search-log.csv`, look for `blocked` and `partial` rows: `source_or_domain`, `filters` and `next_step` give book, years and question. In `artifact-register.csv`, `repository_or_archive` and `archival_reference` give archive and call number. Nothing fills the list for you, so check each row.
 
 Add a line for the visit results to `Waiting For` in `research-state.md`, with the archive, the visit date and the file name `archive-visit.md`. Remove the line when the results are entered. After the visit, [bring back the results](search-validation-and-continuity.md#bring-back-the-results-of-an-archive-visit).
 

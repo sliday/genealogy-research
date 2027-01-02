@@ -169,6 +169,16 @@ Use DNA only when explicitly provided and authorized by the user.
   - **Ethnicity / admixture estimates** depend on reference panels and algorithm versions; never use them to prove an ancestor. Many small shared segments can reflect endogamy, distant population history, or chance rather than a single recent link.
 - **Platform UI traps:** When reading match lists manually, verify active tag/shared-match filters (some cabinets update asynchronously after switching filters, or apply Enter-typed text as a place tag rather than a surname filter). Never log an empty filtered view as a negative result until active filters and list refresh are confirmed.
 
+### A match wrote to you
+
+This person wrote first, so a reply is no unsolicited contact.
+
+1. Take the shared cM and who was tested, such as the user or an aunt, from the message or screenshot. Ask the user only for what it lacks.
+2. List the relationships that the number allows, from the [range table](dating-estimation-and-kin-terms.md#5-shared-cm-and-relationship-ranges). The number alone fixes none of them.
+3. Draft a short reply: the dead ancestors who could be shared, with places and years, and one question, such as the home village of the match's great-grandparents. If nobody knows who was tested, ask that instead.
+4. Leave out living relatives, also the one who was tested for the user: no name, age, home or contact. Write “a relative of mine”, and name a side only if you know it. In doubt, a person counts as living. Attach no tree file and no match list.
+5. Let the user send it. Tell them what you left out. If the number could point to an unknown parent or half sibling, say so to the user alone, before they reply.
+
 ## 8. Conflict Resolution & Reading Corrections
 
 When sources disagree:
@@ -201,7 +211,7 @@ If a clerk corrected the surname in 1912, revisit dependent searches, claims, es
 ### Data minimization for living and possibly-living people
 - Restrict research strictly to family-history scope. **Never** look up current home addresses, phone numbers, personal emails, workplaces, social-media accounts, financial data, or government ID numbers of living people.
 - **Minors:** Never perform web tracing on minors; exclude their personal details beyond the minimal kinship link provided by the user if strictly necessary.
-- **Unknown living status:** If someone born within the last ~100–110 years has no confirmed death record, treat them as *possibly living* (`living_status: unknown`) and apply living-person safeguards. Before you share a tree, run `gedcom_check.py`: it lists births of the last 110 years. Before proposing an action that assumes someone is alive (e.g., interviewing them, DNA testing, filing a request in their name), verify `living_status` from existing materials or ask one targeted question.
+- **Unknown living status:** If someone born within the last 110 years has no confirmed death record, treat them as *possibly living* (`living_status: unknown`) and apply living-person safeguards. If the birth year is uncertain, count from the latest possible year. Someone without a birth date counts as possibly living too, unless a source shows the death or an own event over 110 years ago. Before you share a tree, run `gedcom_check.py`: it lists births of the last 110 years and, apart, people [not assessed for privacy](gedcom-tools-catalog.md#order). Before proposing an action that assumes someone is alive (e.g., interviewing them, DNA testing, filing a request in their name), verify `living_status` from existing materials or ask one targeted question.
 - **Prohibited sources & methods:** Never use leaked/breached databases, people-finder/doxxing aggregators, compromised accounts, pretexting to enter private groups, or bypassing paywalls, CAPTCHAs, geo-blocks, or rate limits.
 
 ### Handling sensitive findings

@@ -98,21 +98,20 @@ class TestHandwriting(GuideCase):
 
 class TestTrees(GuideCase):
     def test_json_goes_to_a_file(self):
-        """Q1980"""
+        """Q1980, changed by Q2201: read the text first, and save the JSON only for a list that the text cuts."""
         for name in (TREE, CATALOG):
-            self.assertRegex(guide(name), r"--baseline ORIGINAL\.ged .*--json(?:\n\})? > check\.json\n", name)
-            self.need(guide(name), "only `summary` and `diff`", "top-level lists", "one by one")
-        show = re.search(r'python3 -c "(import json;[^"]+)"', guide(TREE)).group(1)
+            self.assertRegex(guide(name), r"--baseline ORIGINAL\.ged[^\n]*(?<!--json)\n", name)
+            self.need(guide(name), "... more", "`--json > check.json`")
+            self.assertNotIn('python3 -c "import json', guide(name))
         with tempfile.TemporaryDirectory() as folder:
             old = HEAD + "0 @I1@ INDI\n1 NAME Ada /Roe/\n1 DEAT Y\n"
+            more = "".join(f"0 @I{n}@ INDI\n1 NAME Ola{n} /Mill/\n1 BIRT\n2 DATE 1700\n" for n in range(2, 62))
             Path(folder, "ORIGINAL.ged").write_text(old + "0 TRLR\n", encoding="utf-8")
-            Path(folder, "NEW.ged").write_text(old + "0 @I2@ INDI\n1 NAME Ola /Mill/\n1 BIRT\n2 DATE 1700\n0 TRLR\n", encoding="utf-8")
-            args = ("NEW.ged", "--baseline", "ORIGINAL.ged", "--privacy-years", "110")
-            Path(folder, "check.json").write_text(check(folder, *args, "--json").stdout, encoding="utf-8")
-            done = subprocess.run([sys.executable, "-X", "utf8", "-c", show], cwd=folder, capture_output=True, text=True, encoding="utf-8")
-            self.assertEqual(done.returncode, 0, done.stderr)
-            self.need(done.stdout, "exit_code", "@I2@")
-            self.assertIn("Diff vs baseline", check(folder, *args).stdout)
+            Path(folder, "NEW.ged").write_text(old + more + "0 TRLR\n", encoding="utf-8")
+            args = ("NEW.ged", "--baseline", "ORIGINAL.ged")
+            text = check(folder, *args).stdout
+            self.need(text, "Diff vs baseline", "@I2@", "more")
+            self.assertIn("@I61@", check(folder, *args, "--json").stdout)
 
     def test_form_of_a_hidden_person(self):
         """Q1986"""

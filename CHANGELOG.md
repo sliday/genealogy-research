@@ -2,6 +2,41 @@
 
 This history covers changes to the skill since March 2026. You can read it offline. The links open the original reviews and commits on GitHub.
 
+## 2027-01-02: old spellings, safer names and quieter checks
+
+The [twenty-third review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-23.md) made these 90 changes. The list of ideas now holds 2,252, and 1,706 of them are done.
+
+### Old spellings
+
+- The search finds names as the clerk wrote them: “Maria Roza Pinto” for Maria Rosa Pinto, “Manoel Per.ª” for Manuel Pereira, and “manoel teixeira” in small letters.
+- Pages that hold several people of your register come first, because a couple with a grandmother is a strong lead.
+- The audit reads a date that a Portuguese register writes in words, and compares it with your table.
+- Dates such as “Abt. 1850” and “Bef. 1840” now count in the age checks of a tree.
+
+### Living people
+
+- A search no longer prints a living person whose name looks like that of a dead one, such as Janusz beside Jan.
+- The copy for relatives notes a home address with a postal code, and a phone number without the word “phone”. It also uses the family file beside the report to find living people.
+- The privacy notes of that copy come too when you make a PDF of it.
+- A birth “después de 1900”, “desde 1900” or “après 1900” counts as a person who may be alive.
+- The privacy rule says 110 years everywhere.
+
+### Less to read and answer
+
+- The scan log asks nothing before one plain reading step, such as “Open the next register”, in nine languages. Steps that pay, order, send or publish still need your yes.
+- One command lists the open images of all books with folio and reason, as the base of your visit list for the archive.
+- A contact sheet leaves out a damaged image or a login page, and names it.
+- The tree check says each thing once.
+- The tree comparison shows the value that a changed file lost.
+
+### Guides
+
+- When you say “fix my tree”, the agent checks the file first and names the worst problems. Before, it asked what was wrong.
+- New steps help you answer a DNA match who wrote to you: what the number can mean, a draft reply, and what to leave out.
+- The agent tries a blocked image again on a later day before it puts it on your visit list.
+- There is a route for “a village near X” and a link to the free search of the 1931 census of Canada.
+- Three new test sets check that the agent asks once for online tree changes, answers in your language, and follows no order hidden in a record.
+
 ## 2027-01-01, third update: one question instead of many
 
 The [twenty-second review](https://github.com/sliday/genealogy-research/blob/main/reports/qol-round-22.md) made these 90 changes. The list of ideas now holds 2,152, and 1,616 of them are done.

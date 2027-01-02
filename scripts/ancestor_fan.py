@@ -1950,12 +1950,12 @@ def run(argv=None) -> int:
         raise ValueError(f"name the person in the centre with --person, for example --person {example}." if example
                          else "name the person in the centre with --person @ID@. The ID stands before INDI in the file.")
     root = find_person(people, args.person, shown)
-    title_note(args.title, people, args.show_living)
     source = Source(people, families, args.show_living, root)
     rings = min(MAX_RINGS, args.generations)
     words = LANGUAGES[args.lang]
     texts = {**WORDS[args.lang], **TIES[args.lang], "lang": args.lang, "from": words["FROM"] + " {y}", "to": words["TO"] + " {y}"}
     chart = Chart(source, root, texts, args.paper, rings)
+    title_note(args.title, people, args.show_living, {root, *(cell.ref for cell in chart.people)})
     plain = out.suffix.lower() == ".svg"
     poster = Poster(chart, args.title, args.lang, not plain, date.today())
     picture = poster.svg()

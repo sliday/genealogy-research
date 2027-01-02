@@ -35,6 +35,8 @@ Look at papers at home first. Then get one record. If you already hold it, read 
 | A marriage | The full marriage record | Ages, home places, often the parents |
 | A birth | The full birth or baptism record | Parents, in some places grandparents. Then look for the parents' marriage |
 
+**A village near a known town, name unknown?** List the parishes around the town from the country's guide. Then get one paper that can name the village: a later marriage, death, church or military record of the person, a sibling or a child. Open no book before that.
+
 **Only the country they left?** Get marriage, death, church and naturalization records where they settled: these can name the home village ([steps for the United States](north-america-sources.md#find-an-immigrants-birthplace)). Then open the guide for that country.
 
 What a record names varies by country and year. Check the [guide for the place](worldwide-sources.md) before you pay. Portugal has [its own order](portugal-parish-records.md#get-back-to-before-1911).
@@ -218,7 +220,7 @@ Transcript:  "Lina, daughter of Ada Roe, spinster of this parish"
 Credit:      Vale District Archive, CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/, cropped to act 42
 ```
 
-Name the license only if the archive states it. Without the right to upload, leave out the image and the credit line and keep the link. Attach the source to the fact, not only to the person. Upload one image once and link it to each person in the entry. Put no living person into the file name or the caption: `mill-baptisms-1872-act-42.jpg`. See [the rules for online trees](online-tree-updates.md).
+Name the license only if the archive states it. Without the right to upload, leave out the image and the credit line and keep the link. Attach the source to the fact, not only to the person. Upload one image once and link it to each person in the entry whose row the user approved. Put no living person into the file name or the caption: `mill-baptisms-1872-act-42.jpg`. See [the rules for online trees](online-tree-updates.md).
 
 Short form: `[Parish] [register type] [year], act [no.], [name].`
 

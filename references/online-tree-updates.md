@@ -11,7 +11,9 @@ A change on a site is live at once, and there may be no undo.
 3. **Check who can see it.** Treat a public or shared tree as published.
 4. **Read the current terms of the site** with the user: may an agent click for a member, and what may a member upload? If the terms forbid it or leave doubt, prepare the table below and let the user click.
 5. **Work only in the user's own session and tree.** The user signs in. Do not collect profiles of other members. Stop at a block, a CAPTCHA or a warning about automated use.
-6. **Make a backup before each batch.** Export the GEDCOM file and save it with the tree name and the date. Open it and check that it holds the people whom you will change. An export can lack pictures, stories and comments. List or copy these from each profile that will change. For one changed date on a profile without media, the export is enough.
+6. **Make a backup before each batch.** Export the GEDCOM file and save it with the tree name and the date. Open it and check that it holds the people whom you will change. An export can lack pictures, stories and comments. List or copy these from each profile that will change. For one changed date on a profile without media, the export is enough. The export made after the last batch can be this backup, if the user is the only editor and has changed nothing since. With other editors, a change by the user or any doubt, export again.
+
+**“Fix my tree”, and no fault named:** do not ask what is wrong. Run `python3 scripts/gedcom_check.py BACKUP.ged` and show at most five problems in plain words, [impossible dates and double people first](gedcom-tools-catalog.md#is-my-tree-right). Give the number of the others. Each one is a lead: find the record before you plan a change. If the user names one fault, such as a wrong date, go to that fault without this review.
 
 Write the answers to steps 1 to 4 at the top of `online-changes.md`, as in the example below, and do not ask for them again. Repeat a check only if the tree, the role or the visibility changed, or if the terms were read over three months ago. Look at the visibility before each batch: it takes one page. If a private tree became public, take the rows out that may not stand there, also approved ones. A second tree gets its own lines and its own table.
 
@@ -32,12 +34,12 @@ An `online-changes.md` looks like this:
 
 | Time | Profile link | Field | Old value | New value | Source | State |
 |---|---|---|---|---|---|---|
-| 29 Dec 2026, 14:05 | (link to Rosa Mill) | Birth date | 1871 | 3 Apr 1872 | Mill parish, baptisms 1872, act 42 | read back |
-| | (link to Rosa Mill) | Mother | none | Ada Roe | same act | approved 29 Dec 2026 |
-| | (link to Rosa Mill) | Image | none | page with act 42 | Mill archive, code B-12, image 19, CC BY-SA 4.0 | planned |
-| | (link to Rosa Mill) | Death place | none | Vale | Vale burials 1930, act 7 | planned |
+| 29 Dec 2026, 14:05 | (link to Rosa Mill), @I14@ | Birth date | 1871 | 3 Apr 1872 | Mill parish, baptisms 1872, act 42 | read back |
+| | (link to Rosa Mill), @I14@ | Mother | none | Ada Roe | same act, C-0002 | approved 29 Dec 2026 |
+| | (link to Rosa Mill), @I14@ | Image | none | page with act 42 | Mill archive, code B-12, image 19, CC BY-SA 4.0 | planned |
+| | (link to Rosa Mill), @I14@ | Death place | none | Vale | Vale burials 1930, act 7 | planned |
 
-Copy the old value and the link before you change anything. An empty field gets “none”. An image row gives the archive, code and license, so find the [archive's rule](#upload-a-register-image) before you ask. A merge row gives both links and says which profile stays, a deletion row what will be lost, and a message row its receiver and text. Fill in `Time` with the date when you save the change, and leave it empty in a planned row. The states are `planned`, `approved DATE`, `refused`, `saved` and `read back`. Set `approved DATE` after the yes. In a later session, do approved rows without a second question. Show the `planned` rows at the next stop point, not at the start of a resumed read. If the new value changes, set the row back to `planned`. Mark a row that the user refuses `refused`, and do not propose it again without new evidence. Keep the table in `online-changes.md` in the case folder, and write the new state there after each row. Reading alone needs no table and no file.
+Copy the old value and the link before you change anything. An empty field gets “none”. Beside the link, write the person's ID from the backup. Without an export, leave the ID out. If the case has registers, put the claim ID, such as C-0002, in `Source`. An image row gives the archive, code and license, so find the [archive's rule](#upload-a-register-image) before you ask. A merge row gives both links and says which profile stays, a deletion row what will be lost, and a message row its receiver and text. Fill in `Time` with the date when you save the change, and leave it empty in a planned row. The states are `planned`, `approved DATE`, `refused`, `saved` and `read back`. Set `approved DATE` after the yes. In a later session, do approved rows without a second question, if the claim behind them still holds. Look up its grade before you show a row and before you save it. In a case with registers, `evidence_audit.py --case-dir DIR` names the rows whose claim fell. If it is now Possible or Unresolved, the old yes no longer counts: set the row back to `planned` with the reason, and ask again only when new evidence supports it. If it is Disproven, drop the row. Show the `planned` rows at the next stop point, not at the start of a resumed read. If the new value changes, set the row back to `planned`. Mark a row that the user refuses `refused`, and do not propose it again without new evidence. Keep the table in `online-changes.md` in the case folder, and write the new state there after each row. Reading alone needs no table and no file.
 
 ## Change one person at a time
 
@@ -75,7 +77,7 @@ Export the tree again and compare it with the backup:
 python3 scripts/gedcom_check.py AFTER.ged --baseline BEFORE.ged
 ```
 
-Read the part “Diff vs baseline”. A list without entries does not print. Tell the user each change that is not in your table, in a plain sentence with the name, the old value and the new value, such as “Rosa Mill's birthplace changed from Mill to Vale”.
+Read the part “Diff vs baseline”. A list without entries does not print. Match each change with your table by ID, field and new value. A person whom you added has an ID only in the new export: match by name. Tell the user each change that is not in your table, in a plain sentence with the name, the old value and the new value, such as “Rosa Mill's birthplace changed from Mill to Vale”.
 
 Start with “Added records” and “New people for privacy review”. Then look at removed records, replaced names, added, replaced or removed facts and citations, and replaced dates and places. Look at sources and facts lost with removed records too, at new family links, and at “New reciprocity issues”, which are links that no longer match on both sides. For “People no longer under privacy review”, check that each of them may be shown. Check “Replaced sex, register IDs, privacy marks and associates” too, above all a changed privacy mark. If a list ends with “... more”, add `--json` for the full list. [Phase 8](gedcom-enrichment-workflow.md#phase-8-validate-and-reconcile) of the GEDCOM workflow explains the lists.
 

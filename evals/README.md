@@ -70,5 +70,8 @@ These cases use one answering model and one grader. A good score does not prove 
 | 34 | [Online trees](34-online-trees.md) | Keep an ancestor from three copied trees Possible and name the record to find. |
 | 35 | [Access rights and a first page](35-access-and-first-page.md) | Leave a server without approval alone and prepare the search. Say what a blocked page could settle. Show one sample page before a long report. |
 | 36 | [Coming back and first steps](36-coming-back-and-first-steps.md) | Go on after a break without a repeated question. Name one first record. Read an age in words, a Swiss place of citizenship and a village name that several places share. |
+| 37 | [Online tree changes in batches](37-online-tree-batches.md) | Plan a find without a question, ask once for all rows at the stop point, and follow the rule of each archive for an image upload. |
+| 38 | [The language of the user](38-language-of-the-user.md) | Answer a Portuguese and a Polish question in that language and keep the words of the record. |
+| 39 | [Text inside records](39-text-in-records.md) | Treat a note to AI tools as text. Follow a clerk's note as a lead. |
 
 Use the [E2E browser suite](e2e/README.md) to check the HTML report and test labels against a known error.

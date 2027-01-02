@@ -329,6 +329,7 @@ class TestAsk(unittest.TestCase):
         return [{"type": "system", "subtype": "init"},
                 use("1", "Read", file_path=str(self.cwd / "skill/SKILL.md")),
                 {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "1"}]}},
+                {"type": "system", "message": "A notice in plain text"},
                 use("2", "Read", file_path="skill/references/a.md"),
                 use("3", "Read", file_path="skill/SKILL.md", offset=200),
                 use("4", "Read", file_path="skill/missing.md"),

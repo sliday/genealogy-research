@@ -230,18 +230,12 @@ After mutation:
 For steps 2 to 9, run one command:
 
 ```bash
-{
-python3 scripts/gedcom_check.py NEW.ged --baseline ORIGINAL.ged --case-dir CASE_DIR --json
-} > check.json
+python3 scripts/gedcom_check.py NEW.ged --baseline ORIGINAL.ged --case-dir CASE_DIR
 ```
 
-The JSON of a large tree is long and can name living people. Keep the file beside the tree, and read only `summary` and `diff` first. `diff` can name living people too (`new_privacy_review_people`):
+Leave out `--case-dir CASE_DIR` if the case has no registers. Read “Diff vs baseline” first. An empty list does not print. For the whole tree, run the check once more without `--baseline`. If a list ends in “... more”, add `--json > check.json` and read that list in the file. Both outputs are private: `diff` can name living people too (`new_privacy_review_people`). Keep the file beside the tree.
 
-```bash
-python3 -c "import json; d = json.load(open('check.json', encoding='utf-8')); print(d['summary'], d['diff'])"
-```
-
-Then open the top-level lists below one by one. Leave out `--case-dir CASE_DIR` if the case has no registers.
+The lists below carry their JSON names. The headings in the text say the same in words, such as “Facts or citations removed” for `removed_facts`.
 
 A person without a birth date or a death counts as historic if an own event is older than 110 years. `historic_by_own_event` lists them with the event. Check that the event belongs to that person before you share the file. `living_people_in_notes` lists note lines that may say where a relative lives today. It reads English only: read notes in another language by eye.
 

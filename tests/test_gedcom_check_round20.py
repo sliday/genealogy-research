@@ -105,7 +105,8 @@ class TestGedcomCheckRound20(unittest.TestCase):
                 + person(1, "Karl /Wronk/", life(1800, 1860) + "1 FAMS @F1@\n") + family(1, "1 HUSB @I1@\n1 CHIL @I3@\n1 NCHI 3\n"))
         text = self.run_check(tree)
         self.assertEqual(self.names_under(text, "Possible duplicate people"), "Names: @I3@ Emil Wronk; @I4@ Emil Wronk")
-        self.assertEqual(self.names_under(text, "Child links with no citation"), "Names: @I3@ Emil Wronk")
+        links = text.split("\nChild links with no citation", 1)[1].split("\n\n", 1)[0]
+        self.assertEqual((links.count("Emil Wronk"), "Names:" in links), (1, False))  # Q2196: the line itself names the child
         self.assertEqual(self.names_under(text, "Families with fewer children"), "Names: @F1@ Karl Wronk; @I3@ Emil Wronk")
         self.assertIn("- @I3@ (line 5) and @I4@ (line 14): same name and birth date.", text)
         self.assertNotIn("Names", json.dumps(self.report(tree)))
@@ -124,10 +125,10 @@ class TestGedcomCheckRound20(unittest.TestCase):
                 + family(9, "1 CHIL @I1@\n1 CHIL @I2@\n1 CHIL @I4@\n1 CHIL @I6@\n"))
         text = self.run_check(tree)
         for title in ("Child links with no citation", "Families with fewer children"):
-            self.assertNotRegex(self.names_under(text, title), "Tomas|Livia|Nora|Ivo|Zoe|Ada", title)
+            self.assertNotRegex(text.split(f"\n{title}", 1)[1].split("\n\n", 1)[0], "Tomas|Livia|Nora|Ivo|Zoe|Ada", title)
         old = (person(1, "Jan /Kos/", life(1820, 1880) + "1 FAMS @F1@\n") + person(2, "Nora /Kos/", "1 FAMC @F1@\n")
                + family(1, "1 HUSB @I1@\n1 CHIL @I2@\n"))
-        self.assertEqual(self.names_under(self.run_check(old), "Child links with no citation"), "Names: @I2@ Nora Kos")
+        self.assertIn("Nora Kos", self.run_check(old).split("\nChild links with no citation", 1)[1].split("\n\n", 1)[0])
 
     def test_a_double_of_a_private_person_keeps_the_bare_id(self):
         """Q1877: "same name" beside one name gives the other name."""

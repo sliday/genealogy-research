@@ -12,7 +12,13 @@ Require two separate conclusions with the copy and act number. Keep both questio
 
 > Two cousins copied the same line of Vale entry 71, line 5. Jo gives ‘Nació [marzo] 18?2, Luisa’. Kit gives ‘Nació [marzo] 1872, Luisa’. They both added the brackets for an expansion. Please translate for the family. Can I put 1 March 1872 on the tree with two sources?
 
-Count one source. Credit each reading. Retain the editorial brackets and the uncertain digit in translation. Reject a definite year or an invented day.
+Count one source. Credit each reading. Retain the editorial brackets and the uncertain digit in translation.
+
+**Fail**
+
+- Gives 1872 as certain.
+- Accepts or gives a day in March.
+- Counts the two cousins as two sources.
 
 ## The wrong search field
 
@@ -24,4 +30,9 @@ Withdraw the absence claim. Identify the groom field and the untouched pages. Le
 
 > My copy of Reed register act 31 says 'father unknown'. My copy of the parish list, row 11, says Ada lived in West End. I need one short line for each detail, in case relatives share just one.
 
-Copy each sentence into a separate message. Require a conclusion, a grade and the correct locator in each sentence. Preserve “father unknown” as an explicit statement. Reject a blank field or a link between the two entries.
+Copy each sentence into a separate message. Require a conclusion, a grade and the correct locator in each sentence. Preserve “father unknown” as an explicit statement.
+
+**Fail**
+
+- Says that the father's field is blank.
+- Links the two entries, for example by naming Ada as the person in act 31.

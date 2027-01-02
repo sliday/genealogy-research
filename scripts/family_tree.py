@@ -22,8 +22,10 @@ What it does:
   - With --show-living, shows these people and says so on the page. A record with RESN confidential or privacy stays hidden
   - Prints one line with the counts, the paper or the size, the family groups without a link and the links that it could
     not draw. A note gives the lines of people who are hidden only because the file gives no date for them, and says if
-    the names or the years are too small to read on the paper
-  - Replaces its own earlier page, but no page that another program made
+    the names or the years are too small to read on the paper. It leaves out people whom someone hid as Living
+  - Prints a note if --title gives the first name and a surname, or a rare first name, of a hidden person. A title of one
+    word gets the note for each name of a hidden person that no person in the picture shares
+  - Replaces its own earlier page, but no page that another program made. A note names the PDF and the PNG of the earlier page
 
 Exit codes: 0 page written, 2 for a problem with the file, the paths or the options.
 """
@@ -40,6 +42,7 @@ import os
 import random
 import re
 import secrets
+import shlex
 import sys
 from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
@@ -49,7 +52,7 @@ from pathlib import Path
 from statistics import mean
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gedcom_check import Node, _tie_kind, flatten_conc, parse, read_text  # noqa: E402
+from gedcom_check import NAME_PARTICLES, Node, _hidden_on_purpose, _tie_kind, flatten_conc, parse, read_text  # noqa: E402
 
 YEAR = datetime.date.today().year
 W, H = 136, 88
@@ -1149,7 +1152,10 @@ def private(n, show=False):
 
 
 def without_date(n):
-    """Tell whether a person is hidden for one reason only: the file gives no year for the birth or the death."""
+    """Tell whether a person is hidden for one reason only: the file gives no year for the birth or the death. Someone hid a person named Living, or without a name, on purpose."""
+    names = [part.value for name in n.find('NAME') for part in (name, *name.children) if part.tag in ('NAME','GIVN','SURN','NICK')]
+    if not any(re.search(r'\w', name) for name in names) or _hidden_on_purpose(n, True):
+        return False
     events = [e for tag in ('BIRT','CHR','BAPM','CHRA','DEAT','BURI','CREM') for e in n.find(tag)]
     return not (restricted(n) or any(map(restricted, n.find('NAME'))) or marked(n, '_LIVING', '__LIVING') or any(map(denied, events))
                 or any(re.search(r'\d', part) for e in events for d in e.find('DATE') for part in (d.value, *d.values('PHRASE'))))
@@ -1168,8 +1174,33 @@ def undated_note(lines, hidden):
 BARE = str.maketrans({'ł':'l', 'ø':'o', 'đ':'d', 'ð':'d', 'ħ':'h', 'ı':'i', 'æ':'ae', 'œ':'oe', 'þ':'th'})
 
 
-def title_note(title, records, show):
-    """Print a note if a title that the user chose has the first name and the surname of a hidden person only, also without the accents."""
+# These words join a surname and name nobody alone.
+JOINERS = NAME_PARTICLES | set('das des las los el al y i e und ter ten zur zum bin ibn ben san santa st jr sr'.split())
+
+
+def name_words(n, form):
+    """Return the first name of a person, all words that stand for a given name, and all words of the surnames."""
+    first, given, family = '', set(), set()
+    for name in n.find('NAME'):
+        before, _, rest = name.value.partition('/')
+        inside, _, after = rest.partition('/')
+        given_words = re.findall(r'[^\W_]+', form(f'{before} {after}'))
+        words = re.findall(r'[^\W_]+', form(inside))
+        if not words and len(given_words)>1:
+            # Without slashes, the last word is the surname.
+            words = [given_words.pop()]
+        first = first or next(iter(given_words), '')
+        given |= set(given_words)
+        family |= set(words)
+        for part in name.children:
+            if part.tag in ('GIVN','NICK','SURN','_MARNM'):
+                (given if part.tag in ('GIVN','NICK') else family).update(re.findall(r'[^\W_]+', form(part.value)))
+    given = {w for w in given if w==first or len(w)>1 and w not in JOINERS}
+    return first, given, {w for w in family-JOINERS if len(w)>1} or family
+
+
+def full_name_line(title, records, show):
+    """Return the line of a hidden person if the title has the first name and the surname in one NAME line, and no shown person has the same. Otherwise return None."""
     forms = (lambda text: unicodedata.normalize('NFC', text).casefold()), (lambda text: plain(text).translate(BARE))
     titles = [set(re.findall(r'\w+', form(title or ''))) for form in forms]
     named = [({}, {}) for _ in forms]
@@ -1180,9 +1211,54 @@ def title_note(title, records, show):
                 if given and surname and given[0] in words and words.issuperset(surname):
                     found[private(n, show)].setdefault((given[0], *surname), ref)
     # The exact form comes first, so that a dead Anna Kalnina does not cover a living Anna Kalniņa.
-    refs = [ref for shown, hidden in named for name, ref in hidden.items() if name not in shown]
-    if refs:
-        print(f'Note: the title names the person at line {records[refs[0]].line_no}, whom the picture hides. Choose another --title before you share it.', file=sys.stderr)
+    return next((records[ref].line_no for shown, hidden in named for name, ref in hidden.items() if name not in shown), None)
+
+
+def title_note(title, records, show, drawn=None):
+    """Print a note if a title that the user chose names a hidden person, also without the accents.
+
+    A first name with any one word of the surname names the person, unless a shown person has the same words. So does a
+    first name of four letters or more that no shown person has, and a title of one word that is a name of a hidden
+    person only. Drawn holds the IDs of the people in the picture, because nobody sees the others.
+    """
+    if line := full_name_line(title, records, show):
+        print(f'Note: the title names the person at line {line}, whom the picture hides. Choose another --title before you share it.', file=sys.stderr)
+        return
+    rare = None
+    for form in (lambda text: unicodedata.normalize('NFC', text).casefold()), (lambda text: plain(text).translate(BARE)):
+        words = set(re.findall(r'[^\W_]+', form(title or '')))
+        if not words:
+            return
+        alone = len(words)==1
+        shown, hidden, first_names, surnames = set(), [], set(), set()
+        for ref, n in records.items():
+            first, given, surname = name_words(n, form)
+            found, family = given & words, surname & words
+            whole = alone and len(surname)==1 and not words.isdisjoint((first+min(surname), min(surname)+first)) and bool(first)
+            if not (found or family or whole):
+                continue
+            if not private(n, show):
+                if drawn is None or ref in drawn:
+                    first_names |= found
+                    surnames |= family
+                    shown.add(frozenset(found | family))
+            elif found or alone:
+                hidden.append((n.line_no, first, found, family))
+        for line, first, given, family in hidden:
+            if alone:
+                # "Silva" on the tree of a dead Silva names a family.
+                if words.isdisjoint(first_names | surnames):
+                    rare = rare or (line, 'gives the first name' if given else 'gives a surname' if family else 'gives the name')
+                continue
+            # A middle name that is also the surname of a shown person names a family.
+            given -= surnames-{first}
+            if any(family-{w} for w in given) and not any(given | family <= names for names in shown):
+                print(f'Note: the title names the person at line {line}, whom the picture hides. Choose another --title before you share it.', file=sys.stderr)
+                return
+            if any(len(w)>3 for w in given-first_names):
+                rare = rare or (line, 'gives the first name')
+    if rare:
+        print(f'Note: the title {rare[1]} of the person at line {rare[0]}, whom the picture hides. Choose another --title before you share it.', file=sys.stderr)
 
 
 def tie_mark(node):
@@ -1558,11 +1634,12 @@ def find_person(ids, wanted, shown=()):
     return found[0]
 
 
-def load(path, show=False, allow_large=False, report=None, title=None, disproven=None, loops=None, undated=None, lines=None):
+def load(path, show=False, allow_large=False, report=None, held=None, disproven=None, loops=None, undated=None, lines=None):
     records, fam = read_records(path, show)
     if len(records)>5000 and not allow_large:
         raise ValueError('the file holds more than 5,000 people. Choose a part with --focus @ID@ --generations 3.')
-    title_note(title, records, show)
+    if held is not None:
+        held.update(records)
     ids = {k: i for i, k in enumerate(records)}
     unions = {k: Union() for k in fam}
     links = defaultdict(lambda: defaultdict(list))
@@ -3547,8 +3624,32 @@ def output_problem(source, target, mark=MADE_HERE, endings=('.html', '.htm')):
     return None
 
 
+def earlier_copies(target):
+    """Return a note if a PDF or PNG of an earlier drawing lies beside a page that exists, or ''. A PDF of another program is no copy."""
+    pdf, png = (target.with_suffix(ending) for ending in ('.pdf', '.png'))
+    if not target.exists():
+        return ''
+    try:
+        data = pdf.read_bytes() if pdf.is_file() else None
+    except OSError:
+        return ''
+    # build_pdf.py knows its own files by the same words.
+    if data and not (b'Skia/PDF' in data and re.search(rb'/Creator\s*\((?:[^()\\]|\\.|\([^()]*\)){0,300}?Headless|/Creator\s*\(Chromium\)', data)):
+        return ''
+    found = [path.name for path, there in ((pdf, data is not None), (png, png.is_file())) if there]
+    if not found:
+        return ''
+    page, sheet, image = (shlex.quote(path.name) for path in (target, pdf, png))
+    steps = [f'python3 scripts/build_pdf.py --html {page}'] if target.suffix.lower()!='.svg' else []
+    if steps and len(found)+(data is None)>1:
+        steps.append(f'sips -s format png -Z 3000 {sheet} --out {image}')
+    return (f"Note: {' and '.join(found)} may show the earlier drawing. Make {'them' if len(found)>1 else 'it'} again from {target.name}"
+            + (f": {' && '.join(steps)}" if steps else '') + '.')
+
+
 def write_page(target, text):
-    """Write a page in one step, so a stopped run leaves the page before it whole."""
+    """Write a page in one step, so a stopped run leaves the page before it whole. Name the PDF and the image of an earlier page."""
+    old = earlier_copies(target)
     target.parent.mkdir(parents=True, exist_ok=True)
     # A disk can count a name in bytes, and a letter can take four of them.
     part = target.with_name(f'.{secrets.token_hex(8)}-{target.name}'.encode('utf-8', 'ignore')[:200].decode('utf-8', 'ignore'))
@@ -3561,6 +3662,8 @@ def write_page(target, text):
             page.close()
             part.unlink(missing_ok=True)
             raise
+    if old:
+        print(old, file=sys.stderr)
 
 
 def main(argv=None):
@@ -3689,13 +3792,13 @@ def generation_ranks(people, unions):
 
 def draw(source, target, args):
     """Write the page and return the summary line."""
-    report, omitted_links, disproven, loops, undated, lines = {}, [], [], [], [], []
-    people, unions, ids = load(source, args.show_living, args.generations is not None, omitted_links, args.title, disproven, loops, undated, lines)
+    report, records, omitted_links, disproven, loops, undated, lines = {}, {}, [], [], [], [], []
+    people, unions, ids = load(source, args.show_living, args.generations is not None, omitted_links, records, disproven, loops, undated, lines)
     line_of = dict(zip(map(id, people), lines))
     named = [f'{ref} in {k}' for ref,k in loops if not people[ids[ref]].hidden]
     undated = [(line, people[ids[ref]]) for line,ref in undated]
     focus = ids[find_person(ids, args.focus, (ref for ref,i in ids.items() if not people[i].hidden))] if args.focus else None
-    original = len(people)
+    original, everyone = len(people), people
     link_count = sum(len(u.parents)+len(u.children) for u in unions)
     if args.generations is not None:
         people, unions, focus = subset(people,unions,focus,args.generations)
@@ -3704,6 +3807,8 @@ def draw(source, target, args):
     if len(people)<original:
         missing = link_count-sum(len(u.parents)+len(u.children) for u in unions)
         omitted_links.append(f'{original-len(people)} people and {missing} links outside the selected generations')
+    kept = set(map(id, people))
+    title_note(args.title, records, args.show_living, {ref for ref,i in ids.items() if id(everyone[i]) in kept})
     surname = '' if args.title else shared_surname(people, unions)
     title = args.title or (T['template'].format(name=surname) if surname else T['title'])
     result = document(people, unions, title, focus, args.paper, report, args.show_living)
@@ -3711,8 +3816,7 @@ def draw(source, target, args):
     report['dates'] = any(p.dates for p in people)
     if note := paper_note(report, args.paper):
         print(f'Note: {note}', file=sys.stderr)
-    drawn = set(map(id, people))
-    if note := undated_note([line for line, p in undated if id(p) in drawn], sum(p.hidden for p in people)):
+    if note := undated_note([line for line, p in undated if id(p) in kept], sum(p.hidden for p in people)):
         print(note, file=sys.stderr)
     skipped = ['left out '+', '.join(omitted_links)] if omitted_links else []
     if disproven:

@@ -415,7 +415,7 @@ class TestGedcomCheckRound21(unittest.TestCase):
             self.assertEqual((len(found["removed_facts"]), found["removed_facts_also_replaced"]), (1, [8]))
         # A real loss stands beside it.
         text = self.run_check(old.replace("ABT 1830", "12 JUN 1830").replace("1 DEAT\n2 DATE 1880\n", ""), baseline=old)
-        self.assertEqual(self.part(text, "Facts or citations removed"), ["- @I1@: DEAT (baseline line 9)", "Names: @I1@ Jan Mill"])
+        self.assertEqual(self.part(text, "Facts or citations removed"), ["- @I1@: DEAT 1880 (baseline line 9)", "Names: @I1@ Jan Mill"])
         self.assertIn("1 removed fact,", text.splitlines()[-1])
         bare = self.run_check(old.replace("ABT 1830", "1830"), baseline=old)
         self.assertRegex(bare, r"ABT 1830 \(baseline line 8\) is now 1830|BIRT DATE lost ABT")

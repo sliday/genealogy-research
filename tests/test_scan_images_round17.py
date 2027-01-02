@@ -474,7 +474,12 @@ class TestBrokenPng(Folder):
         self.write("s/f_0002.png", bytes(data))
         self.write("s/f_0003.png", bytes(data[:9000]))
         box = ("--box", "0,0,1,1")
-        for number, args, first in ((2, (*box, "--per-sheet", "1"), 2), (2, (*box, "--last", "2"), 1), (2, ("--tiles", "2x1"), 2), (3, (*box, "--first", "3"), 3)):
+        for args in ((*box, "--per-sheet", "1"), (*box, "--last", "2")):  # Q2162: the good scan gets its sheet
+            with self.subTest(args):
+                code, _, err = self.run_tool(scan_montage, self.root / "s", "--out", self.root / f"good{args[-1]}{args[-2]}", *args)
+                self.assertEqual(code, 1)
+                self.assertIn("0002 (a broken image)", err)
+        for number, args, first in ((2, ("--tiles", "2x1"), 2), (3, (*box, "--first", "3"), 3)):
             with self.subTest(args):
                 code, _, err = self.run_tool(scan_montage, self.root / "s", "--out", self.root / f"o{len(args)}{first}{args[0]}", *args)
                 self.assertEqual(code, 2)

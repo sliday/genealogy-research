@@ -78,7 +78,10 @@ class TestResumeApproval(Log):
 
     def test_steps_that_the_rule_does_not_know(self):
         """Q1953"""
-        for step in ("Finish the notes, then upload the image", "Wyślij list do archiwum", "Написать в архив", "Read image 9 and send it to Eva", "Read image 9\nUpload it"):
+        for step in ("Finish the notes, then upload the image", "Read image 9 and send it to Eva", "Read image 9\nUpload it"):  # Q2159: a later act asks too
+            self.save(1, 2, "--stop-after", 1, "--then", step)
+            self.assertEqual(self.resume()[1], f"Stop point reached after 1 image. Ask the user to approve this step now: {step}\n")
+        for step in ("Finish the notes", "Show everyone the page"):
             self.save(1, "end of book", "--stop-after", 9, "--then", step)
             self.assertEqual(self.resume()[1], f"The book ended after 1 image. Do this now: {step}\n{APPROVAL}\n")
             self.save(1, 2, "--stop-after", 1, "--then", step)

@@ -247,7 +247,7 @@ class TestGedcomCompareRound17(unittest.TestCase):
         self.assertEqual(found["removed_facts"], ["@I1@: BIRT DATE", "@I1@: BIRT PLAC", "@I1@: BIRT citation @S1@"])
         self.assertEqual(found["removed_facts_lines"], [10, 11, 12])
         self.assertEqual((found["new_uncited"], found["new_uncited_lines"]), (["@I1@ Jan Mill: BIRT"], [9]))
-        for line in ("@I1@: BIRT DATE (baseline line 10)", "@I1@: BIRT PLAC (baseline line 11)", "@I1@: BIRT citation @S1@ (baseline line 12)", "line 9: @I1@ Jan Mill: BIRT"):
+        for line in ("@I1@: BIRT DATE 5 MAY 1850 (baseline line 10)", "@I1@: BIRT PLAC Testford, Testland (baseline line 11)", "@I1@: BIRT citation @S1@ (baseline line 12)", "line 9: @I1@ Jan Mill: BIRT"):
             self.assertIn(f"  - {line}\n", self.text)
         # A line that the message already gives comes once.
         found = self.compare(JAN + "1 NOTE A mill\n" + BOOK, old)
